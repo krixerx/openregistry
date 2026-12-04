@@ -653,7 +653,7 @@ side.
 ## Known trade-offs vs. the spec
 
 The full deviations table lives in the top-level
-[`README.md`](../README.md#deviations-from-the-spec) — read it there. The
+[`README.md`](../README.md#design-choices) — read it there. The
 three with architectural impact (rather than just developer ergonomics) are
 **no BFF in front of `/engine-rest`**, **no form-manifest validation at
 publish time**, and **plain typed variables instead of a single `json` Spin

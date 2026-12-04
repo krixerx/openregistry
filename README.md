@@ -1,18 +1,27 @@
-# OpenRegistry — a CIB seven 2.2 + React human-task & service-task POC
+# OpenRegistry
+
+An open-source platform for e-government registration services, built on the
+[CIB seven](https://cibseven.org) 2.2 process engine.
 
 This repository is the public edition of OpenRegistry. The original development
 repository became private, so this public repository starts with a single
 commit without the earlier history.
 
-A proof of concept: a [CIB seven](https://cibseven.org) 2.2 process engine runs
-a BPMN process with **two human tasks**, a **DMN auto-approval decision**, a
-**non-interrupting timer boundary event**, and **five connector-backed
-service tasks** (one fetches a product price, one renders an approval PDF
-via [Gotenberg](https://gotenberg.dev/), three POST email notifications —
-one with the PDF attached — to [Mailpit](https://mailpit.axllent.org/)). A
-**React** app opens each human task with its own hand-written form; the
-**Cockpit / Tasklist / Admin** webapps are also bundled with full Keycloak
-SSO.
+Each service is a BPMN process with its DMN decisions, written as a markdown
+specification and generated from it. The platform around the engine:
+
+- a **React** portal where applicants start and follow their cases and civil
+  servants review them, rendering every human task from its form definition;
+- a **business backend** for registries, documents (S3 storage), co-signing
+  links and state fee payments;
+- **Patchbay**, the integration service through which the engine reaches every
+  external system: email, PDF rendering via [Gotenberg](https://gotenberg.dev/),
+  outside registries;
+- a **Flutter** mobile app for applicants;
+- an **MCP** server, so an AI agent can run the same services on behalf of a
+  signed-in user;
+- **Keycloak** OIDC single sign-on throughout, including the Cockpit, Tasklist
+  and Admin webapps, and structured logging to **Graylog**.
 
 > **One repository, every service in it.** The services (vehicle and
 > business registration) are files in the modules that read them, listed
@@ -25,9 +34,9 @@ engine ([cibseven.org](https://cibseven.org)), not the app.
 
 License: Apache-2.0 (see [`LICENSE`](LICENSE)).
 
-It is a slice of the larger design in
-[`docs/human-role-react-forms-spec.md`](docs/human-role-react-forms-spec.md) —
-see [Deviations from the spec](#deviations-from-the-spec) below.
+The design it builds on is
+[`docs/human-role-react-forms-spec.md`](docs/human-role-react-forms-spec.md);
+[Design choices](#design-choices) below records where it differs.
 
 ## Live demo
 
@@ -898,7 +907,7 @@ docker compose logs graylog-init     # echoes every API response
 docker compose logs graylog          # cold start takes a couple of minutes
 ```
 
-The Graylog stack adds roughly 2 GB of memory on top of the rest of the POC
+The Graylog stack adds roughly 2 GB of memory on top of the rest of the stack
 (OpenSearch, Graylog and MongoDB together). `docker compose down -v` wipes the
 message store, Graylog's configuration and the provisioned inputs.
 
@@ -924,27 +933,26 @@ All under `/engine-rest` (standard CIB seven / Camunda 7 REST API):
 
 ---
 
-## Deviations from the spec
+## Design choices
 
-This POC intentionally simplifies `docs/human-role-react-forms-spec.md`:
+Where OpenRegistry differs from `docs/human-role-react-forms-spec.md`:
 
-| Spec | This POC | Why |
+| Spec | OpenRegistry | Why |
 |------|----------|-----|
 | `cib:` BPMN namespace (§5.3) | Standard **`camunda:`** namespace | CIB seven 2.2 uses `camunda:` — confirmed against the official `cibseven-get-started-spring-boot` example. The spec's §5.3 is inaccurate. |
 | BFF between React and engine (D11) | React calls **`/engine-rest` directly** with a Bearer JWT | Bearer auth + the resource-server filter chain in front of the engine is the production-acceptable middle ground until a BFF is added. |
-| Form manifest + publish-time validation (§11) | Omitted | The BPMN is a single static file, not dynamically generated. |
-| Single `json` Spin variable (§10) | Plain typed variables (`firstName`, `objectId`, `price`, `decision`, …) | Simpler; no Spin needed for a POC. |
+| Form manifest + publish-time validation (§11) | A generated `variable-policy.json` and JSON schema per form | The service generator writes both from the spec; the engine refuses any variable or value a form may not write. |
+| Single `json` Spin variable (§10) | Plain typed variables (`firstName`, `objectId`, `price`, `decision`, …) | Each variable is checked on its own against the form's schema; no Spin needed. |
 | Separate edit/view form components (§8.2–8.3) | One component per form | The "entry then review" flow already gives one edit form and one read-only review form. |
 | IdP groups → candidate groups | **Keycloak groups `/applicant` (assignee via `${initiator}`) and `/civil-servant` (candidateGroup `civil-servant` — slash stripped by the plugin)** | Implemented via `cibseven-keycloak` 2.2.1 with `useGroupPathAsCamundaGroupId: true`. The plugin maps path `/civil-servant` to engine group id `civil-servant`; see [`docs/cib7.md`](docs/cib7.md#bpmn-files). |
 
-For a production system the spec's BFF and manifest validation would be
-reinstated.
+A BFF can still be added in front of the engine without changing the forms.
 
 ## Notes & limitations
 
-- Keycloak runs in `start-dev` mode with its own in-memory H2 — the realm is
-  re-imported from `keycloak/openregistry-realm.json` on every container start, so
-  user-created users/groups are also lost on restart.
+- Keycloak keeps its users in Postgres. The realm file
+  (`keycloak/openregistry-realm.json`) is applied on every `up`; the seeded
+  users file only when the realm is first created.
 - The vehicle catalog is a ten-entry stand-in declared in the vehicle registration spec
   (`data/vehicles.md`) and served by the backend's registry module
   (`/api/public/registry/vehicles`) — no real Liiklusregister behind it.

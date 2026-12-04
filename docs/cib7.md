@@ -522,7 +522,7 @@ and DI). Hand-editing the XML is fine for small changes; keep the
 (`xmlns:camunda="http://camunda.org/schema/1.0/bpmn"`), not `cib:` — CIB seven
 2.2 uses `camunda:` exactly like Camunda 7. The spec's §5.3 is inaccurate on
 this point; see the deviations table in the top-level
-[`README.md`](../README.md#deviations-from-the-spec).
+[`README.md`](../README.md#design-choices).
 
 **User-task → React-form contract.** A user task is bound to a React form by
 `camunda:formKey="react:<form-id>"`. The form id (everything after `react:`)
