@@ -166,7 +166,7 @@ jobs:
     steps:
       # The commit to deploy: its deploy kit, its branding and (by its SHA)
       # its images. Blank input = the commit this workflow runs from.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
 
