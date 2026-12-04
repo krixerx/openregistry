@@ -29,10 +29,10 @@ Allowed without an OpenSpec change when it changes an existing service:
   `docs/service-files.md` § Adding an integration describes. External systems
   are reached only through Patchbay.
 
-A **new service** starts with an OpenSpec change (`/opsx:propose`) that names
+A **new service** starts with an OpenSpec change (`openspec-propose`) that names
 the service, its parties, its forms and the integrations it needs. Once the
 proposal is accepted, the service spec is written with `service-spec` and the
-files are generated with `/service-builder` (`/opsx:apply` routes this to the
+files are generated with `/service-builder` (`openspec-apply-change` routes this to the
 `process-modeller`). If the service needs something the platform does not
 offer, that part is a core change and goes into the same proposal.
 
@@ -46,7 +46,7 @@ A core change needs an accepted OpenSpec change before the implementation
 pull request is opened, so a new mechanism is agreed on before anyone builds
 on it. Accepted means the maintainer has merged the proposal
 (`openspec/changes/<name>/` with `proposal.md`, `design.md`, `specs/` and
-`tasks.md`, made with `/opsx:propose`) to `main` in a pull request of its
+`tasks.md`, made with `openspec-propose`) to `main` in a pull request of its
 own. The implementation pull request then follows its `tasks.md`. These
 always count as needing one:
 
