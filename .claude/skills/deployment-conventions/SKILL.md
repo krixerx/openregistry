@@ -36,6 +36,7 @@ to skip. **INFO** is advice. `/review` uses these levels.
 | D13 | BLOCKER P2 | Containers run as non-root on pinned images | `docs/security.md` §11 |
 | D14 | WARNING | A workflow forwards every secret it needs and fails when one is missing | [D14](#d14) |
 | D15 | BLOCKER P2 | A test or build that starts reading a path outside its module adds that path to its leg in `.github/ci/paths.json` in the same change | `docs/ci-cd.md`, "CI path filters" |
+| D16 | BLOCKER P2 | A realm client whose token calls the Admin REST API has the `kc-admin-api` client scope | [D16](#d16) |
 
 ## Details
 
@@ -188,3 +189,13 @@ password changed at runtime is kept. The login theme
 (`keycloak/themes/openregistry`) reads the branding (`frontend/public/branding/`, on a
 server the host's `branding/`), mounted at `login/resources/pack`, at render time: logo, portal texts and brand tokens,
 checked like the SPA checks them.
+
+### D16
+
+**BLOCKER P2.** A client that calls the Admin REST API has the `kc-admin-api` client scope.
+
+From Keycloak 26.8 the Admin REST API accepts only tokens whose audience is the realm's admin URL, which the
+built-in `kc-admin-api` client scope adds. `openregistry-backend` mints the token for the engine's Keycloak
+identity plugin and for `mcp`'s admin lookups, so it lists the scope in `defaultClientScopes`. Without it the
+token endpoint still answers, every admin call returns 401, and the engine fails at startup with
+`IdentityProviderException: Unable to query users`. The tests mock Keycloak and do not show it.

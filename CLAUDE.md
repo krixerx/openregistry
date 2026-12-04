@@ -264,6 +264,7 @@ Lessons that apply to one area live in its skill in `.claude/skills/`, each with
 - The realm's `frontendUrl` outranks every `KC_HOSTNAME*` setting, and the v1 hostname options are ignored. See `deployment-conventions` D9.
 - The realm file is applied by `keycloak-config` on every `up`, the users file only when the realm is created; `deploy/keycloak/` copies stay identical. See `deployment-conventions` D10.
 - The realm export holds only placeholders, written `${VAR}`, never `${env.VAR}`. See `deployment-conventions` D8.
+- A client calling the Keycloak Admin REST API needs the `kc-admin-api` client scope (Keycloak 26.8+). See `deployment-conventions` D16.
 - nginx upstreams are variables, and `index.html` is never cached. See `deployment-conventions` D1, D2.
 - Service texts live in `frontend/public/content/locales`, in every language of `catalog.json`; core texts live in `frontend/src/i18n/locales`, in `en`, `ar` and `es`. See `frontend-conventions` F6.
 - Styling is plain CSS on tokens, with no component library. See `frontend-conventions` F4.
