@@ -200,8 +200,8 @@
     </dependency>
     <!-- Validates submitted form values against each service's
          schemas/<form-id>.json (docs/security.md rule 2). The 2.x line is the
-         Jackson 2 one; 3.x needs Jackson 3, and the engine's JSON handling and
-         Spin still use Jackson 2. -->
+         Jackson 2 one, and it is what brings Jackson 2 to the policy, consent
+         and document code; Spin moved to Jackson 3 in CIB seven 3.0. -->
     <dependency>
       <groupId>com.networknt</groupId>
       <artifactId>json-schema-validator</artifactId>

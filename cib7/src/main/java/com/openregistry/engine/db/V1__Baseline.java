@@ -21,9 +21,10 @@ import org.springframework.stereotype.Component;
  * {@code <db>_extensions_<from>_to_<to>.sql} from the new jar, and the engine itself only checks
  * the version ({@code schema-update: false}).
  *
- * <p>The component order is the engine's own ({@code AbstractPersistenceSession#dbSchemaUpdate});
- * every component is on in this deployment's defaults. The database type picks the script variant,
- * so tests on H2 run the same migration as Postgres.
+ * <p>The component order is the engine's own ({@code AbstractPersistenceSession#dbSchemaUpdate}).
+ * The {@code extensions} tables belong to the webclient, which 3.0 leaves off by default ({@code
+ * webclientExtensionsEnabled}); they are created anyway so switching it on needs no migration. The
+ * database type picks the script variant, so tests on H2 run the same migration as Postgres.
  */
 @Component
 public class V1__Baseline extends BaseJavaMigration {

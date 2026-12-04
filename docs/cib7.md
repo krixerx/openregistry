@@ -178,7 +178,7 @@ rationale.
 document is `documents/pdf/<name>.ftlh` or
 `documents/email/<name>.ftl`. It exists because the engine's FreeMarker
 script engine builds its `Configuration` with no template loader (checked in
-the 2.2.0 jar), so a payload template cannot `<#include>` or `<#import>`;
+the 2.2.0 and 3.0.0 jars), so a payload template cannot `<#include>` or `<#import>`;
 every document used to repeat its layout and the brand inside its payload.
 The bean's own configuration loads from the classpath, so documents share
 `_brand.ftlh` and `_footer.ftl`.

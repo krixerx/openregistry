@@ -35,7 +35,7 @@ to skip. **INFO** is advice. `/review` uses these levels.
 | B14 | BLOCKER P2 | A refusal test asserts status and message; an absence is asserted only after asserting success | [B14](#b14) |
 | B15 | BLOCKER P2 | A test pins every property it asserts on | [B15](#b15) |
 | B16 | BLOCKER P2 | Context tests pass with no Docker and no network | [B16](#b16) |
-| B17 | BLOCKER P2 | Jackson 3 in `backend/`; Jackson 2 in `cib7/` only where Spin or the engine needs it | [B17](#b17) |
+| B17 | BLOCKER P2 | Jackson 3 in `backend/`; new `cib7/` code uses Jackson 3, existing Jackson 2 code crosses into Spin only as JSON text | [B17](#b17) |
 | B18 | WARNING | A request that fails leaves a log line, at a level that fits its cause | [B18](#b18) |
 | B19 | WARNING | A lookup before a form is advisory; the process decides | [B19](#b19) |
 | B20 | BLOCKER P3 | Fixture dates that a validity period is measured against are relative | [B20](#b20) |
@@ -140,13 +140,14 @@ that skips without Docker.
 
 ### B17
 
-**BLOCKER P2.** Jackson 3 in `backend/`; Jackson 2 in `cib7/` only where Spin or the engine needs it.
+**BLOCKER P2.** Jackson 3 in `backend/`; new `cib7/` code uses Jackson 3, existing Jackson 2 code crosses into Spin only as JSON text.
 
 Spring Boot 4 configures Jackson 3 (`tools.jackson.databind.ObjectMapper`); its read failures are
-unchecked. `backend/` uses it throughout. `cib7/` manages both BOMs because the CIB seven Spin JSON
-dataformat is built on Jackson 2, so its policy and consent code uses `com.fasterxml.jackson`. A new
-class in `cib7/` uses Jackson 2 only when it shares objects with Spin or the engine; otherwise use the
-one Spring configured. Boot 4 tests use `MockMvcTester` or `RestTestClient` (no `TestRestTemplate`)
+unchecked. `backend/` uses it throughout. Since CIB seven 3.0 the Spin JSON dataformat is built on
+Jackson 3 too. `cib7/`'s policy, consent and document code still uses `com.fasterxml.jackson`, which
+reaches it only through `json-schema-validator` 2.x; it hands Spin JSON text
+(`SpinValues.jsonValue(String)`, `toString()`), never a Jackson node, and a new class must keep it that
+way or use Jackson 3. Boot 4 tests use `MockMvcTester` or `RestTestClient` (no `TestRestTemplate`)
 and `@MockitoBean`.
 
 *From roppoc, adjusted to this repository's two modules.*
