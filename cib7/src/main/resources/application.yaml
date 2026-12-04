@@ -11,7 +11,7 @@ spring:
   # Boot provisions an in-memory database, which is what tests and
   # `mvn spring-boot:run` use. The `postgres` profile (end of this file,
   # switched on by docker-compose) points at the persistent database.
-  # Either way Flyway owns the schema: V1__CibSevenSchema runs the engine
+  # Either way Flyway owns the schema: V1__Baseline runs the engine
   # jar's own create scripts for the detected database, and
   # ProcessEngineAfterFlywayDetector makes the engine wait for it.
   flyway:
@@ -148,7 +148,7 @@ camunda.bpm:
   # process's DMNs from its own service deployment).
   auto-deployment-enabled: false
   database:
-    # Flyway creates and upgrades the ACT_* tables (V1__CibSevenSchema); the
+    # Flyway creates and upgrades the ACT_* tables (V1__Baseline); the
     # engine only checks that the schema version matches its own and refuses
     # to start otherwise. `true` would create missing tables but never apply
     # an upgrade script.

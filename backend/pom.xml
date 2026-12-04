@@ -22,7 +22,7 @@
     engine (plugins + connectors only).</description>
 
   <properties>
-    <java.version>21</java.version>
+    <java.version>25</java.version>
     <logback-gelf.version>6.1.2</logback-gelf.version>
     <!-- AWS SDK v2 pinned directly (no BOM) — same rationale as before the
          move out of cib7: one artifact isn't worth the BOM resolution step. -->
@@ -155,23 +155,23 @@
   <build>
     <plugins>
       <!-- The build and the tests run on the JDK production runs (eclipse-temurin
-           21 in the Dockerfile, java-version 21 in CI). A newer local JDK still
-           compiles for 21 (java.version) but runs the tests on another JVM, so
+           25 in the Dockerfile, java-version 25 in CI). A newer local JDK still
+           compiles for 25 (java.version) but runs the tests on another JVM, so
            it is refused with a clear message instead. -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-enforcer-plugin</artifactId>
         <executions>
           <execution>
-            <id>require-jdk-21</id>
+            <id>require-jdk-25</id>
             <goals>
               <goal>enforce</goal>
             </goals>
             <configuration>
               <rules>
                 <requireJavaVersion>
-                  <version>[21,22)</version>
-                  <message>This module builds and tests on JDK 21 (as the image runs it). Set JAVA_HOME to a JDK 21.</message>
+                  <version>[25,26)</version>
+                  <message>This module builds and tests on JDK 25 (as the image runs it). Set JAVA_HOME to a JDK 25.</message>
                 </requireJavaVersion>
               </rules>
             </configuration>

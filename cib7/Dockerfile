@@ -6,7 +6,7 @@
 # which the pom adds to the jar as branding/. The tests are skipped here.
 
 # --- build stage ---------------------------------------------------------
-FROM maven:3.9.16-eclipse-temurin-21 AS build
+FROM maven:3.10.2-eclipse-temurin-25 AS build
 WORKDIR /build/cib7
 COPY frontend/public/branding/ /build/frontend/public/branding/
 COPY cib7/ .
@@ -20,7 +20,7 @@ RUN mvn -B -DskipTests clean package \
 # --- runtime stage -------------------------------------------------------
 # Pinned to a Temurin patch release; Dependabot's docker ecosystem proposes
 # the next one.
-FROM eclipse-temurin:21.0.13.1_2-jre
+FROM eclipse-temurin:25.0.5.1_2-jre
 # Runs as an unprivileged system user (docs/security.md rule 11). The jar is
 # root-owned and read-only to it; /app is its own so anything the app writes
 # next to the jar does not need root.

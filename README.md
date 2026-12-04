@@ -190,7 +190,7 @@ For the step-by-step workflow see
    │   Bearer JWT            │ │ (openregistry-webapps client)
    ▼                         │ │
   /engine-rest               │ ▼
-  /camunda/*  ─────▶  CIB seven 2.2 engine + REST + Cockpit/Tasklist/Admin
+  /camunda/*  ─────▶  CIB seven 3.0 engine + REST + Cockpit/Tasklist/Admin
    │ (nginx / Vite      (cib7/ — Spring Boot, embedded engine, Postgres;
    │  proxy)             plugins + connectors only, no business endpoints)
    │                            │
@@ -385,7 +385,7 @@ generated from the spec), read [`docs/mcp.md`](docs/mcp.md).
 ```
 openregistry/
 ├── docker-compose.yml
-├── cib7/                           CIB seven 2.2 Spring Boot engine module
+├── cib7/                           CIB seven 3.0 Spring Boot engine module
 │   │                               (engine + plugins + connectors ONLY — no
 │   │                               business endpoints; those live in backend/)
 │   ├── pom.xml
@@ -504,7 +504,7 @@ applicant).
 
 ## Run locally (without Docker)
 
-Requires **JDK 21** (the build refuses another JDK; set `JAVA_HOME`) and **Node.js 24**.
+Requires **JDK 25** (the build refuses another JDK; set `JAVA_HOME`) and **Node.js 24**.
 
 **Engine** (terminal 1):
 
@@ -591,7 +591,7 @@ What the spec must cover:
 - Large variables (PDFs, images, anything > 4 kB) are declared as `byte[]`
   in the variables table so the engine spills them to `ACT_GE_BYTEARRAY`
   — see [`docs/cib7.md` § Large process variables](docs/cib7.md#large-process-variables-bytes-typed).
-- DMN files **must** declare `historyTimeToLive` (CIB seven 2.2 hard rule).
+- DMN files **must** declare `historyTimeToLive` (CIB seven hard rule).
 
 ### 2. Generate (service-builder skill)
 
@@ -811,9 +811,9 @@ for the rationale and the corresponding `PdfHelper` bean.
 
 ## Cockpit / Tasklist / Admin webapps with Keycloak SSO
 
-The `cibseven-bpm-spring-boot-starter-webapp-4` dependency mounts the classic
+The `cibseven-bpm-spring-boot-starter-webapp` dependency mounts the classic
 CIB seven webapps at `/camunda/**`. CIB seven's security starter
-(`cibseven-bpm-spring-boot-starter-security-4`) adds a second Spring Security
+(`cibseven-bpm-spring-boot-starter-security`) adds a second Spring Security
 filter chain that drives an OAuth2 Authorization Code flow against the
 `openregistry-webapps` Keycloak client; once the user is logged in,
 `ContainerBasedAuthenticationFilter` hands the user to the engine, whose

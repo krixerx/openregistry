@@ -1,6 +1,7 @@
 package com.openregistry.engine.db;
 
 import java.sql.Connection;
+import java.sql.Statement;
 import java.util.List;
 import java.util.Locale;
 import org.flywaydb.core.api.migration.BaseJavaMigration;
@@ -10,21 +11,22 @@ import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.stereotype.Component;
 
 /**
- * Creates the CIB seven 2.2 schema by running the create scripts the engine jar ships, so Flyway
- * owns the {@code ACT_*} tables instead of the engine.
+ * The engine database's whole schema: CIB seven's {@code ACT_*} tables from the create scripts the
+ * engine jar ships, and the {@code case_number_counter} table behind {@code CaseNumberCounter}.
  *
  * <p>Why not {@code camunda.bpm.database.schema-update: true}: it only creates missing tables and
  * never applies the jar's {@code db/upgrade} scripts, so after a CIB seven upgrade on a persistent
  * database the engine would refuse to start on a version mismatch. With Flyway, an engine upgrade
- * ships as the next migration that runs the matching {@code <db>_engine_<from>_to_<to>.sql} from
- * the new jar, and the engine itself only checks the version ({@code schema-update: false}).
+ * ships as the next migration that runs the matching {@code <db>_engine_<from>_to_<to>.sql} and
+ * {@code <db>_extensions_<from>_to_<to>.sql} from the new jar, and the engine itself only checks
+ * the version ({@code schema-update: false}).
  *
  * <p>The component order is the engine's own ({@code AbstractPersistenceSession#dbSchemaUpdate});
  * every component is on in this deployment's defaults. The database type picks the script variant,
  * so tests on H2 run the same migration as Postgres.
  */
 @Component
-public class V1__CibSevenSchema extends BaseJavaMigration {
+public class V1__Baseline extends BaseJavaMigration {
 
   private static final List<String> COMPONENTS =
       List.of(
@@ -35,7 +37,7 @@ public class V1__CibSevenSchema extends BaseJavaMigration {
           "case.history",
           "decision.engine",
           "decision.history",
-          "modeler");
+          "extensions");
 
   @Override
   public void migrate(Context context) throws Exception {
@@ -50,6 +52,12 @@ public class V1__CibSevenSchema extends BaseJavaMigration {
                   + ".create."
                   + component
                   + ".sql"));
+    }
+    try (Statement statement = connection.createStatement()) {
+      statement.execute(
+          "create table case_number_counter ("
+              + " process_key varchar(255) not null primary key,"
+              + " last_value bigint not null)");
     }
   }
 

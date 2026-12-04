@@ -201,7 +201,7 @@ startup.
 the engine only checks that the schema version equals its own and refuses
 to start otherwise (`true` would create missing tables but never apply an
 upgrade). Bumping `cibseven.version` therefore means adding a
-`V<n>__CibSeven...` Java migration next to `V1__CibSevenSchema` that runs the
+`V<n>__CibSeven...` Java migration next to `V1__Baseline` that runs the
 new jar's `db/upgrade/<db>_engine_<from>_to_<to>.sql`.
 `ProcessEngineAfterFlywayDetector` (registered in `META-INF/spring.factories`)
 makes the engine wait for Flyway; without it the engine may build first.

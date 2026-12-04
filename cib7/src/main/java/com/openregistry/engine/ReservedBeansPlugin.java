@@ -1,9 +1,11 @@
 package com.openregistry.engine;
 
-import java.beans.FeatureDescriptor;
+import jakarta.el.CompositeELResolver;
+import jakarta.el.ELContext;
+import jakarta.el.ELResolver;
+import jakarta.el.PropertyNotWritableException;
 import java.util.AbstractMap;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -13,10 +15,6 @@ import org.cibseven.bpm.engine.impl.cfg.ProcessEngineConfigurationImpl;
 import org.cibseven.bpm.engine.impl.scripting.engine.Resolver;
 import org.cibseven.bpm.engine.impl.scripting.engine.ResolverFactory;
 import org.cibseven.bpm.engine.spring.SpringExpressionManager;
-import org.cibseven.bpm.impl.juel.jakarta.el.CompositeELResolver;
-import org.cibseven.bpm.impl.juel.jakarta.el.ELContext;
-import org.cibseven.bpm.impl.juel.jakarta.el.ELResolver;
-import org.cibseven.bpm.impl.juel.jakarta.el.PropertyNotWritableException;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Component;
 
@@ -167,11 +165,6 @@ public class ReservedBeansPlugin extends AbstractProcessEnginePlugin {
       }
       context.setPropertyResolved(true);
       return true;
-    }
-
-    @Override
-    public Iterator<FeatureDescriptor> getFeatureDescriptors(ELContext context, Object base) {
-      return null;
     }
 
     @Override

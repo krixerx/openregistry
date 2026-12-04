@@ -62,7 +62,7 @@ class RealmFilesTest {
   private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([^}]*)}");
   private static final Pattern SMTP_PLACEHOLDER = Pattern.compile("\\$\\{KEYCLOAK_SMTP_[A-Z_]+}");
   static final Pattern KEYCLOAK_IMAGE =
-      Pattern.compile("quay\\.io/keycloak/keycloak:(\\d+)\\.\\d+\\.\\d+");
+      Pattern.compile("quay\\.io/keycloak/keycloak:(\\d+)\\.\\d+\\.\\d+(-\\d+)?");
   static final Pattern CONFIG_CLI_IMAGE =
       Pattern.compile("adorsys/keycloak-config-cli:\\d+\\.\\d+\\.\\d+-(\\d+)\\.\\d+\\.\\d+");
 

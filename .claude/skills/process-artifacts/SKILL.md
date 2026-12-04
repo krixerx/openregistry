@@ -76,13 +76,13 @@ HTML-escaped automatically) or `${documents.text(...)}` (email body); the
 
 **BLOCKER P2.** DMN files declare `historyTimeToLive`.
 
-**DMN files must declare `historyTimeToLive`** (CIB seven 2.2 hard rule).
+**DMN files must declare `historyTimeToLive`** (CIB seven hard rule).
 
 ### P6
 
 **BLOCKER P2.** The namespace is `camunda:`, not `cib:`.
 
-**Namespace is `camunda:`, not `cib:`.** CIB seven 2.2 keeps the Camunda 7
+**Namespace is `camunda:`, not `cib:`.** CIB seven keeps the Camunda 7
 namespace.
 
 ### P7

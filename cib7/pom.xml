@@ -16,21 +16,12 @@
   <version>0.1.0</version>
   <packaging>jar</packaging>
   <name>openregistry-engine</name>
-  <description>CIB seven 2.2 process engine module for the React human-tasks POC</description>
+  <description>CIB seven 3.0 process engine module for the React human-tasks POC</description>
 
   <properties>
-    <!-- Security pins over Boot 4.1.1's managed versions, which still carry
-         fixable HIGH/CRITICAL CVEs that fail the image scan (Trivy in
-         docker-publish.yml); the same pins as backend/. Jackson 2 is still
-         used by Spin and the engine's own JSON handling; 2.21.7 is what the
-         image scan passed with on Boot 3.5. Drop each pin once a Boot release
-         manages that version or newer. -->
-    <tomcat.version>11.0.25</tomcat.version>
-    <jackson-bom.version>3.1.7</jackson-bom.version>
-    <jackson-2-bom.version>2.21.7</jackson-2-bom.version>
-    <java.version>21</java.version>
+    <java.version>25</java.version>
     <logback-gelf.version>6.1.2</logback-gelf.version>
-    <cibseven.version>2.2.0</cibseven.version>
+    <cibseven.version>3.0.0</cibseven.version>
     <!-- The Keycloak identity-provider extension. 2.2.x is its Spring
          Framework 7 line; 2.1.0 is built against Spring 6.2 and fails in the
          running engine on Spring 7 ("HttpHeaders does not implement
@@ -38,9 +29,6 @@
          Keycloak. It rides its own version property because it releases
          separately from the engine. -->
     <cibseven.keycloak.version>2.2.1</cibseven.keycloak.version>
-    <!-- DocumentRenderer asks for Configuration.VERSION_2_3_35, newer than the
-         FreeMarker the Boot BOM manages. -->
-    <freemarker.version>2.3.35</freemarker.version>
   </properties>
 
   <dependencies>
@@ -56,8 +44,8 @@
       <version>${logback-gelf.version}</version>
     </dependency>
 
-    <!-- CIB seven engine + Cockpit/Tasklist/Admin webapps, in the Spring Boot 4
-         variants (the `-4` starters, on Spring Framework 7). The webapps
+    <!-- CIB seven engine + Cockpit/Tasklist/Admin webapps, on Spring Boot 4 and
+         Spring Framework 7. The webapps
          are served from /camunda/*, behind the security starter's login.
          Despite the name, the webapp starter does NOT transitively register
          the engine REST API at /engine-rest — only the JAX-RS resource
@@ -65,7 +53,7 @@
          is what actually wires those resources into the Spring servlet. -->
     <dependency>
       <groupId>org.cibseven.bpm.springboot</groupId>
-      <artifactId>cibseven-bpm-spring-boot-starter-webapp-4</artifactId>
+      <artifactId>cibseven-bpm-spring-boot-starter-webapp</artifactId>
       <version>${cibseven.version}</version>
       <!-- cibseven-webclient-core bundles five JDBC drivers at runtime scope,
            at versions that carried the image's pgjdbc and mssql-jdbc CVEs. All
@@ -100,7 +88,7 @@
          a 404 once they pass the security filter. -->
     <dependency>
       <groupId>org.cibseven.bpm.springboot</groupId>
-      <artifactId>cibseven-bpm-spring-boot-starter-rest-4</artifactId>
+      <artifactId>cibseven-bpm-spring-boot-starter-rest</artifactId>
       <version>${cibseven.version}</version>
     </dependency>
 
@@ -189,11 +177,11 @@
          provider. -->
     <dependency>
       <groupId>org.cibseven.bpm.springboot</groupId>
-      <artifactId>cibseven-bpm-spring-boot-starter-security-4</artifactId>
+      <artifactId>cibseven-bpm-spring-boot-starter-security</artifactId>
       <version>${cibseven.version}</version>
     </dependency>
     <!-- Persistent database (the `postgres` profile) and Flyway, which owns
-         the ACT_* schema (com.openregistry.engine.db.V1__CibSevenSchema). Versions are
+         the ACT_* schema (com.openregistry.engine.db.V1__Baseline). Versions are
          managed by the Spring Boot parent. -->
     <dependency>
       <groupId>org.postgresql</groupId>
@@ -261,23 +249,23 @@
     </resources>
     <plugins>
       <!-- The build and the tests run on the JDK production runs (eclipse-temurin
-           21 in the Dockerfile, java-version 21 in CI). A newer local JDK still
-           compiles for 21 (java.version) but runs the tests on another JVM, so
+           25 in the Dockerfile, java-version 25 in CI). A newer local JDK still
+           compiles for 25 (java.version) but runs the tests on another JVM, so
            it is refused with a clear message instead. -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-enforcer-plugin</artifactId>
         <executions>
           <execution>
-            <id>require-jdk-21</id>
+            <id>require-jdk-25</id>
             <goals>
               <goal>enforce</goal>
             </goals>
             <configuration>
               <rules>
                 <requireJavaVersion>
-                  <version>[21,22)</version>
-                  <message>This module builds and tests on JDK 21 (as the image runs it). Set JAVA_HOME to a JDK 21.</message>
+                  <version>[25,26)</version>
+                  <message>This module builds and tests on JDK 25 (as the image runs it). Set JAVA_HOME to a JDK 25.</message>
                 </requireJavaVersion>
               </rules>
             </configuration>
