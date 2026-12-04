@@ -4,7 +4,7 @@
 the BPMN, the engine config, the connector wiring, or `pom.xml`; when
 investigating a startup failure or a service-task execution issue.
 
-This module is the embedded CIB seven 2.2 process engine + REST API — and
+This module is the embedded CIB seven 3.0 process engine + REST API — and
 deliberately nothing else: engine, plugins, connectors, security wiring, and
 the BPMN/DMN/FreeMarker resources. Every business REST endpoint (`/api/**` —
 public confirmation/payment links, the vehicle registry, documents) lives in
@@ -30,10 +30,10 @@ http-connector like any other external REST service.
 
 | | |
 |---|---|
-| Language | Java 21 (JDK 21 enforced by the build, `eclipse-temurin:21` in the image) |
+| Language | Java 25 (JDK 25 enforced by the build, `eclipse-temurin:25` in the image) |
 | Framework | Spring Boot 4 (Spring Framework 7, Spring Security 7) |
-| Process engine | CIB seven 2.2 (Camunda 7 fork) via `cibseven-bpm-spring-boot-starter-webapp-4` and `-rest-4`, the Boot 4 starters (REST API + Cockpit/Tasklist/Admin) |
-| Database | Postgres (`postgres` profile) in docker-compose, in-memory H2 in tests and `mvn spring-boot:run`; schema by Flyway (`db/V1__CibSevenSchema.java`) |
+| Process engine | CIB seven 3.0 (Camunda 7 fork) via `cibseven-bpm-spring-boot-starter-webapp` and `-rest`, on Spring Boot 4 (REST API + Cockpit/Tasklist/Admin) |
+| Database | Postgres (`postgres` profile) in docker-compose, in-memory H2 in tests and `mvn spring-boot:run`; schema by Flyway (`db/V1__Baseline.java`) |
 | Connectors | `cibseven-engine-plugin-connect` + `cibseven-connect-http-client` (official `http-connector`) |
 | Template engine | `cibseven-template-engines-freemarker` — renders connector payloads from `templates/*.ftl` |
 | DMN | Bundled with the engine; each service's `.dmn` files deploy in the same per-service deployment as its BPMN (`decisionRefBinding="deployment"`) |
@@ -178,7 +178,7 @@ rationale.
 document is `documents/pdf/<name>.ftlh` or
 `documents/email/<name>.ftl`. It exists because the engine's FreeMarker
 script engine builds its `Configuration` with no template loader (checked in
-the 2.2.0 jar), so a payload template cannot `<#include>` or `<#import>`;
+the 2.2.0 and 3.0.0 jars), so a payload template cannot `<#include>` or `<#import>`;
 every document used to repeat its layout and the brand inside its payload.
 The bean's own configuration loads from the classpath, so documents share
 `_brand.ftlh` and `_footer.ftl`.
@@ -447,7 +447,7 @@ camunda.bpm:
 |---|---|
 | `server.port: 8080` | Hard-coded so the SPA proxy targets are stable in both dev and Docker |
 | `camunda.bpm.auto-deployment-enabled: false` | The starter's auto-deploy would bundle every BPMN/DMN into one `SpringAutoDeployment` — a single versioning/rollback unit for ALL services. `ServiceDeployments.java` replaces it (see below) |
-| `camunda.bpm.database.schema-update: false` | Flyway creates and upgrades the `ACT_*` tables (`V1__CibSevenSchema` runs the jar's create scripts); the engine only checks the schema version. `true` would never apply an upgrade script |
+| `camunda.bpm.database.schema-update: false` | Flyway creates and upgrades the `ACT_*` tables (`V1__Baseline` runs the jar's create scripts); the engine only checks the schema version. `true` would never apply an upgrade script |
 | `spring.flyway.locations: classpath:db/migration/engine` | Keeps SQL migrations, if any are added, apart from the Java migration beans |
 | `postgres` profile: `spring.datasource.*` | `ENGINE_DB_URL` / `ENGINE_DB_USER` / `ENGINE_DB_PASSWORD`; without the profile Boot provisions in-memory H2 |
 
@@ -743,7 +743,7 @@ caller's Keycloak group membership.
 |---|---|---|
 | OIDC identity provider | Keycloak (realm `openregistry`) | `keycloak/openregistry-realm.json`, compose service |
 | Identity Provider Plugin | `org.cibseven.community.keycloak:cibseven-keycloak:2.2.1` | declared in `pom.xml`; activated by `KeycloakIdentityProvider.java` |
-| JWT validation | `cibseven-bpm-spring-boot-starter-security-4`'s engine-rest chain (OAuth2 resource server); Boot builds the decoder from `spring.security.oauth2.resourceserver.jwt.*` | `pom.xml`, `application.yaml` |
+| JWT validation | `cibseven-bpm-spring-boot-starter-security`'s engine-rest chain (OAuth2 resource server); Boot builds the decoder from `spring.security.oauth2.resourceserver.jwt.*` | `pom.xml`, `application.yaml` |
 | Audience pin | `audiences: [openregistry-rest-api]` (rejects tokens without it in `aud`, or with no `aud` at all) | `application.yaml` |
 | Engine user | `principal-claim-name: preferred_username`: the token's login name, not its UUID `sub`; a token without it gets 401 | `application.yaml` |
 | Engine identity binding | The starter's `ProcessEngineAuthenticationFilter` with `OAuth2AuthenticationProvider` (sets `IdentityService.setAuthentication` per request, groups looked up through the Keycloak plugin) | security starter |
@@ -757,7 +757,7 @@ caller's Keycloak group membership.
 | BPMN gating | `camunda:assignee="${initiator}"` on the applicant task, `camunda:candidateGroups="civil-servant"` on the review task | all BPMNs |
 
 Spring Security comes from CIB seven's own security starter
-(`cibseven-bpm-spring-boot-starter-security-4`), configured only through
+(`cibseven-bpm-spring-boot-starter-security`), configured only through
 `application.yaml`: the `/engine-rest` resource server and the webapps'
 OAuth2 login. Its token-based identity provider is switched off
 (`camunda.bpm.oauth2.identity-provider.enabled: false`), so the Keycloak
@@ -827,13 +827,13 @@ silently.
 
 ## Maven and JDK
 
-### JDK 21
+### JDK 25
 
-CIB seven + Spring Boot 4 build on **JDK 21** (the minimum is 17, but the
-project targets 21 to match CIB seven's own published Docker images). The
-default `java` on the developer's PATH may be JDK 11 — set `JAVA_HOME` to a
-JDK 21 before running Maven. The Docker build uses an `eclipse-temurin:21` base
-image so it does not depend on the host JDK.
+CIB seven 3.0 + Spring Boot 4 build and run on **JDK 25**, the newest Java
+CIB seven 3.0 supports (17, 21 and 25; the minimum is 17). The poms refuse any
+other JDK, so set `JAVA_HOME` to a JDK 25 before running Maven. The Docker
+build uses an `eclipse-temurin:25` base image so it does not depend on the host
+JDK.
 
 ### Dependencies
 
@@ -868,7 +868,7 @@ URLs become `http://localhost:3000/engine-rest` and
 `http://localhost:3000/camunda`. `server.forward-headers-strategy:
 framework` honors X-Forwarded-* so the OAuth2 redirect URI the engine
 generates uses the public host. The webapp starter
-(`cibseven-bpm-spring-boot-starter-webapp-4`) transitively brings the REST
+(`cibseven-bpm-spring-boot-starter-webapp`) transitively brings the REST
 starter.
 
 ### Webapp SSO

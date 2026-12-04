@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-OpenRegistry (POC): a CIB seven 2.2 process engine that runs
+OpenRegistry (POC): a CIB seven 3.0 process engine that runs
 BPMN e-government services, a React SPA that renders each human task, a business
 backend, an integration service (Patchbay), a Flutter applicant app and an MCP sidecar. Auth is
 Keycloak OIDC throughout; the same deployment is also driveable over MCP.
@@ -72,8 +72,8 @@ cd e2e && npm install && npx playwright install chromium && npm test
 
 `npm run typecheck` is the cheapest correctness check after a TypeScript change.
 Node 24 for `frontend` (npm 10 crashes resolving vitest 4's peers, so write
-locks with npm 11), Node 24 for `mcp`, JDK 21 for both Java
-modules (enforced: the poms refuse another JDK, so point `JAVA_HOME` at a JDK 21).
+locks with npm 11), Node 24 for `mcp`, JDK 25 for both Java
+modules (enforced: the poms refuse another JDK, so point `JAVA_HOME` at a JDK 25).
 
 Only the checks of the service files (tagged `pack`):
 
@@ -99,7 +99,7 @@ browser ──OIDC PKCE──▶ Keycloak (:8180, realm openregistry)
    ├─ /                → frontend/ (React SPA; nginx in Docker, Vite in dev)
    ├─ /mobile          → mobile/ (Flutter web applicant app)
    ├─ /engine-rest,
-   │  /camunda/*       → cib7/ (Spring Boot 4 + CIB seven 2.2 engine, Postgres)
+   │  /camunda/*       → cib7/ (Spring Boot 4 + CIB seven 3.0 engine, Postgres)
    ├─ /api/*           → backend/ (Spring Boot 4 business microservice, Postgres)
    └─ /mcp             → mcp/ (stateless Bearer-proxy MCP sidecar, 16 tools)
 
@@ -163,7 +163,7 @@ container, a database and login role each: `cib7`, `backend`, `keycloak`,
 created if missing by `postgres/init/01-databases.sh` on a fresh volume and by
 the `postgres-setup` one-shot on every `up`; volume `postgres-data`). Flyway
 owns the two Java schemas, Keycloak its own: the engine's `ACT_*` tables
-through `V1__CibSevenSchema`, which runs the CIB seven jar's own create
+through `V1__Baseline`, which runs the CIB seven jar's own create
 scripts, and the backend's through `db/migration/V*__*.sql`, with Hibernate
 only validating. Tests and `mvn spring-boot:run` use in-memory H2 through the
 same migrations. `docker compose down -v` wipes the data.
@@ -264,6 +264,7 @@ Lessons that apply to one area live in its skill in `.claude/skills/`, each with
 - The realm's `frontendUrl` outranks every `KC_HOSTNAME*` setting, and the v1 hostname options are ignored. See `deployment-conventions` D9.
 - The realm file is applied by `keycloak-config` on every `up`, the users file only when the realm is created; `deploy/keycloak/` copies stay identical. See `deployment-conventions` D10.
 - The realm export holds only placeholders, written `${VAR}`, never `${env.VAR}`. See `deployment-conventions` D8.
+- A client calling the Keycloak Admin REST API needs the `kc-admin-api` client scope (Keycloak 26.8+). See `deployment-conventions` D16.
 - nginx upstreams are variables, and `index.html` is never cached. See `deployment-conventions` D1, D2.
 - Service texts live in `frontend/public/content/locales`, in every language of `catalog.json`; core texts live in `frontend/src/i18n/locales`, in `en`, `ar` and `es`. See `frontend-conventions` F6.
 - Styling is plain CSS on tokens, with no component library. See `frontend-conventions` F4.

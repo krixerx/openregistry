@@ -99,7 +99,7 @@ above, it needs a proposal after all.
 A pull request does not change the major version of a framework, runtime or
 platform component. They stay at the versions on `main`:
 
-- runtimes: JDK 21, Node 24 and the base images built on them;
+- runtimes: JDK 25, Node 24 and the base images built on them;
 - frameworks: Spring Boot, CIB seven, React and React DOM, MUI, Vite,
   TypeScript, ESLint;
 - platform services: Keycloak, PostgreSQL, Patchbay, Gotenberg, RustFS,

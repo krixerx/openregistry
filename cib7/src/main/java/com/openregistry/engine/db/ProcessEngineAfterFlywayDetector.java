@@ -8,9 +8,8 @@ import org.springframework.boot.sql.init.dependency.AbstractBeansOfTypeDependsOn
 /**
  * Makes the process engine wait for Flyway. Spring Boot orders JPA and JDBC template beans after
  * database initialization by itself, but knows nothing about the CIB seven engine, which reads its
- * schema version while it builds. Without this, the engine could start before {@link
- * V1__CibSevenSchema} ran and fail on missing tables. Registered in {@code
- * META-INF/spring.factories}.
+ * schema version while it builds. Without this, the engine could start before {@link V1__Baseline}
+ * ran and fail on missing tables. Registered in {@code META-INF/spring.factories}.
  */
 public class ProcessEngineAfterFlywayDetector
     extends AbstractBeansOfTypeDependsOnDatabaseInitializationDetector {

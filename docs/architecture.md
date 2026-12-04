@@ -29,7 +29,7 @@ module that reads them (BPMN and documents in `cib7/`, registries, consent
 and fees in `backend/`, form definitions and texts in `frontend/public/content/`),
 listed with their formats in [`service-files.md`](service-files.md).
 
-**Module split.** `cib7/` is a *clean engine*: CIB seven 2.2 + plugins +
+**Module split.** `cib7/` is a *clean engine*: CIB seven 3.0 + plugins +
 connectors + BPMN/DMN/FreeMarker resources, no business endpoints. Every
 `/api/**` surface (public owner-confirmation / founder-signature / payment
 links, the registry module, document storage) lives in `backend/`,
@@ -46,7 +46,7 @@ stand-ins for systems a real deployment swaps out.
   Browser (React SPA) ──OIDC login──▶ Keycloak
    │  (PKCE)
    │  Bearer JWT
-   ├─ /engine-rest ───▶  CIB seven 2.2 engine + REST API     (cib7/, Postgres)
+   ├─ /engine-rest ───▶  CIB seven 3.0 engine + REST API     (cib7/, Postgres)
    │                     │
    │                     ├─ ${patchbayBaseUrl}/api/v1/integrations/<slug>  (X-API-Key)
    │                     │     ▼
@@ -158,15 +158,15 @@ The runtime pieces:
 | Ingress (prod compose) | Traefik v3.4 | `docker-compose.yml` (`traefik` service) | Single public front door on `:3000`; path-routes `/engine-rest`, `/camunda`, `/oauth2`, `/login`, `/logout` → cib7; `/api` → backend; `/mcp`, `/.well-known/oauth-protected-resource` → mcp; everything else → frontend. The engine, backend, MCP, frontend, and Mailpit are network-internal — only Traefik, Keycloak, and RustFS publish host ports. |
 | HTTP server (prod) | nginx | `frontend/nginx.conf` | Serves the built SPA: `index.html` and `env.js` `no-store`, hashed `/assets/` cacheable for a year and a 404 when missing, everything else falls back to `index.html`. In single-machine mode it also proxies the same-origin paths (`/api`, `/engine-rest`, `/camunda`, `/mcp`, `/mobile`); upstreams are variables resolved per request through Docker's DNS, so a recreated container is found again. Behind Traefik those paths are routed directly. |
 | Dev server | Vite | `frontend/vite.config.ts` | Serves SPA in dev, proxies `/engine-rest` to `localhost:8080`. (Vite-dev does not use Traefik; the engine still binds 8080 when run via `mvn spring-boot:run`.) |
-| Engine app | Spring Boot 4, CIB seven 2.2 `-4` starters | `cib7/` | Embedded engine + REST API; no business endpoints |
+| Engine app | Spring Boot 4, CIB seven 3.0 starters | `cib7/` | Embedded engine + REST API; no business endpoints |
 | Business microservice | Spring Boot 4 (webmvc + data-jpa + security) | `backend/` | All `/api/**`: public confirmation/payment links, vehicle registry, documents (JPA `Document` metadata + S3 presigner), case cards (JPA `CaseCard`, one prose status summary per case re-posted by BPMN "Index case" milestone tasks; keyword/filter retrieval for the `search_cases` MCP tool — the AI client does the semantic matching, no embeddings); engine access via `/engine-rest` with the `openregistry-business` service account |
 | Object storage | RustFS (S3-compatible) | compose service | Applicant uploads + generated PDFs under `process/{piId}/…`; presigned URLs minted by the backend |
-| Process engine | CIB seven 2.2 (Camunda 7 fork) | starter dep | Executes BPMN, exposes `/engine-rest` |
+| Process engine | CIB seven 3.0 (Camunda 7 fork) | starter dep | Executes BPMN, exposes `/engine-rest` |
 | Connect plugin | `cibseven-engine-plugin-connect` | registered by the CIB seven Spring Boot starter | Enables `<camunda:connector>` service tasks |
 | Connector | `cibseven-connect-http-client` (official `http-connector`) | declared in `cib7/pom.xml` | HTTP request via Apache HttpClient 5; response body parsed inline with Spin. Every call targets `${patchbayBaseUrl}/api/v1/integrations/<slug>` or `${backendBaseUrl}/api/...`; `OutboundCredentialsInterceptor` adds `X-API-Key` or `X-Internal-Token` by destination and strips both everywhere else |
 | Integration service | Patchbay (`krixerx/patchbay`, pinned) | `patchbay/` (Dockerfile, `packages/`) | Maps the platform's `mail-send` and `pdf-render` payloads to Mailpit and the pdf-renderer |
 | Identity provider plugin | `cibseven-keycloak` 2.2.1 | wired in `com/openregistry/engine/keycloak/KeycloakIdentityProvider.java` | `ReadOnlyIdentityProvider`: engine reads users/groups from Keycloak |
-| REST API and webapp security | `cibseven-bpm-spring-boot-starter-security-4` (OAuth2 resource server and client) | `cib7/pom.xml`, `application.yaml`; `keycloak/EngineRestSecurityConfig.java` closes the engine's anonymous whitelist | Validates Bearer JWTs on `/engine-rest` and pushes the user into `IdentityService` per request; Authorization Code login for `/camunda` |
+| REST API and webapp security | `cibseven-bpm-spring-boot-starter-security` (OAuth2 resource server and client) | `cib7/pom.xml`, `application.yaml`; `keycloak/EngineRestSecurityConfig.java` closes the engine's anonymous whitelist | Validates Bearer JWTs on `/engine-rest` and pushes the user into `IdentityService` per request; Authorization Code login for `/camunda` |
 | Engine authorization bootstrap | `com/openregistry/engine/AuthorizationBootstrap.java` | local | The only group-level engine grants: applicants list and start services, civil servants read every case and retry jobs. Per-case access comes from `authorization/InitiatorAuthorizationListener.java` and the engine's default task authorizations (admins are handled by the plugin's `administratorGroupName`) |
 | Identity provider | Keycloak 26 | `keycloak/openregistry-realm.json` + compose services `keycloak` and `keycloak-config` | OIDC; state in the `keycloak` database; realm `openregistry`, applied from the realm file on every `up`, seeded once with two users: `bart` / `bart` (applicant — PartA) and `homer` / `homer` (civil servant + admin — PartB) |
 | Database | PostgreSQL 17 | `postgres` compose service, `postgres` Spring profile, Flyway | Engine (database `cib7`), backend (database `backend`) and Keycloak (database `keycloak`) state on the `postgres-data` volume, created by `postgres-setup`; in-memory H2 in the Java modules' tests |
@@ -484,10 +484,10 @@ URL), `KEYCLOAK_URL` (engine + backend, internal URL), and
   as in tests and `mvn spring-boot:run`, both modules run in-memory H2 through
   the same migrations.
 - **Flyway owns both schemas.** The engine's `ACT_*` tables come from
-  `com.openregistry.engine.db.V1__CibSevenSchema`, which runs the create scripts the CIB
+  `com.openregistry.engine.db.V1__Baseline`, which runs the create scripts the CIB
   seven jar ships for the detected database; `camunda.bpm.database.schema-update`
   is `false`, so the engine only checks the version. A CIB seven upgrade adds a
-  migration that runs the jar's `db/upgrade` script. The backend's tables come
+  migration that runs the jar's `db/upgrade` scripts. The backend's tables come
   from `backend/src/main/resources/db/migration/V*__*.sql`, and Hibernate only
   validates them (`ddl-auto: validate`).
 - **What survives.** Process instances, tasks, history, deployments, document
@@ -566,7 +566,7 @@ End-to-end Keycloak authentication, authorization, and a single seeded user:
   `frontend/src/api/camundaClient.ts` carries `Authorization: Bearer <jwt>`.
   `keycloak-js` refreshes the access token if it expires within 30 seconds.
 - **JWT validation.** CIB seven's security starter
-  (`cibseven-bpm-spring-boot-starter-security-4`) makes `/engine-rest` an
+  (`cibseven-bpm-spring-boot-starter-security`) makes `/engine-rest` an
   OAuth2 resource server against Keycloak's JWKS; signature, expiry, issuer,
   and the `openregistry-rest-api` audience are all checked. Anonymous calls get 401;
   the engine's own anonymous whitelist (`/identity/verify` and friends) is

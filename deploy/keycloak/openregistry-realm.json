@@ -273,6 +273,7 @@
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": true,
+      "defaultClientScopes": ["openregistry-claims", "kc-admin-api"],
       "attributes": {
         "use.refresh.tokens": "false"
       }

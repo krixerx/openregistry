@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Hands out the next case number counter value per process definition key from the engine
- * database's {@code case_number_counter} table ({@code V2__CaseNumberCounter}).
+ * database's {@code case_number_counter} table ({@code V1__Baseline}).
  *
  * <p>Each call runs in its own short transaction on its own connection, not in the engine's: the
  * row lock on the counter is held only for the increment, so parallel starts of one process

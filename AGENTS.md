@@ -1,6 +1,6 @@
 # AGENTS.md: OpenRegistry (openregistry)
 
-OpenRegistry runs BPMN e-government services on a CIB seven 2.2 process engine, with a React SPA for each human task, a business backend, an integration service (Patchbay), a Flutter applicant app and an MCP sidecar. Auth is Keycloak OIDC throughout. `CLAUDE.md` is the full guide; this file is the short version for other coding agents.
+OpenRegistry runs BPMN e-government services on a CIB seven 3.0 process engine, with a React SPA for each human task, a business backend, an integration service (Patchbay), a Flutter applicant app and an MCP sidecar. Auth is Keycloak OIDC throughout. `CLAUDE.md` is the full guide; this file is the short version for other coding agents.
 
 ## Quick start
 
@@ -21,7 +21,7 @@ cd mcp && npm run dev                # MCP sidecar
 
 ## Quality gates
 
-Run from the repo root so `.mvn/jvm.config` applies. JDK 21 (the poms refuse another), Node 24 with npm 11.
+Run from the repo root so `.mvn/jvm.config` applies. JDK 25 (the poms refuse another), Node 24 with npm 11.
 ```bash
 mvn -B -f cib7/pom.xml verify          # spotless:check + tests
 mvn -B -f backend/pom.xml verify
