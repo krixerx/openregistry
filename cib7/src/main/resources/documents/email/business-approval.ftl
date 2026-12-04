@@ -48,6 +48,6 @@ Once payment is received, the B-card extract will be available in the My
 processes page in the SPA.
 
 Tervitustega,
-Äriregister POC
+Äriregister
 
 <#include "/email/_footer.ftl">

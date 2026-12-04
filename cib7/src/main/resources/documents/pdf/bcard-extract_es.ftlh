@@ -64,7 +64,7 @@
     </ul>
 
     <div class="stamp">
-      <div>Emitido por: <span class="ref">Äriregister POC</span></div>
+      <div>Emitido por: <span class="ref">Äriregister</span></div>
       <div>Instancia del proceso: <span class="ref">${reference}</span></div>
     </div>
   </div>

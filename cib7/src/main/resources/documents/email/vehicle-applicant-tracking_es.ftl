@@ -19,6 +19,6 @@ todas las firmas de cotitulares, cualquier titular puede hacer clic en
 “Enviar para su trámite” en esa página.
 
 Atentamente,
-Transpordiamet POC
+Transpordiamet
 
 <#include "/email/_footer.ftl">

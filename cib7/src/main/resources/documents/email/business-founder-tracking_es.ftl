@@ -18,6 +18,6 @@ cofundadoras hayan firmado, cualquier persona fundadora puede hacer clic en
 “Enviar al registro” en esa página.
 
 Atentamente,
-Äriregister POC
+Äriregister
 
 <#include "/email/_footer.ftl">

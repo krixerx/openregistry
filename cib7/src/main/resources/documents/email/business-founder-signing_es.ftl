@@ -23,6 +23,6 @@ persona fundadora puede hacer clic en “Enviar al registro” en la página de
 firma para remitir el trámite al Registro Mercantil.
 
 Atentamente,
-Äriregister POC
+Äriregister
 
 <#include "/email/_footer.ftl">

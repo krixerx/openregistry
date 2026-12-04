@@ -765,7 +765,7 @@ the template `reviewer-reminder-email.json.ftl`:
 
 ```ftl
 {
-  "from": { "email": "process@openregistry.local", "name": "Transpordiamet POC" },
+  "from": { "email": "process@openregistry.local", "name": "Transpordiamet" },
   "to": [ { "email": "civil-servant@openregistry.local", "name": "Transport Authority officer" } ],
   "subject": "Reminder: vehicle registration awaiting review",
   "text": "${documents.text("vehicle-reviewer-reminder", execution)?json_string}"

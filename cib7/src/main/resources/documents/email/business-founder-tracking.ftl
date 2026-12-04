@@ -19,6 +19,6 @@ Your own signature is recorded automatically. Once every co-founder has
 signed, any founder can click "Submit to register" on the page above.
 
 Tervitustega,
-Äriregister POC
+Äriregister
 
 <#include "/email/_footer.ftl">

@@ -27,6 +27,6 @@ Pague la tarifa estatal aquí:
 ${payUrl}
 
 Atentamente,
-Transpordiamet POC
+Transpordiamet
 
 <#include "/email/_footer.ftl">

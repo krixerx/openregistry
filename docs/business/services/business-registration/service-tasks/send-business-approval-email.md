@@ -60,7 +60,7 @@ payload-template: business-approval-email.json.ftl
 -->
 <#assign fullName = (applicantFirstName!"") + " " + (applicantLastName!"")>
 {
-  "from":    { "email": "process@openregistry.local", "name": "Äriregister POC" },
+  "from":    { "email": "process@openregistry.local", "name": "Äriregister" },
   "to":      [ { "email": "${(applicantEmail!"")?json_string}", "name": "${fullName?json_string}" } ],
   "subject": "${documents.text("business-approval-subject", execution)?json_string}",
   "text":    "${documents.text("business-approval", execution)?json_string}",

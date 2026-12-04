@@ -15,6 +15,6 @@ sus datos de constitución. El motivo de la devolución aparecerá en la parte
 superior del formulario.
 
 Atentamente,
-Äriregister POC
+Äriregister
 
 <#include "/email/_footer.ftl">

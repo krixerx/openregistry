@@ -22,6 +22,6 @@ to Transport Authority" on the confirmation page to forward the case for
 review.
 
 Thanks,
-Transpordiamet POC
+Transpordiamet
 
 <#include "/email/_footer.ftl">

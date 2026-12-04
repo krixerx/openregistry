@@ -12,6 +12,6 @@ Reason: ${sendBackReason!""}
 Open the My processes page in the portal and resubmit when ready.
 
 Thanks,
-Transpordiamet POC
+Transpordiamet
 
 <#include "/email/_footer.ftl">

@@ -11,11 +11,11 @@
   },
   "issuers": {
     "business-register": {
-      "name": "Äriregister POC",
+      "name": "Äriregister",
       "sub": "Registro Mercantil de Estonia"
     },
     "transport-authority": {
-      "name": "Transpordiamet POC",
+      "name": "Transpordiamet",
       "sub": "Autoridad de Transporte de Estonia"
     }
   },

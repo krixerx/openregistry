@@ -68,7 +68,7 @@
     </ul>
 
     <div class="stamp">
-      <div>Issued by: <span class="ref">Äriregister POC</span></div>
+      <div>Issued by: <span class="ref">Äriregister</span></div>
       <div>Process instance: <span class="ref">${reference}</span></div>
     </div>
   </div>

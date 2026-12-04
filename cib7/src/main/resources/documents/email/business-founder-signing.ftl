@@ -23,6 +23,6 @@ you provide. Once every co-founder has signed, any founder can click
 Business Register.
 
 Tervitustega,
-Äriregister POC
+Äriregister
 
 <#include "/email/_footer.ftl">

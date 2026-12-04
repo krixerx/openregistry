@@ -23,7 +23,7 @@
 <#assign ownerName = owner.prop("name").stringValue()>
 <#assign ownerEmail = owner.prop("email").stringValue()>
 {
-  "from": { "email": "process@openregistry.local", "name": "Transpordiamet POC" },
+  "from": { "email": "process@openregistry.local", "name": "Transpordiamet" },
   "to": [ { "email": "${ownerEmail?json_string}", "name": "${ownerName?json_string}" } ],
   "subject": "${documents.text("vehicle-owner-signing-subject", execution)?json_string}",
   "text": "${documents.text("vehicle-owner-signing", execution)?json_string}"

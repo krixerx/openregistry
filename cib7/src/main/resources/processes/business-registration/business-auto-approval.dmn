@@ -26,7 +26,7 @@
       autoDecision  (string)  — "approve" auto-completes the process,
                                 "review"  routes to the Business Register task
 
-    Policy summary (matches Äriregister POC framing):
+    Policy summary (matches Äriregister framing):
 
       DEMO MODE                        → review (Rule_DemoAlwaysReview matches
                                          every case; delete it to restore

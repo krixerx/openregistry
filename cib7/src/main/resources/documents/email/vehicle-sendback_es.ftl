@@ -13,6 +13,6 @@ Abra la página “Mis trámites” del portal y vuelva a presentarlo cuando
 tenga todo listo.
 
 Atentamente,
-Transpordiamet POC
+Transpordiamet
 
 <#include "/email/_footer.ftl">

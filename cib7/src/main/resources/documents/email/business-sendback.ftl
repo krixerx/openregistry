@@ -16,6 +16,6 @@ update your founding details. The reviewer's reason will be shown at the
 top of the form.
 
 Tervitustega,
-Äriregister POC
+Äriregister
 
 <#include "/email/_footer.ftl">

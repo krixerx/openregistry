@@ -11,7 +11,7 @@
 <#assign fullName = (firstName!"") + " " + (lastName!"")>
 <#assign toEmail = ((applicantEmail!"")?contains("@"))?then(applicantEmail, (initiator!"applicant") + "@openregistry.local")>
 {
-  "from": { "email": "process@openregistry.local", "name": "Transpordiamet POC" },
+  "from": { "email": "process@openregistry.local", "name": "Transpordiamet" },
   "to": [ { "email": "${toEmail?json_string}", "name": "${fullName?json_string}" } ],
   "subject": "${documents.text("vehicle-sendback-subject", execution)?json_string}",
   "text": "${documents.text("vehicle-sendback", execution)?json_string}"

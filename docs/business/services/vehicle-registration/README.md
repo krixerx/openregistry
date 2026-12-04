@@ -21,7 +21,7 @@ into the pack's `frontend/catalog.json` and `frontend/locales/<lang>/catalog.jso
 | Category | `travel` |
 | Summary | en: Register a vehicle from the national catalog. · ar: سجّل مركبة من الدليل الوطني. · es: Registre un vehículo del catálogo nacional. |
 | Fee name | en: Vehicle registration state fee · ar: الرسوم الحكومية لتسجيل المركبة · es: Tarifa estatal de registro del vehículo |
-| Issuer | `transport-authority`, tone `primary`: name Transpordiamet POC (every language); sub en: Estonian Transport Authority · ar: هيئة النقل الإستونية · es: Autoridad de Transporte de Estonia |
+| Issuer | `transport-authority`, tone `primary`: name Transpordiamet (every language); sub en: Estonian Transport Authority · ar: هيئة النقل الإستونية · es: Autoridad de Transporte de Estonia |
 
 Display names (process, task and activity `name=` in the BPMN) are
 translated in the pack's `names` namespace; see the service-builder

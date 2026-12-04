@@ -53,7 +53,7 @@ payload-template: founder-signing-email.json.ftl
 <#assign founderName = founder.prop("name").stringValue()>
 <#assign founderEmail = founder.prop("email").stringValue()>
 {
-  "from": { "email": "process@openregistry.local", "name": "Äriregister POC" },
+  "from": { "email": "process@openregistry.local", "name": "Äriregister" },
   "to": [ { "email": "${founderEmail?json_string}", "name": "${founderName?json_string}" } ],
   "subject": "${documents.text("business-founder-signing-subject", execution)?json_string}",
   "text": "${documents.text("business-founder-signing", execution)?json_string}"

@@ -50,6 +50,6 @@
   </div>
 
   <div class="footer">
-    Documento generado automáticamente. Documento de prueba de concepto (POC): no requiere firma. Instancia del proceso: ${reference}.
+    Documento generado automáticamente: no requiere firma. Instancia del proceso: ${reference}.
   </div>
 </@b.page>

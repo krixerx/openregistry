@@ -42,7 +42,7 @@ payload-template: business-sendback-email.json.ftl
 -->
 <#assign toEmail = ((applicantEmail!"")?contains("@"))?then(applicantEmail, (initiator!"applicant") + "@openregistry.local")>
 {
-  "from":    { "email": "process@openregistry.local", "name": "Äriregister POC" },
+  "from":    { "email": "process@openregistry.local", "name": "Äriregister" },
   "to":      [ { "email": "${toEmail?json_string}" } ],
   "subject": "${documents.text("business-sendback-subject", execution)?json_string}",
   "text":    "${documents.text("business-sendback", execution)?json_string}"

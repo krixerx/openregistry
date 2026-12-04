@@ -20,6 +20,6 @@ signed, any owner can click "Send to Transport Authority" on the page
 above.
 
 Thanks,
-Transpordiamet POC
+Transpordiamet
 
 <#include "/email/_footer.ftl">

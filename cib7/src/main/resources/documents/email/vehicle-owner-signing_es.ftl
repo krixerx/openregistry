@@ -21,6 +21,6 @@ cualquier titular puede hacer clic en “Enviar para su trámite” en la págin
 de confirmación para remitir el trámite a revisión.
 
 Atentamente,
-Transpordiamet POC
+Transpordiamet
 
 <#include "/email/_footer.ftl">

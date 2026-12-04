@@ -30,7 +30,7 @@
 -->
 <#assign fullName = (firstName!"") + " " + (lastName!"")>
 {
-  "from": { "email": "process@openregistry.local", "name": "Transpordiamet POC" },
+  "from": { "email": "process@openregistry.local", "name": "Transpordiamet" },
   "to": [ { "email": "${(applicantEmail!"")?json_string}", "name": "${fullName?json_string}" } ],
   "subject": "${documents.text("vehicle-approval-subject", execution)?json_string}",
   "text": "${documents.text("vehicle-approval", execution)?json_string}",

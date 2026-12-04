@@ -28,6 +28,6 @@ Pay the state fee here:
 ${payUrl}
 
 Thanks,
-Transpordiamet POC
+Transpordiamet
 
 <#include "/email/_footer.ftl">

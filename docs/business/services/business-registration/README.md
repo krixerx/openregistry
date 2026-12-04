@@ -22,7 +22,7 @@ into the pack's `frontend/catalog.json` and `frontend/locales/<lang>/catalog.jso
 | Category | `business` |
 | Summary | en: Found a limited company and enter it in the registry. · ar: أسّس شركة ذات مسؤولية محدودة وسجّلها في السجل التجاري. · es: Constituya una sociedad de responsabilidad limitada e inscríbala en el registro. |
 | Fee name | en: OÜ registration state fee · ar: الرسوم الحكومية لتسجيل الشركة (OÜ) · es: Tarifa estatal de registro de la OÜ |
-| Issuer | `business-register`, tone `ok`: name Äriregister POC (every language); sub en: Estonian Business Register · ar: السجل التجاري الإستوني · es: Registro Mercantil de Estonia |
+| Issuer | `business-register`, tone `ok`: name Äriregister (every language); sub en: Estonian Business Register · ar: السجل التجاري الإستوني · es: Registro Mercantil de Estonia |
 
 Display names (process, task and activity `name=` in the BPMN) are
 translated in the pack's `names` namespace; see the service-builder

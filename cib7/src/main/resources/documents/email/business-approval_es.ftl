@@ -47,6 +47,6 @@ Cuando se reciba el pago, el extracto de la tarjeta B estará disponible en
 la página “Mis trámites” del portal.
 
 Atentamente,
-Äriregister POC
+Äriregister
 
 <#include "/email/_footer.ftl">

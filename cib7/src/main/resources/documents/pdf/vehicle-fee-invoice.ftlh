@@ -64,6 +64,6 @@
   </div>
 
   <div class="footer">
-    Auto-generated. POC document &mdash; no signature required. Process instance: ${reference}.
+    Auto-generated document &mdash; no signature required. Process instance: ${reference}.
   </div>
 </@b.page>

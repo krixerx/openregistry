@@ -24,7 +24,7 @@
       autoDecision (string) — "approve" auto-completes the process,
                               "review"  routes to the Transport Authority task
 
-    Policy summary (matches Transpordiamet POC framing):
+    Policy summary (matches Transpordiamet framing):
 
       Underage owner       → review  (Transport Authority validates ID flow)
       Luxury (≥ €50k)      → review  (high-value always reviewed)
