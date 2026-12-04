@@ -1,0 +1,408 @@
+{
+  "realm": "openregistry",
+  "enabled": true,
+  "displayName": "CIB seven POC",
+  "loginTheme": "openregistry",
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "en",
+    "ar",
+    "es"
+  ],
+  "defaultLocale": "en",
+  "sslRequired": "none",
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": false,
+  "rememberMe": true,
+  "verifyEmail": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "defaultDefaultClientScopes": [
+    "openregistry-claims"
+  ],
+  "defaultGroups": [
+    "/applicant"
+  ],
+  "smtpServer": {
+    "host": "${KEYCLOAK_SMTP_HOST}",
+    "port": "${KEYCLOAK_SMTP_PORT}",
+    "from": "${KEYCLOAK_SMTP_FROM}",
+    "fromDisplayName": "${KEYCLOAK_SMTP_FROM_NAME}",
+    "replyTo": "",
+    "ssl": "${KEYCLOAK_SMTP_SSL}",
+    "starttls": "${KEYCLOAK_SMTP_STARTTLS}",
+    "auth": "${KEYCLOAK_SMTP_AUTH}",
+    "user": "${KEYCLOAK_SMTP_USER}",
+    "password": "${KEYCLOAK_SMTP_PASSWORD}"
+  },
+  "attributes": {
+    "frontendUrl": "${PUBLIC_KEYCLOAK_URL}"
+  },
+  "roles": {
+    "realm": [
+      {
+        "name": "applicant",
+        "description": "End user who starts processes and fills applicant forms (PartA)"
+      },
+      {
+        "name": "civil-servant",
+        "description": "Back-office reviewer who completes civil-servant tasks (PartB)"
+      },
+      {
+        "name": "openregistry-admin",
+        "description": "Engine administrators (mapped to CIB seven admin authorizations)"
+      },
+      {
+        "name": "statistics-viewer",
+        "description": "May open the process statistics page (all of PartB through the civil-servant group)"
+      },
+      {
+        "name": "offline_access",
+        "description": "May hold an offline refresh token; Claude connectors request one, and without this role the code exchange fails with not_allowed"
+      }
+    ]
+  },
+  "groups": [
+    {
+      "name": "applicant",
+      "path": "/applicant",
+      "realmRoles": [
+        "applicant",
+        "offline_access"
+      ]
+    },
+    {
+      "name": "civil-servant",
+      "path": "/civil-servant",
+      "realmRoles": [
+        "civil-servant",
+        "statistics-viewer",
+        "offline_access"
+      ]
+    },
+    {
+      "name": "openregistry-admin",
+      "path": "/openregistry-admin",
+      "realmRoles": [
+        "openregistry-admin",
+        "offline_access"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-openregistry-backend",
+      "enabled": true,
+      "serviceAccountClientId": "openregistry-backend",
+      "clientRoles": {
+        "realm-management": [
+          "query-users",
+          "view-users",
+          "query-groups",
+          "query-clients",
+          "view-clients",
+          "manage-users"
+        ]
+      }
+    },
+    {
+      "username": "service-account-openregistry-business",
+      "enabled": true,
+      "serviceAccountClientId": "openregistry-business",
+      "groups": [
+        "/openregistry-admin"
+      ],
+      "realmRoles": [
+        "openregistry-admin"
+      ]
+    }
+  ],
+  "clientScopes": [
+    {
+      "name": "openregistry-claims",
+      "description": "preferred_username + realm_access.roles. Replaces the built-in profile/roles scopes which Keycloak does NOT auto-create on realm import — anything not listed here does not exist.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "false",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "preferred-username",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "username",
+            "claim.name": "preferred_username",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "realm-roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "realm_access.roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "openregistry-rest-api-audience",
+      "description": "Adds openregistry-rest-api to the access-token aud claim. Assign as a default scope on any client that needs to call /engine-rest. Reusable across openregistry-mcp and any future admin/ops clients so the audience mapper lives in exactly one place.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "false",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience-openregistry-rest-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "openregistry-rest-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "openregistry-mobile",
+      "name": "CIB seven Flutter applicant app",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3001/*",
+        "http://localhost:3000/mobile/*",
+        "${PUBLIC_FRONTEND_URL}/mobile/*"
+      ],
+      "webOrigins": [
+        "http://localhost:3001",
+        "http://localhost:3000",
+        "${PUBLIC_FRONTEND_URL}"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3001/*##http://localhost:3000/mobile/*##${PUBLIC_FRONTEND_URL}/mobile/*"
+      },
+      "defaultClientScopes": [
+        "openregistry-claims"
+      ],
+      "protocolMappers": [
+        {
+          "name": "audience-openregistry-rest-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "openregistry-rest-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "openregistry-frontend",
+      "name": "CIB seven React SPA",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/*",
+        "http://localhost:5173/*",
+        "${PUBLIC_FRONTEND_URL}/*"
+      ],
+      "webOrigins": [
+        "http://localhost:3000",
+        "http://localhost:5173",
+        "${PUBLIC_FRONTEND_URL}"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3000/*##http://localhost:5173/*##${PUBLIC_FRONTEND_URL}/*"
+      },
+      "defaultClientScopes": [
+        "openregistry-claims"
+      ],
+      "protocolMappers": [
+        {
+          "name": "audience-openregistry-rest-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "openregistry-rest-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "openregistry-backend",
+      "name": "CIB seven Backend (Identity Provider Plugin)",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "${KEYCLOAK_BACKEND_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "attributes": {
+        "use.refresh.tokens": "false"
+      }
+    },
+    {
+      "clientId": "openregistry-business",
+      "name": "Business microservice (backend module) — engine REST service account",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "${KEYCLOAK_BUSINESS_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "attributes": {
+        "use.refresh.tokens": "false"
+      },
+      "defaultClientScopes": [
+        "openregistry-claims",
+        "openregistry-rest-api-audience"
+      ]
+    },
+    {
+      "clientId": "openregistry-webapps",
+      "name": "CIB seven Webapps (Cockpit / Tasklist / Admin) SSO",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "${KEYCLOAK_WEBAPPS_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/login/oauth2/code/keycloak",
+        "http://localhost:3000/camunda/*",
+        "http://localhost:8080/login/oauth2/code/keycloak",
+        "http://localhost:8080/camunda/*",
+        "${PUBLIC_FRONTEND_URL}/login/oauth2/code/keycloak",
+        "${PUBLIC_FRONTEND_URL}/camunda/*"
+      ],
+      "webOrigins": [
+        "http://localhost:3000",
+        "http://localhost:8080",
+        "${PUBLIC_FRONTEND_URL}"
+      ],
+      "attributes": {
+        "post.logout.redirect.uris": "http://localhost:3000/*##http://localhost:8080/*##${PUBLIC_FRONTEND_URL}/*"
+      },
+      "defaultClientScopes": [
+        "openregistry-claims"
+      ]
+    },
+    {
+      "clientId": "openregistry-mailpit",
+      "name": "Mailpit demo inbox (oauth2-proxy in front of /mailpit)",
+      "description": "Login gate only: any authenticated user may read the demo inbox. Used by the mailpit-auth service in deploy/docker-compose.yml (tls profile).",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "${KEYCLOAK_MAILPIT_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "${PUBLIC_FRONTEND_URL}/mailpit/oauth2/callback"
+      ],
+      "webOrigins": [
+        "${PUBLIC_FRONTEND_URL}"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "email",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "email",
+            "claim.name": "email",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "email-verified",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "emailVerified",
+            "claim.name": "email_verified",
+            "jsonType.label": "boolean",
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "openregistry-claims"
+      ]
+    },
+    {
+      "clientId": "openregistry-mcp",
+      "name": "CIB seven MCP (Claude Desktop / agent host)",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://127.0.0.1/*",
+        "http://localhost/*",
+        "https://claude.ai/api/mcp/auth_callback"
+      ],
+      "webOrigins": [
+        "+"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://127.0.0.1/*##http://localhost/*"
+      },
+      "defaultClientScopes": [
+        "openregistry-claims",
+        "openregistry-rest-api-audience"
+      ],
+      "optionalClientScopes": [
+        "offline_access"
+      ]
+    }
+  ]
+}

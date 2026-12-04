@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>4.2.0</version>
+    <relativePath/>
+  </parent>
+
+  <groupId>com.openregistry</groupId>
+  <artifactId>openregistry-backend</artifactId>
+  <version>0.1.0</version>
+  <packaging>jar</packaging>
+  <name>openregistry-backend</name>
+  <description>Business microservice for the CIB seven React POC — owns every /api/** surface
+    (owner confirmations, founder signatures, payments, vehicle registry, documents).
+    Talks to the engine exclusively over /engine-rest; the cib7 module stays a clean
+    engine (plugins + connectors only).</description>
+
+  <properties>
+    <java.version>21</java.version>
+    <logback-gelf.version>6.1.2</logback-gelf.version>
+    <!-- AWS SDK v2 pinned directly (no BOM) — same rationale as before the
+         move out of cib7: one artifact isn't worth the BOM resolution step. -->
+    <awssdk.version>2.59.13</awssdk.version>
+    <!-- Security pins over Boot 4.1.1's managed versions, which still carry
+         fixable HIGH/CRITICAL CVEs that fail the image scan (Trivy in
+         docker-publish.yml). 4.1.1 is the newest Boot release. Drop each pin
+         once a Boot release manages that version or newer. -->
+    <tomcat.version>11.0.25</tomcat.version>
+    <jackson-bom.version>3.1.7</jackson-bom.version>
+  </properties>
+
+  <dependencies>
+    <!-- GELF appender for Logback: ships every log event to Graylog over UDP.
+         Spring Boot can *format* GELF onto the console since 3.4
+         (logging.structured.format.console=gelf) but ships no GELF transport,
+         and this is the transport. Zero transitive dependencies; needs
+         Logback >= 1.5.15, and the Boot parent manages 1.5.38. Only wired up
+         under the `graylog` Spring profile — see resources/logback-spring.xml. -->
+    <dependency>
+      <groupId>de.siegmar</groupId>
+      <artifactId>logback-gelf</artifactId>
+      <version>${logback-gelf.version}</version>
+    </dependency>
+
+    <!-- Spring MVC + embedded Tomcat. Boot 4 name; spring-boot-starter-web
+         still exists but only as a deprecated alias. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-webmvc</artifactId>
+    </dependency>
+
+    <!-- Document metadata persistence: JPA entity + Spring Data repository.
+         Replaces the engine Attachment API the old in-engine controller used —
+         attachment metadata is business data, so it now lives here. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-data-jpa</artifactId>
+    </dependency>
+
+    <!-- In-memory H2 for tests and `mvn spring-boot:run`; Postgres (the
+         `postgres` profile) in docker-compose. Flyway owns the schema in
+         both (db/migration/V*__*.sql); versions come from the Boot parent. -->
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.postgresql</groupId>
+      <artifactId>postgresql</artifactId>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-flyway</artifactId>
+    </dependency>
+    <!-- Reads the registry descriptors with its SafeConstructor
+         (com.openregistry.backend.registry.RegistryCatalog). Version from the Boot parent. -->
+    <dependency>
+      <groupId>org.yaml</groupId>
+      <artifactId>snakeyaml</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.flywaydb</groupId>
+      <artifactId>flyway-database-postgresql</artifactId>
+    </dependency>
+
+    <!-- Resource server: validates the SPA's Keycloak JWTs on /api/documents/** and /api/cases/**.
+         Configured purely via spring.security.oauth2.resourceserver.jwt.*
+         (jwk-set-uri + issuer-uri + audiences) — no custom decoder code. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-security</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
+    </dependency>
+
+    <!-- OAuth2 client: mints the openregistry-business service-account token
+         (client_credentials) that EngineClient puts on every /engine-rest
+         call. Only token-uri is configured, so no OIDC discovery at startup
+         (the container can't reach the browser-visible Keycloak URL). -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-security-oauth2-client</artifactId>
+    </dependency>
+
+    <!-- AWS SDK v2 — S3 client + presigner for RustFS, moved verbatim from
+         cib7. Presigner classes live inside the `s3` artifact in 2.x. -->
+    <dependency>
+      <groupId>software.amazon.awssdk</groupId>
+      <artifactId>s3</artifactId>
+      <version>${awssdk.version}</version>
+    </dependency>
+
+    <!-- Test stack: JUnit 5 + Mockito + MockMvc slices (@WebMvcTest /
+         @SpringBootTest with @MockitoBean). -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- Boot 4 split the test slices out of spring-boot-test-autoconfigure:
+         @WebMvcTest / @AutoConfigureMockMvc now live in the
+         org.springframework.boot.webmvc.test.autoconfigure package here. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-webmvc-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- Wires Spring Security's autoconfiguration (HttpSecurity et al.) into
+         the test slices — without it @WebMvcTest pulls the oauth2 client /
+         resource-server autoconfigs but not the core security one, and the
+         context dies on a missing HttpSecurity bean. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-security-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- jwt() request post-processors + SecurityContext test helpers. -->
+    <dependency>
+      <groupId>org.springframework.security</groupId>
+      <artifactId>spring-security-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <!-- The build and the tests run on the JDK production runs (eclipse-temurin
+           21 in the Dockerfile, java-version 21 in CI). A newer local JDK still
+           compiles for 21 (java.version) but runs the tests on another JVM, so
+           it is refused with a clear message instead. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>require-jdk-21</id>
+            <goals>
+              <goal>enforce</goal>
+            </goals>
+            <configuration>
+              <rules>
+                <requireJavaVersion>
+                  <version>[21,22)</version>
+                  <message>This module builds and tests on JDK 21 (as the image runs it). Set JAVA_HOME to a JDK 21.</message>
+                </requireJavaVersion>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+      <!-- Google Java Style, enforced: `spotless:check` runs during `verify`,
+           `mvn spotless:apply` reformats. Requires the add-exports flags in
+           the repo-root .mvn/jvm.config (google-java-format reaches into
+           jdk.compiler internals on JDK 16+). -->
+      <plugin>
+        <groupId>com.diffplug.spotless</groupId>
+        <artifactId>spotless-maven-plugin</artifactId>
+        <version>3.12.0</version>
+        <configuration>
+          <java>
+            <googleJavaFormat>
+              <version>1.36.1</version>
+              <style>GOOGLE</style>
+            </googleJavaFormat>
+          </java>
+        </configuration>
+        <executions>
+          <execution>
+            <goals>
+              <goal>check</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

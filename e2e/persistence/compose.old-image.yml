@@ -1,0 +1,6 @@
+# The image Keycloak runs before the check's "image-changing up": one patch
+# release behind the pinned one, so the next up -d is a real upgrade with a
+# schema migration, the case a Dependabot bump produces.
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.1.4

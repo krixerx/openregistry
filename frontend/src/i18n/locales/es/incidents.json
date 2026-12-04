@@ -1,0 +1,24 @@
+{
+  "title": "Incidentes",
+  "intro": "Incidentes abiertos en todos los procesos en ejecución. Use <strong>Reintentar</strong> para dar otra oportunidad a una tarea de servicio fallida.",
+  "empty": "No hay incidentes abiertos.",
+  "incident": {
+    "processScope": "(ámbito del proceso)",
+    "processLabel": "Proceso {{id}}",
+    "retrying": "Reintentando…",
+    "noRetry": "No se puede reintentar este tipo de incidente."
+  },
+  "types": {
+    "failedJob": "Tarea fallida",
+    "failedExternalTask": "Tarea externa fallida"
+  },
+  "table": {
+    "service": "Servicio",
+    "activity": "Actividad",
+    "type": "Tipo",
+    "process": "Proceso",
+    "time": "Hora",
+    "message": "Mensaje de error",
+    "actions": "Acciones"
+  }
+}

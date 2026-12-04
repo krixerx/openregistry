@@ -1,0 +1,16 @@
+# Test-only entity with the write operations (platform API 3.2): upsert and an
+# atomic increment of lastNumber, both internal.
+platform: 3
+entity: test-books
+table: reg_test_books
+key: code
+fields:
+  code: { type: string, maxLength: 10 }
+  title: { type: string, maxLength: 20 }
+  lastNumber: { type: integer }
+  weight: { type: number }
+  active: { type: boolean }
+operations:
+  lookup: { access: internal }
+  upsert: { access: internal }
+  increment: { access: internal, field: lastNumber }

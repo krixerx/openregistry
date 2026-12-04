@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Test fixture for DecisionExamplesTest: literal (FEEL) decisions over a Spin JSON list and dates. -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+             xmlns:camunda="http://camunda.org/schema/1.0/dmn"
+             id="Definitions_FixtureLiterals" name="Fixture literals" namespace="http://camunda.org/schema/1.0/dmn">
+  <decision id="girls-count" name="Girls" camunda:historyTimeToLive="P1D">
+    <variable id="Variable_GirlsCount" name="girlsCount" typeRef="integer" />
+    <literalExpression id="LiteralExpression_GirlsCount">
+      <text><![CDATA[count(persons[sex = "F"])]]></text>
+    </literalExpression>
+  </decision>
+  <decision id="due-by" name="Due by" camunda:historyTimeToLive="P1D">
+    <variable id="Variable_DueBy" name="dueBy" typeRef="string" />
+    <literalExpression id="LiteralExpression_DueBy">
+      <text><![CDATA[string(date and time(day + "T" + time + ":00") + duration("PT72H"))]]></text>
+    </literalExpression>
+  </decision>
+</definitions>

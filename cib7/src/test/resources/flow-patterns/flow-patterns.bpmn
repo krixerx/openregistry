@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Fixture for FlowScenariosTest (theFlowPatternsRunWithJobsAndTimers): the service-builder's
+  flow patterns (SKILL.md § 5, platform API 3.2) on one process. A registry read whose "not found"
+  is a flag, not an incident; a timer catch event whose duration is a variable; a sequential
+  multi-instance subprocess over a Json list whose per-item connector outputs are local variables
+  of each instance.
+-->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  id="Definitions_FlowPatterns"
+                  targetNamespace="http://openregistry.engine/test">
+  <bpmn:process id="flowPatterns" name="Flow patterns" isExecutable="true" camunda:historyTimeToLive="P1D">
+    <bpmn:startEvent id="Start" camunda:initiator="initiator" />
+    <bpmn:sequenceFlow id="F1" sourceRef="Start" targetRef="Task_ReadPerson" />
+
+    <bpmn:serviceTask id="Task_ReadPerson" name="Read person" camunda:asyncBefore="true">
+      <bpmn:extensionElements>
+        <camunda:connector>
+          <camunda:connectorId>http-connector</camunda:connectorId>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="url">${backendBaseUrl}/api/internal/registry/persons/${personCode}</camunda:inputParameter>
+            <camunda:inputParameter name="method">GET</camunda:inputParameter>
+            <camunda:inputParameter name="headers">
+              <camunda:map>
+                <camunda:entry key="Accept">application/json</camunda:entry>
+              </camunda:map>
+            </camunda:inputParameter>
+            <camunda:outputParameter name="personFound">${statusCode == 200 ? 'yes' : 'no'}</camunda:outputParameter>
+            <camunda:outputParameter name="personName">${statusCode == 200 &amp;&amp; S(response).hasProp('firstName') &amp;&amp; S(response).prop('firstName').isString() ? S(response).prop('firstName').stringValue() : ''}</camunda:outputParameter>
+          </camunda:inputOutput>
+        </camunda:connector>
+      </bpmn:extensionElements>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="F2" sourceRef="Task_ReadPerson" targetRef="Timer_Wait" />
+
+    <bpmn:intermediateCatchEvent id="Timer_Wait" name="Wait">
+      <bpmn:timerEventDefinition>
+        <bpmn:timeDuration xsi:type="bpmn:tFormalExpression">${waitFor}</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:intermediateCatchEvent>
+    <bpmn:sequenceFlow id="F3" sourceRef="Timer_Wait" targetRef="SubProcess_PerItem" />
+
+    <bpmn:subProcess id="SubProcess_PerItem" name="One document per item">
+      <bpmn:extensionElements>
+        <camunda:inputOutput>
+          <camunda:inputParameter name="docBytes" />
+          <camunda:inputParameter name="docName" />
+          <camunda:inputParameter name="docId" />
+        </camunda:inputOutput>
+      </bpmn:extensionElements>
+      <bpmn:multiInstanceLoopCharacteristics isSequential="true"
+                                             camunda:collection="${items.elements()}"
+                                             camunda:elementVariable="item" />
+      <bpmn:startEvent id="Start_Item" />
+      <bpmn:sequenceFlow id="FI1" sourceRef="Start_Item" targetRef="Task_Render" />
+      <bpmn:serviceTask id="Task_Render" name="Render" camunda:asyncBefore="true">
+        <bpmn:extensionElements>
+          <camunda:connector>
+            <camunda:connectorId>http-connector</camunda:connectorId>
+            <camunda:inputOutput>
+              <camunda:inputParameter name="url">${patchbayBaseUrl}/api/v1/integrations/pdf-render</camunda:inputParameter>
+              <camunda:inputParameter name="method">POST</camunda:inputParameter>
+              <camunda:inputParameter name="headers">
+                <camunda:map>
+                  <camunda:entry key="Content-Type">application/json</camunda:entry>
+                </camunda:map>
+              </camunda:inputParameter>
+              <camunda:inputParameter name="payload">
+                <camunda:script scriptFormat="freemarker" resource="flow-patterns/render.json.ftl" />
+              </camunda:inputParameter>
+              <camunda:outputParameter name="docBytes">${pdf.decode(S(response).prop('base64').stringValue())}</camunda:outputParameter>
+              <camunda:outputParameter name="docName">${S(response).prop('filename').stringValue()}</camunda:outputParameter>
+            </camunda:inputOutput>
+          </camunda:connector>
+        </bpmn:extensionElements>
+      </bpmn:serviceTask>
+      <bpmn:sequenceFlow id="FI2" sourceRef="Task_Render" targetRef="Task_Store" />
+      <bpmn:serviceTask id="Task_Store" name="Store" camunda:asyncBefore="true">
+        <bpmn:extensionElements>
+          <camunda:connector>
+            <camunda:connectorId>http-connector</camunda:connectorId>
+            <camunda:inputOutput>
+              <camunda:inputParameter name="url">${backendBaseUrl}/api/internal/documents/server-upload</camunda:inputParameter>
+              <camunda:inputParameter name="method">POST</camunda:inputParameter>
+              <camunda:inputParameter name="headers">
+                <camunda:map>
+                  <camunda:entry key="Content-Type">application/json</camunda:entry>
+                </camunda:map>
+              </camunda:inputParameter>
+              <camunda:inputParameter name="payload">
+                <camunda:script scriptFormat="freemarker" resource="flow-patterns/store.json.ftl" />
+              </camunda:inputParameter>
+              <camunda:outputParameter name="docId">${S(response).prop('attachmentId').stringValue()}</camunda:outputParameter>
+            </camunda:inputOutput>
+          </camunda:connector>
+        </bpmn:extensionElements>
+      </bpmn:serviceTask>
+      <bpmn:sequenceFlow id="FI3" sourceRef="Task_Store" targetRef="End_Item" />
+      <bpmn:endEvent id="End_Item" />
+    </bpmn:subProcess>
+    <bpmn:sequenceFlow id="F4" sourceRef="SubProcess_PerItem" targetRef="Task_Done" />
+
+    <bpmn:userTask id="Task_Done" name="Done" camunda:candidateGroups="civil-servant" />
+    <bpmn:sequenceFlow id="F5" sourceRef="Task_Done" targetRef="End" />
+    <bpmn:endEvent id="End" />
+  </bpmn:process>
+
+  <bpmn:process id="flowPatternsQuery" name="Flow patterns, query keys" isExecutable="true" camunda:historyTimeToLive="P1D">
+    <bpmn:startEvent id="StartQ" />
+    <bpmn:sequenceFlow id="Q1" sourceRef="StartQ" targetRef="Task_ReadFirst" />
+    <bpmn:serviceTask id="Task_ReadFirst" name="Read First" camunda:asyncBefore="true">
+      <bpmn:extensionElements>
+        <camunda:connector>
+          <camunda:connectorId>http-connector</camunda:connectorId>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="url">${patchbayBaseUrl}/api/v1/integrations/person-read?key=${firstKey}</camunda:inputParameter>
+            <camunda:inputParameter name="method">GET</camunda:inputParameter>
+            <camunda:outputParameter name="foundFirst">${statusCode == 200 ? S(response).prop('name').stringValue() : 'no'}</camunda:outputParameter>
+          </camunda:inputOutput>
+        </camunda:connector>
+      </bpmn:extensionElements>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="Q2" sourceRef="Task_ReadFirst" targetRef="Task_ReadSecond" />
+    <bpmn:serviceTask id="Task_ReadSecond" name="Read Second" camunda:asyncBefore="true">
+      <bpmn:extensionElements>
+        <camunda:connector>
+          <camunda:connectorId>http-connector</camunda:connectorId>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="url">${patchbayBaseUrl}/api/v1/integrations/person-read?key=${secondKey}</camunda:inputParameter>
+            <camunda:inputParameter name="method">GET</camunda:inputParameter>
+            <camunda:outputParameter name="foundSecond">${statusCode == 200 ? S(response).prop('name').stringValue() : 'no'}</camunda:outputParameter>
+          </camunda:inputOutput>
+        </camunda:connector>
+      </bpmn:extensionElements>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="Q3" sourceRef="Task_ReadSecond" targetRef="Task_DoneQ" />
+    <bpmn:userTask id="Task_DoneQ" name="Done" camunda:candidateGroups="civil-servant" />
+    <bpmn:sequenceFlow id="Q4" sourceRef="Task_DoneQ" targetRef="EndQ" />
+    <bpmn:endEvent id="EndQ" />
+  </bpmn:process>
+</bpmn:definitions>

@@ -1,0 +1,118 @@
+{
+  "title": "Estadísticas",
+  "intro": "Trámites iniciados en el período elegido, lo que pasó con ellos y cómo se comparan con el período anterior.",
+  "refresh": "Actualizar",
+  "updated": "Actualizado {{time}}",
+  "empty": "No se inició ningún trámite en este período.",
+  "truncated": "El período tiene más trámites de los que una vista puede contar, por lo que las cifras están incompletas. Elija un período más corto o menos servicios.",
+  "filters": {
+    "label": "Filtros",
+    "date": "Período",
+    "from": "Desde",
+    "to": "Hasta",
+    "service": "Servicio",
+    "task": "Tarea",
+    "allServices": "Todos los servicios",
+    "allTasks": "Todas las tareas",
+    "selected": "{{count}} tareas seleccionadas"
+  },
+  "presets": {
+    "today": "Hoy",
+    "yesterday": "Ayer",
+    "last7": "7 días",
+    "last30": "30 días",
+    "thisMonth": "Este mes",
+    "custom": "Personalizado"
+  },
+  "attention": {
+    "title": "Requiere atención",
+    "none": "Nada requiere atención: no hay trámites fallidos, ni cola en gestión interna, ni un empeoramiento importante.",
+    "critical": "Crítico",
+    "warn": "Advertencia",
+    "info": "Información",
+    "failed": "Trámites fallidos a la espera de una solución",
+    "queue": "Tareas de gestión interna en espera",
+    "oldest": "La más antigua espera desde hace {{age}}"
+  },
+  "kpi": {
+    "title": "Indicadores clave",
+    "subtitle": "Comparados con el período anterior de igual duración. Elija un indicador para verlo por día."
+  },
+  "metrics": {
+    "started": "Iniciados",
+    "completed": "Completados",
+    "leadTime": "Plazo promedio",
+    "approval": "Tasa de aprobación",
+    "returned": "Devueltos para corrección",
+    "touchless": "Sin gestión interna",
+    "failed": "Fallidos"
+  },
+  "change": {
+    "pct": "{{value}} %",
+    "pp": "{{value}} p. p.",
+    "vsPrevious": "frente al período anterior",
+    "none": "No hay una cifra anterior para comparar"
+  },
+  "trend": {
+    "subtitle": "Por día, según el día en que se inició el trámite",
+    "current": "Este período",
+    "previous": "Período anterior"
+  },
+  "mix": {
+    "title": "Servicios",
+    "subtitle": "Trámites iniciados, por estado actual. Elija un servicio para centrarse en él."
+  },
+  "flow": {
+    "title": "Flujo de trámites",
+    "subtitle": "Desde el inicio, pasando por gestión interna o directamente, hasta el estado actual de cada trámite. El ancho de la banda es el número de trámites.",
+    "returned": "Trámites devueltos para corrección al menos una vez: {{count}}",
+    "nodes": {
+      "started": "Iniciados",
+      "backOffice": "Gestión interna",
+      "direct": "Sin gestión interna",
+      "approved": "Aprobados",
+      "rejected": "Rechazados",
+      "inProgress": "En curso",
+      "failed": "Fallidos",
+      "cancelled": "Cancelados"
+    }
+  },
+  "services": {
+    "title": "Comparación de servicios",
+    "subtitle": "Elija un servicio para centrar toda la página en él."
+  },
+  "backOffice": {
+    "title": "Gestión interna",
+    "subtitle": "El equipo en conjunto: tareas del personal funcionario en los trámites elegidos. El tiempo de una tarea va desde su creación hasta que se termina, por lo que incluye el tiempo en cola.",
+    "done": "Tareas terminadas",
+    "waiting": "En espera ahora",
+    "avgTask": "Tiempo promedio por tarea",
+    "oldest": "La que espera hace más"
+  },
+  "status": {
+    "started": "Iniciados",
+    "completed": "Completados",
+    "inProgress": "En curso",
+    "failed": "Fallidos",
+    "cancelled": "Cancelados"
+  },
+  "panels": {
+    "failures": "Fallos abiertos"
+  },
+  "tasks": {
+    "none": "No hay tareas en este período.",
+    "service": "Servicio",
+    "task": "Tarea",
+    "completed": "Terminadas",
+    "waiting": "En espera ahora",
+    "avgTime": "Tiempo promedio"
+  },
+  "failures": {
+    "none": "No hay fallos abiertos.",
+    "time": "Hora",
+    "service": "Servicio",
+    "case": "Trámite",
+    "task": "Tarea",
+    "error": "Error"
+  }
+}

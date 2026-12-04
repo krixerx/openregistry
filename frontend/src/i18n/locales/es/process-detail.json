@@ -1,0 +1,22 @@
+{
+  "header": {
+    "title": "Su solicitud"
+  },
+  "feedback": {
+    "loadingProcess": "Cargando el proceso…"
+  },
+  "stamp": {
+    "submitted": "Enviado",
+    "completed": "Completado"
+  },
+  "outcome": {
+    "currentlyWith": "En este momento está en {{step}}"
+  },
+  "errors": {
+    "noProcessId": "Falta el identificador del proceso.",
+    "processNotFound": "No se encontró el proceso.",
+    "noCompletedTask": "Aún no se completó ninguna tarea de usuario en este trámite.",
+    "noFormRegistered": "No hay ningún formulario registrado para el formKey <code>{{formKey}}</code>.",
+    "formKeyNone": "(ninguno)"
+  }
+}

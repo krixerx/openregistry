@@ -1,0 +1,8 @@
+dist/
+node_modules/
+package-lock.json
+# Rewritten at container start by docker/40-runtime-env.sh
+public/env.js
+# Generated from docs/business/services; the generator, not prettier, owns their layout
+public/content/
+public/branding/

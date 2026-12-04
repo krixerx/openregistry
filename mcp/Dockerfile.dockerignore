@@ -1,0 +1,10 @@
+# Dockerfile-specific ignore file: BuildKit uses it instead of the repo-root
+# .dockerignore when building mcp/Dockerfile with the repo root as context.
+# Besides mcp/, the image takes the service specs (manifests and training
+# markdown), the engine's form schemas and the shared value definitions.
+*
+!mcp
+!docs/business/services
+!cib7/src/main/resources/processes
+!cib7/src/main/resources/schemas/core-v1.json
+**/node_modules

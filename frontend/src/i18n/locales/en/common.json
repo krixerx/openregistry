@@ -1,0 +1,140 @@
+{
+  "app": {
+    "roleApplicant": "Applicant",
+    "roleBackOffice": "Back office",
+    "nav": {
+      "services": "Services",
+      "tasks": "Tasks",
+      "incidents": "Incidents",
+      "statistics": "Statistics",
+      "myProcesses": "My cases",
+      "myFiles": "My files",
+      "label": "Main"
+    },
+    "auth": {
+      "logIn": "Log in",
+      "logOut": "Log out",
+      "register": "Register"
+    },
+    "skipToContent": "Skip to main content"
+  },
+  "demo": {
+    "warning": "Public demo — please don't enter real personal data.",
+    "inbox": "Demo email inbox",
+    "badge": "Demo"
+  },
+  "language": {
+    "label": "Language",
+    "en": "English",
+    "ar": "العربية",
+    "es": "Español"
+  },
+  "identity": {
+    "fromAccount": "From your verified account"
+  },
+  "actions": {
+    "submit": "Submit",
+    "cancel": "Cancel",
+    "back": "Back",
+    "continue": "Continue",
+    "save": "Save",
+    "close": "Close",
+    "download": "Download",
+    "remove": "Remove",
+    "retry": "Retry",
+    "refresh": "Refresh",
+    "add": "Add",
+    "approve": "Approve",
+    "reject": "Reject",
+    "sendBack": "Send back"
+  },
+  "status": {
+    "pending": "Pending",
+    "underReview": "Under review",
+    "confirmed": "Confirmed",
+    "approved": "Approved",
+    "rejected": "Rejected",
+    "completed": "Completed",
+    "inProgress": "In progress",
+    "active": "Active",
+    "done": "Done",
+    "incident": "Incident",
+    "paymentRequired": "Payment required",
+    "sentBack": "Sent back",
+    "corrections": "Corrections"
+  },
+  "feedback": {
+    "loading": "Loading…",
+    "saving": "Saving…",
+    "submitting": "Submitting…",
+    "error": "Something went wrong",
+    "notFound": "Not found"
+  },
+  "categories": {
+    "business": {
+      "name": "Business & Trade",
+      "blurb": "Register a business, change ownership, file declarations."
+    },
+    "family": {
+      "name": "Family & Civil Status",
+      "blurb": "Birth, marriage, name changes, family certificates."
+    },
+    "property": {
+      "name": "Property & Land",
+      "blurb": "Land titles, transfers, building permits."
+    },
+    "travel": {
+      "name": "Travel & Identity",
+      "blurb": "Passports, ID cards, vehicle registrations, residence permits."
+    },
+    "social": {
+      "name": "Social & Health",
+      "blurb": "Benefits, health entitlements, support requests."
+    },
+    "other": {
+      "name": "Other Services",
+      "blurb": "Anything that does not fit the categories above."
+    }
+  },
+  "official": {
+    "howYouKnow": "Here's how you know",
+    "signInTitle": "Secure sign-in",
+    "signInBody": "You sign in once with your state ID. The portal never sees your password.",
+    "httpsTitle": "Encrypted connection",
+    "httpsBody": "Check for the padlock in the address bar before you enter personal details."
+  },
+  "theme": {
+    "toDark": "Switch to dark theme",
+    "toLight": "Switch to light theme"
+  },
+  "footer": {
+    "demoNote": "Demo environment. Do not enter real personal data."
+  },
+  "dateInput": {
+    "placeholder": {
+      "dd/mm/yyyy": "dd/mm/yyyy",
+      "mm/dd/yyyy": "mm/dd/yyyy",
+      "yyyy-mm-dd": "yyyy-mm-dd"
+    },
+    "calendar": "Open calendar"
+  },
+  "schemaForm": {
+    "formIncomplete": "Some required fields are still empty. Fill them in to submit the form.",
+    "formComplete": "All required fields are filled in. The form is ready to submit.",
+    "showMissing": "Check completeness",
+    "loading": "Loading the form…",
+    "missing": "No form definition found for {{formId}}.",
+    "invalid": "The form definition for {{formId}} is invalid.",
+    "errorSummary": "Please check the highlighted fields:",
+    "invalidDate": "Enter a valid date (not in the future where asked).",
+    "invalidTime": "Enter a time from 00:00 to 23:59.",
+    "previous": "Previous",
+    "next": "Next",
+    "sectionsLabel": "Form sections",
+    "draftFailed": "Your answers could not be saved just now. They are saved again with your next change."
+  },
+  "answer": {
+    "yes": "Yes",
+    "no": "No"
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "loading": "Cargando los datos del pago…",
+  "linkCard": {
+    "title": "Enlace de pago",
+    "unknown": "Este enlace de pago no existe o ya venció."
+  },
+  "header": {
+    "title": "Pagar la tarifa estatal",
+    "awaitingPayment": "A la espera del pago"
+  },
+  "paid": {
+    "title": "Pago recibido",
+    "body": "Gracias. Su tarifa estatal de <strong>{{amount}}</strong> se acreditó a {{issuer}}. El trámite continuará automáticamente con el siguiente paso.",
+    "toMyCases": "Ir a mis trámites"
+  },
+  "summary": {
+    "for": "Concepto",
+    "recipient": "Destinatario",
+    "reference": "Referencia"
+  },
+  "invoice": {
+    "title": "Factura",
+    "amountDue": "Monto a pagar"
+  },
+  "bank": {
+    "title": "Pago",
+    "redirectHint": "Se le enviará al proveedor de pagos para pagar. La tarifa cuenta como pagada cuando el proveedor nos lo confirma, no cuando cierra su página.",
+    "waitingForBank": "A la espera de la confirmación del proveedor de pagos…"
+  },
+  "actions": {
+    "redirecting": "Abriendo el proveedor de pagos…",
+    "pay": "Pagar {{amount}}"
+  }
+}

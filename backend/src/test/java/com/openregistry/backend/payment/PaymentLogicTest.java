@@ -1,0 +1,100 @@
+package com.openregistry.backend.payment;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+
+import com.openregistry.backend.engine.EngineClient;
+import com.openregistry.backend.engine.EngineClient.ProcessInstanceRef;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Characterization tests for the payment amount coercion and the fee-tier logic — no Spring, no
+ * HTTP. {@link FeeSchedule#parseAmount} is package-private for this test.
+ *
+ * <p>Quirks pinned (candidates for the Phase-4 FeeScheduleProperties refactor):
+ *
+ * <ul>
+ *   <li>Commas are stripped unconditionally, so a European decimal comma is destroyed: "1 234,56"
+ *       parses as 123456, not 1234.56.
+ *   <li>NBSP (U+00A0) is NOT stripped — the second space-replace in the source is a duplicate ASCII
+ *       space, so "1\u00A0234" fails to parse and falls back to 0.0.
+ * </ul>
+ */
+class PaymentLogicTest {
+
+  private static final String PI = "pi-pay-1";
+
+  // --- parseAmount ------------------------------------------------------
+
+  @Test
+  void numbersPassThrough() {
+    assertThat(FeeSchedule.parseAmount(42)).isEqualTo(42.0);
+    assertThat(FeeSchedule.parseAmount(38000.5)).isEqualTo(38000.5);
+  }
+
+  @Test
+  void plainDecimalStringParses() {
+    assertThat(FeeSchedule.parseAmount("12.34")).isEqualTo(12.34);
+  }
+
+  @Test
+  void commaThousandsAreStripped() {
+    assertThat(FeeSchedule.parseAmount("38,000")).isEqualTo(38000.0);
+    assertThat(FeeSchedule.parseAmount("1,234,567")).isEqualTo(1234567.0);
+  }
+
+  @Test
+  void regularSpacesAreStripped() {
+    assertThat(FeeSchedule.parseAmount(" 1 000 ")).isEqualTo(1000.0);
+  }
+
+  @Test
+  void currencySymbolsAreStripped() {
+    assertThat(FeeSchedule.parseAmount("€150")).isEqualTo(150.0);
+    assertThat(FeeSchedule.parseAmount("$25.50")).isEqualTo(25.5);
+  }
+
+  @Test
+  void europeanDecimalCommaIsDestroyedNotConverted() {
+    // Characterization, not endorsement: "," is removed outright, so the
+    // fractional part fuses into the integer part.
+    assertThat(FeeSchedule.parseAmount("1 234,56")).isEqualTo(123456.0);
+  }
+
+  @Test
+  void nonBreakingSpaceIsNotStrippedAndFallsBackToZero() {
+    // The replace chain handles the ASCII space twice but never U+00A0,
+    // so an NBSP-grouped amount fails Double.parseDouble entirely.
+    assertThat(FeeSchedule.parseAmount("1\u00A0234")).isEqualTo(0.0);
+  }
+
+  @Test
+  void unparseableInputsFallBackToZero() {
+    assertThat(FeeSchedule.parseAmount("abc")).isEqualTo(0.0);
+    assertThat(FeeSchedule.parseAmount("")).isEqualTo(0.0);
+    assertThat(FeeSchedule.parseAmount(null)).isEqualTo(0.0);
+    assertThat(FeeSchedule.parseAmount(Boolean.TRUE)).isEqualTo(0.0);
+  }
+
+  // --- fee tiers (FeeSchedule with a mocked EngineClient) ---------------
+
+  private final EngineClient engine = mock(EngineClient.class);
+  private final FeeSchedule fees = new FeeSchedule(engine, referencePackFees());
+
+  /** The fee rules on the classpath ({@code payment/*.yaml}). */
+  private static FeeCatalog referencePackFees() {
+    try {
+      return new FeeCatalog(new String[] {"classpath*:payment/*.yaml"});
+    } catch (java.io.IOException e) {
+      throw new java.io.UncheckedIOException(e);
+    }
+  }
+
+  // What each pack's fees charge is pack data: its README's Fee examples, run
+  // by FeeExamplesTest (a pack check). Here only the core's own behaviour.
+
+  @Test
+  void unknownDefinitionKeyHasNoCharge() {
+    assertThat(fees.chargeFor(new ProcessInstanceRef(PI, "someOtherProcess"))).isEmpty();
+  }
+}

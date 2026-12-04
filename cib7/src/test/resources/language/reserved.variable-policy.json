@@ -1,0 +1,5 @@
+{
+  "processDefinitionKey": "reservedLanguageTest",
+  "start": ["caseLanguage"],
+  "forms": {}
+}

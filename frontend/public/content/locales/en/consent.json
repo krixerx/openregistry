@@ -1,0 +1,49 @@
+{
+  "owner": {
+    "title": "Co-owner confirmation",
+    "intro": "<strong>{{applicant}}</strong> has submitted a registration that requires every co-owner's signature before it can be sent to the back office.",
+    "consent": "By approving you confirm that you are a co-owner of the vehicle in this registration.",
+    "partiesHeading": "Owners",
+    "send": "Send to process",
+    "sentTitle": "Sent to the back office.",
+    "sentBody": "All co-owners signed and the case has been forwarded for review.",
+    "rejectedBody": "The case has been sent back to the applicant. New confirmation links will be issued once they resubmit.",
+    "errors": {
+      "unknown_token": "This confirmation link is unknown or has expired.",
+      "already_rejected": "Another owner has rejected this application.",
+      "already_sent": "This case has already been sent to the back office.",
+      "already_signed": "You have already signed this application.",
+      "not_waiting": "This case is no longer waiting for an owner to sign or send it.",
+      "not_ready": "Not all owners have signed yet."
+    }
+  },
+  "founder": {
+    "title": "Co-founder signature",
+    "intro": "<strong>{{applicant}}</strong> has submitted a registration for <strong>{{companyName}}</strong> that requires every co-founder's signature on the Articles of Association before it can be sent to the Business Register.",
+    "consent": "By approving you agree to found {{companyName}} with the share capital and management board above, under the attached Articles of Association.",
+    "partiesHeading": "Co-founders",
+    "send": "Submit to register",
+    "sentTitle": "Submitted to the Business Register.",
+    "sentBody": "All co-founders signed and the case has been forwarded for review.",
+    "rejectedBody": "The case has been sent back to the applicant. New signing links will be issued once they resubmit.",
+    "details": {
+      "companyName": "Company name",
+      "shareCapital": "Share capital",
+      "boardMembers": "Management board"
+    },
+    "values": {
+      "shareCapital": "{{value, currency(EUR)}}"
+    },
+    "documents": {
+      "articles": "Articles of Association"
+    },
+    "errors": {
+      "unknown_token": "This signing link is unknown or has expired.",
+      "already_rejected": "Another co-founder has rejected this registration.",
+      "already_sent": "This case has already been submitted to the Business Register.",
+      "already_signed": "You have already signed this registration.",
+      "not_waiting": "This case is no longer waiting for a co-founder to sign or submit it.",
+      "not_ready": "Not all co-founders have signed yet."
+    }
+  }
+}

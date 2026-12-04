@@ -1,0 +1,1027 @@
+# CIB seven 2.1 + React human-tasks POC.
+#
+#   docker compose up --build
+#
+# Then open http://localhost:3000 and log in with homer / homer.
+#
+# Traefik (service `traefik` below) is the single public ingress on port
+# 3000. Every route into the stack — SPA, /engine-rest, /camunda webapps,
+# /mcp — comes in through it. The engine, MCP, frontend, and Mailpit are
+# network-internal (no published ports). Keycloak stays on :8180 directly
+# to avoid moving the issuer URL baked into JWTs; see KEYCLOAK_ISSUER_URL
+# below and docs/deployment.md for the rationale.
+#
+# Networks: containers share a network only when one calls the other (docs/
+# security.md rule 9). The map is in the `networks:` block at the bottom and in
+# docs/architecture.md § Networks; adding a call between two services means
+# adding them to a common network there.
+services:
+  mailpit:
+    # Mailpit is a tiny SMTP server + web UI for inspecting emails sent by
+    # the process. Every process email reaches it through Patchbay's
+    # mail-send integration, which maps the platform's payload to Mailpit's
+    # POST /api/v1/send.
+    # Keycloak's account mail (password reset) arrives over SMTP on idp-mail.
+    #
+    # Web UI is gated behind the `dev` compose profile so a default
+    # `docker compose up` does not publish an unauthenticated inbox on the
+    # host. Hand-testing the inbox:
+    #     docker compose --profile dev up -d mailpit-ui
+    # or open it inside the network from another container.
+    image: axllent/mailpit:v1.34.0
+    container_name: openregistry-mailpit
+    networks: [mail, idp-mail]
+    expose:
+      - "8025" # Web UI (network-internal)
+      - "1025" # SMTP
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+
+  mailpit-ui:
+    # Thin sidecar that republishes Mailpit's web UI port to the host, but
+    # ONLY when the `dev` profile is active. Lets us keep the default
+    # `docker compose up` posture closed while preserving one-command
+    # access during development.
+    image: alpine/socat:1.8.1.3
+    container_name: openregistry-mailpit-ui
+    profiles: ["dev"]
+    networks: [mail]
+    ports:
+      - "8025:8025"
+    command: ["TCP-LISTEN:8025,fork,reuseaddr", "TCP:mailpit:8025"]
+    depends_on:
+      - mailpit
+
+
+  patchbay:
+    # The integration service (Patchbay, patchbay/README.md). The engine reaches
+    # every external system only through a Patchbay integration, by slug, at
+    # ${patchbayBaseUrl}/api/v1/integrations/<slug> with X-API-Key; Patchbay
+    # maps the platform's payload to the system's API and holds its address.
+    # The engine calls the backend directly (BACKEND_URL on cib7 below).
+    #
+    # Console and admin API (call log on here, so it shows every payload):
+    #   http://127.0.0.1:8090/   admin / PATCHBAY_ADMIN_PASSWORD
+    # A console change is lost on restart (/config is a tmpfs); keep one by
+    # exporting it into patchbay/packages/. Watch calls: docker compose logs -f patchbay
+    build:
+      context: ./patchbay
+      dockerfile: Dockerfile
+    container_name: openregistry-patchbay
+    # integration: called by the engine. mail / pdf: the two local external
+    # systems. No network with Keycloak, Postgres, RustFS or Graylog: the
+    # console's Test button and an integration can call any host Patchbay
+    # reaches (docs/security.md rule 9).
+    networks: [integration, mail, pdf]
+    environment:
+      # Connection base URLs; the ids follow the contract names in the packages.
+      MAPPER_URL_MAILPIT: http://mailpit:8025
+      MAPPER_URL_PDF_RENDERER: http://pdf-renderer:8088
+      # The key the engine sends as X-API-Key; must equal its PATCHBAY_API_KEY.
+      INBOUND_API_KEY: ${PATCHBAY_API_KEY:-patchbay-api-key-change-me}
+      # Console and admin API login (HTTP Basic).
+      MAPPER_ADMIN_USER: ${PATCHBAY_ADMIN_USER:-admin}
+      MAPPER_ADMIN_PASSWORD: ${PATCHBAY_ADMIN_PASSWORD:-patchbay-admin-change-me}
+      # Keep the last payloads per integration for the console's Calls view.
+      MAPPER_CALL_LOG: "on"
+      # PDF rendering is the slowest call; 30 s leaves twice the measured time.
+      MAPPER_OUTBOUNDTIMEOUTMS: "30000"
+    # Not persisted: every start imports the packages into an empty /config,
+    # so each integration goes live with the version its package holds.
+    tmpfs:
+      - /config:uid=10001
+    # Loopback only: the console has a password but no lockout.
+    ports:
+      - "127.0.0.1:${PATCHBAY_HTTP_PORT:-8090}:8080"
+    # Patchbay logs one line per call to stdout and is not in Graylog
+    # (docs/logging.md); rotation keeps those lines from filling the disk.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    depends_on:
+      - mailpit
+      - pdf-renderer
+    restart: unless-stopped
+
+  traefik:
+    # Single public ingress for the POC. Replaces the old per-service
+    # port mappings (cib7:8080, frontend:3000, mailpit:8025) with one
+    # path-routed front door on :3000. Keycloak stays on :8180 directly
+    # because moving it changes the issuer URL every service checks tokens
+    # against; see docs/deployment.md.
+    #
+    # Routing is configured per-service via labels (see cib7, mcp, frontend
+    # below) so each service owns its own routes — no central nginx.conf.
+    #
+    # Profile-gated. Docker Desktop on Windows intermittently returns an
+    # empty error body to the docker socket ping, which leaves Traefik's
+    # docker provider stuck on retry forever (loud `Failed to retrieve
+    # information of the docker client` lines every ~8s). The frontend
+    # nginx (see frontend/nginx.conf) already covers every public path
+    # the POC needs, so a default `docker compose up` leaves Traefik off.
+    # Bring it up explicitly when you want to test the Traefik route:
+    #     docker compose --profile traefik up -d traefik
+    # Prod always wants it — the prod overlay command runs with
+    #     docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+    #         --profile traefik up -d
+    profiles: ["traefik"]
+    image: traefik:v3.8.0
+    container_name: openregistry-traefik
+    networks: [edge]
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      # Backends sit on several networks; Traefik only shares `edge` with them.
+      - --providers.docker.network=openregistry-edge
+      # Explicit endpoint avoids an empty-error retry loop seen with
+      # Docker Desktop on Windows + newer daemon API versions where
+      # Traefik's docker client can't auto-negotiate. Bumped Traefik
+      # from v3.2 to v3.4 for the same reason — newer docker client.
+      - --providers.docker.endpoint=unix:///var/run/docker.sock
+      - --entrypoints.web.address=:80
+      - --api.dashboard=true
+      - --api.insecure=true # dashboard auth-free, only safe because :8081 is dev-host only
+    ports:
+      - "3000:80"             # public front door — same port the SPA used to bind directly
+      - "127.0.0.1:8081:8080" # Traefik dashboard at http://localhost:8081/dashboard/ — loopback only
+    volumes:
+      # Read-only. :ro only stops writes to the socket FILE, not API calls
+      # through it, so this is still root-equivalent access to the dev host's
+      # Docker. That is why only this profile-gated dev Traefik uses the Docker
+      # provider; the prod overlay and the deploy/ bundle run the file provider
+      # with no socket at all. If Docker Desktop on Windows leaves the provider
+      # stuck on "Error response from daemon: " with :ro, the frontend nginx
+      # (the default front door) still covers every route.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - cib7
+      - backend
+      - mcp
+      - frontend
+
+  gotenberg:
+    # Headless Chromium wrapped in a REST API. Used by pdf-renderer to convert
+    # the approval-email HTML to a PDF for the email attachment. Internal-only
+    # — no host port mapping needed; only pdf-renderer talks to it.
+    image: gotenberg/gotenberg:8.37.0
+    container_name: openregistry-gotenberg
+    # `render` is internal (no route out of the host) and shared with
+    # pdf-renderer only: whatever a template makes Chromium fetch, the only
+    # thing it can reach is pdf-renderer (docs/security.md rule 9).
+    networks: [render]
+    # Templates are static HTML (no <script>), so JavaScript is off. The deny
+    # list keeps Gotenberg's default (no file:// outside its own /tmp work
+    # dir) and adds URLs with userinfo, loopback/private/link-local IPs, IPv6
+    # literals and single-label hosts (every compose service name). `$$` is
+    # compose's escape for a literal `$`.
+    command:
+      - gotenberg
+      - --chromium-disable-javascript=true
+      - '--chromium-deny-list=^file:(?!//\/tmp/).*|^https?://[^/]*@.*|^https?://(localhost|127\.|0\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.|169\.254\.|\[|[^./:]+([:/]|$$)).*'
+    expose:
+      - "3000"
+
+  pdf-renderer:
+    # JSON-in / JSON-out facade in front of Gotenberg. Exists because the
+    # cibseven http-connector returns the HTTP body as a String (corrupts
+    # binary PDFs) and has no multipart support. This service swallows both
+    # warts so the BPMN can stay pure connector + FreeMarker, identical to
+    # the existing Mailpit tasks.
+    #
+    # Endpoint: POST /render  {html, filename}  ->  {filename, base64}
+    build: ./pdf-renderer
+    container_name: openregistry-pdf-renderer
+    # pdf: called by Patchbay. render: the only way to Gotenberg. gelf-pdf:
+    # its own line to Graylog.
+    networks: [pdf, render, gelf-pdf]
+    environment:
+      GOTENBERG_URL: http://gotenberg:3000
+      # Central logging (see pdf-renderer/gelf.js).
+      GRAYLOG_HOST: graylog
+      GRAYLOG_GELF_UDP_PORT: "12201"
+      LOG_SERVICE_NAME: pdf-renderer
+    expose:
+      - "8088"
+    depends_on:
+      - gotenberg
+
+  rustfs:
+    # S3-compatible object storage. Holds two kinds of bytes for every
+    # process instance:
+    #   1. Applicant uploads (ID copy / passport) under process/{piId}/...
+    #   2. Engine-generated PDFs (approval PDF + certificate) under the
+    #      same prefix.
+    # Metadata lives as Camunda Attachments on the process instance
+    # (POST /process-instance/{id}/attachment); the `type` field carries
+    # our category and the `url` field holds the S3 key.
+    #
+    # Port 9000 is published directly to the host (not via Traefik) on
+    # purpose: S3 signature v4 hashes the host header, so a proxy that
+    # changes the host or path mid-flight breaks the signature. Keeping
+    # the browser and the backend talking to the same canonical endpoint
+    # (split on docker network vs host) is the simplest correct setup.
+    # See docs/deployment.md for the prod story (TLS-fronted, separate
+    # subdomain, RUSTFS_DOMAIN to make virtual-host signing work).
+    image: rustfs/rustfs:1.0.7
+    container_name: openregistry-rustfs
+    # Only the backend talks to RustFS inside the stack; browsers reach it on
+    # the published port with presigned URLs.
+    networks: [storage]
+    ports:
+      - "9000:9000"
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-cib7admin}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-cib7admin-secret-change-me}
+      RUSTFS_REGION: us-east-1
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: ":9000"
+    volumes:
+      - ./.data/rustfs:/data
+    # TCP probe via netcat — bash's /dev/tcp/<host>/<port> magic isn't
+    # available in the image's BusyBox sh. RustFS's /minio/health/live
+    # returns 403 (unsigned S3 request) even when fully up, so curl-based
+    # probes would need to special-case that exit code; `nc -z` is the
+    # cleanest "is the S3 listener accepting connections" signal.
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "9000"]
+      interval: 5s
+      timeout: 2s
+      retries: 30
+      start_period: 10s
+
+
+  mcp:
+    # Standalone MCP microservice — the "AI front door" sidecar. Wraps
+    # /engine-rest with applicant-side MCP tools (start_process,
+    # complete_task, query_user_history, ...) and serves discovery metadata
+    # at /.well-known/oauth-protected-resource.
+    #
+    # T1 (current): hello-world echo tool + OAuth2 PKCE-loopback challenge.
+    # Verifies that Claude Desktop completes the auth flow against Keycloak
+    # before any production tool code lands. See mcp/README.md.
+    build:
+      context: .
+      dockerfile: mcp/Dockerfile
+    container_name: openregistry-mcp
+    # edge: reached from the ingress. app: calls cib7, backend, keycloak.
+    # gelf-mcp: its own line to Graylog, so logging does not connect the MCP
+    # sidecar to anything else.
+    networks: [edge, app, gelf-mcp]
+    environment:
+      # Same value as cib7's: hidden services leave the MCP catalog.
+      HIDDEN_SERVICES: ${HIDDEN_SERVICES:-}
+      # Browser-visible MCP URL. Claude Desktop reaches the sidecar through
+      # the Traefik ingress on the host (same-origin with the SPA at port
+      # 3000). Traefik routes /mcp + /.well-known/oauth-protected-resource
+      # to this container via the labels block below.
+      MCP_RESOURCE_URL: http://localhost:3000/mcp
+      # Browser-visible Keycloak issuer URL. Must match KC_HOSTNAME_URL on
+      # the keycloak service so the `iss` claim Claude Desktop sees matches
+      # what Keycloak stamps into tokens.
+      KEYCLOAK_ISSUER_URL: http://localhost:8180/realms/openregistry
+      # Internal /engine-rest base. The MCP service forwards the user's
+      # Bearer to this host on every tool call (eng-review decision A2:
+      # stateless Bearer-proxy). The engine validates issuer + audience +
+      # signature against Keycloak and binds the user into IdentityService.
+      ENGINE_URL: http://cib7:8080
+      # Business microservice base — upload_document stages files via the
+      # backend's /api/documents/stage (the documents API moved out of the
+      # engine). Bearer-proxied the same way as engine calls.
+      BUSINESS_URL: http://backend:8085
+      # Internal Keycloak base URL — used by send_account_invitation to
+      # mint a openregistry-backend service-account token (client_credentials) and
+      # call Keycloak's admin REST API to create invite-pending users. We
+      # need the docker-internal URL here because the public localhost:8180
+      # is not reachable from the mcp container.
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KEYCLOAK_REALM: openregistry
+      KEYCLOAK_ADMIN_CLIENT_ID: openregistry-backend
+      KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_BACKEND_CLIENT_SECRET:-openregistry-backend-secret}
+      # Central logging (see mcp/src/logging/gelf.ts). Every tool call is logged
+      # with the caller's Keycloak username as user_id.
+      GRAYLOG_HOST: graylog
+      GRAYLOG_GELF_UDP_PORT: "12201"
+      LOG_SERVICE_NAME: mcp
+    expose:
+      - "8090"
+    # MCP serves Streamable HTTP (SSE). Traefik passes SSE through cleanly
+    # by default — no flushInterval tuning needed — but the eng-review
+    # flagged buffering as a critical failure mode (see the previous
+    # nginx.conf comment block). If the dashboard starts showing stalled
+    # connections, set `responseForwarding.flushInterval=1ms` via a custom
+    # middleware here.
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.mcp.rule: 'PathPrefix(`/mcp`) || Path(`/.well-known/oauth-protected-resource`)'
+      traefik.http.routers.mcp.entrypoints: "web"
+      traefik.http.routers.mcp.middlewares: "mcp-ratelimit@docker,api-headers@docker"
+      traefik.http.services.mcp.loadbalancer.server.port: "8090"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8090/health > /dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    depends_on:
+      keycloak-config:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+      cib7:
+        condition: service_started
+      backend:
+        condition: service_started
+
+  keycloak:
+    # quay.io/keycloak/keycloak:26.x is the version line the cibseven-keycloak
+    # plugin 2.1.0 was last tested against (see the plugin README).
+    image: quay.io/keycloak/keycloak:26.1.5
+    container_name: openregistry-keycloak
+    command: ["start-dev", "--import-realm"]
+    # cib7, backend and mcp reach it as keycloak:8080 for JWKS, tokens and the
+    # admin API; browsers use the published port. Token `iss` is compared as a
+    # string with KEYCLOAK_ISSUER_URL, so no container needs the public URL.
+    # idp-mail: Mailpit's SMTP for account mail (password reset).
+    networks: [app, idp-db, idp-mail]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # Every account lives in the `keycloak` database on the shared Postgres
+      # (postgres/init/01-databases.sh), so it survives a recreate of this
+      # container. Without KC_DB, start-dev keeps it in a file inside the
+      # container and a recreate deletes every account made at runtime.
+      KC_DB: postgres
+      KC_DB_URL_HOST: postgres
+      KC_DB_URL_DATABASE: keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak-db-change-me}
+      # Pin a single canonical issuer URL so tokens carry the same `iss`
+      # whether they're inspected by the browser (at localhost:8180) or by
+      # the backend container (which reaches the same URL via
+      # host.docker.internal). This is the standard fix for the
+      # docker-internal vs browser hostname mismatch on JWT validation.
+      #
+      # `KC_HOSTNAME`, not `KC_HOSTNAME_URL`: Keycloak 26 dropped the v1
+      # hostname options and only logs "Hostname v1 options [hostname-url,
+      # hostname-strict-https] are still in use" before ignoring them.
+      KC_HOSTNAME: ${PUBLIC_KEYCLOAK_URL:-http://localhost:8180}
+      KC_HOSTNAME_STRICT: "false"
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      # Resolves the placeholders in keycloak/openregistry-realm.json when the realm
+      # is created (keycloak-config passes the same values on every up):
+      # PUBLIC_FRONTEND_URL for the OAuth clients (redirect URIs,
+      # web origins, post-logout URLs) and PUBLIC_KEYCLOAK_URL for the realm's
+      # `frontendUrl` attribute, which overrides KC_HOSTNAME for this realm and
+      # is therefore what actually decides the URLs in Keycloak's login pages.
+      # Both always set, so no placeholder survives into the realm; the
+      # defaults keep a bare `docker compose up` on localhost, and
+      # docker-compose.prod.yml passes the real public URLs from .env.
+      PUBLIC_FRONTEND_URL: ${PUBLIC_FRONTEND_URL:-http://localhost:3000}
+      PUBLIC_KEYCLOAK_URL: ${PUBLIC_KEYCLOAK_URL:-http://localhost:8180}
+      # The confidential clients' secrets, resolved into the realm when it is
+      # created and by keycloak-config on every up. They were literals in the JSON, so every value lived in two
+      # files that had to agree; changing one left the engine failing at startup
+      # with "unauthorized_client / Invalid client credentials" from the token
+      # endpoint, which names neither file. The defaults below are the dev
+      # values, so a bare `docker compose up` is unchanged.
+      KEYCLOAK_BACKEND_CLIENT_SECRET: ${KEYCLOAK_BACKEND_CLIENT_SECRET:-openregistry-backend-secret}
+      KEYCLOAK_WEBAPPS_CLIENT_SECRET: ${KEYCLOAK_WEBAPPS_CLIENT_SECRET:-openregistry-webapps-secret}
+      KEYCLOAK_BUSINESS_CLIENT_SECRET: ${KEYCLOAK_BUSINESS_CLIENT_SECRET:-openregistry-business-secret}
+      # Only the deploy bundle runs the oauth2-proxy that uses this client
+      # (mailpit-auth), but the realm file is shared, so the placeholder must
+      # resolve here too.
+      KEYCLOAK_MAILPIT_CLIENT_SECRET: ${KEYCLOAK_MAILPIT_CLIENT_SECRET:-openregistry-mailpit-secret}
+      # The realm's outgoing mail server for account mail (password reset).
+      # Unset, it is Mailpit over idp-mail; a deployment names its own relay in
+      # .env (deploy/.env.example). keycloak-config needs the same values.
+      KEYCLOAK_SMTP_HOST: ${KEYCLOAK_SMTP_HOST:-mailpit}
+      KEYCLOAK_SMTP_PORT: ${KEYCLOAK_SMTP_PORT:-1025}
+      KEYCLOAK_SMTP_FROM: ${KEYCLOAK_SMTP_FROM:-noreply@openregistry.local}
+      KEYCLOAK_SMTP_FROM_NAME: ${KEYCLOAK_SMTP_FROM_NAME:-OpenRegistry}
+      KEYCLOAK_SMTP_SSL: ${KEYCLOAK_SMTP_SSL:-false}
+      KEYCLOAK_SMTP_STARTTLS: ${KEYCLOAK_SMTP_STARTTLS:-false}
+      KEYCLOAK_SMTP_AUTH: ${KEYCLOAK_SMTP_AUTH:-false}
+      KEYCLOAK_SMTP_USER: ${KEYCLOAK_SMTP_USER:-}
+      KEYCLOAK_SMTP_PASSWORD: ${KEYCLOAK_SMTP_PASSWORD:-}
+    ports:
+      - "8180:8080"
+    volumes:
+      # The realm is two files in one import directory: the realm (settings,
+      # roles, groups, clients, their service accounts) and the seeded users.
+      # Keycloak imports both only when the realm does not exist yet (an empty
+      # keycloak database); on every later start it skips them, and
+      # keycloak-config applies the realm file instead.
+      - ./keycloak/openregistry-realm.json:/opt/keycloak/data/import/openregistry-realm.json:ro
+      - ./keycloak/openregistry-users-0.json:/opt/keycloak/data/import/openregistry-users-0.json:ro
+      # Custom login theme (openregistry) — branded to match the React SPA. start-dev
+      # disables theme caching, so edits under keycloak/themes are picked up on
+      # the next browser refresh without restarting the container. The realm's
+      # loginTheme attribute (openregistry-realm.json) selects it.
+      - ./keycloak/themes:/opt/keycloak/themes:ro
+      # The portal branding (logo, colours, portal name) for the login pages,
+      # read by the theme's template.ftl; the same files the SPA serves.
+      - ./frontend/public/branding:/opt/keycloak/themes/openregistry/login/resources/pack:ro
+    # KC_HEALTH_ENABLED=true exposes /health/* on the management port (9000
+    # in Keycloak 26+). A bash TCP probe is enough: once port 9000 is
+    # listening, the server has finished its early init and the realm
+    # import has at least started. The cib7 engine waits on this — without
+    # it, the engine races Keycloak on cold start and dies with
+    # "Connection refused" on the first identity-provider plugin call.
+    depends_on:
+      postgres-setup:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && exit 0 || exit 1"]
+      interval: 5s
+      timeout: 2s
+      retries: 60
+      start_period: 20s
+
+  keycloak-config:
+    # One-shot: applies keycloak/openregistry-realm.json to the running realm on
+    # every `up` (keycloak-config-cli): settings, roles, groups, client scopes,
+    # clients and their service accounts. It never creates, changes or deletes
+    # any other account, and it deletes only what it created itself (its state
+    # is kept in realm attributes). Keycloak's own --import-realm still creates
+    # the realm and the seeded users once, on an empty database. A plain
+    # `restart` does not re-run it. cib7, backend and mcp start only after it
+    # succeeded; a failure (wrong admin login, unset variable) is named in:
+    #     docker compose logs keycloak-config
+    # The tag's second part is the Keycloak version it is built for; its major
+    # must be Keycloak's (RealmFilesTest).
+    image: adorsys/keycloak-config-cli:6.6.0-26.8.1
+    container_name: openregistry-keycloak-config
+    networks: [app]
+    environment:
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_USER: admin
+      KEYCLOAK_PASSWORD: admin
+      KEYCLOAK_AVAILABILITYCHECK_ENABLED: "true"
+      IMPORT_FILES_LOCATIONS: /config/openregistry-realm.json
+      # The realm file's ${VAR} placeholders, the syntax Keycloak's own import
+      # resolves, so one file serves both. An unset variable fails the run.
+      IMPORT_VARSUBSTITUTION_ENABLED: "true"
+      IMPORT_VARSUBSTITUTION_PREFIX: "$${"
+      IMPORT_VARSUBSTITUTION_SUFFIX: "}"
+      PUBLIC_FRONTEND_URL: ${PUBLIC_FRONTEND_URL:-http://localhost:3000}
+      PUBLIC_KEYCLOAK_URL: ${PUBLIC_KEYCLOAK_URL:-http://localhost:8180}
+      KEYCLOAK_BACKEND_CLIENT_SECRET: ${KEYCLOAK_BACKEND_CLIENT_SECRET:-openregistry-backend-secret}
+      KEYCLOAK_WEBAPPS_CLIENT_SECRET: ${KEYCLOAK_WEBAPPS_CLIENT_SECRET:-openregistry-webapps-secret}
+      KEYCLOAK_BUSINESS_CLIENT_SECRET: ${KEYCLOAK_BUSINESS_CLIENT_SECRET:-openregistry-business-secret}
+      KEYCLOAK_MAILPIT_CLIENT_SECRET: ${KEYCLOAK_MAILPIT_CLIENT_SECRET:-openregistry-mailpit-secret}
+      KEYCLOAK_SMTP_HOST: ${KEYCLOAK_SMTP_HOST:-mailpit}
+      KEYCLOAK_SMTP_PORT: ${KEYCLOAK_SMTP_PORT:-1025}
+      KEYCLOAK_SMTP_FROM: ${KEYCLOAK_SMTP_FROM:-noreply@openregistry.local}
+      KEYCLOAK_SMTP_FROM_NAME: ${KEYCLOAK_SMTP_FROM_NAME:-OpenRegistry}
+      KEYCLOAK_SMTP_SSL: ${KEYCLOAK_SMTP_SSL:-false}
+      KEYCLOAK_SMTP_STARTTLS: ${KEYCLOAK_SMTP_STARTTLS:-false}
+      KEYCLOAK_SMTP_AUTH: ${KEYCLOAK_SMTP_AUTH:-false}
+      KEYCLOAK_SMTP_USER: ${KEYCLOAK_SMTP_USER:-}
+      KEYCLOAK_SMTP_PASSWORD: ${KEYCLOAK_SMTP_PASSWORD:-}
+    volumes:
+      - ./keycloak/openregistry-realm.json:/config/openregistry-realm.json:ro
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    restart: "no"
+
+  postgres:
+    # Persistent database for the engine (database cib7), the backend
+    # (database backend) and Keycloak (database keycloak), one login role
+    # each (postgres/init/01-databases.sh, run on the first start of an empty
+    # volume and by postgres-setup on every up). Flyway owns the engine's and
+    # the backend's tables, Keycloak its own. Reachable only on the internal
+    # `db` and `idp-db` networks: nothing off the host can open a connection.
+    image: postgres:17.11-alpine3.24
+    container_name: openregistry-postgres
+    networks: [db, idp-db]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres-change-me}
+      ENGINE_DB_PASSWORD: ${ENGINE_DB_PASSWORD:-cib7-db-change-me}
+      BACKEND_DB_PASSWORD: ${BACKEND_DB_PASSWORD:-backend-db-change-me}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak-db-change-me}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Over TCP, not the socket: during the init of an empty volume the image
+      # runs a temporary server on the socket only, and postgres-setup, which
+      # does not retry, must not connect before the real one listens.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  postgres-setup:
+    # One-shot: runs postgres/init/01-databases.sh against the running server
+    # on every `up`, so a volume made before a database was added (keycloak)
+    # gets it without a wipe. Create-if-missing only; exits 0 when there is
+    # nothing to do. Watch it with:  docker compose logs postgres-setup
+    image: postgres:17.11-alpine3.24
+    container_name: openregistry-postgres-setup
+    user: postgres
+    networks: [db]
+    entrypoint: ["/bin/sh", "/docker-entrypoint-initdb.d/01-databases.sh"]
+    environment:
+      PGHOST: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:-postgres-change-me}
+      ENGINE_DB_PASSWORD: ${ENGINE_DB_PASSWORD:-cib7-db-change-me}
+      BACKEND_DB_PASSWORD: ${BACKEND_DB_PASSWORD:-backend-db-change-me}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak-db-change-me}
+    volumes:
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+
+  backend:
+    # Business microservice (Spring Boot 4). Owns every /api/** surface:
+    # public owner-confirmation / founder-signature / payment endpoints,
+    # the curated vehicle registry, and document storage (S3 + JPA metadata).
+    # Talks to the engine exclusively via /engine-rest using the
+    # openregistry-business Keycloak service account — the engine itself stays a
+    # clean CIB seven distribution of plugins and connectors.
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: openregistry-backend
+    # edge: from the ingress. app: engine + keycloak, and called by mcp.
+    # storage: RustFS. gelf-backend: its own line to Graylog. The engine calls
+    # /api/internal and /api/public over app.
+    networks: [edge, app, storage, gelf-backend, db]
+    expose:
+      - "8085"
+    labels:
+      traefik.enable: "true"
+      # /api/internal/** is engine-only (direct, with X-Internal-Token) and never routed: it
+      # matches no backend router, so the frontend catch-all hands it to
+      # nginx, which answers 404.
+      traefik.http.routers.backend-api.rule: 'PathPrefix(`/api`) && !PathPrefix(`/api/internal`) && !PathPrefix(`/api/public`)'
+      traefik.http.routers.backend-api.entrypoints: "web"
+      traefik.http.routers.backend-api.priority: "20"
+      traefik.http.routers.backend-api.service: "backend-api"
+      traefik.http.routers.backend-api.middlewares: "api-headers@docker"
+      # Capability-link and anonymous reference endpoints: rate limited per
+      # client IP (docs/security.md rule 8).
+      traefik.http.routers.backend-public.rule: 'PathPrefix(`/api/public`)'
+      traefik.http.routers.backend-public.entrypoints: "web"
+      traefik.http.routers.backend-public.priority: "30"
+      traefik.http.routers.backend-public.service: "backend-api"
+      traefik.http.routers.backend-public.middlewares: "public-ratelimit@docker,api-headers@docker"
+      traefik.http.services.backend-api.loadbalancer.server.port: "8085"
+    environment:
+      # Same internal/public Keycloak URL split as the engine: KEYCLOAK_URL
+      # for JWKS + token fetches from inside the docker network,
+      # KEYCLOAK_ISSUER_URL for the string-compare `iss` validation.
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_ISSUER_URL: http://localhost:8180
+      KEYCLOAK_REALM: openregistry
+      KEYCLOAK_REST_AUDIENCE: openregistry-rest-api
+      # Service-account client used for /engine-rest calls (client_credentials).
+      # The realm export puts service-account-openregistry-business in /openregistry-admin so
+      # the engine treats it as an admin.
+      KEYCLOAK_BUSINESS_CLIENT_ID: openregistry-business
+      KEYCLOAK_BUSINESS_CLIENT_SECRET: ${KEYCLOAK_BUSINESS_CLIENT_SECRET:-openregistry-business-secret}
+      # Engine REST base — the only channel to the engine.
+      ENGINE_URL: http://cib7:8080
+      # RustFS / S3 settings. Two URLs, same split-brain pattern as Keycloak:
+      #   S3_ENDPOINT        — internal docker network, used by the
+      #                        backend's S3Client + bucket bootstrap.
+      #   S3_PUBLIC_ENDPOINT — browser-visible, embedded in presigned
+      #                        URLs minted by the backend so the browser
+      #                        can hit RustFS directly for PUT/GET.
+      S3_ENDPOINT: http://rustfs:9000
+      S3_PUBLIC_ENDPOINT: http://localhost:9000
+      S3_BUCKET: openregistry-documents
+      S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-cib7admin}
+      S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:-cib7admin-secret-change-me}
+      S3_REGION: us-east-1
+      # Shared secret for engine→backend calls from BPMN service tasks
+      # (move-pending + server-upload). The BPMN http-connector POSTs
+      # this in an X-Internal-Token header; the backend's internal
+      # security chain checks it and bypasses JWT for those two paths.
+      INTERNAL_TASK_TOKEN: ${INTERNAL_TASK_TOKEN:-internal-task-token-change-me}
+      # HMAC key for the capability links (co-owner, founder and payment). Shared with
+      # cib7, which mints the links the backend verifies (docs/security.md
+      # rule 3), so both services must carry the same value.
+      LINK_SIGNING_SECRET: ${LINK_SIGNING_SECRET:-link-signing-secret-change-me}
+      # Key the (mock) payment provider signs its callbacks with; the backend
+      # checks that HMAC before accepting a payment (docs/security.md rule 4).
+      PAYMENT_PROVIDER_SECRET: ${PAYMENT_PROVIDER_SECRET:-payment-provider-secret-change-me}
+      # SPA origin allowed in the bucket's CORS policy.
+      FRONTEND_BASE_URL: http://localhost:3000
+      # Central logging. The `graylog` profile is what activates the GELF
+      # appender in logback-spring.xml; without it the service logs to the
+      # console only (which is what a local `mvn spring-boot:run` wants).
+      SPRING_PROFILES_ACTIVE: graylog,postgres
+      BACKEND_DB_PASSWORD: ${BACKEND_DB_PASSWORD:-backend-db-change-me}
+      GRAYLOG_HOST: graylog
+      GRAYLOG_GELF_UDP_PORT: "12201"
+      LOG_SERVICE_NAME: backend
+    depends_on:
+      keycloak-config:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+      cib7:
+        condition: service_started
+
+
+  cib7:
+    build:
+      context: .
+      dockerfile: cib7/Dockerfile
+    container_name: openregistry-cib7
+    # edge: from the ingress (and the frontend/mobile nginx). app: keycloak,
+    # the backend it calls, and called by backend + mcp. integration: Patchbay,
+    # its only way to an external system. gelf-cib7: its own line to Graylog.
+    networks: [edge, app, integration, gelf-cib7, db]
+    # No published port — the engine is reachable only through Traefik on
+    # :3000. Routes below cover the three engine surfaces (the /api business
+    # endpoints moved to the `backend` service above):
+    #   /engine-rest  REST API (JWT Bearer, used by the SPA + MCP)
+    #   /camunda      legacy Cockpit / Tasklist / Admin webapps
+    #   /oauth2 /login /logout  Spring Security OAuth2 callbacks for /camunda
+    # server.forward-headers-strategy=framework trusts X-Forwarded-*
+    # so the OAuth2 redirect URI it generates is http://localhost:3000/...
+    # — that URL is whitelisted on the openregistry-webapps Keycloak client.
+    expose:
+      - "8080"
+    # Labels in map form (not list) so docker-compose.prod.yml can override
+    # individual keys (entrypoints → websecure, add tls=true) without
+    # restating the rule or services.*.loadbalancer.* keys. Compose merges
+    # label maps by key; a list-of-strings would force `labels: !override`
+    # with full duplication of every label.
+    labels:
+      traefik.enable: "true"
+      # Two routers because the headers differ: the REST API gets the strict
+      # API CSP, the webapps keep the nonce-based CSP the engine sends itself.
+      traefik.http.routers.cib7-rest.rule: 'PathPrefix(`/engine-rest`)'
+      traefik.http.routers.cib7-rest.entrypoints: "web"
+      traefik.http.routers.cib7-rest.service: "cib7-engine"
+      traefik.http.routers.cib7-rest.middlewares: "api-headers@docker"
+      traefik.http.routers.cib7-engine.rule: 'PathPrefix(`/camunda`) || PathPrefix(`/oauth2`) || PathPrefix(`/login`) || PathPrefix(`/logout`)'
+      traefik.http.routers.cib7-engine.entrypoints: "web"
+      traefik.http.routers.cib7-engine.service: "cib7-engine"
+      traefik.http.routers.cib7-engine.middlewares: "security-headers@docker"
+      traefik.http.services.cib7-engine.loadbalancer.server.port: "8080"
+    environment:
+      # Service folders this deployment does not offer; the engine deletes them
+      # and their cases at start (docs/cib7.md, Hidden services).
+      HIDDEN_SERVICES: ${HIDDEN_SERVICES:-}
+      # Two URLs intentionally, because they serve different roles:
+      #
+      # - KEYCLOAK_URL is the *internal* docker-network URL the engine uses
+      #   for server-to-server calls (identity-provider plugin's Admin REST
+      #   API + JWKS fetch). It must be reachable from inside the engine
+      #   container.
+      #
+      # - KEYCLOAK_ISSUER_URL is the *public* URL the browser uses to log in,
+      #   and therefore the value Keycloak stamps into tokens as `iss`. The
+      #   resource-server filter validates `iss` against this string with a
+      #   simple equality check — no HTTP call — so it doesn't matter that
+      #   the engine can't reach localhost:8180 itself.
+      #
+      # This is the standard production pattern when Keycloak sits behind a
+      # reverse proxy / ingress: services use the internal hostname, browsers
+      # use the external one, and the `iss` claim follows the browser's view.
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_ISSUER_URL: http://localhost:8180
+      KEYCLOAK_REALM: openregistry
+      KEYCLOAK_BACKEND_CLIENT_ID: openregistry-backend
+      KEYCLOAK_BACKEND_CLIENT_SECRET: ${KEYCLOAK_BACKEND_CLIENT_SECRET:-openregistry-backend-secret}
+      KEYCLOAK_REST_AUDIENCE: openregistry-rest-api
+      # The engine's two outbound addresses (OutboundConfiguration): Patchbay
+      # (${patchbayBaseUrl}) for every external system, the backend
+      # (${backendBaseUrl}) for its own API. It calls nothing else.
+      PATCHBAY_URL: http://patchbay:8080
+      BACKEND_URL: http://backend:8085
+      # OutboundCredentialsInterceptor sends these by destination only:
+      # X-API-Key on ${patchbayBaseUrl}/api/v1/integrations/ (must equal
+      # Patchbay's INBOUND_API_KEY), X-Internal-Token on
+      # ${backendBaseUrl}/api/internal/ (must equal the backend's).
+      PATCHBAY_API_KEY: ${PATCHBAY_API_KEY:-patchbay-api-key-change-me}
+      INTERNAL_TASK_TOKEN: ${INTERNAL_TASK_TOKEN:-internal-task-token-change-me}
+      # HMAC key for the capability links (co-owner, founder and payment) the engine
+      # mints; the backend verifies them with the same value.
+      LINK_SIGNING_SECRET: ${LINK_SIGNING_SECRET:-link-signing-secret-change-me}
+      # Browser-visible base URL for the SPA. Owner-confirmation emails
+      # embed ${frontendBaseUrl}/consent/<purpose>/{token}, so this must be
+      # the URL the recipient's browser can open — NOT the docker
+      # internal alias. Exposed via FrontendConfiguration as
+      # ${frontendBaseUrl} in BPMN/FreeMarker.
+      FRONTEND_BASE_URL: http://localhost:3000
+      # Central logging. The `graylog` profile is what activates the GELF
+      # appender in logback-spring.xml; without it the service logs to the
+      # console only (which is what a local `mvn spring-boot:run` wants).
+      SPRING_PROFILES_ACTIVE: graylog,postgres
+      ENGINE_DB_PASSWORD: ${ENGINE_DB_PASSWORD:-cib7-db-change-me}
+      GRAYLOG_HOST: graylog
+      GRAYLOG_GELF_UDP_PORT: "12201"
+      LOG_SERVICE_NAME: cib7
+    depends_on:
+      keycloak-config:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      # Patchbay's own health check (readiness); it waits for nothing.
+      patchbay:
+        condition: service_healthy
+
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: openregistry-frontend
+    # WORKAROUND for the Traefik docker-provider "Error response from daemon: "
+    # bug on Docker Desktop + new daemon API. Until Traefik gets healthy we
+    # publish port 3000 from this container directly and rely on nginx.conf
+    # to proxy /engine-rest, /api, /camunda, /oauth2, /login, /logout, /mcp,
+    # and /.well-known/oauth-protected-resource to the right backends — the
+    # same pattern this repo used before Traefik landed.
+    # Container port 8080: the image runs nginx-unprivileged as uid 101.
+    ports:
+      - "3000:8080"
+    expose:
+      - "8080"
+    # nginx proxies to cib7, backend, mcp and mobile, all on `edge`.
+    networks: [edge]
+    environment:
+      # Browser-visible RustFS origin for the SPA's Content-Security-Policy
+      # (frontend/docker/40-runtime-env.sh); presigned uploads go there.
+      S3_PUBLIC_URL: http://localhost:9000
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.frontend.rule: "PathPrefix(`/`)"
+      traefik.http.routers.frontend.entrypoints: "web"
+      traefik.http.routers.frontend.priority: "1"
+      traefik.http.routers.frontend.middlewares: "security-headers@docker"
+      traefik.http.services.frontend.loadbalancer.server.port: "8080"
+      # Shared Traefik middlewares, referenced as <name>@docker by every
+      # router. They live here because a middleware has to be declared on some
+      # enabled container. HSTS is only emitted on TLS requests, so it is inert
+      # on this plain-HTTP dev entrypoint.
+      traefik.http.middlewares.security-headers.headers.stsSeconds: "31536000"
+      traefik.http.middlewares.security-headers.headers.stsIncludeSubdomains: "true"
+      traefik.http.middlewares.security-headers.headers.contentTypeNosniff: "true"
+      traefik.http.middlewares.security-headers.headers.frameDeny: "true"
+      traefik.http.middlewares.security-headers.headers.referrerPolicy: "no-referrer"
+      traefik.http.middlewares.security-headers.headers.permissionsPolicy: "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+      traefik.http.middlewares.api-headers.headers.stsSeconds: "31536000"
+      traefik.http.middlewares.api-headers.headers.stsIncludeSubdomains: "true"
+      traefik.http.middlewares.api-headers.headers.contentTypeNosniff: "true"
+      traefik.http.middlewares.api-headers.headers.frameDeny: "true"
+      traefik.http.middlewares.api-headers.headers.referrerPolicy: "no-referrer"
+      traefik.http.middlewares.api-headers.headers.permissionsPolicy: "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+      traefik.http.middlewares.api-headers.headers.contentSecurityPolicy: "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+      traefik.http.middlewares.public-ratelimit.ratelimit.average: "10"
+      traefik.http.middlewares.public-ratelimit.ratelimit.burst: "20"
+      traefik.http.middlewares.mcp-ratelimit.ratelimit.average: "5"
+      traefik.http.middlewares.mcp-ratelimit.ratelimit.burst: "20"
+    # Keycloak URL/realm/client-id are baked into the SPA at build time
+    # (frontend/src/auth/keycloak.ts reads VITE_KEYCLOAK_* with defaults
+    # of http://localhost:8180 / openregistry / openregistry-frontend). To override
+    # for a different environment, pass them as Docker build args.
+    depends_on:
+      - cib7
+      - backend
+      - mcp
+      # nginx proxies /mobile — the upstream name must resolve at startup.
+      - mobile
+
+
+  mobile:
+    build:
+      context: .
+      dockerfile: mobile/Dockerfile
+    container_name: openregistry-mobile
+    # Flutter-web applicant app (POC). nginx serves the build physically under
+    # /mobile/ (the web build uses --base-href /mobile/), so no prefix stripping
+    # is needed. Priority 10 beats the frontend's catch-all PathPrefix(`/`)
+    # (priority 1). Published on 3001 for direct local access the same way
+    # frontend uses 3000 — open http://localhost:3001/mobile/.
+    # Container port 8080: nginx-unprivileged, uid 101.
+    ports:
+      - "3001:8080"
+    expose:
+      - "8080"
+    # nginx proxies /engine-rest and /api to cib7 and backend on `edge`.
+    networks: [edge]
+    environment:
+      # Injected into /mobile/env.js at container start (mobile/docker/
+      # 40-runtime-env.sh) and read by the Flutter app as window.__ENV__. This
+      # is the *browser-reachable* Keycloak URL — Keycloak is published on host
+      # port 8180 for local dev.
+      KEYCLOAK_URL: http://localhost:8180
+      KEYCLOAK_REALM: openregistry
+      KEYCLOAK_CLIENT_ID: openregistry-mobile
+      # For the app's Content-Security-Policy (mobile/docker/40-runtime-env.sh).
+      S3_PUBLIC_URL: http://localhost:9000
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.mobile.rule: "PathPrefix(`/mobile`)"
+      traefik.http.routers.mobile.entrypoints: "web"
+      traefik.http.routers.mobile.priority: "10"
+      traefik.http.routers.mobile.middlewares: "security-headers@docker"
+      traefik.http.services.mobile.loadbalancer.server.port: "8080"
+    depends_on:
+      - cib7
+      - backend
+
+  # ---------------------------------------------------------------------------
+  # Centralised logging — Graylog + its two stores.
+  #
+  # Every service we write ships structured GELF straight to graylog:12201 over
+  # the docker network: cib7 and backend via a logback GELF appender, mcp and
+  # pdf-renderer via a small GELF module. Patchbay logs to stdout only
+  # (docker compose logs patchbay).
+  # Each message carries `service`, `level` + `level_name`, and `user_id` when a
+  # request is attributable to a Keycloak user. See docs/logging.md.
+  #
+  # NOTHING here is published on a routable interface. The web UI is bound to
+  # 127.0.0.1 only and the GELF inputs are not published at all — they live on
+  # the docker network, so only sibling containers can reach them. Access the UI
+  # through an SSH tunnel:
+  #     ssh -N -L 9900:127.0.0.1:9900 <user>@<host>
+  # then open http://localhost:9900 (admin / GRAYLOG_ROOT_PASSWORD).
+  # ---------------------------------------------------------------------------
+  graylog-mongodb:
+    # Graylog's own configuration store (users, streams, inputs, dashboards).
+    # Not a message store — that's OpenSearch below. mongo:7.0 is the version
+    # the upstream Graylog compose example pins.
+    image: mongo:7.0.43
+    container_name: openregistry-graylog-mongodb
+    networks: [logstore]
+    volumes:
+      - graylog-mongodb-data:/data/db
+      - graylog-mongodb-config:/data/configdb
+    restart: on-failure
+
+  opensearch:
+    # Graylog's message store. We wire Graylog to OpenSearch directly
+    # (GRAYLOG_ELASTICSEARCH_HOSTS below) instead of using Graylog Data Node,
+    # because Data Node boots into an interactive "preflight" setup UI that
+    # somebody has to click through — that would break `docker compose up`
+    # as a one-command story.
+    image: opensearchproject/opensearch:2.19.6
+    container_name: openregistry-opensearch
+    networks: [logstore]
+    environment:
+      discovery.type: single-node
+      # Graylog manages its own index security; the demo security plugin would
+      # only force TLS + a password on the internal 9200 hop.
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      # Memory-mapped directories need vm.max_map_count=262144 on the *host*,
+      # which is a per-machine sysctl we can't set from compose (and which
+      # Docker Desktop resets). Turning mmap off trades a little read
+      # performance for not needing that prerequisite at all.
+      node.store.allow_mmap: "false"
+      OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - graylog-opensearch-data:/usr/share/opensearch/data
+    restart: on-failure
+
+  graylog:
+    # Pinned to the 7.1 line. Override GRAYLOG_IMAGE if you need to move it —
+    # the only contract this stack depends on is the GELF UDP input on
+    # 12201 and the REST API on 9000.
+    image: ${GRAYLOG_IMAGE:-graylog/graylog:7.1.9}
+    container_name: openregistry-graylog
+    # logstore: its own MongoDB + OpenSearch. The others are the networks its
+    # one gelf-<shipper> network per shipper (cib7, backend, pdf-renderer,
+    # mcp), instead of one log network that would connect every shipper to
+    # all the others. Graylog is on none of Patchbay's networks: Patchbay can
+    # call any host it reaches, and Graylog's API listens on all of its own.
+    networks: [logstore, gelf-cib7, gelf-backend, gelf-pdf, gelf-mcp]
+    environment:
+      # Used to encrypt stored secrets (LDAP passwords, lookup-table configs).
+      # Must be at least 16 characters and must not change once data exists.
+      GRAYLOG_PASSWORD_SECRET: ${GRAYLOG_PASSWORD_SECRET:-openregistry-graylog-password-secret-change-me}
+      # SHA-256 of the `admin` web UI password. Default below is sha256("admin")
+      # — fine for a POC on a loopback-only port, replace it in .env for
+      # anything else:  echo -n 'your-password' | sha256sum
+      GRAYLOG_ROOT_PASSWORD_SHA2: ${GRAYLOG_ROOT_PASSWORD_SHA2:-8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918}
+      GRAYLOG_MONGODB_URI: mongodb://graylog-mongodb:27017/graylog
+      GRAYLOG_ELASTICSEARCH_HOSTS: http://opensearch:9200
+      GRAYLOG_HTTP_BIND_ADDRESS: "0.0.0.0:9000"
+      # What the *browser* uses. With the SSH tunnel below that's the local end
+      # of the tunnel, not the server's address. Change both this and the
+      # published port together if 9900 is taken on your machine.
+      GRAYLOG_HTTP_EXTERNAL_URI: ${GRAYLOG_HTTP_EXTERNAL_URI:-http://127.0.0.1:9900/}
+      # We configure OpenSearch by hand (see the opensearch service), so there
+      # is no Data Node to discover and no preflight UI to click through.
+      GRAYLOG_SKIP_PREFLIGHT_CHECKS: "true"
+      GRAYLOG_TIMEZONE: ${GRAYLOG_TIMEZONE:-UTC}
+    ports:
+      # Loopback-only, and on 9900 rather than Graylog's native 9000 because
+      # RustFS already owns host port 9000 in this stack.
+      - "127.0.0.1:9900:9000"
+      # GELF inputs are deliberately NOT published: log shippers are sibling
+      # containers and reach graylog:12201 over the docker network.
+    volumes:
+      - graylog-data:/usr/share/graylog/data
+    depends_on:
+      - graylog-mongodb
+      - opensearch
+    restart: on-failure
+
+  graylog-init:
+    # One-shot provisioning of the GELF input. Graylog stores inputs in
+    # MongoDB, so a fresh volume comes up with no input at all and every
+    # shipper would silently talk to a closed port. Idempotent: it checks the
+    # existing inputs by title before creating anything, so it is safe on
+    # every `docker compose up`. Watch it with:
+    #     docker compose logs graylog-init
+    image: curlimages/curl:8.23.0
+    container_name: openregistry-graylog-init
+    networks: [logstore]
+    entrypoint: ["/bin/sh"]
+    command: ["/provision-inputs.sh"]
+    environment:
+      GRAYLOG_API: http://graylog:9000/api
+      GRAYLOG_USER: admin
+      # The plaintext of GRAYLOG_ROOT_PASSWORD_SHA2 above — the REST API takes
+      # the password, not its hash.
+      GRAYLOG_PASSWORD: ${GRAYLOG_ROOT_PASSWORD:-admin}
+    volumes:
+      - ./graylog/provision-inputs.sh:/provision-inputs.sh:ro
+    depends_on:
+      - graylog
+    restart: on-failure
+
+# Explicit names (no project prefix), so Traefik's --providers.docker.network
+# can name `edge` and `docker network inspect openregistry-<name>` shows who is on
+# each. Sixteen bridge networks is a noticeable share of Docker's default address
+# pool; if `up` fails with "could not find an available, non-overlapping IPv4
+# address pool", prune unused networks or widen `default-address-pools` in the
+# daemon config.
+networks:
+  db:           # cib7, backend, postgres-setup -> postgres; internal: no route off the host
+    name: openregistry-db
+    internal: true
+  idp-db:       # keycloak -> postgres; internal: no route off the host
+    name: openregistry-idp-db
+    internal: true
+  idp-mail:     # keycloak -> mailpit (account mail when no relay is set); internal: no route off the host
+    name: openregistry-idp-mail
+    internal: true
+  edge:         # ingress / frontend nginx -> frontend, mobile, cib7, backend, mcp
+    name: openregistry-edge
+  app:          # cib7, backend, mcp, keycloak, keycloak-config
+    name: openregistry-app
+  storage:      # backend -> rustfs
+    name: openregistry-storage
+  integration:  # cib7 -> patchbay
+    name: openregistry-integration
+  mail:         # patchbay -> mailpit (+ mailpit-ui)
+    name: openregistry-mail
+  pdf:          # patchbay -> pdf-renderer
+    name: openregistry-pdf
+  render:       # pdf-renderer -> gotenberg; internal: no route off the host
+    name: openregistry-render
+    internal: true
+  gelf-cib7:    # cib7 -> graylog
+    name: openregistry-gelf-cib7
+  gelf-backend: # backend -> graylog
+    name: openregistry-gelf-backend
+  gelf-pdf:     # pdf-renderer -> graylog
+    name: openregistry-gelf-pdf
+  gelf-mcp:     # mcp -> graylog
+    name: openregistry-gelf-mcp
+  logstore:     # graylog <-> mongodb, opensearch; graylog-init
+    name: openregistry-logstore
+    internal: true
+
+volumes:
+  # Named volumes rather than bind mounts under ./.data (which is what RustFS
+  # uses): OpenSearch and MongoDB both run as non-root and are strict about
+  # data-directory ownership, which host bind mounts get wrong on Windows and
+  # macOS. Wipe the whole log store with:
+  #     docker compose down -v
+  postgres-data:
+  graylog-mongodb-data:
+  graylog-mongodb-config:
+  graylog-opensearch-data:
+  graylog-data:

@@ -1,0 +1,542 @@
+package com.openregistry.engine.pack;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.openregistry.engine.RepoPaths;
+import java.io.IOException;
+import java.io.StringReader;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import javax.xml.parsers.DocumentBuilderFactory;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NamedNodeMap;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
+import org.xml.sax.InputSource;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
+
+/**
+ * What a service's BPMN may call (docs/service-files.md). The engine reaches outside only through
+ * Patchbay integrations and the backend's own paths, and adds each credential itself; these rules
+ * keep the BPMN on those destinations. Every rule has a negative case on an inline fixture below,
+ * so a rule that stopped firing fails here rather than passing silently.
+ */
+@Tag("pack")
+class PackIntegrationTest {
+
+  private static final String CAMUNDA = "http://camunda.org/schema/1.0/bpmn";
+
+  private static final Path ENGINE = RepoPaths.ENGINE;
+
+  private static final Path PATCHBAY_PACKAGES = Path.of("../patchbay/packages");
+
+  private static final String BACKEND = "${backendBaseUrl}";
+
+  private static final String PATCHBAY = "${patchbayBaseUrl}";
+
+  private static final String INTEGRATIONS = PATCHBAY + "/api/v1/integrations/";
+
+  /** The integrations of Patchbay's packages (patchbay/packages/). */
+  private static final Set<String> CORE_SLUGS = Set.of("mail-send", "pdf-render");
+
+  private static final Pattern SLUG = Pattern.compile("[a-z][a-z0-9-]*");
+
+  private static final Set<String> FIXED_PATHS =
+      Set.of(
+          "/api/internal/documents/move-pending",
+          "/api/internal/documents/server-upload",
+          "/api/internal/payments/quote/${execution.processInstanceId}");
+
+  private static final Pattern REGISTRY =
+      Pattern.compile("^/api/(public|internal)/registry/([a-z][a-z0-9-]*)(/.*)?$");
+
+  private static final ObjectMapper JSON = new ObjectMapper();
+
+  /**
+   * What a service offers its connectors: the declared registries with the access classes of their
+   * operations, and further integrations a fixture declares.
+   */
+  record Service(Map<String, Set<String>> registries, Set<String> packSlugs) {}
+
+  // ---------------------------------------------------------------------------------------------
+  // Connector URLs in the pack's BPMN
+  // ---------------------------------------------------------------------------------------------
+
+  /**
+   * Why a connector URL is refused, or empty when the platform API offers that destination to a
+   * pack. {@code registries} maps each declared registry entity to the access classes its
+   * operations use; {@code packSlugs} are further integrations a fixture declares.
+   */
+  static Optional<String> connectorUrlProblem(
+      String url, Map<String, Set<String>> registries, Set<String> packSlugs) {
+    if (url.contains("${busBaseUrl}")) {
+      return Optional.of(
+          "uses ${busBaseUrl}, which platform API 3.0 removed: the pack needs platform API 3.0"
+              + " (call "
+              + INTEGRATIONS
+              + "<slug> or "
+              + BACKEND
+              + "/api/...)");
+    }
+    String lower = url.toLowerCase(Locale.ROOT);
+    if (url.contains("..")
+        || url.contains("?")
+        || url.contains("#")
+        || lower.contains("%2e")
+        || lower.contains("%2f")
+        || lower.contains("%3f")
+        || url.contains("\\")) {
+      return Optional.of("must be a plain path, without '..', a query, a fragment or escapes");
+    }
+    if (url.startsWith(INTEGRATIONS)) {
+      String slug = url.substring(INTEGRATIONS.length());
+      if (!SLUG.matcher(slug).matches()) {
+        return Optional.of("integration slug '" + slug + "' must be one plain segment");
+      }
+      if (!CORE_SLUGS.contains(slug) && !packSlugs.contains(slug)) {
+        return Optional.of(
+            "integration '" + slug + "' is not declared by a package in patchbay/packages");
+      }
+      return Optional.empty();
+    }
+    if (url.startsWith(BACKEND + "/")) {
+      String path = url.substring(BACKEND.length());
+      if (FIXED_PATHS.contains(path)) {
+        return Optional.empty();
+      }
+      Matcher registry = REGISTRY.matcher(path);
+      if (registry.matches()) {
+        Set<String> access = registries.get(registry.group(2));
+        if (access == null) {
+          return Optional.of("registry '" + registry.group(2) + "' is not declared in the pack");
+        }
+        return access.contains(registry.group(1))
+            ? Optional.empty()
+            : Optional.of(
+                "registry '" + registry.group(2) + "' has no " + registry.group(1) + " operation");
+      }
+      return Optional.of("is not a backend path the platform API offers a pack");
+    }
+    return Optional.of(
+        "must start with "
+            + INTEGRATIONS
+            + " or "
+            + BACKEND
+            + "/: a connector calls no other host");
+  }
+
+  /** Every connector rule a BPMN document breaks, each line naming the file's connector. */
+  static List<String> connectorProblems(String file, String bpmnXml, Service service) {
+    List<String> problems = new ArrayList<>();
+    Document document;
+    try {
+      document = parse(bpmnXml);
+    } catch (Exception e) {
+      return List.of(file + ": not readable BPMN: " + e.getMessage());
+    }
+    NodeList connectors = document.getElementsByTagNameNS(CAMUNDA, "connector");
+    for (int i = 0; i < connectors.getLength(); i++) {
+      Element connector = (Element) connectors.item(i);
+      String at =
+          file + " " + ((Element) connector.getParentNode().getParentNode()).getAttribute("id");
+      for (String header : CREDENTIAL_HEADERS) {
+        if (allText(connector).toLowerCase(Locale.ROOT).contains(header)) {
+          problems.add(
+              at + ": sets " + header + "; the engine adds credentials, a pack never does");
+        }
+      }
+      Element url = urlParameter(connector);
+      if (url == null) {
+        problems.add(at + ": connector without a url input parameter");
+        continue;
+      }
+      if (url.getElementsByTagName("*").getLength() > 0) {
+        problems.add(at + ": url must be a plain value, not a script or a map");
+        continue;
+      }
+      String value = url.getTextContent().strip();
+      connectorUrlProblem(value, service.registries(), service.packSlugs())
+          .ifPresent(p -> problems.add(at + ": " + value + " " + p));
+    }
+    return problems;
+  }
+
+  private static Document parse(String bpmnXml) throws Exception {
+    DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+    factory.setNamespaceAware(true);
+    factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+    return factory.newDocumentBuilder().parse(new InputSource(new StringReader(bpmnXml)));
+  }
+
+  private static final Set<String> CREDENTIAL_HEADERS = Set.of("x-internal-token", "x-api-key");
+
+  /** All attribute values and text under an element: a header name may be a key or a script. */
+  private static String allText(Node node) {
+    StringBuilder out = new StringBuilder();
+    if (node.getNodeType() == Node.TEXT_NODE || node.getNodeType() == Node.CDATA_SECTION_NODE) {
+      out.append(node.getNodeValue()).append('\n');
+    }
+    NamedNodeMap attributes = node.getAttributes();
+    for (int i = 0; attributes != null && i < attributes.getLength(); i++) {
+      out.append(attributes.item(i).getNodeValue()).append('\n');
+    }
+    for (Node child = node.getFirstChild(); child != null; child = child.getNextSibling()) {
+      out.append(allText(child));
+    }
+    return out.toString();
+  }
+
+  private static Element urlParameter(Element connector) {
+    return inputParameter(connector, "url");
+  }
+
+  private static Element inputParameter(Element connector, String name) {
+    NodeList params = connector.getElementsByTagNameNS(CAMUNDA, "inputParameter");
+    for (int i = 0; i < params.getLength(); i++) {
+      Element param = (Element) params.item(i);
+      if (name.equals(param.getAttribute("name"))) {
+        return param;
+      }
+    }
+    return null;
+  }
+
+  private static Map<String, Set<String>> declaredRegistries() throws IOException {
+    Map<String, Set<String>> out = new TreeMap<>();
+    Yaml yaml = new Yaml(new SafeConstructor(new LoaderOptions()));
+    for (Path file : files(RepoPaths.BACKEND.resolve("registry"), ".yaml")) {
+      Map<?, ?> descriptor = yaml.load(Files.readString(file));
+      Set<String> access = new TreeSet<>();
+      if (descriptor.get("operations") instanceof Map<?, ?> operations) {
+        for (Object operation : operations.values()) {
+          if (operation instanceof Map<?, ?> op && op.get("access") != null) {
+            access.add(op.get("access").toString());
+          }
+        }
+      }
+      out.put(String.valueOf(descriptor.get("entity")), access);
+    }
+    return out;
+  }
+
+  /** The integrations Patchbay packages declare, from each manifest and services/ file. */
+  private static Set<String> declaredSlugs(Path patchbay) throws IOException {
+    Set<String> slugs = new TreeSet<>();
+    for (Path dir : packageDirs(patchbay)) {
+      Path manifest = dir.resolve("manifest.json");
+      if (Files.isRegularFile(manifest)) {
+        for (JsonNode integration : JSON.readTree(manifest.toFile()).path("integrations")) {
+          slugs.add(integration.path("id").asText());
+        }
+      }
+      for (Path service : files(dir.resolve("services"), ".json")) {
+        if (service.getParent().getFileName().toString().equals("services")) {
+          String name = service.getFileName().toString();
+          slugs.add(name.substring(0, name.length() - ".json".length()));
+        }
+      }
+    }
+    return slugs;
+  }
+
+  @Test
+  void connectorsCallOnlyTheDestinationsOfferedToAPack() throws Exception {
+    Map<String, Set<String>> registries = declaredRegistries();
+    Set<String> slugs = declaredSlugs(PATCHBAY_PACKAGES);
+    Service service = new Service(registries, slugs);
+    List<String> problems = new ArrayList<>();
+    for (Path bpmn : files(ENGINE.resolve("processes"), ".bpmn")) {
+      problems.addAll(
+          connectorProblems(bpmn.getFileName().toString(), Files.readString(bpmn), service));
+    }
+    assertEquals(List.of(), problems);
+  }
+
+  private static String bpmn(String url, String headers) {
+    return """
+        <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                     xmlns:camunda="http://camunda.org/schema/1.0/bpmn" id="d">
+          <process id="p">
+            <serviceTask id="t">
+              <extensionElements>
+                <camunda:connector>
+                  <camunda:connectorId>http-connector</camunda:connectorId>
+                  <camunda:inputOutput>
+                    <camunda:inputParameter name="method">POST</camunda:inputParameter>
+                    <camunda:inputParameter name="url">%s</camunda:inputParameter>
+                    %s
+                  </camunda:inputOutput>
+                </camunda:connector>
+              </extensionElements>
+            </serviceTask>
+          </process>
+        </definitions>
+        """
+        .formatted(url, headers);
+  }
+
+  private static List<String> connectorProblemsOf(String url, String headers) {
+    return connectorProblems("fixture.bpmn", bpmn(url, headers), fixtureService());
+  }
+
+  private static Service fixtureService() {
+    return new Service(Map.of("vehicles", Set.of("public")), Set.of("pack-land-registry"));
+  }
+
+  @Test
+  void allowedDestinationsPass() {
+    for (String allowed :
+        List.of(
+            INTEGRATIONS + "mail-send",
+            INTEGRATIONS + "pdf-render",
+            INTEGRATIONS + "pack-land-registry",
+            BACKEND + "/api/internal/documents/server-upload",
+            BACKEND + "/api/internal/documents/move-pending",
+            BACKEND + "/api/public/registry/vehicles/${objectId}",
+            BACKEND + "/api/internal/payments/quote/${execution.processInstanceId}")) {
+      assertEquals(List.of(), connectorProblemsOf(allowed, ""), allowed);
+    }
+  }
+
+  @Test
+  void aBackendInternalPathPasses() {
+    // Scenario: Connector to an offered backend path.
+    assertEquals(
+        List.of(), connectorProblemsOf(BACKEND + "/api/internal/documents/server-upload", ""));
+  }
+
+  @Test
+  void anUndeclaredIntegrationIsRefusedNamingTheConnectorAndTheSlug() {
+    List<String> problems = connectorProblemsOf(INTEGRATIONS + "pack-unknown", "");
+    assertEquals(1, problems.size(), problems.toString());
+    assertTrue(problems.get(0).contains("fixture.bpmn t"), problems.get(0));
+    assertTrue(problems.get(0).contains("pack-unknown"), problems.get(0));
+  }
+
+  @Test
+  void aLiteralHostIsRefused() {
+    List<String> problems = connectorProblemsOf("http://backend:8085/api/internal/cases", "");
+    assertEquals(1, problems.size(), problems.toString());
+    assertTrue(problems.get(0).contains("must start with"), problems.get(0));
+  }
+
+  @Test
+  void theRemovedBusAddressIsRefusedWithThePlatformVersion() {
+    List<String> problems = connectorProblemsOf("${busBaseUrl}/api/v1/send", "");
+    assertEquals(1, problems.size(), problems.toString());
+    assertTrue(problems.get(0).contains("platform API 3.0"), problems.get(0));
+  }
+
+  @Test
+  void otherDestinationsThePackMayNotCallAreRefused() {
+    Map<String, String> refused = new LinkedHashMap<>();
+    // A host that merely starts like the bean, or hides behind it.
+    refused.put(PATCHBAY + ".evil.example/api/v1/integrations/mail-send", "must start with");
+    refused.put(PATCHBAY + "@evil.example/api/v1/integrations/mail-send", "must start with");
+    refused.put(PATCHBAY + "/api/v1/integrations", "must start with");
+    refused.put("${frontendBaseUrl}/api/v1/integrations/mail-send", "must start with");
+    // Patchbay's own surfaces other than the integration API.
+    refused.put(PATCHBAY + "/admin/integrations", "must start with");
+    refused.put(PATCHBAY + "/actuator/health", "must start with");
+    // Slugs that are not one plain segment, or not core and not declared.
+    refused.put(INTEGRATIONS + "mail-send/extra", "one plain segment");
+    refused.put(INTEGRATIONS + "mail-send/", "one plain segment");
+    refused.put(INTEGRATIONS + "Mail-Send", "one plain segment");
+    refused.put(INTEGRATIONS + "mailsend", "is not declared by a package in patchbay/packages");
+    // A pack slug is declared by a package of this pack, not by any pack.
+    refused.put(INTEGRATIONS + "pack-other", "is not declared by a package in patchbay/packages");
+    // Dot segments, queries, fragments and their escaped forms.
+    refused.put(INTEGRATIONS + "mail-send?target=evil", "plain path");
+    refused.put(INTEGRATIONS + "mail-send#x", "plain path");
+    refused.put(INTEGRATIONS + "../../admin/integrations", "plain path");
+    refused.put(INTEGRATIONS + "%2e%2e/admin", "plain path");
+    refused.put(BACKEND + "/api/internal/documents/%2e%2e/cases", "plain path");
+    refused.put(BACKEND + "/api/public/registry/vehicles/../../internal/case-index", "plain path");
+    // Backend paths the platform API does not offer, or a registry the pack does not declare.
+    refused.put(BACKEND + "/api/internal/case-index", "not a backend path");
+    refused.put(BACKEND + "/api/internal/documents/server-upload/extra", "not a backend path");
+    refused.put(BACKEND + "/engine-rest/process-definition", "not a backend path");
+    refused.put(BACKEND + "/pack/land-registry/parcels/1", "not a backend path");
+    refused.put(BACKEND + "/api/internal/registry/vehicles", "has no internal operation");
+    refused.put(BACKEND + "/api/public/registry/people/${id}", "not declared");
+    refused.put(BACKEND + "api/internal/documents/server-upload", "must start with");
+    refused.forEach(
+        (url, reason) -> {
+          List<String> problems = connectorProblemsOf(url, "");
+          assertEquals(1, problems.size(), url + " -> " + problems);
+          assertTrue(problems.get(0).contains(reason), url + " -> " + problems.get(0));
+        });
+  }
+
+  @Test
+  void aConnectorMustHaveAPlainUrlParameter() {
+    String noUrl = bpmn("x", "").replace("name=\"url\"", "name=\"address\"");
+    List<String> problems = connectorProblems("f.bpmn", noUrl, fixtureService());
+    assertTrue(problems.get(0).contains("without a url"), problems.toString());
+    String scripted = bpmn("<camunda:script scriptFormat=\"groovy\">x</camunda:script>", "");
+    problems = connectorProblems("f.bpmn", scripted, fixtureService());
+    assertTrue(problems.get(0).contains("plain value"), problems.toString());
+  }
+
+  @Test
+  void aConnectorThatSetsACredentialHeaderIsRefused() {
+    for (String header :
+        List.of("X-Internal-Token", "x-internal-token", "X-API-Key", "X-Api-Key")) {
+      String headers =
+          "<camunda:inputParameter name=\"headers\"><camunda:map>"
+              + "<camunda:entry key=\"Content-Type\">application/json</camunda:entry>"
+              + "<camunda:entry key=\""
+              + header
+              + "\">${secret}</camunda:entry>"
+              + "</camunda:map></camunda:inputParameter>";
+      List<String> problems = connectorProblemsOf(INTEGRATIONS + "mail-send", headers);
+      assertEquals(1, problems.size(), header + " -> " + problems);
+      assertTrue(problems.get(0).contains(header.toLowerCase(Locale.ROOT)), problems.get(0));
+    }
+    // The header named in a script, not as a map key.
+    String scripted =
+        "<camunda:inputParameter name=\"headers\"><camunda:script scriptFormat=\"juel\">"
+            + "${{'X-Internal-Token': 'x'}}</camunda:script></camunda:inputParameter>";
+    assertEquals(1, connectorProblemsOf(INTEGRATIONS + "mail-send", scripted).size());
+    // Ordinary headers are fine.
+    String ordinary =
+        "<camunda:inputParameter name=\"headers\"><camunda:map>"
+            + "<camunda:entry key=\"Content-Type\">application/json</camunda:entry>"
+            + "</camunda:map></camunda:inputParameter>";
+    assertEquals(List.of(), connectorProblemsOf(INTEGRATIONS + "mail-send", ordinary));
+  }
+
+  private static List<Path> packageDirs(Path patchbay) throws IOException {
+    if (!Files.isDirectory(patchbay)) {
+      return List.of();
+    }
+    try (Stream<Path> list = Files.list(patchbay)) {
+      return list.filter(Files::isDirectory).sorted().toList();
+    }
+  }
+
+  @Test
+  void theCoreSlugsAreTheCorePackagesIntegrations() throws IOException {
+    Set<String> actual = declaredSlugs(PATCHBAY_PACKAGES);
+    assertEquals(CORE_SLUGS, actual);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Expressions that reach reflection or the engine (defence in depth, NOT the fix)
+  // ---------------------------------------------------------------------------------------------
+
+  /**
+   * Spellings that reach reflection, the engine or arbitrary classes from a JUEL or FreeMarker
+   * expression. A text scan: it is bypassable (string concatenation, {@code "get"+"Class"},
+   * FreeMarker's {@code ?lower_case}/{@code ?interpret} tricks, unusual whitespace or unicode
+   * escapes), so it catches only the plain forms and the honest mistake. The guard that actually
+   * closes the hole is in the engine (handoffs.md, "Restricting beans does not stop a pack BPMN
+   * from reaching secrets"); this check says "no" early, at pack check time.
+   */
+  private static final Map<String, Pattern> REFLECTION = new LinkedHashMap<>();
+
+  static {
+    REFLECTION.put("getClass", Pattern.compile("getClass"));
+    REFLECTION.put("forName", Pattern.compile("forName"));
+    REFLECTION.put("processEngine", Pattern.compile("processEngine"));
+    REFLECTION.put("?new", Pattern.compile("\\?\\s*new\\b"));
+    REFLECTION.put("?api", Pattern.compile("\\?\\s*api\\b"));
+    REFLECTION.put("Execute", Pattern.compile("\\bExecute\\b"));
+    REFLECTION.put("ObjectConstructor", Pattern.compile("ObjectConstructor"));
+  }
+
+  /** The reflection spellings in a pack file's text; empty when it holds none. */
+  static List<String> reflectionProblems(String file, String text) {
+    List<String> problems = new ArrayList<>();
+    REFLECTION.forEach(
+        (name, pattern) -> {
+          if (pattern.matcher(text).find()) {
+            problems.add(file + ": uses " + name + ", which reaches reflection or the engine");
+          }
+        });
+    return problems;
+  }
+
+  @Test
+  void packExpressionsAndTemplatesUseNoReflection() throws IOException {
+    List<String> problems = new ArrayList<>();
+    for (String dir : List.of("processes", "templates", "documents")) {
+      for (Path file : files(ENGINE.resolve(dir), "")) {
+        String name = file.toString();
+        if (name.endsWith(".bpmn")
+            || name.endsWith(".dmn")
+            || name.endsWith(".ftl")
+            || name.endsWith(".ftlh")) {
+          problems.addAll(
+              reflectionProblems(ENGINE.relativize(file).toString(), Files.readString(file)));
+        }
+      }
+    }
+    assertEquals(List.of(), problems);
+  }
+
+  @Test
+  void reflectionSpellingsAreRefused() {
+    Map<String, String> cases = new LinkedHashMap<>();
+    cases.put("${''.getClass().forName('java.lang.System')}", "getClass");
+    cases.put("${Class.forName('java.lang.System')}", "forName");
+    cases.put("${execution.processEngine.processEngineConfiguration.dataSource}", "processEngine");
+    cases.put("${\"freemarker.template.utility.ObjectConstructor\"?new()}", "?new");
+    cases.put("${x ? new()}", "?new");
+    cases.put("${\"freemarker.template.utility.Execute\"?new()(\"id\")}", "Execute");
+    cases.put("<#assign c = 'x'>ObjectConstructor", "ObjectConstructor");
+    cases.put("${bean?api.class}", "?api");
+    cases.forEach(
+        (text, name) -> {
+          List<String> problems = reflectionProblems("f.json.ftl", text);
+          if (problems.stream().noneMatch(p -> p.contains("uses " + name + ","))) {
+            fail("expected " + name + " in " + problems + " for " + text);
+          }
+        });
+    // Ordinary expressions and prose pass; the scan names tokens, not words like "execute".
+    for (String ok :
+        List.of(
+            "${execution.processInstanceId}",
+            "${applicant.name?json_string}",
+            "${(items?size)!0}",
+            "Please execute the form and renew the news",
+            "${x?new_line}")) {
+      assertEquals(List.of(), reflectionProblems("f", ok), ok);
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+
+  private static List<Path> files(Path dir, String suffix) throws IOException {
+    if (!Files.isDirectory(dir)) {
+      return List.of();
+    }
+    try (Stream<Path> walk = Files.walk(dir)) {
+      return walk.filter(Files::isRegularFile)
+          .filter(p -> p.toString().endsWith(suffix))
+          .sorted()
+          .toList();
+    }
+  }
+}

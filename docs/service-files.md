@@ -1,0 +1,331 @@
+# Service files
+
+**When to read this:** before writing or changing a service's files, and
+before changing code that reads them. Every service (vehicle and business
+registration today) is a set of files in the modules that read them;
+the specs under `docs/business/services/` are their source, and the
+`/service-builder` skill writes the rest. This page says where each file
+lives, its format and which code reads and checks it.
+
+Contents: [Where each file lives](#where-each-file-lives) · [Formats](#formats) ·
+[What templates and documents see](#what-templates-and-documents-see) ·
+[Integrations a service may call](#integrations-a-service-may-call) · [Brand tokens](#brand-tokens) ·
+[Shared value rules](#shared-value-rules) · [What a service cannot do](#what-a-service-cannot-do) ·
+[Checking the service files](#checking-the-service-files) · [Not supported yet](#not-supported-yet)
+
+## Where each file lives
+
+```
+docs/business/services/<service>/        the specs (source of truth) and build/ (MCP manifests)
+docs/business/services/build/services.json
+cib7/src/main/resources/                 on the engine's classpath
+├── processes/<service>/                 one engine deployment per folder
+│   ├── <service>.bpmn, *.dmn
+│   ├── variable-policy.json
+│   └── schemas/<form-id>.json, schemas/start.json
+├── templates/*.json.ftl                 connector payloads
+└── documents/                           _brand.ftlh, pdf/*.ftlh, email/*.ftl
+backend/src/main/resources/              on the backend's classpath
+├── registry/<entity>.yaml
+├── db/registry/V<n>__*.sql
+├── consent/<purpose>.yaml
+├── payment/<service>.yaml
+└── documents.json
+frontend/public/content/                 served at /content/
+├── catalog.json
+├── forms/<form-id>.json
+└── locales/<lang>/<namespace>.json
+frontend/public/branding/                served at /branding/; on the engine's classpath as branding/,
+├── brand.json, tokens.json, images      copied into the mobile image, mounted into Keycloak's
+└── locales/<lang>/brand.json            login theme
+keycloak/openregistry-users-0.json           the realm's users (deploy/keycloak/ holds an identical copy)
+patchbay/packages/<nn>-<name>/           the Patchbay integrations, imported at every start
+```
+
+Every service in the repository is offered unless a deployment hides it:
+`HIDDEN_SERVICES` names service folders the engine does not deploy and whose
+cases it deletes, and the MCP sidecar leaves them out of its catalog. The
+files stay; see [Hidden services](cib7.md#hidden-services-hidden_services).
+
+The languages are `openregistry.languages` in the cib7 and backend
+`application.yaml` and `languages` in `frontend/public/content/catalog.json`:
+the same list in the same order (first entry the default), from `en`, `ar`,
+`es`. A test fails when the three disagree.
+
+Formats read by the SPA carry `"version": 1` (form definitions, the catalog,
+`brand.json`, `tokens.json`) and backend descriptors `platform: 3`; a file
+with another value is refused whole. Every format is **strict**: an unknown
+key or a value outside its pattern refuses the file (or the start), never half
+of it.
+
+## Formats
+
+| Path | Format | Read by | Checked by |
+|---|---|---|---|
+| `cib7/src/main/resources/processes/<service>/*.bpmn` | BPMN 2.0, `camunda:` namespace; user tasks `camunda:formKey="react:<form-id>"`; `candidateGroups` without a leading slash; connectors only to the [destinations a service may call](#integrations-a-service-may-call), with no `X-API-Key` or `X-Internal-Token` header; business rule tasks `decisionRefBinding="deployment"` | `ServiceDeployments` | `PackConformanceTest`, `PackIntegrationTest`, `ServiceSpecsTest` |
+| `cib7/src/main/resources/processes/<service>/*.dmn` | DMN 1.3 with `camunda:historyTimeToLive`; decision tables or (3.2) literal expressions; FEEL only: no other `expressionLanguage`, no FEEL `external` function, no Java names | the engine, in the service's deployment | `PackConformanceTest` (`DmnSafety`), `DecisionExamplesTest` |
+| `cib7/src/main/resources/processes/<service>/variable-policy.json` | `processDefinitionKey`, `start` and `forms.<form-id>`: the variables a client may write; `identity`: variable to `givenName`, `familyName`, `fullName` (3.2) or `email`, set from the account and re-checked on completion; `completedBy` (3.2, optional): form id to (variable to `fullName`, `email` or `userId`), set from the user who completes that form's task and never client-writable; `caseNumber` (3.2, optional): `{prefix, width}`, the engine mints `<prefix><zero-padded counter>` per process at start as business key and variable `caseNumber` (unique and increasing, not gapless), and a client may then send no `businessKey` | `VariablePolicyRegistry`, `VariableWritePolicyFilter`, `IdentityFieldRegistry`, `CompletedByListener`, `CaseNumberProcessEnginePlugin` | `VariablePolicyFilesTest`, `IdentityFieldRegistryTest`, `CaseNumberPolicyTest`, `VariableWritePolicyFilterTest` |
+| `cib7/src/main/resources/processes/<service>/schemas/*.json` | JSON Schema 2020-12 with `x-process` and `x-form`; may `$ref` the [shared value rules](#shared-value-rules) | `FormSchemaRegistry` | `FormSchemaRegistryTest` |
+| `cib7/src/main/resources/templates/*.json.ftl` | FreeMarker producing JSON; every string `?json_string`; no `<#include>` | the engine's FreeMarker script engine (BPMN `resource=`) | `PackConformanceTest`, `ServiceSpecsTest` |
+| `cib7/src/main/resources/documents/` | `pdf/<name>.ftlh` (HTML, escaped), `email/<name>.ftl` (text), subject documents `email/<name>-subject.ftl`, partials named `_*` (shared `_brand.ftlh`). The base file is English. Each language other than `en` has `<name>_<lang>` with the same extension; a partial may stay one shared file, but once it has a variant it needs all of them; no variant for an undeclared language or without its base file | `DocumentRenderer` (`documents` bean), with `LanguageLookupStrategy` | `PackConformanceTest`; `PackDocumentsTest` (the variants, per file and language) |
+| `backend/src/main/resources/registry/<entity>.yaml` | registry descriptor, `platform: 3`: entity, table, key, sort, typed fields (`type`, string `maxLength`), derived fields, operations `list` / `lookup` with access `public` or `internal`; since 3.2 the writes `upsert` and `increment` (with `field`, an integer field other than the key), `internal` only | `RegistryCatalog`, `RegistryController` | `BackendApplicationSmokeTest`, `RegistryCatalogTest`, `RegistryWritesTest` |
+| `backend/src/main/resources/db/registry/V<n>__*.sql` | Flyway migrations in the `registry` schema, own history table | `RegistryMigrations` | `BackendApplicationSmokeTest` (columns against descriptors) |
+| `backend/src/main/resources/consent/<purpose>.yaml` | co-signing descriptor, `platform: 3`: process, variables, messages, wording | `ConsentCatalog`, `ConsentController` | `ConsentCatalogTest`; `ConsentTextsTest` (the page texts in `frontend/public/content/locales/<lang>/consent.json` for every purpose, detail and document) |
+| `backend/src/main/resources/payment/<service>.yaml` | state fee, `platform: 3`: process, fee name, recipient, currency, `amount` flat or tiered by one engine-set variable | `FeeCatalog`, `FeeSchedule` (checkout, callback, `/api/internal/payments/quote/<id>`) | `FeeCatalogTest`; `PackConformanceTest` (tier variable not client-writable) |
+| `backend/src/main/resources/documents.json` | document categories, `platform: 3`: `by: applicant` (a signed-in user may upload) or `by: system` (only the engine files it; name starts `generated-`); the core adds `generated-certificate` | `DocumentCategories` (user endpoints accept only applicant categories, `server-upload` only system ones) | `DocumentCategoriesTest`; `PackConformanceTest` and `src/pack/pack.test.ts` (every category used is declared and labelled) |
+| `keycloak/<realm>-users-0.json` | Keycloak users file (`realm`, `users`), imported after the core realm `keycloak/openregistry-realm.json` from the same directory, only when the realm is created on an empty `keycloak` database; users join core groups only (`/applicant`, `/civil-servant`, `/openregistry-admin`) and get their roles from them | Keycloak (`--import-realm`) | `RealmFilesTest` |
+| `frontend/public/content/catalog.json` | catalog v1: namespaces, services (category, issuer), issuers (tone), `languages` (the same list as `openregistry.languages`), optional `dateFormat` (`dd/mm/yyyy`, `mm/dd/yyyy` or `yyyy-mm-dd`: every date shown and typed in it, values stay ISO `YYYY-MM-DD`). Without a readable catalog the SPA offers `en` only | `src/pack/catalog.ts` (`parseCatalog`, `loadPack`), then `src/i18n/languages.ts` restricts the portal to the list | `src/pack/pack.test.ts` (parses the catalog); `src/pack/catalog.test.ts` (the `languages` rules); the engine's language agreement test |
+| `frontend/public/content/forms/<form-id>.json` | form definition v1 (3.3 adds conditions, rules, `date`/`time`/`checkbox`, typed row columns, layout and print; see the 3.3 entry above; 3.5 adds `markRequired`, notice `placement`, summary `listStyle`, the rows keys `legendHidden`, `singleRowPlain`, `rowNotices`, `lines`, `swap` and the column keys `rangeMessage`, `fillFrom`, `lockFirst`, `followFirst`, `notBeforePrevious`; see the 3.5 entry above; also a `select`'s `source.parent: {field, property, match?}` (cascading; a new parent choice clears the field and its children, the engine checks the combination in the value schema; a cascading select whose parent is empty drops its value) and `source.pickSingle: true` (picks the entry by itself while exactly one is offered and the field is empty; the user may still choose another), a field-level `sourceWhen: [{when, registry}]` on a `select` (reads another registry, keeping the rest of `source`, while its condition holds; a registry change clears the field and its cascading children), a `number` field's `disabledWhen: When` (drawn disabled, keeping its value, while it holds), `defaultWhen: [{when, value}]` on `text`, `textarea`, `number`, `email`, `date`, `time` (a computed default, fixed texts only), whose entries may instead be `{when, from: <field>}` (the field follows that other input field while the user has not typed over it, e.g. `{when: {field: ownerName, empty: false}, from: ownerName}`), top-level `hints: "below"`, `rangeMessage` on `date` and `time` columns, a layout section's `lines: [[field, …], …]` (one to three fields side by side, one column on a phone), notice tones `danger` and `success` with top-level `noticeStyle: "text"`; and `printDocument`: `{header: {lines, title, subtitle?, legal?, note?, logoLeft?, logoCenter?, mark?}, sections: [{title, hint?, rows: [{label?, cells}]}], footer}` (`logoLeft` and `logoCenter` are bare image file names under `content/images/`, lowercase `.png`, `.jpg` or `.svg`, drawn top left and top centre; `mark` is a text key drawn top right) with cells `{value}`, `{choice, lead?, options?}` (only the chosen option as text; every option as a ☐ while none is chosen), `{text}`, `{signature}`, `{stamp}`, `{today}` and `{table, columns, numbered}` (one row per entry), `value` and `choice` take an optional `caption`, `signature`, `stamp` and `today` hold their caption as the value, a `stamp` may take `rows: 2` to span two grid rows of its row's cells (the cells after it wrap beside it), and every cell but `table` takes an optional `span` 1–4 (`table` is always full width); an empty `rows`, `cells` or `columns` is refused: the print action prints it instead of the form, filled with the current values; a summary `item` list may take `itemOptions: {<property>: {<code>: <key>}}` to show coded entry properties as text; and top-level `actionsWhenComplete: true`: the closing actions appear only once the first completing action would accept the form, with a status line (`completeness: {incomplete, complete}`, else core texts) and a Show missing fields button meanwhile; a layout section's `titleWhen: [{when, title}]`; a `rows` field in tabs shows a › button to the next row's tab) | `src/forms/schema/definition.ts` | `src/pack/pack.test.ts` |
+| `frontend/public/content/locales/<lang>/<ns>.json` | i18next JSON; `catalog`, `names` and one namespace per form; one file per language, all with the same keys, none for an undeclared language | `loadPack()`, for each catalog language; the mobile app reads `en` `catalog` (document labels) | `src/pack/pack.test.ts`: reads the languages from `catalog.json`, fails per key with `<lang>/<ns>.json lacks <key>` (plural forms compared by base key), names a missing file, and refuses a folder for an undeclared language (also: every BPMN `name=` translated) |
+| `frontend/public/branding/brand.json` | brand v1: `logo.light`, `logo.dark`, `favicon` (bare image file names) | `src/pack/brand.ts`, `DocumentBrand`, the login theme (`keycloak/themes/openregistry/login/template.ftl`) | `src/pack/brand.test.ts` |
+| `frontend/public/branding/tokens.json` | brand v1: [brand tokens](#brand-tokens) per scheme (hex), `fonts.display` / `fonts.body` (family names) | `src/pack/brand.ts`, `DocumentBrand`, the login theme, the mobile app (`mobile/lib/pack.dart`) | `src/pack/brand.test.ts` (with WCAG AA contrast) |
+| `frontend/public/branding/locales/<lang>/brand.json` | `name`, `sub`, `portal`; one per declared language | `loadBrand()`, `DocumentBrand` (per declared language, English as fallback), the login theme, the mobile app (`mobile/lib/pack.dart`) | `src/pack/brand.test.ts`: `brand.json` for exactly the declared languages (the login theme reads them), a folder for an undeclared language refused, the core keys in each (`<lang>/brand.json lacks <key>`) |
+| `patchbay/packages/<nn>-<name>/` | the unpacked content of a Patchbay export: `manifest.json` (`format: "patchbay-package"`, `formatVersion: 1`), `entities/` (payload definitions), `services/<slug>.json` with `services/<slug>.versions/<version>.json`, `contracts/`; no `connections/` or `secrets/`. Changed only by publishing in a Patchbay console and exporting over the folder, never by editing a version file | Patchbay (`MAPPER_IMPORT_DIR`, in folder-name order) | Patchbay's import at start (an integration that does not load is listed as broken in the console) |
+| `docs/business/services/<service>/build/mcp-service.json` | MCP manifest, `version: 2`: `key` (the process), texts, `start.fields` and per user task `fields` (offered field to its description for the agent), `notOffered` (the policy's other fields, written only by the portal form), `requiredDocuments`; no value rules: those are the engine's `schemas/<form-id>.json` | `mcp/src/services/manifest.ts` | `mcp/src/services/pack.test.ts` (every field in the form schema, every required field offered, every form covered); `VariablePolicyFilesTest` (policy = `fields` + `notOffered`) |
+| `docs/business/services/<service>/build/mcp-training.md`, `docs/business/services/build/services.json` | Markdown guidance for the agent; the services index | `mcp/src/server.ts` | none (generated by the service-builder, served as is) |
+
+The details of each format sit with its reader: the Javadoc or JSDoc of the
+class named above, and for generated files the service-builder skill
+(`.claude/skills/service-builder/SKILL.md`).
+
+## What templates and documents see
+
+| Name | In | What it is |
+|---|---|---|
+| case variables | templates, documents | the process variables in scope, loop variables included |
+| `execution` | templates, documents | the current execution (`processInstanceId`, …) |
+| `patchbayBaseUrl` | BPMN, templates | Patchbay, the address of every [integration](#integrations-a-service-may-call) |
+| `backendBaseUrl` | BPMN, templates | the backend, for the [backend paths](#backend-paths) a service may call |
+| `frontendBaseUrl` | BPMN, templates, documents | the portal's public URL, for links in emails |
+| `links` | templates, documents | mints capability tokens: `consent(execution, purpose, partyId)` for a purpose in `backend/consent/`, `payment(execution)` |
+| `pdf` | BPMN, templates | `decode(base64)` to `byte[]`, `encode(byte[])` to base64 |
+| `documents` | templates | `html("<name>", execution)`, `html("<name>", "<lang>", execution)` (a fixed language instead of the case's), `text("<name>", execution)`; `text("<name>-subject", execution)` comes back collapsed to one line |
+| `brand` | documents | `name` (in the document's language), `primary`, `logo` (data URI or null) |
+| `caseLanguage` | BPMN, templates, documents | the case language (below) |
+| `S(…)` | BPMN, templates | Spin JSON |
+
+The beans `patchbayBaseUrl`, `backendBaseUrl`, `frontendBaseUrl`, `links`,
+`pdf` and `documents` win over case variables of the same name
+(`ReservedBeansPlugin.RESERVED_NAMES`), so a client cannot redirect a
+connector or a link by writing a variable. No other
+Spring bean resolves by name in an expression or a template
+(`BeanExposureTest`).
+
+**The case language.** `caseLanguage` is a case variable the engine sets
+when a process starts (`CaseLanguageListener`): the first language of the
+start request's `Accept-Language` that `languages()` holds, matched on the
+primary subtag (`es-CO` is `es`), else the default language; a start
+without a request (message, timer, job) gets the default. A value already
+present that is offered is kept, so a called process can receive its parent's
+language. In BPMN and payload templates it is that stored value; a case
+started before languages existed has none. In documents it is the language
+the document is rendered in: the stored value or, when it is missing or not
+offered, the default. A document writes `<html lang>` and
+`dir` from it; FreeMarker's `.lang` stays `en`.
+
+**Reserved.** `caseLanguage` is in `VariablePolicyRegistry.NEVER_WRITABLE`,
+like `initiator` and the payment facts: no policy may list it (the engine
+refuses to start: "'caseLanguage' is reserved and can never be written by a
+client"; `VariablePolicyFilesTest`), and the policy filter refuses it in a
+start or completion from anyone outside the administrator group
+(`openregistry-admin`, which the backend's `openregistry-business` service account is in).
+
+**Subject documents.** An email's subject is a document of its own,
+`email/<name>-subject.ftl` with its language variants, and the payload
+template writes
+`"subject": "${documents.text("<name>-subject", execution)?json_string}"`.
+The bean collapses the result to one line (every run of whitespace, line
+separators and control characters becomes one space, and the ends are
+stripped), so the file may end in a newline and an interpolated name cannot
+add a mail header. The sender's
+display name stays in the payload template.
+
+## Integrations a service may call
+
+A connector's `url` is one of two destinations, a plain value with no
+query, fragment, `..` or escape (`%2e`, `%2f`, `%3f`, `\`) (`PackIntegrationTest`):
+
+- `${patchbayBaseUrl}/api/v1/integrations/<slug>`, where `<slug>` is an
+  integration a package under `patchbay/packages/` declares (`mail-send`
+  and `pdf-render` today);
+- `${backendBaseUrl}<path>` for one of the [backend paths](#backend-paths).
+
+A connector sets no credential. The engine adds `X-API-Key` only to calls
+under Patchbay's `/api/v1/integrations/` and `X-Internal-Token` only to calls
+under the backend's `/api/internal/`, and removes both from every other
+request, a header the BPMN set included (`OutboundCredentialsInterceptor`,
+`OutboundCredentialsInterceptorTest`). The engine's checks refuse a connector
+that sets either header.
+
+### `mail-send` v1
+
+Sends one email. Patchbay maps it to the deployment's mail system (Mailpit
+here).
+
+| Field | Type | Required |
+|---|---|---|
+| `from` | object | yes |
+| `from.email` | text | yes |
+| `from.name` | text | no |
+| `to` | list of objects, one per recipient | yes |
+| `to[].email` | text | yes |
+| `to[].name` | text | no |
+| `subject` | text | yes |
+| `text` | text, the plain-text body | yes |
+| `attachments` | list of objects | no |
+| `attachments[].filename` | text | yes |
+| `attachments[].contentType` | text, a media type | yes |
+| `attachments[].base64` | text, the file's bytes in base64 | yes |
+
+The answer is `{ "messageId": "…" }` (optional; the mail system's id for the
+message). `to` is a list even for one recipient. `from` is in the model
+because the sender name is the brand. There is no `html` body in v1.
+Text passes through unchanged, so any language works; every value in the
+template still goes through `?json_string`.
+
+Where a call is refused: Patchbay refuses a call without `to` with 400 and
+the field named (`"problems": ["to: required"]`), before the mail system is
+called; that it checks the required fields inside list items is not verified.
+It checks that a field is present, not that a list has items: `"to": []` passes Patchbay, and the mail system refuses it with 400
+(Mailpit: `no recipients`), which comes back to the engine as the
+connector's answer; no mail is sent either way. A service task whose
+recipient can be missing is guarded in the BPMN, before the call.
+
+### `pdf-render` v1
+
+Renders one HTML document to PDF. Patchbay maps it to the core PDF renderer.
+
+| Field | Type | Required |
+|---|---|---|
+| `html` | text, a whole HTML document (`documents.html(...)`) | yes |
+| `filename` | text | yes |
+
+The answer is `{ "filename": "…", "base64": "…" }` (both optional in the
+model), the rendered file's bytes in base64; a response mapping reads it as
+`${pdf.decode(S(response).prop('base64').stringValue())}`.
+
+### Changing a model
+
+Adding an optional field is safe; adding a required field, renaming or
+removing a field, changing its type, or renaming a slug needs every BPMN and
+template that calls it changed in the same commit. A change to how Patchbay
+maps a model onto the external system, with the model unchanged, is a new
+version of its package (`patchbay/packages/`) only.
+
+### Adding an integration
+
+A new external system is a new Patchbay package in
+`patchbay/packages/<nn>-<name>/` ([format](#formats)), one integration per
+package, built and tested in a local Patchbay console of the release
+`patchbay/Dockerfile` pins, published there, exported, and unpacked over the
+folder. Every package there is imported at start, and a service may call any
+integration they declare. A package
+holds no address and no secret: those come from the deployment's
+environment, `MAPPER_URL_*` on the `patchbay` service, named after the
+contract (`pdf-renderer` reads `MAPPER_URL_PDF_RENDERER`). A contract whose
+id starts with `pack-` is configured per instance: its
+`MAPPER_URL_PACK_*`, `MAPPER_HEADER_PACK_*` and `MAPPER_SECRET_PACK_*`
+variables are not in the deploy kit but in each host's `patchbay-pack.env`,
+which the deploy refuses when an address names a compose service. The
+prefix is only that; all packages are in this repository
+(`patchbay/README.md`).
+
+### Backend paths
+
+`/api/internal/documents/move-pending` and
+`/api/internal/documents/server-upload` (case documents),
+`/api/{public,internal}/registry/<entity>` (the registries; since 3.2 also
+`PUT /api/internal/registry/<entity>/<key>`, a strict typed insert-or-update
+of the fields sent, and `POST /api/internal/registry/<entity>/<key>/increment`
+with `{"by": n}`, 1 to 1000, answering the row after one atomic update),
+`/api/internal/payments/quote/<processInstanceId>` (the case's state fee, as
+`amount` and `currency`). A registry path names a declared registry, in an access class one of its operations has.
+
+## Brand tokens
+
+`tokens.json` may set, per colour scheme: `primary`, `primary-hover`,
+`primary-ink`, `primary-soft`, `primary-soft-border`, `mesh-1` to `mesh-4`,
+`banner-bg`, `banner-fg`, `banner-strong`; and the fonts `display` and
+`body`. Every other token in `frontend/src/styles/tokens.css` is core. The
+list lives in `BRAND_COLOR_TOKENS` / `BRAND_FONT_TOKENS`
+(`frontend/src/pack/brand.ts`); adding a name is safe, removing one
+a major.
+
+## Service examples
+
+A service's tests are data in its spec, and the module suites run them, so a
+service's expected behaviour holds on every change:
+
+| In the spec | Run by | Against |
+|---|---|---|
+| `decisions/<id>.md` `## Examples` (and `## Examples without \`<rule id>\``) | `DecisionExamplesTest` (engine) | the DMN, each row matching exactly one rule; a literal decision (3.2, `` **Kind:** `literal` ``) evaluated as one expression, its `## Expression` block equal to the DMN |
+| README `### Fee examples` under `## State fee` | `FeeExamplesTest` (backend) | the backend's `FeeSchedule` on `payment/<service>.yaml`, plus the section's recipient and currency |
+| `data/<entity>.md` `## Seed` | `RegistrySeedTest` (backend) | every row read back through the registry endpoint class each operation declares |
+| `forms/<id>.md` `## Submission examples` | `SubmissionExamplesTest` (engine) | the form's value schema, the one the engine checks completions with |
+| `forms/<id>.md` `## Behaviour examples` | `src/pack/behaviour.test.ts` (frontend) | the portal's form renderer on `frontend/public/content/forms/<id>.json`: what an action sends, or the errors it shows; `(initial)` the starting inputs |
+| README `## Flow scenarios`, one `### Scenario: <name>` each | `FlowScenariosTest` (engine) | the deployed process with the job executor off: start, complete tasks, expected tasks, variables and the step the case waits at; since 3.2 also `runJobs` (run due jobs, connectors answered by a loopback stub or the scenario's `http`), `fireTimer`, `expectCalls` and `as` (start or complete as a user); `http` and `expectCalls` keys are `<METHOD> <path>`, since 3.6 `<METHOD> <path>?<raw query>` for a call with a query (matched exactly), and an `expectCalls` key ending in `*` counts every call whose `<METHOD> <path>` starts with the rest |
+| `service-tasks/<task>.md` `## Example` (and `## Example: <case>`) | `TemplateExamplesTest` (engine) | the payload template with the engine's beans, expectations by JSON pointer; again with a hostile suffix on every string of text, which must still give a JSON object |
+
+Cells are JSON literals in backticks. Examples are required wherever the
+section exists; flow scenarios are recommended, not required.
+
+## Shared value rules
+
+`cib7/src/main/resources/schemas/core-v1.json`
+(`https://companylab.ai/schemas/core/v1.json`) defines `nonBlank`, `email`,
+`emailOrEmpty`, `vin`, `personalCodeEE`, `contact`, `pendingUpload`,
+`pendingUploadOrNull` and, since 3.2, `isoDate` (`YYYY-MM-DD`, a real month
+and day), `time24` (`HH:MM`, 00:00 to 23:59) and their `isoDateOrEmpty` /
+`time24OrEmpty` variants for the value schemas to `$ref`.
+
+## What a service cannot do
+
+- Loop over a list with a multi-instance task: a loop is a multi-instance
+  subprocess whose connector outputs are local to each instance (3.2,
+  `PackConformanceTest` / `BpmnPatterns`).
+- Run code: a service is data. BPMN may call connectors, the beans above, Spin,
+  and the classes released for service BPMN (today
+  `com.openregistry.engine.consent.ConsentPartiesListener`, the task listener that
+  builds the co-signing parties). No Java delegate or expression of its own,
+  no script task, no inline script, no TSX form outside the escape hatch
+  (`Renderer: tsx`, which needs a core change). `PackConformanceTest` checks
+  the BPMN for this.
+- Name an engine bean: expressions and templates resolve only the names in
+  [What templates and documents see](#what-templates-and-documents-see)
+  (`BeanExposureTest`). This is not a sandbox yet: through `execution` and
+  Java method calls, a BPMN expression or a payload template can still reach
+  the engine's configuration and the process environment. Payload templates
+  refuse `?new` and `?api`, and the engine's checks refuse reflection-like
+  expressions (`getClass`, `forName`, `execution.processEngine…`;
+  `PackIntegrationTest`), but an image built without those checks is not
+  protected: service files are reviewed code with the engine's power.
+- Send a credential, or call anything but the
+  [offered destinations](#integrations-a-service-may-call): a connector sets no
+  `X-API-Key` or `X-Internal-Token`, and the engine adds each only for its
+  own destination (`PackIntegrationTest`, `OutboundCredentialsInterceptorTest`).
+- Reach the platform's own services through an integration: packages carry
+  no address or secret, the deploy refuses a `patchbay-pack.env` address
+  naming a core host, and Patchbay shares no network with Keycloak,
+  Postgres, RustFS, Graylog or the backend (docs/security.md rule 9).
+- Add an HTTP endpoint: registries and co-signing choose an access class
+  from a closed set; everything else is core (docs/security.md rule 5).
+- Touch a core table: registry migrations run in their own schema.
+- Grant access: authorization is core (docs/security.md rule 1); a service's
+  BPMN names candidate groups, it creates no grants.
+- Inject markup or CSS: values are escaped by format (`?json_string`,
+  `.ftlh`), colours are hex, fonts are names, images are bare file names.
+
+## Checking the service files
+
+The checks named in the tables above run in the modules' normal suites
+(`mvn verify` in cib7 and backend, `npm test` in frontend and mcp), on every
+pull request and before every image is published (`quality.yml`). The JUnit
+ones are tagged `pack`, so `mvn -f cib7/pom.xml test -Dgroups=pack` runs
+only them.
+
+## Not supported yet
+
+- Groups and roles of a service's own: users join the core groups,
+  because only those get engine grants (`AuthorizationBootstrap`).
+- App icons (PNG) from the branding: the mobile app's icons are the core mark.
+- Font files in the branding: a brand font must be one the page already loads.

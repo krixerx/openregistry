@@ -1,0 +1,286 @@
+# Production overlay for docker-compose.yml.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Reads PUBLIC_* URLs and secrets from .env (see .env.example). The base
+# compose file still defines services, ports, healthchecks, and depends_on
+# — this file only overrides the values that must change when browsers
+# don't live on localhost.
+#
+# What this overlay does NOT solve (documented in docs/deployment.md):
+#   - TLS termination (run Caddy / Traefik / nginx on the host in front)
+#   - Mailpit replacement (Patchbay's mail-send integration maps to Mailpit's
+#     /api/v1/send; another mail system needs a new version of that package)
+#
+# Routing: Traefik here uses the FILE provider only (routes in
+# /opt/volumes/traefik/dynamic/routes.yml, template in
+# traefik/dynamic/routes.yml.example), so no container mounts the Docker
+# socket (docs/security.md rule 11). The traefik.* labels in the base file
+# only drive the dev Traefik and are ignored here.
+services:
+  keycloak:
+    # ingress-idp: for when Traefik serves the Keycloak hostname (see the
+    # keycloak routers in traefik/dynamic/routes.yml.example).
+    networks: [app, ingress-idp]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      # Pin issuer to the public URL so the `iss` claim in every JWT
+      # matches what browsers see during login. `KC_HOSTNAME`, not
+      # `KC_HOSTNAME_URL`: Keycloak 26 ignores the v1 hostname options after
+      # logging that they are in use, so the old spelling configured nothing.
+      KC_HOSTNAME: ${PUBLIC_KEYCLOAK_URL}
+      KC_HOSTNAME_STRICT: "true"
+      KC_PROXY_HEADERS: xforwarded
+      # Fills the realm export's placeholders at import time: the clients'
+      # redirect URIs, web origins and post-logout URLs from
+      # PUBLIC_FRONTEND_URL, and the realm's own `frontendUrl` attribute from
+      # PUBLIC_KEYCLOAK_URL. That attribute overrides KC_HOSTNAME for this
+      # realm, so it is what decides the URLs in the login pages. No defaults
+      # here on purpose: prod must state its own public URLs.
+      PUBLIC_FRONTEND_URL: ${PUBLIC_FRONTEND_URL}
+      PUBLIC_KEYCLOAK_URL: ${PUBLIC_KEYCLOAK_URL}
+      # The three confidential clients' secrets go into the realm the same way,
+      # so .env is their only home. Previously they were literals in the realm
+      # JSON as well, and a value that agreed with .env in one file and not the
+      # other took the engine down at startup with "unauthorized_client /
+      # Invalid client credentials" — an error that names neither file.
+      KEYCLOAK_BACKEND_CLIENT_SECRET: ${KEYCLOAK_BACKEND_CLIENT_SECRET}
+      KEYCLOAK_WEBAPPS_CLIENT_SECRET: ${KEYCLOAK_WEBAPPS_CLIENT_SECRET}
+      KEYCLOAK_BUSINESS_CLIENT_SECRET: ${KEYCLOAK_BUSINESS_CLIENT_SECRET}
+      KEYCLOAK_MAILPIT_CLIENT_SECRET: ${KEYCLOAK_MAILPIT_CLIENT_SECRET}
+    restart: unless-stopped
+
+  keycloak-config:
+    # Applies the realm file on every up with the same values as keycloak
+    # above; with the base file's dev defaults it would put the published
+    # client secrets back into the realm.
+    environment:
+      KEYCLOAK_USER: ${KEYCLOAK_ADMIN}
+      KEYCLOAK_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      PUBLIC_FRONTEND_URL: ${PUBLIC_FRONTEND_URL}
+      PUBLIC_KEYCLOAK_URL: ${PUBLIC_KEYCLOAK_URL}
+      KEYCLOAK_BACKEND_CLIENT_SECRET: ${KEYCLOAK_BACKEND_CLIENT_SECRET}
+      KEYCLOAK_WEBAPPS_CLIENT_SECRET: ${KEYCLOAK_WEBAPPS_CLIENT_SECRET}
+      KEYCLOAK_BUSINESS_CLIENT_SECRET: ${KEYCLOAK_BUSINESS_CLIENT_SECRET}
+      KEYCLOAK_MAILPIT_CLIENT_SECRET: ${KEYCLOAK_MAILPIT_CLIENT_SECRET}
+
+  cib7:
+    environment:
+      # Public Keycloak URL — what's stamped into `iss`. Must equal
+      # KC_HOSTNAME_URL above; the engine's iss validator is a string
+      # compare.
+      KEYCLOAK_ISSUER_URL: ${PUBLIC_KEYCLOAK_URL}
+      KEYCLOAK_BACKEND_CLIENT_SECRET: ${KEYCLOAK_BACKEND_CLIENT_SECRET}
+      KEYCLOAK_WEBAPPS_CLIENT_SECRET: ${KEYCLOAK_WEBAPPS_CLIENT_SECRET}
+      # Browser-visible SPA URL embedded in confirmation email links.
+      FRONTEND_BASE_URL: ${PUBLIC_FRONTEND_URL}
+      # Sent as X-Internal-Token on ${backendBaseUrl}/api/internal/ only;
+      # must equal the backend's.
+      INTERNAL_TASK_TOKEN: ${INTERNAL_TASK_TOKEN}
+      # Sent as X-API-Key to Patchbay's integrations; must equal Patchbay's
+      # INBOUND_API_KEY below. `:?` because an empty key would turn Patchbay's
+      # key check off (measured on 0.1.0: no header at all is then accepted).
+      PATCHBAY_API_KEY: ${PATCHBAY_API_KEY:?set PATCHBAY_API_KEY in .env}
+      # Signs capability links (co-owner, founder and payment); the backend verifies.
+      LINK_SIGNING_SECRET: ${LINK_SIGNING_SECRET}
+      # Refuse to start while PATCHBAY_API_KEY or INTERNAL_TASK_TOKEN is still
+      # its committed dev default (DefaultSecretsGuard).
+      APP_REQUIRE_REAL_SECRETS: "true"
+    restart: unless-stopped
+
+  backend:
+    environment:
+      # Same iss string-compare as the engine — must equal KC_HOSTNAME_URL.
+      KEYCLOAK_ISSUER_URL: ${PUBLIC_KEYCLOAK_URL}
+      KEYCLOAK_BUSINESS_CLIENT_SECRET: ${KEYCLOAK_BUSINESS_CLIENT_SECRET}
+      # Public S3 endpoint = browser-visible RustFS URL. Per
+      # docs/deployment.md the operator points this at a TLS-fronted
+      # subdomain (e.g. https://s3.example.com) and sets RUSTFS_DOMAIN
+      # so virtual-host signing matches.
+      S3_PUBLIC_ENDPOINT: ${PUBLIC_S3_URL}
+      S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
+      S3_SECRET_KEY: ${RUSTFS_SECRET_KEY}
+      INTERNAL_TASK_TOKEN: ${INTERNAL_TASK_TOKEN}
+      LINK_SIGNING_SECRET: ${LINK_SIGNING_SECRET}
+      PAYMENT_PROVIDER_SECRET: ${PAYMENT_PROVIDER_SECRET}
+      # SPA origin allowed in the bucket CORS policy.
+      FRONTEND_BASE_URL: ${PUBLIC_FRONTEND_URL}
+      # Refuse to start if any committed dev-default secret is still in
+      # effect (DefaultSecretsGuard) — prod must run on real values.
+      APP_REQUIRE_REAL_SECRETS: "true"
+    restart: unless-stopped
+
+  frontend:
+    environment:
+      # Injected at container start via /env.js (see
+      # frontend/docker/40-runtime-env.sh) — must match the realm
+      # client and the Keycloak hostname. No image rebuild needed.
+      KEYCLOAK_URL: ${PUBLIC_KEYCLOAK_URL}
+      KEYCLOAK_REALM: openregistry
+      KEYCLOAK_CLIENT_ID: openregistry-frontend
+      # The other foreign origin the SPA's CSP allows (presigned uploads).
+      S3_PUBLIC_URL: ${PUBLIC_S3_URL}
+    restart: unless-stopped
+
+  mobile:
+    # The app calls /engine-rest same-origin; only the browser-visible
+    # Keycloak and S3 URLs change.
+    environment:
+      KEYCLOAK_URL: ${PUBLIC_KEYCLOAK_URL}
+      KEYCLOAK_REALM: openregistry
+      KEYCLOAK_CLIENT_ID: openregistry-mobile
+      S3_PUBLIC_URL: ${PUBLIC_S3_URL}
+    restart: unless-stopped
+
+  mcp:
+    environment:
+      # Where MCP clients (Claude Desktop, Cursor, …) reach the sidecar
+      # from the public internet. Defaults to ${PUBLIC_FRONTEND_URL}/mcp;
+      # override MCP_RESOURCE_URL in .env if you split hosts.
+      MCP_RESOURCE_URL: ${MCP_RESOURCE_URL:-${PUBLIC_FRONTEND_URL}/mcp}
+      # Unlike the engine/backend (which take the bare Keycloak base URL),
+      # the MCP sidecar compares `iss` against the FULL issuer including
+      # the realm path — see mcp/src/auth/verify.ts.
+      KEYCLOAK_ISSUER_URL: ${PUBLIC_KEYCLOAK_URL}/realms/openregistry
+      KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_BACKEND_CLIENT_SECRET}
+    restart: unless-stopped
+
+  pdf-renderer:
+    restart: unless-stopped
+
+  patchbay:
+    # No Traefik route in this phase: the console stays on the base file's
+    # loopback binding (127.0.0.1:${PATCHBAY_HTTP_PORT:-8090}), reached over
+    # an SSH tunnel. No ports here: compose would add them to the base
+    # file's, not replace them.
+    environment:
+      # No dev defaults in prod; must equal cib7's PATCHBAY_API_KEY. Required
+      # (`:?`): Patchbay 0.1.0 with an empty INBOUND_API_KEY accepts integration
+      # calls without any key.
+      INBOUND_API_KEY: ${PATCHBAY_API_KEY:?set PATCHBAY_API_KEY in .env}
+      MAPPER_ADMIN_USER: ${PATCHBAY_ADMIN_USER:-admin}
+      MAPPER_ADMIN_PASSWORD: ${PATCHBAY_ADMIN_PASSWORD:?set PATCHBAY_ADMIN_PASSWORD in .env}
+      # Off by default: the call log keeps the last payloads per integration
+      # in memory (names, addresses, capability links, whole PDFs), readable
+      # by anyone with the console password.
+      MAPPER_CALL_LOG: ${PATCHBAY_CALL_LOG:-off}
+    restart: unless-stopped
+
+  gotenberg:
+    restart: unless-stopped
+
+  rustfs:
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY}
+    # Replace the bind mount used in dev with a named volume so the data
+    # survives container recreation but doesn't depend on a host path.
+    volumes: !override
+      - rustfs-data:/data
+    # In prod the operator usually fronts RustFS with their own
+    # TLS-terminating proxy on a separate subdomain, so port 9000 stays
+    # bound to the docker network only. The base file's ports: 9000:9000
+    # is replaced with an empty list.
+    ports: !override []
+    # ingress-s3: for when Traefik serves the S3 hostname (see the rustfs
+    # router in traefik/dynamic/routes.yml.example).
+    networks: [storage, ingress-s3]
+    restart: unless-stopped
+
+  mailpit:
+    restart: unless-stopped
+
+  # --- Centralised logging ---------------------------------------------------
+  # The Graylog stack keeps the same shape in prod; only the secrets and the
+  # browser-facing URI come from .env. The web UI stays bound to 127.0.0.1 on
+  # the deployment host — reach it over an SSH tunnel, never through Traefik:
+  #     ssh -N -L 9900:127.0.0.1:9900 <user>@<host>
+  graylog-mongodb:
+    restart: unless-stopped
+
+  opensearch:
+    restart: unless-stopped
+
+  graylog:
+    environment:
+      # No dev defaults in prod: both of these must be set in .env, and
+      # GRAYLOG_PASSWORD_SECRET must not change once messages exist.
+      GRAYLOG_PASSWORD_SECRET: ${GRAYLOG_PASSWORD_SECRET}
+      GRAYLOG_ROOT_PASSWORD_SHA2: ${GRAYLOG_ROOT_PASSWORD_SHA2}
+      # Local end of your SSH tunnel, not the server's public hostname.
+      GRAYLOG_HTTP_EXTERNAL_URI: ${GRAYLOG_HTTP_EXTERNAL_URI:-http://127.0.0.1:9900/}
+    restart: unless-stopped
+
+  graylog-init:
+    environment:
+      GRAYLOG_PASSWORD: ${GRAYLOG_ROOT_PASSWORD}
+    # One-shot job: it exits 0 once the inputs exist, so it must not be
+    # restarted forever like the long-running services.
+    restart: on-failure
+
+  traefik:
+    restart: unless-stopped
+    # Production Traefik: terminates TLS itself, no host-level Caddy/nginx
+    # in front. Two entrypoints — `web` on :80 redirects to `websecure` on
+    # :443, which serves the certs declared in
+    # /opt/volumes/traefik/dynamic/tls.yml. Dashboard off.
+    #
+    # Routing comes from the FILE provider only: copy
+    # traefik/dynamic/routes.yml.example to /opt/volumes/traefik/dynamic/
+    # routes.yml. The Docker provider (and with it the Docker socket mount,
+    # which is root on the host for whoever compromises Traefik) is gone.
+    command: !override
+      # Hot-reloaded dynamic config (routes, middlewares, TLS certs and
+      # options). Anything that needs to change without a container restart
+      # goes under /opt/volumes/traefik/dynamic/. See traefik/dynamic/ in the
+      # repo for the templates.
+      - --providers.file.directory=/etc/traefik/dynamic
+      - --providers.file.watch=true
+      # :80 exists only to redirect to :443. The redirect is configured
+      # at the entrypoint level (not as a per-router middleware) so it
+      # catches everything — including paths that don't match any router.
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entryPoint.to=websecure
+      - --entrypoints.web.http.redirections.entryPoint.scheme=https
+      - --entrypoints.web.http.redirections.entryPoint.permanent=true
+      # :443 is where the real traffic lives. Certs come from the
+      # file-provider dynamic config; no certResolver because we use
+      # static (admin-supplied) certs, not ACME.
+      - --entrypoints.websecure.address=:443
+      # Operational log streams. Mounted out to /opt/volumes/traefik/logs
+      # so they survive container recreation and can be tailed by the
+      # host's log pipeline.
+      - --accesslog=true
+      - --accesslog.filepath=/logs/access.log
+      - --log.filepath=/logs/traefik.log
+      - --api.dashboard=false
+    ports: !override
+      # Replace the base file's 3000:80 + 127.0.0.1:8081:8080. In prod the
+      # only published ports are 80 (HTTP→HTTPS redirect) and 443 (TLS).
+      - "80:80"
+      - "443:443"
+    # edge from the base file, plus the two optional ingress networks.
+    networks: [edge, ingress-idp, ingress-s3]
+    volumes: !override
+      # /opt/volumes/traefik/ layout — created and populated by the
+      # deployment host operator (see docs/deployment.md and
+      # traefik/dynamic/README.md):
+      #   certs/     — *.crt and *.key files, read-only into the container
+      #   dynamic/   — routes.yml + tls.yml, hot-reloaded
+      #   logs/      — access.log + traefik.log
+      - /opt/volumes/traefik/certs:/certs:ro
+      - /opt/volumes/traefik/dynamic:/etc/traefik/dynamic:ro
+      - /opt/volumes/traefik/logs:/logs
+
+networks:
+  ingress-idp:  # traefik -> keycloak (only used when routes.yml routes it)
+    name: openregistry-ingress-idp
+  ingress-s3:   # traefik -> rustfs (only used when routes.yml routes it)
+    name: openregistry-ingress-s3
+
+volumes:
+  # Named volume for RustFS in prod (the dev base file uses a bind mount
+  # under ./.data/rustfs so devs can poke at the bytes; prod keeps it
+  # under the docker volumes root, managed by the container runtime).
+  rustfs-data:

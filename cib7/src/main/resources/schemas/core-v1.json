@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://companylab.ai/schemas/core/v1.json",
+  "$comment": "Shared value rules for service-pack form schemas (platform API). Form schemas reference them as https://companylab.ai/schemas/core/v1.json#/$defs/<name>. The engine serves this file from its own jar and never fetches the URL. Change a rule here, not in a form schema, so every service keeps one definition.",
+  "$defs": {
+    "nonBlank": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "email": {
+      "type": "string",
+      "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+    },
+    "emailOrEmpty": {
+      "anyOf": [{ "const": "" }, { "$ref": "#/$defs/email" }]
+    },
+    "vin": {
+      "$comment": "17 capital letters or digits. Strict on purpose: the value goes into the registry lookup URL path, so nothing that could leave the path segment may pass.",
+      "type": "string",
+      "pattern": "^[A-Z0-9]{17}$"
+    },
+    "personalCodeEE": {
+      "type": "string",
+      "pattern": "^[0-9]{11}$"
+    },
+    "contact": {
+      "type": "object",
+      "properties": {
+        "name": { "$ref": "#/$defs/nonBlank" },
+        "email": { "$ref": "#/$defs/email" }
+      },
+      "required": ["name", "email"],
+      "additionalProperties": false
+    },
+    "pendingUpload": {
+      "type": "object",
+      "properties": {
+        "pendingKey": { "$ref": "#/$defs/nonBlank" },
+        "filename": { "$ref": "#/$defs/nonBlank" },
+        "contentType": { "enum": ["application/pdf", "image/jpeg", "image/png"] }
+      },
+      "required": ["pendingKey", "filename", "contentType"],
+      "additionalProperties": false
+    },
+    "pendingUploadOrNull": {
+      "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/pendingUpload" }]
+    },
+    "isoDate": {
+      "$comment": "A calendar date YYYY-MM-DD (platform API 3.2): month 01-12, day within the month's length, 29 February in any year. No time, no zone. Strict on purpose: FEEL date arithmetic and documents read it.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-9]))$"
+    },
+    "isoDateOrEmpty": {
+      "anyOf": [{ "const": "" }, { "$ref": "#/$defs/isoDate" }]
+    },
+    "time24": {
+      "$comment": "A time of day HH:MM on the 24-hour clock, 00:00 to 23:59 (platform API 3.2). No seconds, no zone.",
+      "type": "string",
+      "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$"
+    },
+    "time24OrEmpty": {
+      "anyOf": [{ "const": "" }, { "$ref": "#/$defs/time24" }]
+    }
+  }
+}

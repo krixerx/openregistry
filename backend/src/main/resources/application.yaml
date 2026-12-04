@@ -1,0 +1,121 @@
+server:
+  port: 8085
+
+spring:
+  application:
+    name: openregistry-backend
+
+  # No datasource in the default profile: Spring Boot provisions an in-memory
+  # H2 for tests and `mvn spring-boot:run`. The `postgres` profile (end of
+  # this file, switched on by docker-compose) points at the persistent
+  # database. Flyway owns the schema (db/migration); Hibernate only checks
+  # that the entities match it.
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+  security:
+    oauth2:
+      # Resource server: validates the SPA's Bearer JWTs on /api/documents/** and /api/cases/**.
+      # Same internal/external Keycloak URL split as the engine:
+      #   jwk-set-uri — internal docker-network URL (the container can't
+      #                 reach the browser-visible localhost:8180),
+      #   issuer-uri  — the public URL Keycloak stamps into `iss`; with
+      #                 jwk-set-uri also set, Boot uses it only for the
+      #                 string-equality issuer check (no OIDC discovery),
+      #   audiences   — must contain openregistry-rest-api, the audience the
+      #                 realm's openregistry-rest-api-audience scope adds.
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${KEYCLOAK_URL:http://localhost:8180}/realms/${KEYCLOAK_REALM:openregistry}/protocol/openid-connect/certs
+          issuer-uri: ${KEYCLOAK_ISSUER_URL:http://localhost:8180}/realms/${KEYCLOAK_REALM:openregistry}
+          audiences:
+            - ${KEYCLOAK_REST_AUDIENCE:openregistry-rest-api}
+      # OAuth2 client: the openregistry-business service account used by EngineClient
+      # for /engine-rest calls (public endpoints have no user token to
+      # forward). Only token-uri is given — declaring issuer-uri here would
+      # trigger OIDC discovery at startup against a URL this container may
+      # not be able to reach.
+      client:
+        registration:
+          engine:
+            provider: keycloak
+            client-id: ${KEYCLOAK_BUSINESS_CLIENT_ID:openregistry-business}
+            client-secret: ${KEYCLOAK_BUSINESS_CLIENT_SECRET:openregistry-business-secret}
+            authorization-grant-type: client_credentials
+        provider:
+          keycloak:
+            token-uri: ${KEYCLOAK_URL:http://localhost:8180}/realms/${KEYCLOAK_REALM:openregistry}/protocol/openid-connect/token
+
+# The languages the services are offered in; the first is the default. Every
+# document, form and text ships in each. Must equal the engine's list (cib7) and
+# languages in frontend/public/content/catalog.json (cib7 LanguagesAgreeTest).
+openregistry:
+  languages: [en, es]
+
+app:
+  # Engine REST base URL (docker-network alias in compose, localhost for a
+  # bare `mvn spring-boot:run` next to a locally running engine).
+  engine-url: ${ENGINE_URL:http://localhost:8080}
+  # Shared secret for every /api/internal/** endpoint, which only the engine
+  # calls, directly. The engine sends it as X-Internal-Token on its calls to
+  # /api/internal/ only (OutboundCredentialsInterceptor), so it must equal the
+  # engine's INTERNAL_TASK_TOKEN; SecurityConfig's internal chain compares it.
+  internal-task-token: ${INTERNAL_TASK_TOKEN:internal-task-token-change-me}
+  # Verifies the capability links the engine signs into emails (co-owner
+  # confirmation, founder signature, payment); must equal the engine's
+  # LINK_SIGNING_SECRET. See CapabilityLinkVerifier and docs/security.md rule 3.
+  links:
+    secret: ${LINK_SIGNING_SECRET:link-signing-secret-change-me}
+  payment:
+    # Key the payment provider signs its callbacks with (docs/security.md
+    # rule 4). The demo's MockPaymentProvider signs with the same value.
+    provider-secret: ${PAYMENT_PROVIDER_SECRET:payment-provider-secret-change-me}
+    # Where the mock provider delivers its signed callback: this backend's
+    # own public callback endpoint, reached over HTTP like a real provider.
+    callback-url: ${PAYMENT_CALLBACK_URL:http://localhost:8085/api/public/payments/callback}
+  # Centralised logging (Graylog). Only consumed by logback-spring.xml, and only
+  # when the `graylog` Spring profile is active — docker-compose.yml turns that
+  # on, a bare `mvn spring-boot:run` leaves it off and logs to the console only.
+  logging:
+    # Value of the GELF `service` field: which microservice a message came from.
+    service-name: ${LOG_SERVICE_NAME:backend}
+    graylog:
+      # Docker-network address of the GELF UDP input; see docs/logging.md.
+      host: ${GRAYLOG_HOST:graylog}
+      port: ${GRAYLOG_GELF_UDP_PORT:12201}
+  # RustFS / S3 storage settings — moved verbatim from the engine module.
+  # endpoint = internal docker network, public-endpoint = what presigned
+  # URLs embed so the browser can reach RustFS directly.
+  s3:
+    endpoint:         ${S3_ENDPOINT:http://localhost:9000}
+    public-endpoint:  ${S3_PUBLIC_ENDPOINT:http://localhost:9000}
+    bucket:           ${S3_BUCKET:openregistry-documents}
+    access-key:       ${S3_ACCESS_KEY:cib7admin}
+    secret-key:       ${S3_SECRET_KEY:cib7admin-secret-change-me}
+    region:           ${S3_REGION:us-east-1}
+    # Maximum object size accepted by the upload-url endpoint, enforced
+    # via signed PUT headers so the browser can't smuggle a larger blob.
+    # 10 MiB matches the SPA-side cap.
+    max-bytes:        10485760
+    # CORS origin allowed on the bucket — the SPA origin, so the browser's
+    # preflight on direct PUT/GET passes.
+    cors-allowed-origin: ${FRONTEND_BASE_URL:http://localhost:3000}
+
+logging:
+  level:
+    org.springframework.security: INFO
+
+---
+# Persistent Postgres, switched on by docker-compose
+# (SPRING_PROFILES_ACTIVE=graylog,postgres). The database and its role come
+# from postgres/init/01-databases.sh; the password from .env.
+spring:
+  config:
+    activate:
+      on-profile: postgres
+  datasource:
+    url: ${BACKEND_DB_URL:jdbc:postgresql://postgres:5432/backend}
+    username: ${BACKEND_DB_USER:backend}
+    password: ${BACKEND_DB_PASSWORD}

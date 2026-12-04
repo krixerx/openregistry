@@ -1,0 +1,19 @@
+{
+  "brand": "Banco de demostración",
+  "tagline": "Proveedor de pagos simulado, no es un banco real",
+  "loading": "Cargando el pago…",
+  "unknown": "Esta sesión de pago no existe.",
+  "title": "Confirmar el pago",
+  "merchant": "Pagar a",
+  "reference": "Referencia",
+  "amount": "Monto",
+  "pay": "Pagar",
+  "cancel": "Cancelar",
+  "processing": "Procesando…",
+  "back": "Volver al comercio",
+  "done": {
+    "paid": "El pago se completó.",
+    "cancelled": "El pago se canceló."
+  },
+  "demoNote": "Solo demostración. No se mueve dinero. En un entorno real, aquí se le envía a su banco o al proveedor de su tarjeta, que confirma el pago directamente al comercio."
+}

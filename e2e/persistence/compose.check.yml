@@ -1,0 +1,27 @@
+# Isolates the Keycloak persistence check from any other stack on the host: the
+# base compose files pin container and network names and publish Keycloak on a
+# fixed port. Layered over docker-compose.yml or deploy/docker-compose.yml by
+# check.sh. Paths are relative to the base file's directory.
+services:
+  postgres:
+    container_name: !reset null
+  postgres-setup:
+    container_name: !reset null
+  keycloak:
+    container_name: !reset null
+    ports: !override
+      - "127.0.0.1:${KC_CHECK_PORT:-18180}:8080"
+  keycloak-config:
+    container_name: !reset null
+    volumes: !override
+      - ${REALM_FILE:-./keycloak/openregistry-realm.json}:/config/openregistry-realm.json:ro
+
+networks:
+  db:
+    name: !reset null
+  idp-db:
+    name: !reset null
+  app:
+    name: !reset null
+  ingress-idp:
+    name: !reset null

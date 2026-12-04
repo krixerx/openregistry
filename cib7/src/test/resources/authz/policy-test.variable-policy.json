@@ -1,0 +1,12 @@
+{
+  "processDefinitionKey": "policyTest",
+  "start": ["note"],
+  "forms": {
+    "policy-applicant": ["note", "amount"],
+    "policy-review": ["decision", "sendBackReason"]
+  },
+  "caseNumber": { "prefix": "PT", "width": 6 },
+  "completedBy": {
+    "policy-review": { "reviewerName": "fullName", "reviewerId": "userId" }
+  }
+}

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- For CaseLanguageListenerTest: a process with a none and a message start
+     event, and one with a timer start event, each leading to a wait state. -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  id="Definitions_CaseLanguageTest"
+                  targetNamespace="http://openregistry.engine/test">
+  <bpmn:message id="Msg_Start" name="caseLanguageTestStart" />
+  <bpmn:process id="caseLanguageTest" name="Case language test" isExecutable="true"
+                camunda:historyTimeToLive="P1D">
+    <bpmn:startEvent id="NoneStart" />
+    <bpmn:startEvent id="MessageStart">
+      <bpmn:messageEventDefinition messageRef="Msg_Start" />
+    </bpmn:startEvent>
+    <bpmn:sequenceFlow id="F1" sourceRef="NoneStart" targetRef="Wait" />
+    <bpmn:sequenceFlow id="F2" sourceRef="MessageStart" targetRef="Wait" />
+    <bpmn:userTask id="Wait" name="Wait" />
+    <bpmn:sequenceFlow id="F4" sourceRef="Wait" targetRef="End" />
+    <bpmn:endEvent id="End" />
+  </bpmn:process>
+  <bpmn:process id="caseLanguageTimerTest" name="Case language timer test" isExecutable="true"
+                camunda:historyTimeToLive="P1D">
+    <bpmn:startEvent id="TimerStart">
+      <bpmn:timerEventDefinition>
+        <bpmn:timeDate>2099-01-01T00:00:00Z</bpmn:timeDate>
+      </bpmn:timerEventDefinition>
+    </bpmn:startEvent>
+    <bpmn:sequenceFlow id="T1" sourceRef="TimerStart" targetRef="TimerWait" />
+    <bpmn:userTask id="TimerWait" name="Wait" />
+    <bpmn:sequenceFlow id="T2" sourceRef="TimerWait" targetRef="TimerEnd" />
+    <bpmn:endEvent id="TimerEnd" />
+  </bpmn:process>
+</bpmn:definitions>

@@ -1,0 +1,12 @@
+# Accepted Trivy findings for the engine: the openregistry-cib7 image
+# (docker-publish.yml) and cib7/pom.xml in the filesystem scan (security.yml).
+# docker-publish.yml also scans the pack's engine layer with this file, so it
+# stays even when empty.
+#
+# Every entry is scoped to the path the finding sits in and expires, so the
+# build turns red again on expiry and someone checks for a fix.
+#
+# Empty since the engine moved to Spring Boot 4 (Spring 7.0.9), which fixed
+# CVE-2026-47884 (accepted on Boot 3.5) and CVE-2026-47890.
+
+vulnerabilities: []

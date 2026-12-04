@@ -1,0 +1,14 @@
+{
+  "header": {
+    "actionRequired": "Se requiere una acción"
+  },
+  "feedback": {
+    "loadingTask": "Cargando la tarea…"
+  },
+  "errors": {
+    "noTaskId": "Falta el identificador de la tarea.",
+    "taskNotFound": "No se encontró la tarea.",
+    "noFormRegistered": "No hay ningún formulario registrado para el formKey <code>{{formKey}}</code>.",
+    "formKeyNone": "(ninguno)"
+  }
+}

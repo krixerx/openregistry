@@ -1,0 +1,28 @@
+{
+  "services": {
+    "businessRegistration": {
+      "summary": "Constituya una sociedad de responsabilidad limitada e inscríbala en el registro.",
+      "fee": "Tarifa estatal de registro de la OÜ"
+    },
+    "vehicleRegistration": {
+      "summary": "Registre un vehículo del catálogo nacional.",
+      "fee": "Tarifa estatal de registro del vehículo"
+    }
+  },
+  "issuers": {
+    "business-register": {
+      "name": "Äriregister POC",
+      "sub": "Registro Mercantil de Estonia"
+    },
+    "transport-authority": {
+      "name": "Transpordiamet POC",
+      "sub": "Autoridad de Transporte de Estonia"
+    }
+  },
+  "documents": {
+    "applicant-id-document": "Documento de identidad",
+    "founder-articles-of-association": "Estatutos sociales",
+    "generated-approval-pdf": "PDF de aprobación",
+    "generated-business-fee-invoice": "Factura de la tarifa estatal"
+  }
+}

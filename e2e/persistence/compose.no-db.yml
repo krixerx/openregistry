@@ -1,0 +1,10 @@
+# Negative run: Keycloak without its KC_DB settings, i.e. the dev-file database
+# inside the container. The check must fail on this.
+services:
+  keycloak:
+    environment:
+      KC_DB: !reset null
+      KC_DB_URL_HOST: !reset null
+      KC_DB_URL_DATABASE: !reset null
+      KC_DB_USERNAME: !reset null
+      KC_DB_PASSWORD: !reset null

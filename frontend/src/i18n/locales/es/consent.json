@@ -1,0 +1,40 @@
+{
+  "linkTitle": "Enlace de firma",
+  "applicantFallback": "La persona solicitante",
+  "signingAs": "Está firmando como <strong>{{name}}</strong>.",
+  "signingAsApplicant": "Está firmando como <strong>{{name}}</strong> (solicitante).",
+  "applicantTag": "· solicitante",
+  "reason": "Motivo: {{reason}}",
+  "detailsTitle": "Lo que está firmando",
+  "downloadDocument": "Descargar y leer",
+  "noDocument": "Sin adjuntar",
+  "waitingOthers_one": "Su firma quedó registrada. Falta {{count}} firma más.",
+  "waitingOthers_many": "Su firma quedó registrada. Faltan {{count}} de firmas más.",
+  "waitingOthers_other": "Su firma quedó registrada. Faltan {{count}} firmas más.",
+  "states": {
+    "awaitingSignatures": "A la espera de firmas",
+    "readyToSend": "Listo para enviar",
+    "sent": "Enviado",
+    "rejected": "Rechazado"
+  },
+  "partyStatus": {
+    "signed": "Firmado",
+    "rejected": "Rechazado",
+    "pending": "Pendiente"
+  },
+  "banners": {
+    "rejectedBy": "Rechazado por {{name}}.",
+    "rejectedByUnknown": "Rechazado por una de las personas firmantes."
+  },
+  "actions": {
+    "approveAndSign": "Aprobar y firmar",
+    "signing": "Firmando…",
+    "reasonLabel": "Motivo del rechazo",
+    "reasonPlaceholder": "Explique qué debe cambiar para que pueda firmar.",
+    "sendRejection": "Enviar rechazo",
+    "sending": "Enviando…"
+  },
+  "errors": {
+    "missingReason": "Indique el motivo del rechazo."
+  }
+}

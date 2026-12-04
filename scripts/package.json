@@ -1,0 +1,16 @@
+{
+  "name": "openregistry-scripts",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Repo-level dev scripts (BPMN→mermaid converter, future service-builder helpers). Kept out of the frontend bundle so deps stay tiny.",
+  "scripts": {
+    "bpmn-to-mermaid": "node bpmn-to-mermaid.mjs"
+  },
+  "dependencies": {
+    "fast-xml-parser": "^5.11.2"
+  },
+  "overrides": {
+    "proxy-addr": "^2.0.8"
+  }
+}

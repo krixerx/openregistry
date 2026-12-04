@@ -1,0 +1,12 @@
+{
+  "$comment": "Test schema for CoreDefinitionsTest: one property per shared date and time rule.",
+  "x-process": "coreDefsTest",
+  "x-form": "core-defs",
+  "type": "object",
+  "properties": {
+    "date": { "$ref": "https://companylab.ai/schemas/core/v1.json#/$defs/isoDate" },
+    "dateOrEmpty": { "$ref": "https://companylab.ai/schemas/core/v1.json#/$defs/isoDateOrEmpty" },
+    "time": { "$ref": "https://companylab.ai/schemas/core/v1.json#/$defs/time24" },
+    "timeOrEmpty": { "$ref": "https://companylab.ai/schemas/core/v1.json#/$defs/time24OrEmpty" }
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "head": {
+    "title": "Mis trámites",
+    "kpi": {
+      "waiting_one": "{{count}} espera su acción",
+      "waiting_many": "{{count}} de trámites esperan su acción",
+      "waiting_other": "{{count}} esperan su acción",
+      "inProgress_one": "{{count}} en curso",
+      "inProgress_many": "{{count}} de trámites en curso",
+      "inProgress_other": "{{count}} en curso",
+      "completed_one": "{{count}} completado",
+      "completed_many": "{{count}} de trámites completados",
+      "completed_other": "{{count}} completados"
+    }
+  },
+  "sections": {
+    "attention": "Requieren su atención",
+    "progress": "En curso · en gestión interna",
+    "completed": "Completados"
+  },
+  "statuses": {
+    "awaitingSubmission": "Pendiente de envío",
+    "sentBack": "Devuelto para corrección",
+    "waitingSignatures": "A la espera de firmas",
+    "processing": "En trámite",
+    "ended": "Finalizado"
+  },
+  "card": {
+    "paymentNeeded": "Se requiere el pago de la tarifa estatal",
+    "sentBack": "Devuelto para corrección",
+    "awaitingSubmission": "A la espera de su envío",
+    "reason": "“{{reason}}”",
+    "ctaPay": "Pagar",
+    "ctaOpen": "Abrir",
+    "draft": "Borrador, aún no se envió"
+  },
+  "meta": {
+    "started": "Iniciado el {{date}}",
+    "ended": "Finalizado el {{date}}"
+  },
+  "row": {
+    "view": "Ver",
+    "viewSubmission": "Ver lo enviado"
+  },
+  "empty": {
+    "title": "Aún no hay trámites",
+    "body": "Todavía no ha iniciado ningún servicio. Elija uno del catálogo para comenzar.",
+    "cta": "Ver servicios"
+  },
+  "errors": {},
+  "draft": {
+    "delete": "Eliminar",
+    "keep": "Conservar",
+    "confirm": "¿Eliminar este borrador?"
+  }
+}

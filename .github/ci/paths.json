@@ -1,0 +1,96 @@
+{
+  "jobs": {
+    "keycloak-theme-sync": {
+      "output": "theme_sync",
+      "paths": ["keycloak/themes/", "deploy/keycloak/themes/"]
+    },
+    "java": {
+      "output": "java",
+      "legs": {
+        "cib7": [
+          "cib7/",
+          ".mvn/",
+          "docs/business/services/",
+          "backend/src/main/resources/",
+          "frontend/public/content/",
+          "frontend/public/branding/",
+          "frontend/src/i18n/locales/",
+          "keycloak/",
+          "deploy/keycloak/",
+          "docker-compose.yml",
+          "deploy/docker-compose.yml",
+          "docker-compose.prod.yml",
+          "patchbay/packages/"
+        ],
+        "backend": [
+          "backend/",
+          ".mvn/",
+          "docs/business/services/",
+          "frontend/public/content/locales/"
+        ]
+      }
+    },
+    "frontend": {
+      "output": "frontend",
+      "paths": [
+        "frontend/",
+        ".editorconfig",
+        "docs/business/services/",
+        "cib7/src/main/resources/processes/",
+        "backend/src/main/resources/documents.json"
+      ]
+    },
+    "mcp": {
+      "output": "mcp",
+      "paths": [
+        "mcp/",
+        ".editorconfig",
+        "docs/business/services/",
+        "cib7/src/main/resources/processes/",
+        "cib7/src/main/resources/schemas/core-v1.json"
+      ]
+    },
+    "keycloak-persistence": {
+      "output": "persistence",
+      "legs": {
+        "docker-compose.yml": [
+          "e2e/persistence/",
+          "docker-compose.yml",
+          "keycloak/",
+          "postgres/",
+          "frontend/public/branding/"
+        ],
+        "deploy/docker-compose.yml": [
+          "e2e/persistence/",
+          "deploy/docker-compose.yml",
+          "deploy/keycloak/",
+          "deploy/postgres/"
+        ]
+      }
+    }
+  },
+  "inert": [
+    "docs/",
+    "openspec/",
+    ".claude/",
+    "README.md",
+    "CLAUDE.md",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "TODOS.md",
+    ".gitignore",
+    ".env.example",
+    "traefik/",
+    "deploy/traefik/",
+    "deploy/README.md",
+    "deploy/deploy.sh",
+    "deploy/.env.example",
+    "deploy/graylog/",
+    "graylog/",
+    "e2e/",
+    "mobile/",
+    "pdf-renderer/",
+    "patchbay/",
+    "scripts/"
+  ]
+}

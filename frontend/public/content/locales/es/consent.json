@@ -1,0 +1,49 @@
+{
+  "owner": {
+    "title": "Confirmación de cotitulares",
+    "intro": "<strong>{{applicant}}</strong> presentó un registro que requiere la firma de cada cotitular antes de enviarse a gestión interna.",
+    "consent": "Al aprobar, confirma que es cotitular del vehículo de este registro.",
+    "partiesHeading": "Titulares",
+    "send": "Enviar para su trámite",
+    "sentTitle": "Enviado a gestión interna.",
+    "sentBody": "Se registraron todas las firmas de cotitulares y el trámite se remitió a revisión.",
+    "rejectedBody": "El trámite se devolvió a la persona solicitante. Se emitirán nuevos enlaces de confirmación cuando vuelva a presentarlo.",
+    "errors": {
+      "unknown_token": "Este enlace de confirmación no existe o ya venció.",
+      "already_rejected": "Otra persona titular ya rechazó esta solicitud.",
+      "already_sent": "Este trámite ya se envió a gestión interna.",
+      "already_signed": "Ya firmó esta solicitud.",
+      "not_waiting": "Este trámite ya no está a la espera de que una persona titular lo firme o lo envíe.",
+      "not_ready": "Aún faltan firmas de titulares."
+    }
+  },
+  "founder": {
+    "title": "Firma de la persona cofundadora",
+    "intro": "<strong>{{applicant}}</strong> presentó un registro de <strong>{{companyName}}</strong> que requiere la firma de cada persona cofundadora en los estatutos sociales antes de enviarse al Registro Mercantil.",
+    "consent": "Al aprobar, acepta constituir {{companyName}} con el capital social y la junta directiva indicados arriba, según los estatutos sociales adjuntos.",
+    "partiesHeading": "Personas cofundadoras",
+    "send": "Enviar al registro",
+    "sentTitle": "Presentado al Registro Mercantil.",
+    "sentBody": "Se registraron todas las firmas de personas cofundadoras y el trámite se remitió a revisión.",
+    "rejectedBody": "El trámite se devolvió a la persona solicitante. Se emitirán nuevos enlaces de firma cuando vuelva a presentarlo.",
+    "details": {
+      "companyName": "Nombre de la empresa",
+      "shareCapital": "Capital social",
+      "boardMembers": "Junta directiva"
+    },
+    "values": {
+      "shareCapital": "{{value, currency(EUR)}}"
+    },
+    "documents": {
+      "articles": "Estatutos sociales"
+    },
+    "errors": {
+      "unknown_token": "Este enlace de firma no existe o ya venció.",
+      "already_rejected": "Otra persona cofundadora ya rechazó este registro.",
+      "already_sent": "Este trámite ya se presentó al Registro Mercantil.",
+      "already_signed": "Ya firmó este registro.",
+      "not_waiting": "Este trámite ya no está a la espera de que una persona cofundadora lo firme o lo presente.",
+      "not_ready": "Aún faltan firmas de personas cofundadoras."
+    }
+  }
+}

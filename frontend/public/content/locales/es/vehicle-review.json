@@ -1,0 +1,32 @@
+{
+  "intro": {
+    "readOnly": "Vista de solo lectura de los datos del titular, el valor del vehículo según el registro y la decisión de la revisión.",
+    "edit": "Revisión de la Autoridad de Transporte. Verifique los datos del titular y el valor del vehículo según el registro. Acepte el registro o devuélvalo al titular con un motivo."
+  },
+  "summary": {
+    "firstName": "Nombre",
+    "lastName": "Apellido",
+    "age": "Edad",
+    "decision": "Decisión",
+    "sendBackReason": "Motivo de la devolución"
+  },
+  "fields": {
+    "vehicleValue": {
+      "label": "Valor del vehículo (del registro)"
+    },
+    "sendBackReason": {
+      "label": "Motivo de la devolución",
+      "placeholder": "Indique al titular qué debe corregir (por ejemplo, el documento de identidad no es legible)."
+    }
+  },
+  "previousReason": "Motivo de la devolución anterior (el titular ya volvió a presentar el registro):",
+  "errors": {
+    "reasonRequired": "Indique al titular el motivo por el que se devuelve el registro."
+  },
+  "actions": {
+    "accept": "Aceptar",
+    "sendBackEllipsis": "Devolver…",
+    "confirmSendBack": "Confirmar devolución",
+    "working": "Procesando…"
+  }
+}

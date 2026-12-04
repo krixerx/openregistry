@@ -1,0 +1,9 @@
+{
+  "heading": "Servicios",
+  "loading": "Cargando los servicios…",
+  "empty": "No hay servicios disponibles por ahora.",
+  "start": "Iniciar",
+  "signInToStart": "Inicie sesión para comenzar",
+  "starting": "Iniciando…",
+  "noPack": "No se pudo cargar el catálogo de servicios, por lo que faltan las descripciones de los servicios y los textos de los formularios. Pida al operador que revise el despliegue del portal."
+}

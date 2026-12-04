@@ -1,0 +1,9 @@
+{
+  "heading": "Services",
+  "loading": "Loading services…",
+  "empty": "No services are available right now.",
+  "start": "Start",
+  "signInToStart": "Sign in to start",
+  "starting": "Starting…",
+  "noPack": "The service catalog could not be loaded, so service descriptions and form texts are missing. Ask the operator to check the portal deployment."
+}

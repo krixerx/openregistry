@@ -1,0 +1,8 @@
+# Dockerfile-specific ignore file: BuildKit uses it instead of the repo-root
+# .dockerignore when building backend/Dockerfile with the repo root as context.
+# Only the backend module goes into the context.
+*
+!backend
+backend/target
+backend/.idea
+backend/*.iml

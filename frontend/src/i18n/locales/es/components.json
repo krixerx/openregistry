@@ -1,0 +1,62 @@
+{
+  "fileUpload": {
+    "dropTitle": "Arrastre un archivo aquí o haga clic para elegirlo",
+    "hint": "{{types}} · hasta {{max}}",
+    "uploading": "Cargando… {{percent}} %",
+    "replace": "Reemplazar",
+    "errors": {
+      "unsupportedType": "Tipo de archivo no admitido: “{{type}}”. Tipos admitidos: {{allowed}}.",
+      "tooLarge": "El archivo es demasiado grande ({{size}}). El tamaño máximo es {{max}}."
+    },
+    "size": {
+      "bytes": "{{value}} B",
+      "kilobytes": "{{value}} kB",
+      "megabytes": "{{value}} MB"
+    }
+  },
+  "timeline": {
+    "title": "Avance del trámite",
+    "loading": "Cargando el avance…",
+    "paymentRequiredTitle": "Se requiere el pago de la tarifa estatal.",
+    "paymentRequiredBody": "El trámite queda en espera hasta que se pague la tarifa.",
+    "openPaymentPage": "Abrir la página de pago",
+    "fullHistory": "Historial completo",
+    "expectedNextSteps": "Próximos pasos previstos",
+    "onePossiblePath": "· un camino posible",
+    "since": "desde {{time}}",
+    "waitingSince": "En espera desde {{time}}",
+    "completed": "Completado",
+    "completedBy": "Completado por {{assignee}}",
+    "skipped": "Omitido",
+    "upcoming": "próximo",
+    "kind": {
+      "human": "Realizado por una persona",
+      "system": "Automatizado por el sistema",
+      "external": "En espera de una respuesta externa"
+    },
+    "repeat_one": "×{{count}}",
+    "repeat_many": "×{{count}}",
+    "repeat_other": "×{{count}}"
+  },
+  "documents": {
+    "title": "Documentos",
+    "submittedByApplicant": "Enviado por la persona solicitante",
+    "generatedBySystem": "Generado por el sistema",
+    "empty": "Aún no hay documentos.",
+    "categories": {
+      "generated-certificate": "Certificado de aprobación"
+    }
+  },
+  "auth": {
+    "loginFailed": "No se pudo iniciar sesión"
+  },
+  "session": {
+    "title": "Su sesión está a punto de caducar",
+    "expiresIn": "Se cerrará su sesión en {{time}}. Elija Continuar sesión para seguir conectado.",
+    "continue": "Continuar sesión",
+    "cannotExtend": "La sesión no se puede prolongar más. Inicie sesión de nuevo cuando termine.",
+    "ended": "Su sesión ha terminado",
+    "endedHint": "Sus respuestas se guardan en el caso a medida que las introduce. Inicie sesión de nuevo para continuar.",
+    "signIn": "Iniciar sesión de nuevo"
+  }
+}

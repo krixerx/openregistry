@@ -1,0 +1,1319 @@
+/*
+ * Process-flow forms. Every generated form uses the class contract in the
+ * service-builder template (.claude/skills/service-builder/SKILL.md §8):
+ * form, form-intro, form-banner, field, field-label, field-input,
+ * field-hint, field-checkbox, form-error, form-actions, btn, and for the schema
+ * renderer field-invalid, field-message, form-error-list. Restyle here;
+ * never edit a generated form for looks.
+ */
+
+.form {
+  display: block;
+  margin-top: 6px;
+}
+
+.form-intro {
+  margin: 4px 0 18px;
+  color: var(--muted);
+  max-width: 68ch;
+}
+
+/* ---- fields ----------------------------------------------------------- */
+
+.field {
+  display: block;
+  margin-bottom: 16px;
+}
+
+.field-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.field-input {
+  width: 100%;
+  padding: 11px 14px;
+  font-size: 15px;
+  line-height: 1.4;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    background 0.15s;
+}
+
+.field-input::placeholder {
+  color: var(--muted);
+  opacity: 0.75;
+}
+
+.field-input:hover:not(:disabled):not(:focus) {
+  border-color: var(--primary-soft-border);
+}
+
+.field-input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px var(--primary-soft);
+}
+
+.field-input:disabled {
+  background: var(--surface-2);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.field-input:user-invalid {
+  border-color: var(--danger);
+}
+
+/* A field the schema form renderer marked on submit: every input in it gets the
+   error border and its message sits right under it, so all fields that need
+   attention are visible at once (the summary above the buttons lists them). */
+.field-invalid .field-input,
+.field-invalid .field-input:hover:not(:disabled):not(:focus) {
+  border-color: var(--danger);
+}
+
+.field-message {
+  display: block;
+  margin-top: 4px;
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.form-error-list {
+  margin: 6px 0 0;
+  padding-inline-start: 20px;
+}
+
+/* A fixed-length input (personal code): a monospaced underlay behind the
+   transparent input repeats the typed characters invisibly and shows an
+   underscore for each one still missing. Padding = .field-input padding plus
+   its 1px border, so both layers line up character for character. */
+.fixed-length {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+.fixed-length .field-input,
+.fixed-length-ghost {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  line-height: 1.4;
+  letter-spacing: 0.06em;
+}
+
+.fixed-length .field-input {
+  position: relative;
+  background: transparent;
+}
+
+.fixed-length-ghost {
+  position: absolute;
+  inset: 0;
+  padding: 12px 15px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--muted);
+  white-space: pre;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.fixed-length:has(.field-input:disabled) .fixed-length-ghost {
+  background: var(--surface-2);
+}
+
+.fixed-length-typed {
+  visibility: hidden;
+}
+
+select.field-input {
+  appearance: none;
+  padding-inline-end: 40px;
+  background-image: var(--select-chevron);
+  background-position: right 14px center;
+  background-size: 16px 16px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+html[dir='rtl'] select.field-input {
+  background-position: left 14px center;
+}
+
+textarea.field-input {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.field-hint {
+  display: block;
+  margin: 6px 0 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.field > .field-hint {
+  margin-bottom: 0;
+}
+
+/* Checkbox and radio rows. */
+.field-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+
+.field-checkbox:hover {
+  border-color: var(--primary-soft-border);
+}
+
+.field-checkbox:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.field-checkbox + .field-hint {
+  margin-top: -6px;
+}
+
+.field-checkbox .field-label {
+  margin: 0;
+  font-weight: 500;
+}
+
+.field-checkbox .field-hint {
+  margin: 0;
+  margin-inline-start: 4px;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--primary);
+}
+
+.radio-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.radio-row:hover {
+  border-color: var(--primary-soft-border);
+}
+
+.radio-row input[type='radio'] {
+  margin-top: 2px;
+}
+
+.radio-row:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.radio-body {
+  display: grid;
+  gap: 2px;
+}
+
+.radio-label {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.radio-hint {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+/* ---- grouped editors (owners, board members, founders) ---------------- */
+
+.field-group {
+  margin: 18px 0 16px;
+  padding: 14px 16px 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.field-group > legend,
+.field-group > .field-label {
+  padding-inline: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+.owner-row,
+.board-member-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 8px;
+  animation: fade-up 0.3s var(--ease-out);
+}
+
+.board-member-row {
+  grid-template-columns: 1fr 1fr 1.3fr auto;
+}
+
+.owner-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.owner-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.owner-list li:last-child {
+  border-bottom: 0;
+}
+
+.owner-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.owner-name {
+  font-weight: 600;
+}
+
+.owner-email {
+  font-size: 13px;
+  color: var(--muted);
+  word-break: break-all;
+}
+
+/* ---- read-only summaries (review forms) -------------------------------- */
+
+.summary {
+  margin: 0 0 20px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.summary-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 16px;
+}
+
+.summary-row:not(:last-child) {
+  border-bottom: 1px solid var(--border);
+}
+
+.summary-row dt {
+  color: var(--muted);
+}
+
+.summary-row dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: end;
+}
+
+.summary-row dd.decision-approve {
+  color: var(--ok);
+}
+
+.summary-row dd.decision-reject {
+  color: var(--danger);
+}
+
+/* ---- banners, errors, actions ------------------------------------------ */
+
+.form-banner {
+  display: block;
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  padding-inline-start: 18px;
+  border-radius: var(--radius);
+  border: 1px solid var(--primary-soft-border);
+  border-inline-start: 4px solid var(--primary);
+  background: var(--primary-soft);
+  color: var(--text);
+  animation: fade-up 0.4s var(--ease-out);
+}
+
+.form-banner-warn {
+  border-color: var(--warn-border);
+  border-inline-start-color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.form-banner-warn > strong {
+  color: var(--warn);
+}
+
+.form-banner-body {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+}
+
+.form-error {
+  margin: 16px 0 0;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 14px;
+  word-break: break-word;
+  animation: fade-up 0.3s var(--ease-out);
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+/* The closing actions row anchors the card, primary action at the end, also
+   when a notice is placed below it (placement: afterActions). */
+.form-actions-end,
+.form > .form-actions:last-child {
+  justify-content: flex-end;
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.card-subtitle {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* Status pills on the co-owner and founder confirmation pages. */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.status-pill.status-active {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.status-pill.status-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.status-pill.status-info {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+@media (max-width: 640px) {
+  .owner-row,
+  .board-member-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .board-member-row > :nth-child(3) {
+    grid-column: 1 / -1;
+  }
+
+  .summary-row {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .summary-row dd {
+    text-align: start;
+  }
+}
+
+/* ---- notices with a tone (form definition 3.3) -------------------------- */
+
+.form-notice {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  padding-inline-start: 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--primary-soft-border);
+  border-inline-start: 4px solid var(--primary);
+  background: var(--primary-soft);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.form-notice-warning {
+  border-color: var(--warn-border);
+  border-inline-start-color: var(--warn);
+  background: var(--warn-soft);
+}
+
+/* ---- date, time, checkbox and typed row cells (form definition 3.3) ---- */
+
+.field-input-short {
+  max-width: 14rem;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.checkbox-row .field-label {
+  margin: 0;
+}
+
+.radio-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  align-items: center;
+}
+
+.radio-inline-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.row-cell {
+  min-width: 0;
+}
+
+/* ---- layout: tabs and sections (form definition 3.3) ------------------- */
+
+.form-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.form-tab {
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.form-tab:hover {
+  color: var(--text);
+}
+
+.form-tab.is-active {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+
+.form-tab.is-invalid {
+  color: var(--danger);
+}
+
+.form-tab.is-invalid::after {
+  content: ' •';
+}
+
+.form-tab:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.form-tabs-inner {
+  margin-top: 4px;
+}
+
+.tab-panel-title,
+.row-tab-title {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+
+/* On screen the tab says it already; the heading is for print. The same for
+   a row's tab inside its rows field's tab: no second row title. */
+.tab-panel-title,
+.row-tab-title {
+  display: none;
+}
+
+.form-section {
+  margin: 0 0 20px;
+}
+
+.form-section-title {
+  margin: 8px 0 12px;
+  font-size: 16px;
+}
+
+.form-steps {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.form-step-next {
+  margin-inline-start: auto;
+}
+
+.row-tab-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0 14px;
+}
+
+/* ---- print action (form definition 3.3) --------------------------------
+ * A print action marks the body and its form; only that form prints, every
+ * tab and row panel open, without buttons. Texts are already in the current
+ * language. */
+
+@media print {
+  body.printing-form * {
+    visibility: hidden;
+  }
+
+  body.printing-form .print-target,
+  body.printing-form .print-target * {
+    visibility: visible;
+  }
+
+  body.printing-form .print-target {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    width: 100%;
+  }
+
+  .print-target .form-actions,
+  .print-target .form-steps,
+  .print-target .form-tabs,
+  .print-target .form-error,
+  .print-target button {
+    display: none !important;
+  }
+
+  .print-target [role='tabpanel'][hidden] {
+    display: block !important;
+  }
+
+  .print-target .tab-panel-title,
+  .print-target .row-tab-title {
+    display: block;
+  }
+
+  .print-target .tab-panel,
+  .print-target .row-tab-panel,
+  .print-target .summary {
+    break-inside: avoid;
+  }
+}
+
+/* ---- required marks, row-tab lines, swap button, plain lists (3.5) ------ */
+
+.field-required {
+  color: var(--danger, #b42318);
+}
+
+.row-tab-line {
+  display: grid;
+  gap: 0 14px;
+}
+
+.row-tab-line-swap {
+  column-gap: 40px;
+}
+
+.row-tab-line-cell {
+  position: relative;
+  min-width: 0;
+}
+
+/* Sits on the gap between the two swapped columns, level with their inputs. */
+.btn-swap {
+  position: absolute;
+  inset-inline-end: -20px;
+  bottom: 21px;
+  transform: translateX(50%);
+  z-index: 1;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  /* A theme token, not white: in the dark theme the ⇄ is light text. */
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+[dir='rtl'] .btn-swap {
+  transform: translateX(-50%);
+}
+
+.btn-swap:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.row-tab-notice {
+  margin: 0 0 12px;
+}
+
+.board-list-plain {
+  list-style: none;
+  padding-inline-start: 0;
+  margin: 0;
+}
+
+@media print {
+  .btn-swap {
+    display: none;
+  }
+}
+
+/* ---- hints below the control (`hints: "below"`) ---- */
+
+.field-hint-below,
+.field > .field-hint-below,
+.field-group > .field-hint-below {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+/* ---- column layout of a section's fields (`lines`) ---- */
+
+.form-line {
+  display: grid;
+  gap: 0 18px;
+  align-items: start;
+}
+
+.form-line-cell {
+  min-width: 0;
+}
+
+.form-line-cell > .field-group {
+  margin-top: 0;
+}
+
+@media (max-width: 640px) {
+  .form-line {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* ---- first-level tab titles: the size of a card title such as
+   "Case progress"; inner (row) tabs keep the normal size. ---------------- */
+
+.form-tabs:not(.form-tabs-inner) > .form-tab {
+  font-family: var(--font-display);
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  padding: 8px 16px;
+}
+
+html[lang='ar'] .form-tabs:not(.form-tabs-inner) > .form-tab {
+  font-family: var(--font-arabic);
+  letter-spacing: normal;
+}
+
+/* A title never breaks inside; on a phone the tab bar stays one line and
+   scrolls sideways instead of pushing a tab onto a second line. */
+.form-tabs:not(.form-tabs-inner) > .form-tab {
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .form-tabs:not(.form-tabs-inner) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .form-tabs:not(.form-tabs-inner) > .form-tab {
+    flex: none;
+    font-size: 17px;
+    padding: 6px 10px;
+  }
+}
+
+/* ---- notice tones danger and success, and text-only notices ------ */
+
+.form-notice-danger {
+  border-color: var(--danger-border);
+  border-inline-start-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.form-notice-success {
+  border-color: var(--ok-border);
+  border-inline-start-color: var(--ok);
+  background: var(--ok-soft);
+}
+
+/* `noticeStyle: "text"`: the tone is the text colour only, from the
+   tokens (each holds AA contrast on the page background in both schemes). */
+.form-notices-text .form-notice {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.form-notices-text .form-notice-warning {
+  color: var(--warn);
+}
+
+.form-notices-text .form-notice-danger {
+  color: var(--danger);
+}
+
+.form-notices-text .form-notice-success {
+  color: var(--ok);
+}
+
+/* ---- a date in the pack format: typed with its separators added,
+   the browser's calendar behind an icon inside the field (as the time
+   field's clock), Today beside it. -------------------------------------- */
+
+.pack-date {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.pack-date-field {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-block;
+}
+
+/* The field is as wide as its input, so the icon sits inside it. */
+.pack-date-field > .pack-date-input {
+  padding-inline-end: 40px;
+}
+
+/* In a row's tab the date fills its cell. */
+.pack-date-field:has(> .pack-date-input:not(.field-input-short)) {
+  flex: 1 1 auto;
+}
+
+.pack-date-field > .pack-date-input:not(.field-input-short) {
+  width: 100%;
+}
+
+.pack-date-icon {
+  position: absolute;
+  inset-inline-end: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm, 6px);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.pack-date-icon:hover {
+  background: var(--surface-2);
+}
+
+.pack-date-icon:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+/* The native picker stays invisible, under the icon, so it opens there. */
+.pack-date-picker {
+  position: absolute;
+  inset-inline-end: 8px;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---- print document: hidden on screen; the print action prints it instead of
+   the form. The print colours are fixed for paper, independent of the theme. ---- */
+
+.print-document {
+  display: none;
+}
+
+@media print {
+  body.printing-document > *:not(.print-root) {
+    display: none !important;
+  }
+
+  body.printing-document {
+    background: #fff !important;
+  }
+
+  .print-root .print-document {
+    display: block;
+    padding: 9mm 13mm;
+    color: #1a1a1a;
+    background: #fff;
+    font-family:
+      'Open Sans',
+      -apple-system,
+      'Segoe UI',
+      Roboto,
+      sans-serif;
+    font-size: 9pt;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .pd-top {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: start;
+  }
+
+  .pd-top-left {
+    text-align: start;
+  }
+
+  .pd-top-left img {
+    height: 26pt;
+    width: auto;
+  }
+
+  .pd-top-center img {
+    height: 38pt;
+    width: auto;
+  }
+
+  .pd-top-right {
+    text-align: end;
+    color: #c4282d;
+    font-size: 8pt;
+    white-space: pre-line;
+  }
+
+  .pd-header {
+    text-align: center;
+    margin-bottom: 14pt;
+  }
+
+  .pd-issuer {
+    font-weight: 600;
+  }
+
+  .pd-title {
+    font-size: 15pt;
+    margin: 14pt 0 2pt;
+    text-transform: uppercase;
+  }
+
+  .pd-legal {
+    font-size: 8.5pt;
+  }
+
+  .pd-note {
+    text-align: start;
+    color: #1f5c99;
+    margin: 12pt 0 0;
+  }
+
+  .pd-section {
+    margin-top: 8pt;
+    break-inside: avoid;
+  }
+
+  .pd-section-title {
+    background: #eee;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    font-size: 10.5pt;
+    margin: 0 0 4pt;
+    padding: 3pt 5pt;
+  }
+
+  .pd-hint {
+    font-weight: 400;
+    font-size: 8pt;
+  }
+
+  .pd-row-labelled {
+    display: grid;
+    grid-template-columns: 50pt 1fr;
+    align-items: start;
+  }
+
+  /* A declarant's row: four values and the signature line. */
+  .pd-row-labelled .pd-grid {
+    grid-template-columns: repeat(5, 1fr);
+  }
+
+  .print-document h1,
+  .print-document h2,
+  .print-document strong,
+  .print-document .pd-value {
+    color: #1a1a1a;
+  }
+
+  .pd-row-label {
+    font-weight: 700;
+    padding-top: 3pt;
+  }
+
+  .pd-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 2pt 12pt;
+    margin-bottom: 4pt;
+  }
+
+  .pd-value {
+    font-weight: 600;
+    min-height: 12pt;
+  }
+
+  .pd-choice-line {
+    font-weight: 400;
+  }
+
+  .pd-choice {
+    margin-inline-end: 8pt;
+  }
+
+  .pd-caption {
+    font-size: 8pt;
+    color: #444;
+  }
+
+  .pd-text {
+    font-size: 8pt;
+    margin: 2pt 0;
+  }
+
+  .pd-line {
+    border-bottom: 1px solid #1a1a1a;
+    height: 14pt;
+  }
+
+  .pd-stamp {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .pd-stamp-box {
+    border: 1px dashed #888;
+    height: 54pt;
+    flex: 1;
+  }
+
+  .pd-value {
+    line-height: 14pt;
+  }
+
+  .pd-table {
+    border-collapse: collapse;
+    width: 100%;
+  }
+
+  .pd-table th {
+    font-size: 8pt;
+    font-weight: 400;
+    color: #444;
+    text-align: start;
+  }
+
+  .pd-table td {
+    padding-block: 2pt;
+    padding-inline: 0 4pt;
+  }
+
+  .pd-order {
+    color: #444;
+  }
+
+  .pd-footer {
+    border-top: 1px solid #bbb;
+    margin-top: 10pt;
+    padding-top: 3pt;
+    text-align: center;
+    font-size: 8pt;
+  }
+}
+
+@media print {
+  .pd-footer + .pd-footer {
+    border-top: 0;
+    margin-top: 0;
+  }
+}
+
+/* ---- read-only answers: label on the left, answer on the right,
+   as in the summary rows above them; stacked on a phone. -------------- */
+
+.field-readonly {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.field-readonly-label {
+  flex: 1 1 0;
+  color: var(--muted);
+}
+
+/* A word is broken only when it is longer than the line, never in the middle of a short one. */
+.field-readonly-value {
+  flex: 0 1 auto;
+  max-width: 65%;
+  font-weight: 600;
+  text-align: end;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 640px) {
+  .field-readonly {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .field-readonly-value {
+    max-width: none;
+    text-align: start;
+  }
+}
+
+.row-tab-panel {
+  position: relative;
+}
+
+.row-tab-next {
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: 0;
+  min-width: 34px;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--muted);
+  border-color: var(--border);
+}
+
+[dir='rtl'] .row-tab-next span {
+  display: inline-block;
+  transform: scaleX(-1);
+}
+
+/* The status line and its button (Check completeness, or the closing
+   actions once complete) in one row: the text from the left, as the intro,
+   the buttons on the right. */
+.form-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.form-status {
+  margin: 0;
+  flex: 1 1 260px;
+  color: var(--muted);
+}
+
+.form-status-ready {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.form-status-row.form-actions-end > .btn:first-of-type {
+  margin-inline-start: auto;
+}
+
+/* Previous / Next and a row's ›: the same width, lighter than the
+   form's own buttons, arrows pointing the way. */
+.btn-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 128px;
+  color: var(--muted);
+  border-color: var(--border);
+}
+
+.btn-step:hover,
+.row-tab-next:hover {
+  color: var(--text);
+}
+
+[dir='rtl'] .btn-step svg {
+  transform: scaleX(-1);
+}
+
+/* A select with no choice yet shows its placeholder in the placeholder colour;
+   the choices in its list keep the text colour. */
+select.field-select-empty {
+  color: color-mix(in srgb, var(--muted) 62%, var(--surface));
+}
+
+select.field-select-empty option {
+  color: var(--text);
+}
+
+/* In a column layout a date or time takes its whole column, like the fields
+   beside it (the browser's calendar offers Today itself). */
+.form-line-cell .field-input-short,
+.form-line-cell .pack-date-field {
+  max-width: none;
+  width: 100%;
+}
+
+.form-line-cell .pack-date {
+  width: 100%;
+}
+
+.form-line-cell .pack-date-field {
+  flex: 1 1 auto;
+}
+
+.form-line-cell .pack-date-field > .pack-date-input {
+  width: 100%;
+}
+
+/* A printed document fits one A4 page with a short table. */
+@media print {
+  .print-root .pd-header {
+    margin-bottom: 6pt;
+  }
+
+  .print-root .pd-title {
+    font-size: 13pt;
+    margin: 4pt 0 1pt;
+  }
+
+  .print-root .pd-note {
+    margin: 6pt 0 0;
+  }
+
+  .print-root .pd-section {
+    margin-top: 5pt;
+  }
+
+  .print-root .pd-section-title {
+    font-size: 9.5pt;
+    margin: 0 0 3pt;
+    padding: 2pt 5pt;
+  }
+
+  .print-root .pd-grid {
+    margin-bottom: 2pt;
+    gap: 1pt 10pt;
+  }
+
+  .print-root .pd-caption {
+    font-size: 7.5pt;
+  }
+
+  .print-root .pd-text {
+    font-size: 7.5pt;
+  }
+
+  .print-root .pd-table td {
+    padding: 1pt 4pt 1pt 0;
+  }
+
+  .print-root .pd-line {
+    height: 12pt;
+  }
+
+  .print-root .pd-stamp-box {
+    height: 40pt;
+  }
+
+  .print-root .pd-value {
+    line-height: 12pt;
+    min-height: 12pt;
+  }
+
+  .print-root .pd-footer {
+    margin-top: 6pt;
+    font-size: 7.5pt;
+  }
+}

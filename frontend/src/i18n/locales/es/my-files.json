@@ -1,0 +1,31 @@
+{
+  "head": {
+    "title": "Mis archivos",
+    "files_one": "{{count}} archivo",
+    "files_many": "{{count}} de archivos",
+    "files_other": "{{count}} archivos",
+    "cases_one": "de {{count}} trámite",
+    "cases_many": "de {{count}} de trámites",
+    "cases_other": "de {{count}} trámites"
+  },
+  "filters": {
+    "label": "Mostrar",
+    "issued": "Certificados y documentos emitidos",
+    "uploaded": "Cargados por mí",
+    "all": "Todos los archivos"
+  },
+  "search": {
+    "label": "Buscar archivos",
+    "placeholder": "Buscar por nombre o servicio"
+  },
+  "row": {
+    "openCase": "Abrir trámite"
+  },
+  "empty": {
+    "title": "Aún no hay archivos",
+    "body": "Los certificados y otros documentos de sus trámites aparecerán aquí.",
+    "cta": "Ver servicios",
+    "filtered": "Ningún archivo coincide con esta vista."
+  },
+  "errors": {}
+}

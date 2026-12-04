@@ -1,0 +1,140 @@
+{
+  "app": {
+    "roleApplicant": "Solicitante",
+    "roleBackOffice": "Gestión interna",
+    "nav": {
+      "services": "Servicios",
+      "tasks": "Tareas",
+      "incidents": "Incidentes",
+      "statistics": "Estadísticas",
+      "myProcesses": "Mis trámites",
+      "myFiles": "Mis archivos",
+      "label": "Principal"
+    },
+    "auth": {
+      "logIn": "Iniciar sesión",
+      "logOut": "Cerrar sesión",
+      "register": "Registrarse"
+    },
+    "skipToContent": "Ir al contenido principal"
+  },
+  "demo": {
+    "warning": "Demostración pública: no ingrese datos personales reales.",
+    "inbox": "Bandeja de correo de la demostración",
+    "badge": "Demo"
+  },
+  "language": {
+    "label": "Idioma",
+    "en": "English",
+    "ar": "العربية",
+    "es": "Español"
+  },
+  "identity": {
+    "fromAccount": "Tomado de su cuenta verificada"
+  },
+  "actions": {
+    "submit": "Enviar",
+    "cancel": "Cancelar",
+    "back": "Volver",
+    "continue": "Continuar",
+    "save": "Guardar",
+    "close": "Cerrar",
+    "download": "Descargar",
+    "remove": "Quitar",
+    "retry": "Reintentar",
+    "refresh": "Actualizar",
+    "add": "Agregar",
+    "approve": "Aprobar",
+    "reject": "Rechazar",
+    "sendBack": "Devolver"
+  },
+  "status": {
+    "pending": "Pendiente",
+    "underReview": "En revisión",
+    "confirmed": "Confirmado",
+    "approved": "Aprobado",
+    "rejected": "Rechazado",
+    "completed": "Completado",
+    "inProgress": "En curso",
+    "active": "Activo",
+    "done": "Listo",
+    "incident": "Incidente",
+    "paymentRequired": "Pago pendiente",
+    "sentBack": "Devuelto",
+    "corrections": "Correcciones"
+  },
+  "feedback": {
+    "loading": "Cargando…",
+    "saving": "Guardando…",
+    "submitting": "Enviando…",
+    "error": "No se pudo completar la acción",
+    "notFound": "No se encontró"
+  },
+  "categories": {
+    "business": {
+      "name": "Empresas y comercio",
+      "blurb": "Registrar una empresa, cambiar la titularidad y presentar declaraciones."
+    },
+    "family": {
+      "name": "Familia y estado civil",
+      "blurb": "Nacimientos, matrimonios, cambios de nombre y certificados familiares."
+    },
+    "property": {
+      "name": "Propiedad y terrenos",
+      "blurb": "Títulos de propiedad, traspasos y permisos de construcción."
+    },
+    "travel": {
+      "name": "Viajes e identidad",
+      "blurb": "Pasaportes, documentos de identidad, registro de vehículos y permisos de residencia."
+    },
+    "social": {
+      "name": "Asuntos sociales y salud",
+      "blurb": "Prestaciones, derechos de salud y solicitudes de apoyo."
+    },
+    "other": {
+      "name": "Otros servicios",
+      "blurb": "Todo lo que no encaja en las categorías anteriores."
+    }
+  },
+  "official": {
+    "howYouKnow": "Cómo saber que es un sitio oficial",
+    "signInTitle": "Inicio de sesión seguro",
+    "signInBody": "Inicie sesión una sola vez con su identificación estatal. El portal nunca ve su contraseña.",
+    "httpsTitle": "Conexión cifrada",
+    "httpsBody": "Compruebe que aparece el candado en la barra de direcciones antes de ingresar datos personales."
+  },
+  "theme": {
+    "toDark": "Cambiar al tema oscuro",
+    "toLight": "Cambiar al tema claro"
+  },
+  "footer": {
+    "demoNote": "Entorno de demostración. No ingrese datos personales reales."
+  },
+  "dateInput": {
+    "placeholder": {
+      "dd/mm/yyyy": "dd/mm/aaaa",
+      "mm/dd/yyyy": "mm/dd/aaaa",
+      "yyyy-mm-dd": "aaaa-mm-dd"
+    },
+    "calendar": "Abrir calendario"
+  },
+  "schemaForm": {
+    "formIncomplete": "Aún hay campos obligatorios sin completar. Complételos para enviar el formulario.",
+    "formComplete": "Todos los campos obligatorios están completos. El formulario está listo para enviar.",
+    "showMissing": "Comprobar formulario",
+    "loading": "Cargando el formulario…",
+    "missing": "No se encontró la definición del formulario {{formId}}.",
+    "invalid": "La definición del formulario {{formId}} no es válida.",
+    "errorSummary": "Revise los campos resaltados:",
+    "invalidDate": "Ingrese una fecha válida (no futura cuando así se indique).",
+    "invalidTime": "Ingrese una hora entre 00:00 y 23:59.",
+    "previous": "Anterior",
+    "next": "Siguiente",
+    "sectionsLabel": "Secciones del formulario",
+    "draftFailed": "No se pudieron guardar sus respuestas ahora. Se guardarán de nuevo con su próximo cambio."
+  },
+  "answer": {
+    "yes": "Sí",
+    "no": "No"
+  }
+}

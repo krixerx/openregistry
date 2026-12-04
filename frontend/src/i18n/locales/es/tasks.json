@@ -1,0 +1,51 @@
+{
+  "list": {
+    "title": "Lista de procesos",
+    "refreshing": "Actualizando…",
+    "countFiltered": "{{shown}} de {{total}}",
+    "refresh": "Actualizar la lista",
+    "collapse": "Contraer la lista",
+    "expand": "Expandir la lista",
+    "newestFirst": "Más recientes primero",
+    "sortPill": "Fecha de envío",
+    "caseRef": "CASE-{{id}}",
+    "noName": "(sin nombre)",
+    "draft": "Borrador",
+    "age": {
+      "minutes": "{{value}} min",
+      "hours": "{{value}} h",
+      "days": "{{value}} d"
+    }
+  },
+  "filters": {
+    "service": "Servicio",
+    "task": "Tarea",
+    "status": "Estado",
+    "myCases": "Mis trámites",
+    "all": "Todos",
+    "moreSummary": "{{first}} +{{more}}",
+    "noServices": "Aún no hay servicios en la vista.",
+    "noTasks": "No hay tareas activas en la vista.",
+    "reset": "Restablecer",
+    "searchPlaceholder": "Buscar por nombre de la persona solicitante o número de trámite…",
+    "showDrafts": "Mostrar borradores aún no enviados ({{n}})",
+    "showPayments": "Mostrar trámites a la espera del pago de la persona solicitante ({{n}})"
+  },
+  "empty": {
+    "noProcesses": "Aún no hay procesos.",
+    "noMatches": "Ningún trámite coincide con los filtros.",
+    "pickTitle": "Elija un trámite de la izquierda",
+    "pickBody_one": "Hay {{count}} trámite en la vista. Filtre por servicio, tarea o estado, o busque por nombre de la persona solicitante. Elija uno para abrir su formulario aquí.",
+    "pickBody_many": "Hay {{count}} de trámites en la vista. Filtre por servicio, tarea o estado, o busque por nombre de la persona solicitante. Elija uno para abrir su formulario aquí.",
+    "pickBody_other": "Hay {{count}} trámites en la vista. Filtre por servicio, tarea o estado, o busque por nombre de la persona solicitante. Elija uno para abrir su formulario aquí."
+  },
+  "incidents": {
+    "caseFallback": "Trámite",
+    "openCount_one": "{{count}} incidente abierto",
+    "openCount_many": "{{count}} de incidentes abiertos",
+    "openCount_other": "{{count}} incidentes abiertos",
+    "processScope": "(ámbito del proceso)",
+    "retrying": "Reintentando…",
+    "noRetry": "No se puede reintentar este tipo de incidente."
+  }
+}

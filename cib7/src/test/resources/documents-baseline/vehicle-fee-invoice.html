@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>State fee invoice</title>
+  <style>
+    :root { --accent: #003c7a; }
+    body { font-family: -apple-system, Segoe UI, Roboto, sans-serif; margin: 2.5rem; color: #1a1a1a; }
+    .brandbar { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 1.5rem; color: #555; font-size: 0.8rem; }
+    .brandbar img { height: 28px; width: auto; }
+    .border { border: 2px solid var(--accent); padding: 2.5rem 2.5rem 2rem; border-radius: 6px; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid #ddd; padding-bottom: 1rem; margin-bottom: 1.5rem; }
+    .header.rule { border-bottom: 3px solid var(--accent); margin-bottom: 2rem; }
+    .header h1 { color: var(--accent); margin: 0 0 0.25rem 0; font-size: 1.5rem; }
+    .org { color: #555; font-size: 0.85rem; }
+    .meta { text-align: right; color: #555; font-size: 0.85rem; }
+    .meta strong { color: #1a1a1a; }
+    .meta .code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--accent); font-size: 1.05rem; display: block; }
+    .lead { font-size: 0.95rem; line-height: 1.5; margin-top: 0; }
+    h2 { color: var(--accent); margin-top: 1.5rem; margin-bottom: 0.4rem; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { text-align: left; padding: 0.35rem 0.6rem; border-bottom: 1px solid #eee; font-size: 0.95rem; }
+    th { width: 11rem; color: #555; font-weight: 500; }
+    ul.party-list { margin: 0; padding-left: 1.25rem; }
+    ul.party-list li { padding: 0.2rem 0; font-size: 0.95rem; }
+    .muted { color: #666; }
+    .amount-due { background: color-mix(in srgb, var(--accent) 7%, white); border-left: 4px solid var(--accent); padding: 1rem 1.25rem; margin-top: 2rem; font-size: 1.05rem; }
+    .amount-due strong { color: var(--accent); font-size: 1.4rem; display: block; margin-top: 0.25rem; }
+    .stamp { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid #ddd; display: flex; justify-content: space-between; color: #666; font-size: 0.8rem; }
+    .ref { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #ddd; color: #888; font-size: 0.75rem; }
+  </style>
+</head>
+<body>
+  <div class="brandbar"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzNiIgaGVpZ2h0PSIzNiIgdmlld0JveD0iMCAwIDM2IDM2Ij48cmVjdCB3aWR0aD0iMzYiIGhlaWdodD0iMzYiIHJ4PSIxMSIgZmlsbD0iIzBiNTdjOSIvPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDggOCkgc2NhbGUoMC44MzMzKSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmZmZmIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTEwIDE4di03Ii8+PHBhdGggZD0iTTExLjExOSAyLjIwNWEyIDIgMCAwIDEgMS43NjIgMGw3Ljg0IDMuODQ2QS41LjUgMCAwIDEgMjAuNSA3aC0xN2EuNS41IDAgMCAxLS4yMi0uOTQ5eiIvPjxwYXRoIGQ9Ik0xNCAxOHYtNyIvPjxwYXRoIGQ9Ik0xOCAxOHYtNyIvPjxwYXRoIGQ9Ik0zIDIyaDE4Ii8+PHBhdGggZD0iTTYgMTh2LTciLz48L2c+PC9zdmc+DQo=" alt="" /><span>Issued through OpenRegistry</span></div>
+  <div class="header rule">
+    <div>
+      <h1>State fee invoice</h1>
+      <div class="org">Transpordiamet &mdash; Estonian Transport Authority</div>
+    </div>
+    <div class="meta">
+      Invoice: <strong>SF-A1B2C3D4</strong><br/>
+      Service: Vehicle registration<br/>
+      Status: <strong>Awaiting payment</strong>
+    </div>
+  </div>
+
+  <h2>Registered owner</h2>
+  <table>
+    <tr><th>Full name</th><td>Ada Lovelace</td></tr>
+    <tr><th>Age</th><td>36</td></tr>
+    <tr><th>Email</th><td>ada@example.test</td></tr>
+  </table>
+
+  <h2>Vehicle</h2>
+  <table>
+    <tr><th>Make &amp; model</th><td>Toyota Corolla</td></tr>
+    <tr><th>Year</th><td>2019 (7 years old)</td></tr>
+    <tr><th>Fuel type</th><td>petrol</td></tr>
+    <tr><th>VIN</th><td>JTDBR32E720123456</td></tr>
+    <tr><th>Declared value</th><td>&euro;38000.50</td></tr>
+  </table>
+
+  <h2>Payment details</h2>
+  <table>
+    <tr><th>Recipient</th><td>Transpordiamet</td></tr>
+    <tr><th>IBAN</th><td>EE89 3300 3334 1110 3007</td></tr>
+    <tr><th>Reference number</th><td>a1b2c3d4-e5f6-7890-abcd-ef1234567890</td></tr>
+  </table>
+
+  <div class="amount-due">
+    Amount due
+    <strong>&euro;1234.50</strong>
+  </div>
+
+  <div class="footer">
+    Auto-generated. POC document &mdash; no signature required. Process instance: a1b2c3d4-e5f6-7890-abcd-ef1234567890.
+  </div>
+</body>
+</html>

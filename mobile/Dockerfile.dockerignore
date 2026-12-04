@@ -1,0 +1,10 @@
+# Dockerfile-specific ignore file: BuildKit uses it instead of the repo-root
+# .dockerignore when building mobile/Dockerfile with the repo root as context.
+# The mobile module goes into the context, plus the SPA's branding and catalog
+# texts that the image serves under /mobile/.
+*
+!mobile
+!frontend/public/branding
+!frontend/public/content/locales
+mobile/build
+mobile/.dart_tool

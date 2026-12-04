@@ -1,0 +1,36 @@
+{
+  "intro": {
+    "review": "Revisión del Registro Mercantil. Apruebe para inscribir la OÜ en el äriregister, o devuelva el trámite con un motivo para pedir correcciones a la persona fundadora.",
+    "readOnly": "Vista de solo lectura de los datos de constitución de la OÜ presentados y de la decisión de la revisión."
+  },
+  "summary": {
+    "companyName": "Nombre de la empresa",
+    "shareCapital": "Capital social",
+    "founder": "Persona fundadora",
+    "founderValue": "{{applicantFirstName}} {{applicantLastName}} ({{applicantAge}} años)",
+    "residency": "Residencia",
+    "boardMembers": "Miembros de la junta directiva",
+    "boardMemberItem": "{{firstName}} {{lastName}} ({{personalCode}})",
+    "decision": "Decisión",
+    "sendBackReason": "Motivo de la devolución"
+  },
+  "residency": {
+    "citizen": "Ciudadanía estonia",
+    "eResident": "Residencia electrónica",
+    "foreign": "Persona fundadora extranjera"
+  },
+  "previousReason": "Motivo de la devolución anterior (la persona fundadora ya volvió a presentar el registro):",
+  "fields": {
+    "sendBackReason": {
+      "label": "Motivo de la devolución",
+      "placeholder": "Indique a la persona fundadora qué debe corregir (por ejemplo, el capital social es inferior a 2500 EUR)."
+    }
+  },
+  "errors": {
+    "reasonRequired": "Indique a la persona fundadora el motivo por el que se devuelve el registro."
+  },
+  "actions": {
+    "openSendBack": "Devolver…",
+    "confirmSendBack": "Confirmar devolución"
+  }
+}
