@@ -45,7 +45,7 @@ services:
     # /api/v1/send — all process mail (approvals, send-backs, owner
     # confirmations) lands here, nothing leaves the machine. Web UI is
     # opt-in via the `mail` profile (see mailpit-ui below).
-    image: axllent/mailpit:v1.34.0
+    image: axllent/mailpit:v1.34.1
     container_name: openregistry-mailpit
     restart: unless-stopped
     networks: [mail, idp-mail]
@@ -139,7 +139,7 @@ services:
     # on every `up`, and ./keycloak/openregistry-users-0.json (the seeded users),
     # which Keycloak imports with the realm only when the database is empty.
     # Recreating this container changes no account.
-    image: quay.io/keycloak/keycloak:26.1.5
+    image: quay.io/keycloak/keycloak:26.8.2-3
     container_name: openregistry-keycloak
     restart: unless-stopped
     # app: cib7, backend and mcp fetch JWKS/tokens at keycloak:8080. The `iss`
@@ -809,7 +809,7 @@ services:
       - graylog-opensearch-data:/usr/share/opensearch/data
 
   graylog:
-    image: ${GRAYLOG_IMAGE:-graylog/graylog:7.1.9}
+    image: ${GRAYLOG_IMAGE:-graylog/graylog:7.2.2-2}
     container_name: openregistry-graylog
     restart: unless-stopped
     # logstore: its own stores. The rest are one gelf-<shipper> network per

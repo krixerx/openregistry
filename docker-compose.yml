@@ -28,7 +28,7 @@ services:
     # host. Hand-testing the inbox:
     #     docker compose --profile dev up -d mailpit-ui
     # or open it inside the network from another container.
-    image: axllent/mailpit:v1.34.0
+    image: axllent/mailpit:v1.34.1
     container_name: openregistry-mailpit
     networks: [mail, idp-mail]
     expose:
@@ -338,7 +338,7 @@ services:
   keycloak:
     # quay.io/keycloak/keycloak:26.x is the version line the cibseven-keycloak
     # plugin 2.1.0 was last tested against (see the plugin README).
-    image: quay.io/keycloak/keycloak:26.1.5
+    image: quay.io/keycloak/keycloak:26.8.2-3
     container_name: openregistry-keycloak
     command: ["start-dev", "--import-realm"]
     # cib7, backend and mcp reach it as keycloak:8080 for JWKS, tokens and the
@@ -907,7 +907,7 @@ services:
     # Pinned to the 7.1 line. Override GRAYLOG_IMAGE if you need to move it —
     # the only contract this stack depends on is the GELF UDP input on
     # 12201 and the REST API on 9000.
-    image: ${GRAYLOG_IMAGE:-graylog/graylog:7.1.9}
+    image: ${GRAYLOG_IMAGE:-graylog/graylog:7.2.2-2}
     container_name: openregistry-graylog
     # logstore: its own MongoDB + OpenSearch. The others are the networks its
     # one gelf-<shipper> network per shipper (cib7, backend, pdf-renderer,
