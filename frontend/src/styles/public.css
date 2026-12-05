@@ -237,7 +237,7 @@
 .mock-bank-logo {
   width: 44px;
   height: 44px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   display: grid;
   place-items: center;
   background: var(--primary);
@@ -264,7 +264,7 @@
   max-width: 520px;
   margin: 0 auto;
   padding: 24px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--surface);
 }
@@ -304,7 +304,7 @@
 }
 
 .mock-bank .btn {
-  border-radius: 4px;
+  border-radius: var(--radius);
   font-family: system-ui, sans-serif;
 }
 

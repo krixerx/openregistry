@@ -107,7 +107,7 @@
 .mp-action-icon {
   width: 46px;
   height: 46px;
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   display: grid;
   place-items: center;
   background: var(--cat-soft, var(--primary-soft));
@@ -204,7 +204,7 @@
 .mp-row-icon {
   width: 36px;
   height: 36px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   display: grid;
   place-items: center;
   background: var(--cat-soft, var(--surface-2));
@@ -304,7 +304,7 @@ html[dir='rtl'] .mp-completed > summary::before {
 .empty-state-icon {
   width: 56px;
   height: 56px;
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   display: grid;
   place-items: center;
   background: var(--primary-soft);
@@ -383,7 +383,7 @@ html[dir='rtl'] .case-detail-back svg.lucide {
 .case-detail-eyebrow-icon {
   width: 22px;
   height: 22px;
-  border-radius: 7px;
+  border-radius: var(--radius);
   display: grid;
   place-items: center;
   background: var(--cat-soft, var(--surface-2));
@@ -639,7 +639,7 @@ html[dir='rtl'] .case-detail-back svg.lucide {
 .pay-alert-icon {
   width: 40px;
   height: 40px;
-  border-radius: 12px;
+  border-radius: var(--radius);
   display: grid;
   place-items: center;
   background: var(--surface);
@@ -696,7 +696,7 @@ html[dir='rtl'] .case-detail-back svg.lucide {
 .document-row-icon {
   width: 32px;
   height: 32px;
-  border-radius: 9px;
+  border-radius: var(--radius);
   display: grid;
   place-items: center;
   background: var(--surface);
@@ -852,7 +852,7 @@ html[dir='rtl'] .case-detail-back svg.lucide {
 .file-upload-icon {
   width: 44px;
   height: 44px;
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   display: grid;
   place-items: center;
   background: var(--surface);
@@ -881,7 +881,7 @@ html[dir='rtl'] .case-detail-back svg.lucide {
 
 .file-upload-progress {
   height: 6px;
-  border-radius: 99px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   overflow: hidden;
 }
