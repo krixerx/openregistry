@@ -12,7 +12,7 @@ import {
 } from '../api/camundaClient';
 import { useAuth } from '../auth/AuthProvider';
 import { parseProcessName } from '../api/bpmn';
-import DeployedForm from '../forms/DeployedForm';
+import DeployedForm from '../form-renderer/DeployedForm';
 import { translateBackendName } from '../i18n/backendNames';
 import { failureText, type Failure } from '../i18n/errorText';
 import DocumentsCard from '../components/DocumentsCard';

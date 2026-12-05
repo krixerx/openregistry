@@ -464,7 +464,7 @@ openregistry/
         │   ├── IncidentsPage.tsx       PartB — open incidents + retry
         │   ├── TaskDetailPage.tsx      shared task form host
         │   └── CompletedProcessPage.tsx shared finished-process view
-        └── forms/                      draws the Camunda form deployed with a task
+        └── form-renderer/              draws the Camunda form deployed with a task
 ```
 
 ---
@@ -678,7 +678,7 @@ Each BPMN user task names a Camunda form deployed with it:
 texts in every language) sits beside the BPMN and is deployed with it, so the
 form belongs to the process version. Any portal loads it from
 `GET /engine-rest/task/{id}/deployed-form` and draws it with the schema
-renderer (`frontend/src/forms/schema/`); a finished case's form comes from
+renderer (`frontend/src/form-renderer/schema/`); a finished case's form comes from
 `GET /api/cases/{id}/last-form`.
 
 This versions forms with the flow. Each deployment of a process carries its

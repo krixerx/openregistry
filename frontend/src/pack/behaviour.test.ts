@@ -2,8 +2,8 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readCamundaForm } from '../forms/schema/camundaForm';
-import { completion, initialInputs, type Inputs } from '../forms/schema/values';
+import { readCamundaForm } from '../form-renderer/schema/camundaForm';
+import { completion, initialInputs, type Inputs } from '../form-renderer/schema/values';
 import { packForm, packFormFiles } from './packForms';
 import { SPECS } from './paths';
 

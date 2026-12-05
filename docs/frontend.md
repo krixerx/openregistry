@@ -102,7 +102,7 @@ frontend/src/
 │   ├── ConsentPage.tsx            — public route "/consent/:purpose/:token": co-signing for every declared purpose (no Keycloak; token is the credential)
 │   ├── PayPage.tsx                — public route "/pay/:token" (no Keycloak)
 │   └── MockBankPage.tsx           — public route "/mock-bank/:sessionId" (demo payment provider)
-└── forms/
+└── form-renderer/
     ├── types.ts                   — FormProps contract
     ├── DeployedForm.tsx           — loads a deployed Camunda form, registers its texts, draws it
     └── schema/                    — Camunda form reader (camundaForm.ts), form model v1
@@ -344,7 +344,7 @@ wrapper around it.
 - Renders the form with `task`, `data`, `onComplete`, `submitting`, `readOnly` props.
 - With `readOnly`, every scalar field (text, number, email, select, date,
   time, radio, checkbox) is one `label – answer` row like the summary rows
-  (`forms/schema/readonly.tsx`): a radio shows only the chosen option, a
+  (`form-renderer/schema/readonly.tsx`): a radio shows only the chosen option, a
   checkbox Yes or No. Lists, files and rows keep their own read-only views.
 - `onComplete` calls `completeTask(...)` and fires the `onCompleted` callback;
   the route page navigates back to the role's list, the worklist clears
@@ -368,7 +368,7 @@ is a thin route wrapper.
 
 ## Forms
 
-### Contract — `FormProps` (`src/forms/types.ts`)
+### Contract — `FormProps` (`src/form-renderer/types.ts`)
 
 ```ts
 export interface FormProps {
@@ -542,18 +542,18 @@ extensions, see `docs/service-files.md`, "Form files") deployed with the BPMN
 that names it by `camunda:formRef`. Any portal that renders a task gets the
 same form from the engine:
 
-- **Open task:** `forms/DeployedForm.tsx` loads
+- **Open task:** `form-renderer/DeployedForm.tsx` loads
   `/engine-rest/task/{id}/deployed-form`, which the engine serves only to a
   caller with a grant on the task.
 - **Finished or parked case:** `ProcessHistoryView` loads
   `/api/cases/{id}/last-form`, the form of the case's last completed task from
   the case's own process version (applicants cannot read deployments).
 
-`forms/schema/camundaForm.ts` reads the `.form` into the form model v1 and
-checks it with `parseDefinition` (`forms/schema/definition.ts`); a form that is
+`form-renderer/schema/camundaForm.ts` reads the `.form` into the form model v1 and
+checks it with `parseDefinition` (`form-renderer/schema/definition.ts`); a form that is
 not the one the task names is refused. The texts under `openregistry.texts`
 become the i18next namespace named after the form id, in every language the
-form carries. `forms/schema/SchemaForm.tsx` draws the model with the usual
+form carries. `form-renderer/schema/SchemaForm.tsx` draws the model with the usual
 classes (`form`, `summary`, `field`, `field-input`, `btn`, `form-error`). A
 failed call shows "No form definition found."; an invalid form shows a
 translated sentence and logs the detail.

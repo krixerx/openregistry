@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readCamundaForm } from '../forms/schema/camundaForm';
+import { readCamundaForm } from '../form-renderer/schema/camundaForm';
 import {
   formRefProblems,
   formTextProblems,

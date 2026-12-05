@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { modelOf, type FormTexts } from '../forms/schema/camundaForm';
-import type { FormDefinition } from '../forms/schema/definition';
+import { modelOf, type FormTexts } from '../form-renderer/schema/camundaForm';
+import type { FormDefinition } from '../form-renderer/schema/definition';
 import { PROCESSES } from './paths';
 
 /**

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../auth/AuthProvider', () => ({ useAuth: () => ({ username: 'bart' }) }));
 vi.mock('../components/DocumentsCard', () => ({ default: () => null }));
 vi.mock('../components/ProcessTimeline', () => ({ default: () => null }));
-vi.mock('../forms/DeployedForm', async () => {
+vi.mock('../form-renderer/DeployedForm', async () => {
   const { useState } = await import('react');
   function DraftForm() {
     const [value, setValue] = useState('');

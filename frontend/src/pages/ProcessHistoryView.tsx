@@ -12,7 +12,7 @@ import {
 } from '../api/camundaClient';
 import { parseActivityNames, parseProcessName } from '../api/bpmn';
 import { getLastForm } from '../api/caseFormApi';
-import DeployedForm from '../forms/DeployedForm';
+import DeployedForm from '../form-renderer/DeployedForm';
 import DocumentsCard from '../components/DocumentsCard';
 import ProcessTimeline from '../components/ProcessTimeline';
 import { translateBackendName } from '../i18n/backendNames';

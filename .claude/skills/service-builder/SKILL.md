@@ -888,7 +888,7 @@ Leave `attachments` out when the mail carries none.
 ## 8.0 Form files
 
 Every form is a `<id>.form` next to the service's BPMN. The core renderer
-(`frontend/src/forms/schema/SchemaForm.tsx`) gets it from the engine, turns it
+(`frontend/src/form-renderer/schema/SchemaForm.tsx`) gets it from the engine, turns it
 back into the form model v1 (`camundaForm.ts`, model in `definition.ts`) and
 refuses a form outside the model as a whole. Map the spec one to one to the
 model below, then lay the model out as a Camunda form
@@ -974,7 +974,7 @@ into `openregistry.texts.en` and its translation into
 (`common:actions.submit`) is a core text and stays in the core. A spec that
 needs an input type, format or behaviour outside this table is a spec gap:
 stop and ask. The answer is a new renderer feature in
-`frontend/src/forms/schema/` and a new key of the model.
+`frontend/src/form-renderer/schema/` and a new key of the model.
 
 ## 8.1 Catalog and display names
 
@@ -1281,7 +1281,7 @@ When the flow works end-to-end, commit the spec and generated files together:
           docs/business/services/build/services.json \
           cib7/src/main/resources/processes/ \
           cib7/src/main/resources/templates/ \
-          frontend/src/forms/
+          frontend/public/content/
   git commit -m "<service>: <one-line summary>"
 ```
 
