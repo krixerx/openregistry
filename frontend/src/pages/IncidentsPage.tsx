@@ -14,7 +14,6 @@ import { parseActivityNames } from '../api/bpmn';
 import { formatDateTime } from '../i18n/format';
 import { failureText, type Failure } from '../i18n/errorText';
 import { translateBackendName } from '../i18n/backendNames';
-import { useColorScheme } from '../theme/colorScheme';
 import { muiTheme } from '../theme/mui';
 
 interface DefinitionInfo {
@@ -51,7 +50,6 @@ function shortId(id: string): string {
  */
 export default function IncidentsPage() {
   const { t } = useTranslation('incidents');
-  const scheme = useColorScheme();
   const [defs, setDefs] = useState<Map<string, DefinitionInfo>>(new Map());
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [loading, setLoading] = useState(true);
@@ -180,7 +178,7 @@ export default function IncidentsPage() {
       {!loading && !error && incidents.length === 0 && <p className="empty">{t('empty')}</p>}
 
       {!loading && !error && incidents.length > 0 && (
-        <ThemeProvider theme={muiTheme(scheme)}>
+        <ThemeProvider theme={muiTheme()}>
           <DataGrid
             rows={rows}
             columns={columns}

@@ -1,6 +1,6 @@
 /*
  * CIB seven login theme: re-skins the stock Keycloak login pages to match the
- * SPA's Glass Mesh design (frontend/src/styles/). Loaded AFTER the parent
+ * SPA's official-register design (frontend/src/styles/). Loaded AFTER the parent
  * theme's css/login.css (see theme.properties `styles`), so these rules win.
  *
  * PatternFly (the parent's framework) ships high-specificity rules and
@@ -8,82 +8,39 @@
  *
  * Tokens repeat frontend/src/styles/tokens.css; keep them in step. The brand
  * tokens are the core defaults: template.ftl lays the service pack's
- * branding/tokens.json over them. Keycloak
- * runs on another origin and cannot read the SPA's saved theme choice, so the
- * scheme follows the operating system (prefers-color-scheme).
+ * branding/tokens.json over them. One light scheme, as the SPA.
  */
 :root {
   color-scheme: light;
-  --bg: #f5f7fa;
+  --bg: #e6ebef;
   --surface: #ffffff;
-  --surface-2: #eef3f8;
-  --text: #0b1b2f;
-  --muted: #4c5d70;
-  --border: #dbe3ec;
-  --border-strong: #c3cfdc;
-  --primary: #0b57c9;
-  --primary-hover: #0a4aab;
+  --surface-2: #f2efe8;
+  --text: #1c1f24;
+  --muted: #4b5461;
+  --border: #cdd4dc;
+  --border-strong: #98a3b1;
+  --primary: #16294a;
+  --primary-hover: #0d1c36;
   --primary-ink: #ffffff;
-  --primary-soft: #e5eefc;
-  --primary-soft-border: #bcd2f5;
-  --danger: #c4282d;
-  --danger-soft: #fdecec;
-  --danger-border: #f3c1c3;
-  --ok: #0d7f57;
-  --ok-soft: #e2f4ec;
-  --warn: #8f5300;
-  --warn-soft: #fff4e0;
-  --glass: rgba(255, 255, 255, 0.7);
-  --glass-edge: rgba(255, 255, 255, 0.95);
-  --shadow-color: rgba(11, 27, 47, 0.16);
-  --mesh-1: #a9d6ff;
-  --mesh-2: #bfeadb;
-  --mesh-3: #dcd9ff;
-  --mesh-4: #ffe1cf;
-  --mesh-opacity: 0.7;
-  --banner-bg: #0b1b2f;
-  --banner-fg: #dfe7f1;
-  --font-display: 'Sora', 'Segoe UI', system-ui, sans-serif;
-  --font-body: 'Instrument Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --primary-soft: #dfe5ee;
+  --primary-soft-border: #a7b4c7;
+  --archive: #cfc6b4;
+  --danger: #b3261e;
+  --danger-soft: #f7e5e3;
+  --danger-border: #e0b2ad;
+  --ok: #1f6b45;
+  --ok-soft: #e3efe7;
+  --warn: #7f5200;
+  --warn-soft: #f6ecd7;
+  --shadow-color: rgba(22, 41, 74, 0.14);
+  --banner-bg: #16294a;
+  --banner-fg: #d3dae4;
+  --font-display: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
+  --font-body: 'Source Sans 3', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-arabic: 'Noto Sans Arabic', 'Segoe UI', system-ui, sans-serif;
-  --radius: 12px;
-  --radius-lg: 20px;
+  --radius: 4px;
+  --radius-lg: 6px;
   --ease-out: cubic-bezier(0.2, 0.75, 0.15, 1);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg: #07101c;
-    --surface: #0e1a2a;
-    --surface-2: #132235;
-    --text: #e7eef7;
-    --muted: #9aabbf;
-    --border: #1f3047;
-    --border-strong: #2c4260;
-    --primary: #6aa5ff;
-    --primary-hover: #8ab8ff;
-    --primary-ink: #061226;
-    --primary-soft: #14294a;
-    --primary-soft-border: #24477d;
-    --danger: #ff8a8f;
-    --danger-soft: #35161a;
-    --danger-border: #5e252b;
-    --ok: #4cc999;
-    --ok-soft: #0f2e25;
-    --warn: #f0b45c;
-    --warn-soft: #2f2210;
-    --glass: rgba(14, 26, 42, 0.66);
-    --glass-edge: rgba(120, 160, 210, 0.18);
-    --shadow-color: rgba(0, 0, 0, 0.55);
-    --mesh-1: #12406e;
-    --mesh-2: #0d4a3e;
-    --mesh-3: #2b2c6e;
-    --mesh-4: #4a2a22;
-    --mesh-opacity: 0.6;
-    --banner-bg: #030a14;
-    --banner-fg: #b9c6d6;
-  }
 }
 
 /* ---- page canvas ------------------------------------------------------ */
@@ -123,17 +80,6 @@ textarea,
   letter-spacing: normal !important;
 }
 
-@keyframes openregistry-fade-up {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 /* ---- official banner ---------------------------------------------------- */
 
 .openregistry-official {
@@ -168,87 +114,10 @@ textarea,
 }
 
 .openregistry-official-tag {
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 12px;
   border: 1px solid currentColor;
-  border-radius: 999px;
+  border-radius: 3px;
   padding: 2px 8px;
-}
-
-/* ---- mesh backdrop ------------------------------------------------------ */
-
-.openregistry-mesh {
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 820px;
-  overflow: hidden;
-  pointer-events: none;
-  z-index: 0;
-  -webkit-mask-image: linear-gradient(#000 50%, transparent);
-  mask-image: linear-gradient(#000 50%, transparent);
-}
-
-.openregistry-mesh i {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(90px);
-  opacity: var(--mesh-opacity);
-}
-
-.openregistry-mesh i:nth-child(1) {
-  width: 620px;
-  height: 620px;
-  left: -8%;
-  top: -14%;
-  background: var(--mesh-1);
-  animation: openregistry-mesh-a 26s ease-in-out infinite alternate;
-}
-
-.openregistry-mesh i:nth-child(2) {
-  width: 520px;
-  height: 520px;
-  right: -6%;
-  top: -8%;
-  background: var(--mesh-2);
-  animation: openregistry-mesh-b 30s ease-in-out infinite alternate;
-}
-
-.openregistry-mesh i:nth-child(3) {
-  width: 480px;
-  height: 480px;
-  left: 34%;
-  top: 22%;
-  background: var(--mesh-3);
-  animation: openregistry-mesh-c 24s ease-in-out infinite alternate;
-}
-
-.openregistry-mesh i:nth-child(4) {
-  width: 340px;
-  height: 340px;
-  right: 18%;
-  top: 40%;
-  background: var(--mesh-4);
-  opacity: calc(var(--mesh-opacity) * 0.6);
-  animation: openregistry-mesh-a 28s ease-in-out infinite alternate-reverse;
-}
-
-@keyframes openregistry-mesh-a {
-  to {
-    transform: translate(120px, 80px) scale(1.12);
-  }
-}
-
-@keyframes openregistry-mesh-b {
-  to {
-    transform: translate(-140px, 110px) scale(0.92);
-  }
-}
-
-@keyframes openregistry-mesh-c {
-  to {
-    transform: translate(-100px, -60px) scale(1.15);
-  }
 }
 
 /* ---- layout: brand bar over the card ------------------------------------ */
@@ -268,21 +137,14 @@ textarea,
   width: 100%;
   max-width: 440px;
   margin-bottom: 16px;
-  animation: openregistry-fade-up 0.6s var(--ease-out) both;
 }
 
 #kc-header-wrapper {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 18px 8px 8px;
-  padding-inline: 8px 18px;
-  border-radius: 999px;
-  background: var(--glass);
-  border: 1px solid var(--glass-edge);
-  -webkit-backdrop-filter: blur(18px) saturate(1.3);
-  backdrop-filter: blur(18px) saturate(1.3);
-  box-shadow: 0 12px 30px -18px var(--shadow-color);
+  padding: 0 0 14px;
+  border-bottom: 3px solid var(--primary);
   /* The parent renders the realm name here in white-on-dark; neutralise it. */
   color: var(--text) !important;
   text-shadow: none !important;
@@ -295,7 +157,7 @@ textarea,
   flex: none;
   width: 38px;
   height: 38px;
-  border-radius: 11px;
+  border-radius: var(--radius);
   background: var(--primary);
   color: var(--primary-ink);
   display: grid;
@@ -321,15 +183,15 @@ textarea,
 
 .openregistry-brand-name {
   font-family: var(--font-display);
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
   color: var(--text);
 }
 
 .openregistry-brand-sub {
   margin-top: 2px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -346,9 +208,7 @@ textarea,
   border: 1px solid var(--border);
   border-top: 1px solid var(--border); /* the parent adds a thick accent border */
   border-radius: var(--radius-lg);
-  box-shadow: 0 40px 80px -44px var(--shadow-color);
   color: var(--text);
-  animation: openregistry-fade-up 0.6s var(--ease-out) 0.08s both;
 }
 
 .login-pf-header {
@@ -472,24 +332,18 @@ input[type='submit'].pf-m-primary,
 #kc-login {
   background: var(--primary) !important;
   border: none !important;
-  border-radius: 999px;
+  border-radius: var(--radius);
   color: var(--primary-ink) !important;
   font-weight: 600;
-  font-size: 15px;
+  font-size: 16px;
   padding: 12px 18px;
-  box-shadow: 0 10px 22px -12px var(--primary);
   cursor: pointer;
-  transition:
-    background 0.15s,
-    box-shadow 0.2s,
-    transform 0.2s var(--ease-out);
+  transition: background 0.15s;
 }
 
 .pf-c-button.pf-m-primary:hover,
 #kc-login:hover {
   background: var(--primary-hover) !important;
-  box-shadow: 0 14px 26px -12px var(--primary);
-  transform: translateY(-1px);
 }
 
 .pf-c-button.pf-m-primary::after,
@@ -506,7 +360,7 @@ input[type='submit'].pf-m-primary,
   background: var(--surface) !important;
   border: 1px solid var(--border-strong) !important;
   color: var(--text) !important;
-  border-radius: 999px;
+  border-radius: var(--radius);
   font-weight: 600;
 }
 
@@ -656,7 +510,7 @@ input[type='submit'].pf-m-primary,
 #kc-current-locale-link {
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius);
   padding: 5px 12px;
   font-size: 13px;
   font-weight: 600;
@@ -669,7 +523,7 @@ input[type='submit'].pf-m-primary,
   background: var(--surface);
   border-radius: var(--radius);
   border: 1px solid var(--border);
-  box-shadow: 0 16px 30px -18px var(--shadow-color);
+  box-shadow: 0 10px 24px -16px var(--shadow-color);
 }
 
 #kc-locale ul a {

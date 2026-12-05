@@ -12,7 +12,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Instrument+Sans:wght@400;500;600;700&family=Red+Hat+Mono:wght@500&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;600;700&family=Source+Sans+3:wght@400;500;600;700&family=Red+Hat+Mono:wght@500&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <title>OpenRegistry</title>
@@ -22,8 +22,6 @@
     <!-- Runtime config, overwritten by the Docker entrypoint. Must load
          before the app bundle so keycloak.ts sees window.__ENV__. -->
     <script src="/env.js"></script>
-    <!-- Applies the saved or OS colour scheme before first paint. -->
-    <script src="/theme-init.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -648,18 +648,16 @@ The SPA uses its own design system in plain CSS, with **MUI v5** only for the
 complex data grid on the Incidents page.
 
 - **Tokens** ([`frontend/src/styles/tokens.css`](frontend/src/styles/tokens.css))
-  define every colour for a light and a dark scheme, the category accents, the
-  fonts (Sora for headings, Instrument Sans for text, Red Hat Mono for case
-  references, Noto Sans Arabic under `lang="ar"`) and radii.
-  `<html data-theme>` selects the scheme; `public/theme-init.js` sets it
-  before first paint and [`src/theme/colorScheme.ts`](frontend/src/theme/colorScheme.ts)
-  owns the toggle.
+  define every colour of the one light scheme (navy ink on blue-grey paper,
+  archive beige, stamp red for danger), the category accents, the fonts
+  (Bricolage Grotesque for headings, Source Sans 3 for text, Red Hat Mono for
+  case references, Noto Sans Arabic under `lang="ar"`) and radii.
 - **Area stylesheets** under `frontend/src/styles/` (base, shell, landing,
   cases, forms, back office, public pages) build on the tokens. Generated
   forms keep the generator's class contract (`field`, `field-input`,
   `form-banner`, `btn btn-primary`), so a restyle never needs a regeneration.
 - **Icons** come from [Lucide](https://lucide.dev) via `lucide-react`.
-- **MUI** is themed per scheme in [`frontend/src/theme/mui.ts`](frontend/src/theme/mui.ts)
+- **MUI** is themed from the tokens in [`frontend/src/theme/mui.ts`](frontend/src/theme/mui.ts)
   and wraps only the [`IncidentsPage`](frontend/src/pages/IncidentsPage.tsx) grid.
 
 TEDI was removed in favour of this system: it was used by one form and one

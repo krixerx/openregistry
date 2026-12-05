@@ -104,10 +104,6 @@
     "httpsTitle": "Encrypted connection",
     "httpsBody": "Check for the padlock in the address bar before you enter personal details."
   },
-  "theme": {
-    "toDark": "Switch to dark theme",
-    "toLight": "Switch to light theme"
-  },
   "footer": {
     "demoNote": "Demo environment. Do not enter real personal data."
   },

@@ -33,7 +33,7 @@ public final class DocumentBrand {
       Map.of("svg", "image/svg+xml", "png", "image/png", "webp", "image/webp");
 
   static final String DEFAULT_NAME = "OpenRegistry";
-  static final String DEFAULT_PRIMARY = "#0b57c9";
+  static final String DEFAULT_PRIMARY = "#16294a";
 
   private final String root;
 

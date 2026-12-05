@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { packLanguages } from './packLanguages';
 import { BRANDING, CONTENT } from './paths';
-import { InvalidBrand, parseBrand, parseTokens, tokensCss, type Scheme } from './brand';
+import { InvalidBrand, parseBrand, parseTokens, tokensCss } from './brand';
 
 const CORE_TOKENS = resolve(__dirname, '../styles/tokens.css');
 const CORE_LOCALES = resolve(__dirname, '../i18n/locales');
@@ -25,13 +25,13 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/** A core token's value in one scheme, read from styles/tokens.css. */
-function coreToken(scheme: Scheme, name: string): string {
+/** A core token's value, read from styles/tokens.css. */
+function coreToken(name: string): string {
   const css = readFileSync(CORE_TOKENS, 'utf-8');
-  const start = css.indexOf(scheme === 'light' ? ':root {' : ":root[data-theme='dark'] {");
+  const start = css.indexOf(':root {');
   const block = css.slice(start, css.indexOf('\n}', start));
   const value = block.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6});`))?.[1];
-  if (!value) throw new Error(`no --${name} in the ${scheme} block`);
+  if (!value) throw new Error(`no --${name} in the core tokens`);
   return value;
 }
 
@@ -131,10 +131,17 @@ describe('the pack branding', () => {
 
   // WCAG AA for text: 4.5:1. primary-ink is text on a primary button;
   // primary is link and accent text on the page surface.
-  it.each<Scheme>(['light', 'dark'])('meets WCAG AA contrast in the %s scheme', (scheme) => {
-    const primary = tokens[scheme].primary ?? coreToken(scheme, 'primary');
-    const ink = tokens[scheme]['primary-ink'] ?? coreToken(scheme, 'primary-ink');
+  it('meets WCAG AA contrast in the light scheme', () => {
+    const primary = tokens.light.primary ?? coreToken('primary');
+    const ink = tokens.light['primary-ink'] ?? coreToken('primary-ink');
     expect(contrast(primary, ink)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(primary, coreToken(scheme, 'surface'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(primary, coreToken('surface'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(coreToken('muted'), coreToken('bg'))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  // The SPA has no dark scheme; the mobile app still reads the dark primary pair.
+  it('meets WCAG AA contrast between the dark primary and its ink', () => {
+    const { primary, 'primary-ink': ink } = tokens.dark;
+    if (primary && ink) expect(contrast(primary, ink)).toBeGreaterThanOrEqual(4.5);
   });
 });

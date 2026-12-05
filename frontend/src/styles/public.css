@@ -16,14 +16,11 @@
 
 .confirm-page .card {
   max-width: none;
-  animation: fade-up 0.5s var(--ease-out) both;
 }
 
 .confirm-state {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
   color: var(--muted);
 }
 
@@ -36,7 +33,6 @@
 
 .pay-page > .card {
   max-width: none;
-  animation: fade-up 0.5s var(--ease-out) both;
 }
 
 .pay-card {
@@ -44,8 +40,7 @@
   overflow: hidden;
 }
 
-/* Issuer band: a fixed dark gradient with white text, so it reads the same
-   in both schemes. */
+/* Issuer band: a solid primary or ok band with light text. */
 .pay-header {
   display: flex;
   flex-wrap: wrap;
@@ -53,15 +48,15 @@
   align-items: center;
   gap: 12px;
   padding: 24px 28px;
-  color: #ffffff;
+  color: var(--primary-ink);
 }
 
 .pay-header-primary {
-  background: linear-gradient(135deg, #0a2f66, #0b57c9);
+  background: var(--primary);
 }
 
 .pay-header-ok {
-  background: linear-gradient(135deg, #064a36, #0d7f57);
+  background: var(--ok);
 }
 
 .pay-title {
@@ -78,12 +73,10 @@
 
 .pay-status {
   padding: 6px 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: rgba(255, 255, 255, 0.18);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .pay-grid {
@@ -96,10 +89,8 @@
 .pay-section-title {
   margin: 0 0 12px;
   font-family: var(--font-body);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
   color: var(--muted);
 }
 
@@ -184,21 +175,6 @@
   place-items: center;
   background: var(--ok-soft);
   color: var(--ok);
-  animation: pop-in 0.6s var(--ease-out) both;
-}
-
-@keyframes pop-in {
-  from {
-    transform: scale(0.4);
-    opacity: 0;
-  }
-  70% {
-    transform: scale(1.08);
-  }
-  to {
-    transform: none;
-    opacity: 1;
-  }
 }
 
 .pay-success .card-title {

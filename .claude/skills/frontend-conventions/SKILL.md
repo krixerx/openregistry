@@ -21,7 +21,7 @@ to skip. **INFO** is advice. `/review` uses these levels.
 | F1 | BLOCKER P1 | No raw HTML from data: no `dangerouslySetInnerHTML`, `innerHTML =`, `insertAdjacentHTML` | [F1](#f1) |
 | F2 | BLOCKER P1 | No `eval`, `new Function(string)`, `document.write`, string `setTimeout`; no inline `<script>` | [F2](#f2) |
 | F3 | BLOCKER P1 | No secrets in frontend source; `env.js` holds only public values | [F3](#f3) |
-| F4 | BLOCKER P2 | Every colour is a token with a light and a dark value; generated forms keep the class contract | [F4](#f4) |
+| F4 | BLOCKER P2 | Every colour is a token; generated forms keep the class contract | [F4](#f4) |
 | F5 | BLOCKER P2 | Logical CSS properties (`inset-inline-start`, `margin-inline-end`), never `left`/`right` | [F5](#f5) |
 | F6 | BLOCKER P2 | Every service text in every language of `catalog.json`; core texts in `en`, `ar` and `es`; form texts in the `.form` file, other service texts in `frontend/public/content/locales`, core texts in `frontend/src/i18n/locales` | [F6](#f6) |
 | F7 | BLOCKER P2 | Every awaited API call has error handling that shows the translated text for the error's key in a sentence naming the failed action; the server's message goes to the console, never onto the page | [F7](#f7) |
@@ -130,8 +130,7 @@ green, or drop a test silently. Applies to `frontend/`, `mcp/` and `e2e/`.
 
 **WARNING.** Tests restore shared browser state.
 
-i18next caches the language in `localStorage`, and the colour scheme and task-list collapse are
-stored there too. A test that changes them, or `document.documentElement.dir`, restores them in
+i18next caches the language in `localStorage`, and the task-list collapse is stored there too. A test that changes them, or `document.documentElement.dir`, restores them in
 `afterEach`. Vitest isolates files by default here; if `isolate: false` or a shared pool is ever
 configured, a leak will fail unrelated files on machines with fewer cores, as it did in roppoc.
 
@@ -154,11 +153,13 @@ configured, a leak will fail unrelated files on machines with fewer cores, as it
 
 ### F4
 
-**BLOCKER P2.** Every colour is a token with a light and a dark value; generated forms keep the class contract.
+**BLOCKER P2.** Every colour is a token; generated forms keep the class contract.
 
 **Styling is plain CSS on tokens; no component library.** Every colour is a
-token in `frontend/src/styles/tokens.css` with a light and a dark value, so a
-literal colour in a rule breaks one scheme.
+token in `frontend/src/styles/tokens.css`, so a brand change is one file and
+a pack's `tokens.json` reaches every rule. The portal has one light scheme,
+in the official-register style: no gradients, no translucent or blurred
+surfaces, no uppercase labels, small radii, and no entrance animations.
 `frontend/public/branding/tokens.json` overrides the brand tokens listed in
 `frontend/src/pack/brand.ts` (and logo, favicon and portal name come from
 `brand.json` and `locales/<lang>/brand.json` beside it); every other token
@@ -167,7 +168,7 @@ is core. Area styles live in
 cases, forms, backoffice, public). Generated forms rely on the class contract in the service-builder
 template (`field`, `field-input`, `form-banner`, `btn`), so restyle those
 classes rather than editing forms. Icons are `lucide-react`. MUI v5 is kept
-only for the `IncidentsPage.tsx` DataGrid, themed per scheme in
+only for the `IncidentsPage.tsx` DataGrid, themed from the tokens in
 `src/theme/mui.ts`.
 
 ### F6

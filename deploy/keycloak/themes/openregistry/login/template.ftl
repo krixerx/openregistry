@@ -2,7 +2,7 @@
   CIB seven login layout — a verbatim copy of the stock keycloak/base
   login/template.ftl with additions that mirror the SPA shell
   (frontend/src/App.tsx, components/OfficialBanner.tsx): the service pack's
-  brand (openregistry-pack-brand), the official-portal banner and mesh backdrop at the
+  brand (openregistry-pack-brand), the official-portal banner at the
   top of <body>, and the `#kc-header` brand bar. Everything else is
   byte-for-byte the base macro so the FreeMarker contract (nested
   "header"/"form"/"info"/... sections, locale dropdown, alerts, footer) keeps
@@ -101,7 +101,6 @@
 <#assign brandSub = brandText("sub", msg("cib7BrandSub"))>
 <#assign brandPortal = brandText("portal", msg("cib7Official"))>
 <#assign brandLogo = brandImage((packBrand.logo.light)!"")>
-<#assign brandLogoDark = brandImage((packBrand.logo.dark)!"")>
 <#assign brandFavicon = brandImage(packBrand.favicon!"")>
 <#macro registrationLayout bodyClass="" displayInfo=false displayMessage=true displayRequiredFields=false>
 <!DOCTYPE html>
@@ -127,7 +126,7 @@
     <#-- Same Google Fonts the SPA loads (frontend/index.html). -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Instrument+Sans:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;600;700&family=Source+Sans+3:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <#if properties.stylesCommon?has_content>
         <#list properties.stylesCommon?split(' ') as style>
             <link href="${url.resourcesCommonPath}/${style}" rel="stylesheet" />
@@ -140,7 +139,6 @@
     </#if>
     <#-- openregistry-pack-brand: the pack's colour and font tokens over css/openregistry.css. -->
     <#assign lightVars = brandVars("light")>
-    <#assign darkVars = brandVars("dark")>
     <#assign fontVars = "">
     <#list ["display", "body"] as font>
         <#assign f = ((packTokens.fonts)!{})[font]!"">
@@ -148,10 +146,10 @@
             <#assign fontVars = fontVars + "--font-" + font + ": '" + f + "', 'Segoe UI', system-ui, sans-serif; ">
         </#if>
     </#list>
-    <#if lightVars?has_content || darkVars?has_content || fontVars?has_content>
+    <#if lightVars?has_content || fontVars?has_content>
     <#-- no_esc: inside <style> HTML escaping would break the CSS. Safe because every
          value passed a strict pattern above (hex, letters/digits/spaces, listed names). -->
-    <style>:root { ${lightVars?no_esc}${fontVars?no_esc} } @media (prefers-color-scheme: dark) { :root { ${darkVars?no_esc} } }</style>
+    <style>:root { ${lightVars?no_esc}${fontVars?no_esc} }</style>
     </#if>
     <#if properties.scripts?has_content>
         <#list properties.scripts?split(' ') as script>
@@ -205,15 +203,12 @@
         </span>
     </div>
 </div>
-<#-- openregistry-mesh: the SPA's drifting colour backdrop (shell.css .app-mesh). -->
-<div class="openregistry-mesh" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 <div class="${properties.kcLoginClass!}">
-    <#-- openregistry-brand: glass brand bar with the pack's logo (or the core Landmark mark), as the SPA header. -->
+    <#-- openregistry-brand: brand bar with the pack's logo (or the core Landmark mark), as the SPA header. -->
     <div id="kc-header" class="${properties.kcHeaderClass!}">
         <div id="kc-header-wrapper" class="${properties.kcHeaderWrapperClass!}">
             <#if brandLogo?has_content>
             <picture class="openregistry-brand-logo" aria-hidden="true">
-                <#if brandLogoDark?has_content><source srcset="${url.resourcesPath}/pack/${brandLogoDark}" media="(prefers-color-scheme: dark)"></#if>
                 <img src="${url.resourcesPath}/pack/${brandLogo}" alt="">
             </picture>
             <#else>

@@ -5,7 +5,6 @@ import { LogOut } from 'lucide-react';
 import BrandMark from './components/BrandMark';
 import OfficialBanner from './components/OfficialBanner';
 import LanguageSwitcher from './components/LanguageSwitcher';
-import ThemeToggle from './components/ThemeToggle';
 import SiteFooter from './components/SiteFooter';
 import ServicesPage from './pages/ServicesPage';
 import TasksPage from './pages/TasksPage';
@@ -108,15 +107,9 @@ export default function App() {
         {t('app.skipToContent')}
       </a>
       <OfficialBanner />
-      <div className="app-mesh" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-        <i />
-      </div>
       <header className={`app-header${scrolled ? ' is-scrolled' : ''}`}>
         <div className="shell-wrap">
-          <div className="app-bar glass">
+          <div className="app-bar">
             <Link to="/" className="brand">
               <BrandMark />
               <span className="brand-text">
@@ -131,7 +124,6 @@ export default function App() {
             </nav>
             <div className="app-bar-end">
               <LanguageSwitcher />
-              <ThemeToggle />
               {authenticated ? (
                 <span className="app-user">
                   <span className="app-user-avatar" aria-hidden="true">

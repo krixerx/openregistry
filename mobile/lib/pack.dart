@@ -15,7 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 /// The core defaults: the SPA's tokens.css and i18n texts.
-const _corePrimaryLight = Color(0xFF0B57C9);
+const _corePrimaryLight = Color(0xFF16294A);
 const _corePrimaryDark = Color(0xFF6AA5FF);
 const _coreName = 'OpenRegistry';
 const _coreSub = 'Public services portal';

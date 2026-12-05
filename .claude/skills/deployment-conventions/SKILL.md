@@ -72,7 +72,6 @@ nothing logged. `frontend/nginx.conf` now has:
 - `location = /index.html` with `no-store` (every SPA route ends there through the fallback, so the
   MCP discovery headers are repeated there);
 - `location = /env.js` with `no-store`, because it is written at container start;
-- `location = /theme-init.js` with `no-cache`;
 - `location ^~ /assets/` with a one-year immutable `Cache-Control` sent only on success, and
   `try_files $uri =404`.
 

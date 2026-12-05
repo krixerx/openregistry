@@ -2,7 +2,7 @@
  * PartB back office: the civil-servant worklist (list pane with filters and
  * search, detail pane with the task or history), the incident block, and
  * the Incidents page. Denser than the applicant side: smaller type, tighter
- * rows, the mesh backdrop reduced to a wash (see shell.css).
+ * rows.
  */
 
 .app-main:has(.worklist) {
@@ -106,7 +106,7 @@
 .worklist-list-count {
   min-width: 24px;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   font-size: 12px;
   font-weight: 600;
@@ -226,7 +226,7 @@
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
@@ -263,7 +263,7 @@
 .filter-pill-badge {
   min-width: 18px;
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--primary);
   color: var(--primary-ink);
   font-size: 11px;
@@ -313,7 +313,6 @@
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-lg);
-  animation: fade-up 0.2s var(--ease-out);
 }
 
 .dd-item {
@@ -373,7 +372,7 @@
   width: 100%;
   padding: 8px 12px;
   padding-inline-start: 34px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface-2);
   font-size: 13.5px;
@@ -560,7 +559,7 @@
 .worklist-draft-tag {
   padding: 1px 8px;
   border: 1px dashed var(--border-strong);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   font-size: 11px;
   font-weight: 600;
   color: var(--muted);
@@ -578,7 +577,7 @@
   align-items: center;
   gap: 6px;
   padding: 3px 9px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
@@ -659,7 +658,6 @@
 .worklist-detail .card {
   max-width: none;
   margin: 0;
-  animation: fade-up 0.35s var(--ease-out);
 }
 
 .worklist-empty-state {
@@ -788,7 +786,7 @@
 
 /* Hero band: dark in both schemes, holds the filters and what needs attention. */
 .stats-hero {
-  background: linear-gradient(160deg, var(--banner-bg) 0%, var(--banner-bg-2) 100%);
+  background: var(--banner-bg);
   color: var(--banner-fg);
   border-radius: var(--radius-lg);
   padding: 22px 24px 24px;
@@ -841,7 +839,7 @@
   color: var(--banner-strong);
   background: var(--banner-fill);
   border: 1px solid var(--banner-line);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   padding: 6px 14px;
   cursor: pointer;
 }
@@ -878,7 +876,7 @@
   flex-wrap: wrap;
   background: var(--banner-fill);
   border: 1px solid var(--banner-line);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   padding: 3px;
 }
 
@@ -890,7 +888,7 @@
   color: var(--banner-muted);
   background: transparent;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   padding: 6px 12px;
   cursor: pointer;
 }
@@ -962,7 +960,7 @@
   color: var(--banner-fg);
   background: var(--banner-fill);
   border: 1px solid var(--banner-line);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   padding: 6px 12px;
   max-width: 280px;
 }
@@ -1072,7 +1070,6 @@
 }
 
 .stats-alert:hover {
-  transform: translateY(-2px);
   background: var(--banner-fill-hover);
 }
 
@@ -1102,10 +1099,8 @@
   align-items: center;
   gap: 6px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--banner-strong);
 }
 
@@ -1252,7 +1247,6 @@
 }
 
 .stats-kpi:hover {
-  transform: translateY(-2px);
   box-shadow: var(--shadow-lg);
   border-color: var(--border-strong);
 }

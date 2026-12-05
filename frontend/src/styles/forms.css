@@ -272,10 +272,8 @@ input[type='radio'] {
 .field-group > legend,
 .field-group > .field-label {
   padding-inline: 6px;
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--primary);
 }
 
@@ -286,7 +284,6 @@ input[type='radio'] {
   gap: 10px;
   align-items: center;
   margin-bottom: 8px;
-  animation: fade-up 0.3s var(--ease-out);
 }
 
 .board-member-row {
@@ -379,7 +376,6 @@ input[type='radio'] {
   border-inline-start: 4px solid var(--primary);
   background: var(--primary-soft);
   color: var(--text);
-  animation: fade-up 0.4s var(--ease-out);
 }
 
 .form-banner-warn {
@@ -406,7 +402,6 @@ input[type='radio'] {
   color: var(--danger);
   font-size: 14px;
   word-break: break-word;
-  animation: fade-up 0.3s var(--ease-out);
 }
 
 .form-actions {
@@ -436,7 +431,7 @@ input[type='radio'] {
   display: inline-flex;
   align-items: center;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -977,7 +972,6 @@ html[lang='ar'] .form-tabs:not(.form-tabs-inner) > .form-tab {
   .pd-title {
     font-size: 15pt;
     margin: 14pt 0 2pt;
-    text-transform: uppercase;
   }
 
   .pd-legal {

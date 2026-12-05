@@ -32,19 +32,21 @@ adding a new form, page, or REST call; when changing how a user task is rendered
 | HTTP | `fetch` (no axios / SWR / React Query) |
 | Auth | `keycloak-js` (OIDC PKCE against Keycloak) |
 
-**Design system.** `src/styles/tokens.css` defines every colour for a light
-and a dark scheme (`<html data-theme>`, set before first paint by
-`public/theme-init.js` and toggled through `src/theme/colorScheme.ts`), the
-category accents, fonts (Sora headings, Instrument Sans text, Red Hat Mono
-case references, Noto Sans Arabic under `lang="ar"`) and radii.
-`src/styles/base.css` holds the shared primitives (buttons, cards, pills,
-glass surfaces, motion with a `prefers-reduced-motion` cut-off); the other
+**Design system.** The portal looks like an official register: navy ink
+(`--primary`) on blue-grey paper (`--bg`), white record surfaces, archive
+beige (`--archive`) for filed records, stamp red only for danger, small
+radii, sentence-case labels, no gradients, no translucent surfaces and no
+entrance animations. It has one light scheme. `src/styles/tokens.css`
+defines every colour, the category accents, fonts (Bricolage Grotesque
+headings, Source Sans 3 text, Red Hat Mono case references, Noto Sans
+Arabic under `lang="ar"`) and radii. `src/styles/base.css` holds the shared
+primitives (buttons, cards, pills, a `prefers-reduced-motion` cut-off); the other
 files in `src/styles/` style one area each. Generated forms keep the
 service-builder class contract (`field`, `field-input`, `form-banner`,
 `btn btn-primary`), so restyling never requires regenerating a form.
 MUI v5 renders only the `pages/IncidentsPage.tsx` DataGrid, wrapped in a
-`ThemeProvider` whose palette reads the resolved token values for the
-active scheme (`src/theme/mui.ts`), so it follows the brand colours
+`ThemeProvider` whose palette reads the resolved token values
+(`src/theme/mui.ts`), so it follows the brand colours
 with no hex repeated. The branding overrides the brand tokens (see
 "Branding").
 
@@ -58,8 +60,7 @@ frontend/src/
 ├── App.tsx                        — layout shell, role-based nav + routes
 ├── styles/                        — tokens, base, shell, landing, cases, forms, backoffice, public
 ├── theme/
-│   ├── colorScheme.ts             — light/dark scheme: resolve, toggle, useColorScheme()
-│   └── mui.ts                     — MUI theme per scheme from the resolved tokens (Incidents DataGrid only)
+│   └── mui.ts                     — MUI theme from the resolved tokens (Incidents DataGrid only)
 ├── vite-env.d.ts                  — Vite client types + VITE_KEYCLOAK_* env vars
 ├── auth/
 │   ├── keycloak.ts                — keycloak-js singleton + ensureFreshToken()
@@ -83,7 +84,6 @@ frontend/src/
 │   ├── OfficialBanner.tsx         — "official portal" strip + demo warning and Mailpit link
 │   ├── SiteFooter.tsx             — shared footer (brand and demo note)
 │   ├── PublicFrame.tsx            — banner + brand bar + footer for the email-link pages
-│   ├── ThemeToggle.tsx            — light/dark switch
 │   ├── LanguageSwitcher.tsx       — buttons for the catalog's languages
 │   ├── CaseDetailLayout.tsx       — shared case-detail chrome (header + sticky Documents sidebar)
 │   ├── ProcessTimeline.tsx        — "Case progress" card: milestone stepper + payment alert
@@ -323,7 +323,7 @@ full width; the open form keeps its state, and the choice is remembered in
   the backend aggregates the engine history. It fetches the chosen period and
   the one of equal length before it (`previousRange`), so every indicator
   shows its change. Refreshes every 5 minutes.
-- Layout: a dark hero band (`--banner-*` tokens, dark in both schemes) with
+- Layout: a navy hero band (`--banner-*` tokens) with
   the period buttons, service chips, task filter and a "needs attention"
   strip; then indicator tiles with sparklines (a tile picks the metric in the
   per-day chart), service mix, a case-flow Sankey, a service comparison table
@@ -419,7 +419,7 @@ before the first render, together with the catalog:
 
 | File | What it sets | Built-in default |
 |---|---|---|
-| `tokens.json` | brand colour tokens per scheme (`primary`, `primary-hover`, `primary-ink`, `primary-soft`, `primary-soft-border`, `mesh-1`..`mesh-4`, `banner-bg`, `banner-fg`, `banner-strong`) and the `display` and `body` font families | `src/styles/tokens.css` |
+| `tokens.json` | brand colour tokens per scheme (`primary`, `primary-hover`, `primary-ink`, `primary-soft`, `primary-soft-border`, `mesh-1`..`mesh-4`, `banner-bg`, `banner-fg`, `banner-strong`; the SPA and the login theme use `light` only, the mobile app also `dark`, and `mesh-*` is accepted but unused) and the `display` and `body` font families | `src/styles/tokens.css` |
 | `brand.json` | `logo` (`light`, optional `dark`) and `favicon`, image files beside it | the Landmark mark (`components/BrandMark.tsx`), no favicon |
 | `locales/<lang>/brand.json` | `name`, `sub` (header and footer), `portal` (official banner); `name` is also the page title | `src/i18n/locales/<lang>/brand.json` |
 
@@ -428,8 +428,8 @@ family names, and image file names without a path. An invalid file is
 refused whole and logged; the built-in default stays, so a broken branding
 file never blanks the page. Tokens become one `<style id="pack-theme">` after
 `tokens.css`, with the same selectors. A brand font must be one the page
-loads; today that is the Google Fonts link in `index.html` (Sora,
-Instrument Sans), so loading brand font files is still open.
+loads; today that is the Google Fonts link in `index.html` (Bricolage
+Grotesque, Source Sans 3), so loading brand font files is still open.
 `src/pack/brand.test.ts` checks the branding, including WCAG AA
 contrast of `primary` against `primary-ink` and the page surface in both
 schemes. The colour category accents and status hues are not brandable.

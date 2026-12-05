@@ -51,10 +51,8 @@
 .mp-section-title {
   margin: 0;
   font-family: var(--font-body);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
   color: var(--muted);
 }
 
@@ -77,7 +75,6 @@
   color: var(--text);
   text-decoration: none;
   overflow: hidden;
-  animation: fade-up 0.5s var(--ease-out) both;
   transition:
     transform 0.3s var(--ease-out),
     border-color 0.25s,
@@ -94,13 +91,12 @@
 }
 
 .mp-action:hover {
-  transform: translateY(-3px);
   border-color: var(--cat-accent, var(--primary));
   box-shadow: var(--shadow-lg);
 }
 
 .mp-action.sent-back {
-  background: linear-gradient(135deg, var(--warn-soft), var(--surface) 60%);
+  background: var(--warn-soft);
   border-color: var(--warn-border);
 }
 
@@ -165,7 +161,7 @@
   align-items: center;
   gap: 6px;
   padding: 8px 16px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--primary);
   color: var(--primary-ink);
   font-weight: 600;
@@ -337,12 +333,9 @@ html[dir='rtl'] .mp-completed > summary::before {
   gap: 18px;
   padding: 14px 18px;
   border-radius: var(--radius-lg);
-  background: var(--glass);
-  border: 1px solid var(--glass-edge);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
+  background: var(--surface);
+  border: 1px solid var(--border);
   box-shadow: var(--shadow);
-  animation: fade-up 0.5s var(--ease-out) both;
 }
 
 .case-detail-back {
@@ -352,7 +345,7 @@ html[dir='rtl'] .mp-completed > summary::before {
   gap: 6px;
   padding: 8px 14px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
   font-size: 13.5px;
@@ -382,10 +375,8 @@ html[dir='rtl'] .case-detail-back svg.lucide {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--cat-accent, var(--muted));
 }
 
@@ -408,7 +399,7 @@ html[dir='rtl'] .case-detail-back svg.lucide {
   align-items: center;
   gap: 8px;
   padding: 7px 14px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
@@ -427,7 +418,7 @@ html[dir='rtl'] .case-detail-back svg.lucide {
   height: 8px;
   border-radius: 50%;
   background: currentColor;
-  animation: pulse-ring 1.8s ease-in-out infinite;
+  box-shadow: 0 0 0 4px var(--primary-soft);
 }
 
 .case-detail-status.ended {
@@ -490,23 +481,6 @@ html[dir='rtl'] .case-detail-back svg.lucide {
   align-items: center;
   text-align: center;
   padding-inline: 6px;
-  animation: fade-up 0.5s var(--ease-out) both;
-}
-
-.step:nth-child(2) {
-  animation-delay: 0.05s;
-}
-
-.step:nth-child(3) {
-  animation-delay: 0.1s;
-}
-
-.step:nth-child(4) {
-  animation-delay: 0.15s;
-}
-
-.step:nth-child(n + 5) {
-  animation-delay: 0.2s;
 }
 
 /* Connector from the previous step's dot to this one's. */
@@ -526,16 +500,15 @@ html[dir='rtl'] .case-detail-back svg.lucide {
 }
 
 .step.active::before {
-  background: linear-gradient(90deg, var(--ok), var(--primary));
-}
-
-html[dir='rtl'] .step.active::before {
-  background: linear-gradient(270deg, var(--ok), var(--primary));
+  background: var(--primary);
 }
 
 .step.upcoming::before,
 .step.canceled::before {
-  background: repeating-linear-gradient(90deg, var(--border-strong) 0 5px, transparent 5px 10px);
+  height: 0;
+  border-top: 3px dotted var(--border-strong);
+  border-radius: 0;
+  background: none;
 }
 
 .step-dot {
@@ -558,7 +531,7 @@ html[dir='rtl'] .step.active::before {
 .step.active .step-dot {
   background: var(--surface);
   border-color: var(--primary);
-  animation: pulse-ring 1.8s ease-in-out infinite;
+  box-shadow: 0 0 0 4px var(--primary-soft);
 }
 
 .step.active .step-dot svg.lucide {
@@ -619,7 +592,7 @@ html[dir='rtl'] .step.active::before {
   margin: 3px 0 0;
   margin-inline-start: 6px;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   font-size: 11px;
   font-weight: 600;
   vertical-align: 1px;
@@ -686,10 +659,8 @@ html[dir='rtl'] .step.active::before {
 
 .documents-card-section-title {
   margin: 12px 0 6px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--muted);
 }
 
@@ -891,7 +862,6 @@ html[dir='rtl'] .step.active::before {
 }
 
 .file-upload-zone:hover .file-upload-icon {
-  transform: translateY(-3px);
 }
 
 .file-upload-title {
@@ -919,7 +889,7 @@ html[dir='rtl'] .step.active::before {
 .file-upload-progress-bar {
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--primary), var(--ok));
+  background: var(--primary);
   transition: width 0.2s;
 }
 
@@ -1043,13 +1013,16 @@ html[dir='rtl'] .step.active::before {
   }
 
   .step.done:has(+ .step.active)::after {
-    background: linear-gradient(180deg, var(--ok), var(--primary));
+    background: var(--primary);
   }
 
   .step.active:not(:last-child)::after,
   .step.upcoming:not(:last-child)::after,
   .step.canceled:not(:last-child)::after {
-    background: repeating-linear-gradient(180deg, var(--border-strong) 0 5px, transparent 5px 10px);
+    width: 0;
+    border-inline-start: 3px dotted var(--border-strong);
+    border-radius: 0;
+    background: none;
   }
 }
 

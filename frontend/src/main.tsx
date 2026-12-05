@@ -4,12 +4,10 @@ import { BrowserRouter, Routes, Route } from 'react-router';
 import App from './App';
 import { AuthProvider } from './auth/AuthProvider';
 import LanguageSwitcher from './components/LanguageSwitcher';
-import ThemeToggle from './components/ThemeToggle';
 import PublicFrame from './components/PublicFrame';
 import ConsentPage from './pages/ConsentPage';
 import PayPage from './pages/PayPage';
 import MockBankPage from './pages/MockBankPage';
-import './theme/colorScheme';
 import i18n from './i18n';
 import { applyPackLanguages, visibleLanguages } from './i18n/languages';
 import { loadBrand } from './pack/brand';
@@ -25,14 +23,13 @@ import './styles/public.css';
 
 /**
  * The mock bank stands in for the payment provider's own site, so it gets no
- * portal chrome, only the language and theme switches pinned to a corner.
+ * portal chrome, only the language switch pinned to a corner.
  */
 function Standalone({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <div className="standalone-lang glass">
+      <div className="standalone-lang">
         <LanguageSwitcher />
-        <ThemeToggle />
       </div>
       {children}
     </>

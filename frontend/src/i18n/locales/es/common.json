@@ -104,10 +104,6 @@
     "httpsTitle": "Conexión cifrada",
     "httpsBody": "Compruebe que aparece el candado en la barra de direcciones antes de ingresar datos personales."
   },
-  "theme": {
-    "toDark": "Cambiar al tema oscuro",
-    "toLight": "Cambiar al tema claro"
-  },
   "footer": {
     "demoNote": "Entorno de demostración. No ingrese datos personales reales."
   },
