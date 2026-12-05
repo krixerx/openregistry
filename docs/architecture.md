@@ -55,14 +55,16 @@ stand-ins for systems a real deployment swaps out.
    │                     │     └──▶ pdf-render: pdf-renderer /render ──▶ Gotenberg
    │                     │
    │                     └─ ${backendBaseUrl}/api/...   (vehicle lookup, document
-   │                           move-pending/server-upload, case-card index-case;
+   │                           move-pending/server-upload,
+   │                           case events for the case history;
    │                           the engine adds X-Internal-Token on /api/internal/ only)
    │
    └─ /api/... ───────▶  backend — business microservice  (backend/, Spring Boot 4)
                           │  public confirmations / payments / vehicle registry,
                           │  documents (JPA metadata + S3 presigned URLs),
-                          │  case cards (JPA; BPMN milestone tasks POST prose
-                          │  status summaries, MCP search_cases reads them)
+                          │  case history (JPA; one record per case from the
+                          │  engine's case events; every case list, case page,
+                          │  access check and statistic reads it)
                           ├──▶ /engine-rest  (openregistry-business service account)
                           └──▶ RustFS (S3)   ◀── browser presigned PUT/GET
 
@@ -85,7 +87,7 @@ The runtime pieces:
   (Bearer JWT on every call) and `/api/...` (backend — Bearer for documents,
   public for token-link pages and the vehicle dropdown).
 - **Engine service (`cib7/`)** — Spring Boot 4 app embedding the CIB seven
-  2.2 process engine, exposing `/engine-rest` and the legacy `/camunda`
+  3.0 process engine, exposing `/engine-rest` and the legacy `/camunda`
   webapps. Auto-deploys every BPMN/DMN on the classpath at startup. Validates
   JWTs as an OAuth2 resource server and bridges the authenticated user into
   the engine's `IdentityService` per request. Contains no business REST
@@ -100,10 +102,13 @@ The runtime pieces:
   declared registries such as the `vehicles` Liiklusregister stand-in
   the engine calls via http-connector), `/api/documents` (S3 presigned upload /
   download against RustFS; metadata as a JPA `Document` entity in its own
-  Postgres database), `/api/cases/{id}/last-form` (the Camunda form of a
-  case's last completed task, for the read-only case view; an open task's
-  form comes from `/engine-rest/task/{id}/deployed-form`), and the engine-only `/api/internal/**` endpoints (document
-  filing, case index). Talks to the engine only over `/engine-rest`, authenticated
+  Postgres database), the case history read API (`/api/cases`,
+  `/api/cases/count`, `/api/cases/{id}/history`, `/api/cases/search`,
+  `/api/cases/drafts`, and every case for reviewers at `/api/review/cases`),
+  `/api/cases/{id}/last-form` (the Camunda form of a case's last completed
+  user step, for the read-only case view; an open task's form comes from
+  `/engine-rest/task/{id}/deployed-form`), statistics, and the engine-only
+  `/api/internal/**` endpoints (document filing, case history events). Talks to the engine only over `/engine-rest`, authenticated
   with the `openregistry-business` Keycloak service account (client_credentials; the
   service account sits in `/openregistry-admin` so engine authorization passes).
 - **RustFS** — S3-compatible object storage for applicant uploads and
@@ -161,7 +166,7 @@ The runtime pieces:
 | HTTP server (prod) | nginx | `frontend/nginx.conf` | Serves the built SPA: `index.html` and `env.js` `no-store`, hashed `/assets/` cacheable for a year and a 404 when missing, everything else falls back to `index.html`. In single-machine mode it also proxies the same-origin paths (`/api`, `/engine-rest`, `/camunda`, `/mcp`, `/mobile`); upstreams are variables resolved per request through Docker's DNS, so a recreated container is found again. Behind Traefik those paths are routed directly. |
 | Dev server | Vite | `frontend/vite.config.ts` | Serves SPA in dev, proxies `/engine-rest` to `localhost:8080`. (Vite-dev does not use Traefik; the engine still binds 8080 when run via `mvn spring-boot:run`.) |
 | Engine app | Spring Boot 4, CIB seven 3.0 starters | `cib7/` | Embedded engine + REST API; no business endpoints |
-| Business microservice | Spring Boot 4 (webmvc + data-jpa + security) | `backend/` | All `/api/**`: public confirmation/payment links, vehicle registry, documents (JPA `Document` metadata + S3 presigner), case cards (JPA `CaseCard`, one prose status summary per case re-posted by BPMN "Index case" milestone tasks; keyword/filter retrieval for the `search_cases` MCP tool — the AI client does the semantic matching, no embeddings); engine access via `/engine-rest` with the `openregistry-business` service account |
+| Business microservice | Spring Boot 4 (webmvc + data-jpa + security) | `backend/` | All `/api/**`: public confirmation/payment links, vehicle registry, documents (JPA `Document` metadata + S3 presigner), case history (JPA `CaseHistory` and `CaseHistoryStep`, one record per case from the engine's case events; the case lists, case pages, access checks, statistics and the keyword search behind the `search_cases` MCP tool read it); engine access via `/engine-rest` with the `openregistry-business` service account |
 | Object storage | RustFS (S3-compatible) | compose service | Applicant uploads + generated PDFs under `process/{piId}/…`; presigned URLs minted by the backend |
 | Process engine | CIB seven 3.0 (Camunda 7 fork) | starter dep | Executes BPMN, exposes `/engine-rest` |
 | Connect plugin | `cibseven-engine-plugin-connect` | registered by the CIB seven Spring Boot starter | Enables `<camunda:connector>` service tasks |
@@ -229,6 +234,58 @@ A single "Vehicle Registration" process instance:
 
 The full REST surface used by the SPA is listed in
 [`frontend.md`](frontend.md#camunda-rest-endpoints-used).
+
+### Case events, engine to backend
+
+The backend keeps its own record of every case, so nothing has to read the
+engine's history once a case has ended. The engine reports each case and
+human-task change (case started, step opened, assigned, completed or
+cancelled, an allowed variable changed, case ended) as a numbered event per
+case, written to an outbox in its own transaction and posted in order:
+
+```
+Engine → POST {backendBaseUrl}/api/internal/case-history/events   (X-Internal-Token)
+         {"processInstanceId": "<root case>", "events": [{"seq": n, "type": ..., ...}]}
+Backend  locks the case_history row (or inserts it), skips seq <= last_seq,
+         applies the rest in one transaction, answers 200 {accepted, lastSeq}
+         409 {code: sequence_gap, expectedSeq}  a seq was skipped, nothing applied
+         400                                    malformed batch
+         5xx                                    storage failure; the engine retries
+```
+
+The record is two tables, `case_history` (one row per top-level case: service
+key, definition, starter, language, status `running`, `completed`,
+`cancelled` or `deleted`, the reached end event, start and end times, the
+last applied `seq` and the case data) and `case_history_step` (one row per
+user task or receive task instance, keyed by the engine's id, in order of
+first appearance, with its status, assignee, times and the `decision` it
+ended with). The case data is one JSON object stored as `text`, the same type
+on Postgres and H2. A deleted draft stays as a `deleted` row without steps or
+data, so a late event for it changes nothing. The ingest is never routed by
+the ingress (see [Deliberately not published](#deliberately-not-published)).
+
+Every reader takes cases from this record, never from `/engine-rest/history`:
+
+```
+SPA, mobile, MCP ──Bearer──▶ GET /api/cases?page&size        own cases, newest first (max size 200)
+                             GET /api/cases/count            {"count": n}
+                             GET /api/cases/{id}/history     record + steps + data, 404 if not yours
+                             GET /api/cases/search           keyword search, scope in the query
+                             GET /api/review/cases           every case; civil-servant or
+                                                             openregistry-admin, else 403
+backend ─────────────────▶ CaseAccessService, last form, drafts, staged uploads,
+                             statistics: the same tables
+```
+
+`CaseAccessService` decides every case check from the record: reviewers may
+see any case, everyone else the cases they started, nobody a deleted draft.
+Only for an id it holds no record of yet (a case started a moment ago) does it
+ask the engine's runtime, `/process-instance/{id}` and its `initiator`
+variable. A draft is a running record with no completed user step; its delete
+locks the record, tombstones it and deletes the running instance in one
+transaction. Statistics read the records of the period and take only open
+incidents from the runtime `/incident`. A backend test fails the build when a
+main source file names `/history/`.
 
 ## Ports, URLs, and proxying
 
@@ -492,7 +549,7 @@ URL), `KEYCLOAK_URL` (engine + backend, internal URL), and
   from `backend/src/main/resources/db/migration/V*__*.sql`, and Hibernate only
   validates them (`ddl-auto: validate`).
 - **What survives.** Process instances, tasks, history, deployments, document
-  metadata, payment sessions, case cards and every Keycloak account survive
+  metadata, payment sessions, case history and every Keycloak account survive
   restarts, image updates and recreated containers. Deployments are re-checked at startup by duplicate filtering, so an
   unchanged service is not re-versioned. `docker compose down -v` wipes
   everything. Backups: see `docs/deployment.md`, Day-2 operations.
@@ -628,7 +685,8 @@ End-to-end Keycloak authentication, authorization, and a single seeded user:
   endpoint only the engine calls and accepts only the shared
   `X-Internal-Token` header, which the engine sends on that prefix only
   (the ingress never routes it);
-  `/api/documents/**` and `/api/cases/**` are a JWT resource server
+  `/api/documents/**`, `/api/cases/**`, `/api/review/**` and
+  `/api/statistics/**` are a JWT resource server
   validating the same issuer + `openregistry-rest-api` audience as the engine. A
   final deny-all chain refuses any other path. Storage keys a client hands
   in are accepted only under its own `pending/<user>/` prefix or the case's

@@ -26,12 +26,14 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
  *   <li><b>Internal</b> (@Order(1)) — {@code /api/internal/**}, called only by the engine through
  *       directly, with the shared {@code X-Internal-Token}. No JWT because the caller is the
  *       engine, not a logged-in user. The ingress never routes this prefix.
- *   <li><b>JWT</b> (@Order(2)) — {@code /api/documents/**}, {@code /api/cases/**} and {@code
- *       /api/statistics/**}, called by the SPA, the mobile app and MCP with the user's Keycloak
- *       Bearer. Validation (signature via the internal JWKS URL, issuer string-compare against the
- *       public URL, {@code openregistry-rest-api} audience) is configured entirely through {@code
- *       spring.security.oauth2.resourceserver.jwt.*}. Statistics additionally need the {@code
- *       statistics-viewer} realm role, mapped from the token by {@link RealmRoleAuthorities}.
+ *   <li><b>JWT</b> (@Order(2)) — {@code /api/documents/**}, {@code /api/cases/**}, {@code
+ *       /api/review/**} and {@code /api/statistics/**}, called by the SPA, the mobile app and MCP
+ *       with the user's Keycloak Bearer. Validation (signature via the internal JWKS URL, issuer
+ *       string-compare against the public URL, {@code openregistry-rest-api} audience) is
+ *       configured entirely through {@code spring.security.oauth2.resourceserver.jwt.*}. Statistics
+ *       additionally need the {@code statistics-viewer} realm role, and the reviewers' case list
+ *       the {@code civil-servant} or {@code openregistry-admin} one, mapped from the token by
+ *       {@link RealmRoleAuthorities}.
  *   <li><b>Deny</b> (@Order(3)) — everything else. A new controller outside the three prefixes is
  *       rejected until someone decides which class it belongs to, instead of being silently open.
  *       Error dispatches are let through so a 400/404 from a matched chain keeps its status.
@@ -76,13 +78,16 @@ public class SecurityConfig {
         SecurityRefusals.entryPoint(new BearerTokenAuthenticationEntryPoint());
     AccessDeniedHandler forbidden =
         SecurityRefusals.accessDenied(new BearerTokenAccessDeniedHandler());
-    return http.securityMatcher("/api/documents/**", "/api/cases/**", "/api/statistics/**")
+    return http.securityMatcher(
+            "/api/documents/**", "/api/cases/**", "/api/review/**", "/api/statistics/**")
         .csrf(csrf -> csrf.disable())
         .authorizeHttpRequests(
             authorize ->
                 authorize
                     .requestMatchers("/api/statistics/**")
                     .hasRole(STATISTICS_VIEWER)
+                    .requestMatchers("/api/review/**")
+                    .hasAnyRole(CaseAccessService.REVIEWER_ROLES.toArray(String[]::new))
                     .anyRequest()
                     .authenticated())
         .exceptionHandling(

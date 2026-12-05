@@ -533,7 +533,8 @@ html[dir='rtl'] .step.active::before {
   background: linear-gradient(270deg, var(--ok), var(--primary));
 }
 
-.step.upcoming::before {
+.step.upcoming::before,
+.step.canceled::before {
   background: repeating-linear-gradient(90deg, var(--border-strong) 0 5px, transparent 5px 10px);
 }
 
@@ -564,7 +565,8 @@ html[dir='rtl'] .step.active::before {
   color: var(--primary);
 }
 
-.step.upcoming .step-dot svg.lucide {
+.step.upcoming .step-dot svg.lucide,
+.step.canceled .step-dot svg.lucide {
   color: var(--muted);
 }
 
@@ -577,7 +579,8 @@ html[dir='rtl'] .step.active::before {
   background: var(--primary);
 }
 
-.step.upcoming .step-dot {
+.step.upcoming .step-dot,
+.step.canceled .step-dot {
   background: var(--surface);
   border-color: var(--border-strong);
 }
@@ -599,7 +602,8 @@ html[dir='rtl'] .step.active::before {
   color: var(--primary);
 }
 
-.step.upcoming .step-label {
+.step.upcoming .step-label,
+.step.canceled .step-label {
   color: var(--muted);
   font-weight: 500;
 }
@@ -643,133 +647,6 @@ html[dir='rtl'] .step.active::before {
 .tl-count {
   color: var(--muted);
   font-weight: 500;
-}
-
-.tl-details {
-  margin-top: 6px;
-  border-top: 1px solid var(--border);
-  padding-top: 10px;
-}
-
-.tl-details > summary {
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--primary);
-}
-
-.tl-details[open] > summary {
-  margin-bottom: 12px;
-}
-
-.timeline {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  position: relative;
-}
-
-.tl-item {
-  position: relative;
-  display: grid;
-  grid-template-columns: 14px 1fr;
-  gap: 12px;
-  padding-bottom: 14px;
-}
-
-/* Rail joining each dot to the next. */
-.tl-item:not(:last-child)::before {
-  content: '';
-  position: absolute;
-  inset-inline-start: 6px;
-  top: 16px;
-  bottom: 0;
-  width: 2px;
-  background: var(--border);
-}
-
-.tl-dot {
-  width: 14px;
-  height: 14px;
-  margin-top: 3px;
-  border-radius: 50%;
-  background: var(--ok);
-  box-shadow: 0 0 0 3px var(--surface);
-}
-
-.tl-item.active .tl-dot {
-  background: var(--primary);
-  animation: pulse-ring 1.8s ease-in-out infinite;
-}
-
-.tl-item.canceled .tl-dot,
-.tl-item.upcoming .tl-dot {
-  background: var(--surface);
-  border: 2px solid var(--border-strong);
-}
-
-.tl-item.end .tl-dot {
-  border-radius: 4px;
-}
-
-.tl-body {
-  display: grid;
-  min-width: 0;
-}
-
-.tl-name {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-/* Who does the step: person, system (robot) or an outside party. */
-.tl-kind {
-  display: inline-grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  margin-inline-end: 6px;
-  border-radius: 50%;
-  vertical-align: -4px;
-}
-
-.tl-kind.human {
-  background: var(--primary-soft);
-  color: var(--primary);
-}
-
-.tl-kind.system {
-  background: var(--cat-social-soft);
-  color: var(--cat-social);
-}
-
-.tl-kind.external {
-  background: var(--warn-soft);
-  color: var(--warn);
-}
-
-.tl-item.upcoming .tl-kind {
-  opacity: 0.7;
-}
-
-.tl-item.upcoming .tl-name,
-.tl-item.canceled .tl-name {
-  color: var(--muted);
-  font-weight: 500;
-}
-
-.tl-meta {
-  font-size: 12.5px;
-  color: var(--muted);
-}
-
-.tl-upcoming-head {
-  margin: 4px 0 12px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--muted);
 }
 
 /* ---- payment alert -------------------------------------------------------- */
@@ -1170,7 +1047,8 @@ html[dir='rtl'] .step.active::before {
   }
 
   .step.active:not(:last-child)::after,
-  .step.upcoming:not(:last-child)::after {
+  .step.upcoming:not(:last-child)::after,
+  .step.canceled:not(:last-child)::after {
     background: repeating-linear-gradient(180deg, var(--border-strong) 0 5px, transparent 5px 10px);
   }
 }

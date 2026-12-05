@@ -9,3 +9,10 @@ logging:
   level:
     org.cibseven: WARN
     org.springframework.security: WARN
+
+# No context test delivers case events: they would post to whatever BACKEND_URL
+# points at (FlowScenariosTest's stub). The dispatcher's own tests build it directly.
+app:
+  case-history:
+    dispatch:
+      enabled: false

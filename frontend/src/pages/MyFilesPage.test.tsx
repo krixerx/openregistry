@@ -49,17 +49,27 @@ vi.mock('../api/camundaClient', () => ({
     { id: 'def-v', key: 'vehicleRegistration', name: 'Vehicle Registration', version: 1 },
     { id: 'def-b', key: 'businessRegistration', name: 'Estonian OÜ Registration', version: 1 },
   ]),
-  listHistoricProcessInstancesByStarter: vi.fn(async () => [
-    { id: 'pi-vehicle', processDefinitionId: 'def-v', processDefinitionKey: 'vehicleRegistration' },
+  serviceNameFor: (
+    defs: { id: string; key: string; name: string | null }[],
+    definitionId: string,
+    key: string,
+  ) => (defs.find((d) => d.id === definitionId) ?? defs.find((d) => d.key === key))?.name ?? key,
+}));
+
+vi.mock('../api/caseHistoryApi', () => ({
+  listMyCases: vi.fn(async () => [
     {
-      id: 'pi-business',
+      processInstanceId: 'pi-vehicle',
+      processDefinitionId: 'def-v',
+      serviceKey: 'vehicleRegistration',
+    },
+    {
+      processInstanceId: 'pi-business',
       processDefinitionId: 'def-b',
-      processDefinitionKey: 'businessRegistration',
+      serviceKey: 'businessRegistration',
     },
   ]),
 }));
-
-vi.mock('../auth/AuthProvider', () => ({ useAuth: () => ({ username: 'bart' }) }));
 
 const { default: MyFilesPage } = await import('./MyFilesPage');
 

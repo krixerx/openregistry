@@ -16,7 +16,7 @@ import MyProcessesPage from './pages/MyProcessesPage';
 import MyFilesPage from './pages/MyFilesPage';
 import StatisticsPage from './pages/StatisticsPage';
 import { useAuth } from './auth/AuthProvider';
-import { countHistoricProcessInstancesByStarter } from './api/camundaClient';
+import { countMyCases } from './api/caseHistoryApi';
 
 /**
  * Role-based shell. Anonymous visitors see Services only (catalogue browsing).
@@ -51,9 +51,9 @@ export default function App() {
       return;
     }
     let cancelled = false;
-    countHistoricProcessInstancesByStarter(username)
-      .then((r) => {
-        if (!cancelled) setMyProcessCount(r.count);
+    countMyCases()
+      .then((count) => {
+        if (!cancelled) setMyProcessCount(count);
       })
       .catch(() => {
         if (!cancelled) setMyProcessCount(null);

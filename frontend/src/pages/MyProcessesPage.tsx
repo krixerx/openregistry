@@ -12,16 +12,13 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
-  getHistoricVariable,
-  listHistoricProcessInstancesByStarter,
   listProcessDefinitions,
+  listTasks,
   serviceNameFor,
-  listTasksByInstance,
-  listUnfinishedReceiveTasks,
   type CamundaTask,
-  type HistoricProcessInstance,
   type ProcessDefinition,
 } from '../api/camundaClient';
+import { listMyCases, type CaseSummary } from '../api/caseHistoryApi';
 import { useAuth } from '../auth/AuthProvider';
 import { deleteDraftCase, listDraftCaseIds } from '../api/draftCaseApi';
 import { getPaymentLink } from '../api/paymentLinkApi';
@@ -62,7 +59,7 @@ const BUCKET_OF: Record<RowStatus, Bucket> = {
 };
 
 interface ProcessRow {
-  pi: HistoricProcessInstance;
+  c: CaseSummary;
   serviceName: string;
   category: CategoryId;
   status: RowStatus;
@@ -102,16 +99,16 @@ const STATUS_PILL_CLASS: Record<RowStatus, string> = {
 /** The payment wait state in both shipped BPMNs. */
 const PAYMENT_ACTIVITY_ID = 'Task_WaitForPayment';
 
-async function buildRow(
-  pi: HistoricProcessInstance,
+function buildRow(
+  c: CaseSummary,
   serviceName: string,
   category: CategoryId,
   username: string,
-  waitingOn: { activityId: string; name: string } | null,
+  openTasks: CamundaTask[],
   isDraft: boolean,
-): Promise<ProcessRow> {
+): ProcessRow {
   const base = {
-    pi,
+    c,
     serviceName,
     category,
     sendBackReason: null,
@@ -119,42 +116,35 @@ async function buildRow(
     waitingOn: null,
     isDraft,
   };
-  if (pi.endTime) {
-    const status: RowStatus = pi.endActivityId === 'EndEvent_Approved' ? 'approved' : 'ended';
+  if (c.status !== 'running') {
+    const status: RowStatus =
+      c.status === 'completed' && c.outcome === 'EndEvent_Approved' ? 'approved' : 'ended';
     return { ...base, status };
   }
 
-  // Active instance — determine where it's parked.
-  const [tasks, sendBackVar] = await Promise.all([
-    listTasksByInstance(pi.id),
-    getHistoricVariable(pi.id, 'sendBackReason'),
-  ]);
-
-  // Applicant tasks are assigned to ${initiator} in both BPMNs, so "a task
-  // assigned to me" generalises across services (Task_SubmitDetails,
-  // Task_SubmitBusinessDetails, …) without hardcoding ids; any other open
-  // task belongs to the back office.
-  const applicantTask: CamundaTask | undefined = tasks.find((t) => t.assignee === username);
-  const backOfficeTask: CamundaTask | undefined = tasks.find((t) => t.assignee !== username);
-
-  if (applicantTask) {
-    const reason = sendBackVar?.value ? String(sendBackVar.value) : '';
+  const step = c.openStep;
+  // Applicant steps are assigned to the starter in both services, so "a step
+  // assigned to me" generalises across services without hardcoding task ids;
+  // any other open user step belongs to the back office.
+  if (step?.kind === 'user' && step.assignee === username) {
+    const reason = c.sendBackReason?.trim() ?? '';
+    // The engine's own task id: the record may lag a just-completed task.
+    const task = openTasks.find(
+      (t) => t.processInstanceId === c.processInstanceId && t.assignee === username,
+    );
     return {
       ...base,
       status: reason ? 'sent-back' : 'awaiting-submission',
       sendBackReason: reason || null,
-      openTaskId: applicantTask.id,
+      openTaskId: task?.id ?? null,
     };
   }
-  if (waitingOn?.activityId === PAYMENT_ACTIVITY_ID) {
-    return { ...base, status: 'payment-needed', waitingOn: waitingOn.name };
+  if (step?.kind === 'wait') {
+    const status: RowStatus =
+      step.taskKey === PAYMENT_ACTIVITY_ID ? 'payment-needed' : 'waiting-signatures';
+    return { ...base, status, waitingOn: step.name };
   }
-  if (waitingOn) {
-    return { ...base, status: 'waiting-signatures', waitingOn: waitingOn.name };
-  }
-  if (backOfficeTask) {
-    return { ...base, status: 'under-review' };
-  }
+  if (step?.kind === 'user') return { ...base, status: 'under-review' };
   return { ...base, status: 'processing' };
 }
 
@@ -170,38 +160,26 @@ export default function MyProcessesPage() {
     setLoading(true);
     setFailure(null);
     try {
-      const [defs, instances, openWaits, draftIds] = await Promise.all([
+      const [defs, cases, openTasks, draftIds] = await Promise.all([
         listProcessDefinitions(),
-        listHistoricProcessInstancesByStarter(username),
-        listUnfinishedReceiveTasks(),
+        listMyCases(),
+        // Without the open tasks the cards still show, just without a direct link.
+        listTasks().catch(() => [] as CamundaTask[]),
         // Without the draft list the page still works, just without Delete.
         listDraftCaseIds().catch(() => new Set<string>()),
       ]);
       const defById = new Map<string, ProcessDefinition>(defs.map((d) => [d.id, d]));
-      // First open receive task per case — one batched call for the page.
-      const waitByPI = new Map<string, { activityId: string; name: string }>();
-      for (const w of openWaits) {
-        if (!waitByPI.has(w.processInstanceId)) {
-          waitByPI.set(w.processInstanceId, {
-            activityId: w.activityId,
-            name: w.activityName ?? w.activityId,
-          });
-        }
-      }
-      const built = await Promise.all(
-        instances.map((pi) => {
-          const def = defById.get(pi.processDefinitionId);
-          const name = serviceNameFor(defs, pi.processDefinitionId, pi.processDefinitionKey);
-          return buildRow(
-            pi,
-            name,
-            categoryOf(def?.key ?? pi.processDefinitionKey),
-            username,
-            waitByPI.get(pi.id) ?? null,
-            draftIds.has(pi.id),
-          );
-        }),
-      );
+      const built = cases.map((c) => {
+        const def = defById.get(c.processDefinitionId);
+        return buildRow(
+          c,
+          serviceNameFor(defs, c.processDefinitionId, c.serviceKey),
+          categoryOf(def?.key ?? c.serviceKey),
+          username,
+          openTasks,
+          draftIds.has(c.processInstanceId),
+        );
+      });
       setRows(built);
     } catch (e) {
       setFailure({ action: 'loadCases', cause: e });
@@ -218,12 +196,12 @@ export default function MyProcessesPage() {
     const grouped: Record<Bucket, ProcessRow[]> = { attention: [], progress: [], done: [] };
     for (const r of rows) grouped[BUCKET_OF[r.status]].push(r);
     const byNewest = (a: ProcessRow, b: ProcessRow) =>
-      new Date(b.pi.startTime).getTime() - new Date(a.pi.startTime).getTime();
+      new Date(b.c.startedAt).getTime() - new Date(a.c.startedAt).getTime();
     grouped.attention.sort(byNewest);
     grouped.progress.sort(byNewest);
     grouped.done.sort((a, b) => {
-      const ae = a.pi.endTime ? new Date(a.pi.endTime).getTime() : 0;
-      const be = b.pi.endTime ? new Date(b.pi.endTime).getTime() : 0;
+      const ae = a.c.endedAt ? new Date(a.c.endedAt).getTime() : 0;
+      const be = b.c.endedAt ? new Date(b.c.endedAt).getTime() : 0;
       return be - ae;
     });
     return grouped;
@@ -282,9 +260,13 @@ export default function MyProcessesPage() {
           <div className="mp-action-grid">
             {buckets.attention.map((r) => (
               <ActionCard
-                key={r.pi.id}
+                key={r.c.processInstanceId}
                 row={r}
-                onDeleted={() => setRows((prev) => prev.filter((p) => p.pi.id !== r.pi.id))}
+                onDeleted={() =>
+                  setRows((prev) =>
+                    prev.filter((p) => p.c.processInstanceId !== r.c.processInstanceId),
+                  )
+                }
               />
             ))}
           </div>
@@ -296,7 +278,7 @@ export default function MyProcessesPage() {
           <h2 className="mp-section-title">{t('sections.progress')}</h2>
           <div className="mp-row-list">
             {buckets.progress.map((r) => (
-              <ProgressRow key={r.pi.id} row={r} />
+              <ProgressRow key={r.c.processInstanceId} row={r} />
             ))}
           </div>
         </section>
@@ -312,7 +294,7 @@ export default function MyProcessesPage() {
           </summary>
           <div className="mp-completed-body">
             {buckets.done.map((r) => (
-              <ProgressRow key={r.pi.id} row={r} compact />
+              <ProgressRow key={r.c.processInstanceId} row={r} compact />
             ))}
           </div>
         </details>
@@ -333,12 +315,12 @@ function ActionCard({ row, onDeleted }: { row: ProcessRow; onDeleted: () => void
   // Active applicant task → /tasks; payment wait → the public pay page,
   // whose link the backend mints for the case's starter; otherwise
   // /processes for read-only (also the fallback if no pay link is issued).
-  const to = row.openTaskId ? `/tasks/${row.openTaskId}` : `/processes/${row.pi.id}`;
+  const to = row.openTaskId ? `/tasks/${row.openTaskId}` : `/processes/${row.c.processInstanceId}`;
   const payInstead = isPayment && !row.openTaskId;
   async function openPayment(e: MouseEvent) {
     e.preventDefault();
     try {
-      navigate(await getPaymentLink(row.pi.id));
+      navigate(await getPaymentLink(row.c.processInstanceId));
     } catch {
       navigate(to);
     }
@@ -347,7 +329,7 @@ function ActionCard({ row, onDeleted }: { row: ProcessRow; onDeleted: () => void
     setDeleting(true);
     setDeleteFailure(null);
     try {
-      await deleteDraftCase(row.pi.id);
+      await deleteDraftCase(row.c.processInstanceId);
       onDeleted();
     } catch (e) {
       setDeleteFailure({ action: 'deleteDraft', cause: e });
@@ -387,8 +369,8 @@ function ActionCard({ row, onDeleted }: { row: ProcessRow; onDeleted: () => void
           </span>
         )}
         <span className="mp-action-meta">
-          {t('meta.started', { date: formatDate(row.pi.startTime) })}
-          {row.pi.businessKey && ` · ${row.pi.businessKey}`}
+          {t('meta.started', { date: formatDate(row.c.startedAt) })}
+          {row.c.caseNumber && ` · ${row.c.caseNumber}`}
         </span>
       </span>
       <span className="mp-action-cta">
@@ -440,8 +422,8 @@ function ActionCard({ row, onDeleted }: { row: ProcessRow; onDeleted: () => void
 
 function ProgressRow({ row, compact = false }: { row: ProcessRow; compact?: boolean }) {
   const { t } = useTranslation('my-processes');
-  const isEnded = row.pi.endTime !== null;
-  const to = `/processes/${row.pi.id}`;
+  const isEnded = row.c.endedAt !== null;
+  const to = `/processes/${row.c.processInstanceId}`;
   const action = isEnded ? t('row.view') : t('row.viewSubmission');
   return (
     <Link to={to} className={`mp-row cat-${row.category}${compact ? ' compact' : ''}`}>
@@ -452,9 +434,9 @@ function ProgressRow({ row, compact = false }: { row: ProcessRow; compact?: bool
         <span className="mp-row-title">{translateBackendName(t, row.serviceName)}</span>
         <span className="mp-row-meta">
           {isEnded
-            ? t('meta.ended', { date: formatDate(row.pi.endTime!) })
-            : t('meta.started', { date: formatDate(row.pi.startTime) })}
-          {row.pi.businessKey && ` · ${row.pi.businessKey}`}
+            ? t('meta.ended', { date: formatDate(row.c.endedAt!) })
+            : t('meta.started', { date: formatDate(row.c.startedAt) })}
+          {row.c.caseNumber && ` · ${row.c.caseNumber}`}
           {!isEnded && row.waitingOn && ` · ${translateBackendName(t, row.waitingOn)}`}
         </span>
       </span>

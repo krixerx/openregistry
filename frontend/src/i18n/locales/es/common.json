@@ -61,7 +61,8 @@
     "incident": "Incidente",
     "paymentRequired": "Pago pendiente",
     "sentBack": "Devuelto",
-    "corrections": "Correcciones"
+    "corrections": "Correcciones",
+    "cancelled": "Cancelado"
   },
   "feedback": {
     "loading": "Cargando…",

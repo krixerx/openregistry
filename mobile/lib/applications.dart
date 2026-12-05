@@ -35,9 +35,8 @@ class MyApplicationsScreenState extends State<MyApplicationsScreen> {
   }
 
   Future<List<Application>> _load() {
-    final userId = widget.auth.userId;
-    if (userId == null) return Future.value(const []);
-    return _client.listMyApplications(userId);
+    if (widget.auth.userId == null) return Future.value(const []);
+    return _client.listMyApplications();
   }
 
   /// Public so the shell's pull-to-refresh / AppBar refresh can trigger it.

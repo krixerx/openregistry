@@ -20,18 +20,11 @@
     "paymentRequiredTitle": "State fee payment required.",
     "paymentRequiredBody": "The case stays parked until the fee is paid.",
     "openPaymentPage": "Open payment page",
-    "fullHistory": "Full history",
-    "expectedNextSteps": "Expected next steps",
-    "onePossiblePath": "· one possible path",
     "since": "since {{time}}",
-    "waitingSince": "Waiting since {{time}}",
-    "completed": "Completed",
-    "completedBy": "Completed by {{assignee}}",
     "skipped": "Skipped",
     "upcoming": "upcoming",
     "kind": {
       "human": "Done by a person",
-      "system": "Automated by the system",
       "external": "Waiting for an outside response"
     },
     "repeat_one": "×{{count}}",

@@ -25,6 +25,7 @@ to skip. **INFO** is advice. `/review` uses these levels.
 | [P6](#p6) | BLOCKER P2 | The namespace is `camunda:`, not `cib:` |
 | [P7](#p7) | BLOCKER P2 | An inline FreeMarker `camunda:script` whose text starts with `${` is evaluated as JUEL first |
 | [P8](#p8) | BLOCKER P2 | Every document has a `<name>_<lang>` variant of every document per declared language other than `en` |
+| [P9](#p9) | WARNING | A user task's outcome is the `decision` variable written when it completes |
 
 ## Details
 
@@ -116,3 +117,15 @@ reads as a variant, so a document's own name must not end that way; `form_id.ftl
 `PackDocumentsTest` (tagged `pack`) checks all of this and names each file and language. A
 document writes `lang` and `dir` from `caseLanguage`, never from FreeMarker's `.lang`, which stays
 `en` because the renderer keeps the locale at `en_US` for numbers.
+
+### P9
+
+**WARNING.** A user task's outcome is the `decision` variable written when it completes.
+
+The case history records a step's outcome as the last value of `decision` written in the engine
+command that completed the task (`casehistory/CaseHistoryEventHandler`, docs/cib7.md "Case
+events"), the convention the case timeline already follows. A task whose form decides something
+writes it as `decision`; a service that needs another outcome variable needs an explicit outcome
+field in its spec first. `decision`, `sendBackReason`, `caseNumber`, `paymentReceived` and
+`caseLanguage` are the only system variables the case history carries; any other variable reaches
+it only through the service's variable policy.

@@ -6,7 +6,7 @@ import static com.openregistry.backend.documents.DocumentStorage.safeFilename;
 
 import com.openregistry.backend.documents.DocumentsController.AttachmentResponse;
 import com.openregistry.backend.documents.DocumentsController.ErrorResponse;
-import com.openregistry.backend.engine.EngineClient;
+import com.openregistry.backend.security.CaseAccessService;
 import com.openregistry.backend.storage.S3Properties;
 import java.util.Base64;
 import java.util.UUID;
@@ -37,7 +37,7 @@ public class InternalDocumentsController {
   private final S3Client s3;
   private final S3Properties props;
   private final DocumentRepository documents;
-  private final EngineClient engine;
+  private final CaseAccessService caseAccess;
 
   private final DocumentCategories categories;
 
@@ -45,13 +45,13 @@ public class InternalDocumentsController {
       S3Client s3,
       S3Properties props,
       DocumentRepository documents,
-      EngineClient engine,
+      CaseAccessService caseAccess,
       DocumentCategories categories) {
     this.categories = categories;
     this.s3 = s3;
     this.props = props;
     this.documents = documents;
-    this.engine = engine;
+    this.caseAccess = caseAccess;
   }
 
   @PostMapping("/move-pending")
@@ -110,17 +110,18 @@ public class InternalDocumentsController {
   /**
    * Whose staged upload this is, if it may be filed on the case: the case initiator's, or that of a
    * user who completed one of the case's tasks (a civil servant attaching a document in a review
-   * step). Null for any other prefix, an unknown case, or a malformed key.
+   * step), both from the case history record. Null for any other prefix, an unknown case, or a
+   * malformed key.
    */
   private String pendingKeyOwner(String pendingKey, String processInstanceId) {
-    String initiator = engine.getHistoricStartUserId(processInstanceId);
+    String initiator = caseAccess.starterOf(processInstanceId);
     if (initiator == null) {
       return null;
     }
     if (isPendingKeyOf(pendingKey, initiator)) {
       return initiator;
     }
-    for (String assignee : engine.completedTaskAssignees(processInstanceId)) {
+    for (String assignee : caseAccess.completedStepAssignees(processInstanceId)) {
       if (isPendingKeyOf(pendingKey, assignee)) {
         return assignee;
       }

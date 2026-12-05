@@ -44,8 +44,8 @@ The page makes two requests, one for the period and one for the period
 before it, and refreshes every 5 minutes.
 
 The design follows a "control room" dashboard mock-up, keeping only what the
-engine history can back. Left out on purpose: forecasts and z-score baselines
-(history is wiped on restart, so there is no baseline to trust), citizen
+backend's case history can back. Left out on purpose: forecasts and z-score
+baselines (the record holds too few cases yet to make a trustworthy baseline), citizen
 satisfaction, appeals, registry defects and SLA targets (no data source), and
 the MCP-vs-portal share (the engine cannot yet tell an MCP start from a web
 start; that needs a channel marker set server-side).
@@ -74,67 +74,71 @@ nav link and route when the token carries it (`canViewStatistics` in
 
 ```
 SPA /statistics ──GET /api/statistics?from&to&zone&service&task──▶ backend
-backend ──(as openregistry-business)──▶ /engine-rest history API ──▶ engine H2
+backend ──▶ case_history, case_history_step (its own database)
+backend ──(as openregistry-business)──▶ /engine-rest: latest definitions,
+                                         runtime /incident, BPMN XML of a failed definition
 ```
 
 - `StatisticsController` validates the filters and logs each request with
   them; `user_id` comes from the MDC, so Graylog records who looked.
-- `StatisticsService` reads, as the `openregistry-business` service account:
-  latest process definitions, top-level historic process instances started in
-  the range, historic activity instances started since the range start, and
-  open incidents.
+- `StatisticsService` reads the case history records started in the range
+  (filtered by service in the query, tombstones of deleted drafts left out)
+  and their steps. From the engine, as the `openregistry-business` service
+  account, it reads only the latest process definitions (for service names),
+  the open incidents from the runtime `/incident` when any case of the range is
+  still running, and the BPMN XML of a failed definition to name the failed
+  activity. It reads no engine history, so a period whose cases ended long ago
+  (the engine keeps history for a day) is complete.
 - `StatisticsAggregator` turns those rows into the report. It has no I/O and
-  its rules are tested in `StatisticsAggregatorTest`.
+  its rules are tested in `StatisticsAggregatorTest`; `StatisticsServiceTest`
+  runs it on the store.
 
 The service account, not the caller's token, reads the engine. That way the
 role alone decides access, even for a user with no engine grants of their own.
-The endpoint returns aggregates and the open-failure list only, never process
-variables. The failure list holds the business key and error text, which
-civil servants already see on the Incidents page; widening the role beyond
-PartB means those people see them too.
-
-No new container, database user or engine change was needed. The draft
-proposal (Grafana reading the history tables through a read-only database
-user) assumed PostgreSQL. The engine does run on Postgres now, but its
-database role is the engine's alone and the `db` network is internal, so
-the page keeps reading through the history API instead of a second
-database user.
+The endpoint returns aggregates and the open-failure list only, never case
+data. The failure list holds the case number and error text, which civil
+servants already see on the Incidents page; widening the role beyond PartB
+means those people see them too.
 
 ## Counting rules
 
-Every top-level case started in the range gets exactly one status, checked in
-this order:
+Every case started in the range gets exactly one status, from its case
+history record, checked in this order:
 
 | Status | Rule |
 |---|---|
-| Completed | `state = COMPLETED` |
-| Cancelled | `state = EXTERNALLY_TERMINATED` or `INTERNALLY_TERMINATED` |
-| Failed | still running and has an open incident |
+| Completed | status `completed` (the case reached an end event) |
+| Cancelled | status `cancelled` |
+| Failed | still running and an open runtime incident sits on the case's own instance |
 | In progress | still running, no open incident |
 
 - A case that failed, was retried and then completed counts as completed.
-- Call-activity sub-processes are not services of their own. Their tasks and
-  incidents count under the top-level case through `rootProcessInstanceId`.
-- An incident propagates a copy to every parent execution; the failure list
-  shows only the root cause.
-- "Tasks" are activities whose BPMN type ends in `Task` (user, service, send,
-  receive, business-rule, script, manual). A task id is
-  `<processDefinitionKey>:<activityId>` of the definition the task lives in.
+- Call-activity sub-processes are not services of their own. The engine
+  reports their steps under the top-level case, so they are already in its
+  record, and an incident in a sub-process leaves a copy on the case's own
+  instance.
+- The failure list shows each root-cause incident once per case, named by
+  the failed activity's name in the BPMN, else its id.
+- Tasks are the case's human steps only: user tasks and receive tasks (wait
+  states such as the payment). Service tasks, emails and PDF rendering are not
+  recorded, so they are not in the task filter. A task id is
+  `<serviceKey>:<taskKey>`, the case's service key even for a step of a
+  sub-process. Task time is step creation to completion.
 - The task filter keeps cases that reached at least one selected task. The
   task list itself is computed before that filter, so picking a task does not
   hide the others.
 
-Indicators beyond the status, all from activity rows, never from process
-variables:
+Indicators beyond the status, from the record and its steps, never from case
+data:
 
 | Indicator | Rule |
 |---|---|
-| Approved / rejected | A completed case is rejected when its top-level definition ended on an end event whose id contains `Rejected` (`EndEvent_Rejected`), otherwise approved. A sub-process's end event does not count. |
+| Approved / rejected | A completed case is rejected when the end event it reached (the record's outcome) has `reject` in its id, in any letter case (`EndEvent_Rejected`), otherwise approved. Only the case's own end event is recorded, so a sub-process's end does not count. |
 | Approval rate | approved ÷ (approved + rejected) |
-| Back-office task | A user task not assigned to the user who started the case (`startUserId`), including unclaimed ones. Applicant tasks are assigned to `${initiator}`. |
-| Without back office | completed cases that never had a back-office task, ÷ completed |
+| Back-office task | A user step not assigned to the user who started the case, including unclaimed ones. Applicant steps are assigned to `${initiator}`. Wait steps are neither. |
+| Without back office | completed cases that never had a back-office step, ÷ completed |
 | Returned for correction | cases in which the applicant did the same user task more than once, ÷ started |
-| Average lead time | mean `durationInMillis` of the completed cases |
+| Average lead time | mean start-to-end time of the completed cases |
 
 Vehicle registration and business registration have no rejected end event
 today, so their approval rate is always 100%. A spec that adds a rejection
@@ -142,20 +146,21 @@ path should name its end event `EndEvent_Rejected` to be counted.
 
 ## Limits
 
-- **Row caps.** One request reads at most 10,000 cases and 100,000 activity
-  rows; above that the page shows a warning and the numbers are incomplete.
-  Activities are bounded only by the range start, so a long range on a busy
-  engine reads every activity since then.
+- **Row caps.** One request reads at most 10,000 cases and 100,000 steps, and
+  10,000 open incidents; above the first two the page shows a warning and the
+  numbers are incomplete.
+- **Delivery lag.** A case appears once the engine's case events reach the
+  backend, usually within a second; while the backend is down, new cases are
+  missing until delivery catches up.
 - **Freshness.** Up to 5 minutes old, or press Refresh.
 
 ## Later: reporting views
 
-With PostgreSQL and real volume, aggregate in SQL instead of in the backend:
-a `reporting` schema with views over `act_hi_procinst`, `act_hi_actinst`,
-`act_hi_incident` and `act_re_procdef` that expose only the needed columns,
-and a read-only database role with `SELECT` on those views only,
-`default_transaction_read_only = on` and a `statement_timeout`. The endpoint,
-the role check and the page stay as they are; only `StatisticsService`
-changes. If Grafana is put on top of those views instead, the database role
-is the security boundary: any Grafana viewer can send arbitrary SQL to its
+With real volume, aggregate in SQL instead of in the backend: views over
+`case_history` and `case_history_step` in the backend's own database that
+expose only the needed columns, and a read-only database role with `SELECT`
+on those views only, `default_transaction_read_only = on` and a
+`statement_timeout`. The endpoint, the role check and the page stay as they
+are; only `StatisticsService` changes. If Grafana is put on top of those
+views instead, the database role is the security boundary: any Grafana viewer can send arbitrary SQL to its
 data source.

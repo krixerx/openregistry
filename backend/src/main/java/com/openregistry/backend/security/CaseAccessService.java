@@ -1,8 +1,11 @@
 package com.openregistry.backend.security;
 
+import com.openregistry.backend.casehistory.CaseHistory;
+import com.openregistry.backend.casehistory.CaseHistoryReader;
 import com.openregistry.backend.engine.EngineClient;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -10,46 +13,62 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Service;
 
 /**
- * Per-case authorization for the documents API.
+ * Per-case authorization for every case endpoint, from the backend's case history record.
  *
- * <p>Rule: {@code civil-servant} and {@code openregistry-admin} realm roles may access any case
- * that exists in the engine's history; everyone else only the cases they started, where "started"
- * is the engine's own record — {@code startUserId} on the historic process instance (works for
- * ended cases too). Unknown instance ids resolve to no access, which callers surface as 404 so
- * probing for case ids leaks nothing.
+ * <p>Rule: the {@code civil-servant} and {@code openregistry-admin} realm roles may access any case
+ * that exists; everyone else only the cases they started. A deleted draft exists for nobody.
+ * Unknown ids resolve to no access, which callers surface as 404 so probing leaks nothing.
  *
- * <p>This is deliberately a backend-side rule instead of forwarding the caller's Bearer to {@code
- * /engine-rest} and relying on a READ_INSTANCE check: that variant silently degrades to "any valid
- * token" if engine authorization is ever switched off, while this one is deterministic and unit
- * testable.
+ * <p>Only for an id the backend holds no record of yet (a case started a moment ago, before its
+ * first event arrived) does the rule ask the engine's runtime: the instance must be running and,
+ * for an applicant, its {@code initiator} variable must name the caller. It never reads engine
+ * history, so the answer is the same a day or a year after the case ended.
  */
 @Service
 public class CaseAccessService {
 
   /** Realm roles that may see any case (back-office reviewers + admins). */
-  private static final Set<String> REVIEWER_ROLES = Set.of("civil-servant", "openregistry-admin");
+  public static final Set<String> REVIEWER_ROLES = Set.of("civil-servant", "openregistry-admin");
 
+  /** Upper bound on the cases {@link #ownCaseIds} returns. */
+  public static final int MAX_OWN_CASES = 1000;
+
+  private static final String INITIATOR = "initiator";
+
+  private final CaseHistoryReader records;
   private final EngineClient engine;
 
-  public CaseAccessService(EngineClient engine) {
+  public CaseAccessService(CaseHistoryReader records, EngineClient engine) {
+    this.records = records;
     this.engine = engine;
   }
 
-  /** Whether the authenticated caller may access documents of this case. */
+  /** Whether the authenticated caller may access this case. */
   public boolean canAccessCase(String processInstanceId) {
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
     if (!(auth instanceof JwtAuthenticationToken jwt)) {
       return false;
     }
-    if (realmRoles(jwt).stream().anyMatch(REVIEWER_ROLES::contains)) {
-      return engine.historicProcessInstanceExists(processInstanceId);
-    }
-    String me = jwt.getToken().getClaimAsString("preferred_username");
-    if (me == null || me.isBlank()) {
+    boolean reviewer = realmRoles(jwt).stream().anyMatch(REVIEWER_ROLES::contains);
+    String me = username(jwt);
+    if (!reviewer && me == null) {
       return false;
     }
-    String starter = engine.getHistoricStartUserId(processInstanceId);
-    return me.equals(starter);
+    Optional<CaseHistory> record = records.find(processInstanceId);
+    if (record.isPresent()) {
+      if (record.get().isDeleted()) {
+        return false;
+      }
+      if (reviewer) {
+        return true;
+      }
+      if (record.get().getStartedBy() != null) {
+        return me.equals(record.get().getStartedBy());
+      }
+    }
+    return reviewer
+        ? engine.runningInstanceExists(processInstanceId)
+        : me.equals(engine.getStringVariable(processInstanceId, INITIATOR));
   }
 
   /**
@@ -57,18 +76,34 @@ public class CaseAccessService {
    * reviewers may read every case but act as the applicant on none.
    */
   public boolean isCaseStarter(String processInstanceId) {
-    Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-    if (!(auth instanceof JwtAuthenticationToken jwt)) {
-      return false;
-    }
-    String me = jwt.getToken().getClaimAsString("preferred_username");
-    return me != null
-        && !me.isBlank()
-        && me.equals(engine.getHistoricStartUserId(processInstanceId));
+    String me = callerUsername();
+    return me != null && me.equals(starterOf(processInstanceId));
   }
 
-  /** Upper bound on the cases {@link #ownCaseIds} reads from the engine's history. */
-  public static final int MAX_OWN_CASES = 1000;
+  /**
+   * Who started the case: the record's starter, or for a case without a record yet the running
+   * instance's {@code initiator}. {@code null} for a deleted draft or an unknown case.
+   */
+  public String starterOf(String processInstanceId) {
+    Optional<CaseHistory> record = records.find(processInstanceId);
+    if (record.isPresent()) {
+      if (record.get().isDeleted()) {
+        return null;
+      }
+      if (record.get().getStartedBy() != null) {
+        return record.get().getStartedBy();
+      }
+    }
+    return engine.getStringVariable(processInstanceId, INITIATOR);
+  }
+
+  /**
+   * Usernames that completed one of the case's user steps; a civil servant who acted on a case may
+   * have staged an upload for it.
+   */
+  public Set<String> completedStepAssignees(String processInstanceId) {
+    return records.completedUserStepAssignees(processInstanceId);
+  }
 
   /**
    * Ids of the cases the caller started, running or ended. Deliberately the starter rule for every
@@ -76,15 +111,23 @@ public class CaseAccessService {
    */
   public List<String> ownCaseIds() {
     String me = callerUsername();
-    return me == null ? List.of() : engine.instanceIdsStartedBy(me, MAX_OWN_CASES);
+    return me == null ? List.of() : records.idsStartedBy(me, MAX_OWN_CASES);
+  }
+
+  /** Whether the caller holds a reviewer realm role. */
+  public boolean isReviewer() {
+    Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+    return auth instanceof JwtAuthenticationToken jwt
+        && realmRoles(jwt).stream().anyMatch(REVIEWER_ROLES::contains);
   }
 
   /** The caller's Keycloak username, or {@code null} without a JWT that names one. */
   public String callerUsername() {
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-    if (!(auth instanceof JwtAuthenticationToken jwt)) {
-      return null;
-    }
+    return auth instanceof JwtAuthenticationToken jwt ? username(jwt) : null;
+  }
+
+  private static String username(JwtAuthenticationToken jwt) {
     String me = jwt.getToken().getClaimAsString("preferred_username");
     return me == null || me.isBlank() ? null : me;
   }

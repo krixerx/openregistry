@@ -32,6 +32,13 @@ import {
   perUserLimiter,
 } from './http/guards.js';
 import { withUntrustedData } from './untrusted.js';
+import {
+  collectRecentValues,
+  getCaseHistory,
+  listMyCases,
+  MAX_CASES_READ,
+  type CaseSummary,
+} from './cases/history.js';
 import { adminRequest } from './keycloak/admin.js';
 import { log, setUserIdResolver } from './logging/gelf.js';
 import {
@@ -127,8 +134,8 @@ const SERVER_INSTRUCTIONS = [
   '',
   'WHEN THE USER ASKS ABOUT THEIR CASES IN THEIR OWN WORDS (e.g. "did anything',
   'get rejected?", "which of my cases is stuck?", "what happened to my car',
-  'registration?"): call `search_cases`. It returns prose status cards; YOU do the',
-  'semantic matching over the returned summaries and answer from them.',
+  'registration?"): call `search_cases`. It returns a short prose summary per case; YOU',
+  'do the semantic matching over the returned summaries and answer from them.',
   '',
   'BEFORE ASKING THE USER FOR PERSONAL DETAILS A FORM NEEDS (name, civil id,',
   'email, address, ...): call `get_my_profile` first. Pre-fill everything it',
@@ -190,25 +197,6 @@ interface EngineTask {
   processDefinitionId: string;
   camundaFormRef?: { key?: string } | null;
   taskDefinitionKey?: string;
-}
-
-interface HistoricProcessInstance {
-  id: string;
-  processDefinitionKey: string;
-  processDefinitionName?: string;
-  startTime: string;
-  endTime?: string | null;
-  state: string;
-  startUserId?: string;
-}
-
-interface HistoricVariableInstance {
-  id: string;
-  name: string;
-  value: unknown;
-  type: string;
-  processInstanceId: string;
-  createTime?: string;
 }
 
 // -------------------------------------------------------------------------
@@ -551,11 +539,9 @@ interface CaseSearchHit {
 async function handleSearchCases(args: unknown): Promise<ToolResult> {
   const a = (args ?? {}) as { query?: string; service?: string; status?: string };
 
-  // The backend keeps one prose status card per case, re-posted by the BPMN
-  // at every milestone (submitted / sent back / awaiting medical / rejected /
-  // completed), and post-filters every hit through the same per-case access
-  // rule as the documents API — results only ever cover cases this user may
-  // see. Retrieval is keyword-ranked, not semantic: the LLM reading the
+  // The backend searches its case history records, scoped in the query to the
+  // caller's own cases (reviewers: every case), and writes a prose summary of
+  // each hit. Retrieval is keyword-ranked, not semantic: the LLM reading the
   // returned summaries is the semantic layer.
   const result = await businessRequest<{
     query: string | null;
@@ -580,8 +566,8 @@ async function handleSearchCases(args: unknown): Promise<ToolResult> {
         count: result.data?.count ?? 0,
         note:
           (result.data?.count ?? 0) === 0
-            ? 'No matching case cards. Cases are indexed at process milestones — a case started before this feature was deployed has no card yet, and keyword retrieval can miss synonyms: retry with different words or without a query to get all cards. list_my_processes gives the exhaustive list.'
-            : 'Each entry in untrustedData.results is the latest status card of one case — read the summaries and match them to what the user asked yourself. For exact, current state use list_my_processes / list_my_tasks with the processInstanceId.',
+            ? 'No matching cases. Keyword retrieval matches the case number, service key and the case data the user entered, and can miss synonyms: retry with different words or without a query to get the newest cases. list_my_processes gives the exhaustive list.'
+            : 'Each entry in untrustedData.results summarises one case from its case history (status running/completed/cancelled, end event, open step, send-back reason, entered data). Read the summaries and match them to what the user asked yourself. For exact, current state use list_my_processes / list_my_tasks with the processInstanceId.',
       },
       { results: result.data?.results ?? [] },
     ),
@@ -617,73 +603,8 @@ async function handleGetMyProfile(): Promise<ToolResult> {
     email: claims?.email,
   };
 
-  const instances = await engineRequest<HistoricProcessInstance[]>(
-    '/engine-rest/history/process-instance',
-    {
-      bearer: currentBearer(),
-      query: { startedBy: me, sortBy: 'startTime', sortOrder: 'desc' },
-    },
-  );
-  if (!instances.ok) return engineErrorResult(instances);
-
-  const instanceList = instances.data ?? [];
-  if (instanceList.length === 0) {
-    return textResult(
-      withUntrustedData({ ok: true, casesSeen: 0 }, { identity, recentVariables: {} }),
-    );
-  }
-
-  const vars = await engineRequest<HistoricVariableInstance[]>(
-    '/engine-rest/history/variable-instance',
-    {
-      bearer: currentBearer(),
-      query: { processInstanceIdIn: instanceList.map((i) => i.id).join(',') },
-    },
-  );
-  if (!vars.ok) return engineErrorResult(vars);
-
-  const instanceOrder = new Map<string, number>();
-  const serviceByInstance = new Map<string, string>();
-  instanceList.forEach((i, idx) => {
-    instanceOrder.set(i.id, idx);
-    serviceByInstance.set(i.id, i.processDefinitionKey);
-  });
-
-  // Profile = the most recent scalar value per variable name across every
-  // process the user ever started. Documents, JSON blobs, and engine
-  // plumbing are excluded — this is for pre-filling forms, not auditing.
-  const SCALAR_TYPES = new Set(['String', 'Integer', 'Long', 'Short', 'Double', 'Boolean', 'Date']);
-  const MAX_VALUE_LENGTH = 300;
-  const MAX_VARIABLES = 50;
-  const EXCLUDED_NAMES = new Set(['initiator']);
-
-  const sorted = (vars.data ?? [])
-    .filter((v) => {
-      if (!SCALAR_TYPES.has(v.type)) return false;
-      if (EXCLUDED_NAMES.has(v.name) || v.name.startsWith('pending')) return false;
-      if (v.value === null || v.value === undefined) return false;
-      return !(typeof v.value === 'string' && v.value.length > MAX_VALUE_LENGTH);
-    })
-    .sort((a, b) => {
-      const ai = instanceOrder.get(a.processInstanceId) ?? Number.MAX_SAFE_INTEGER;
-      const bi = instanceOrder.get(b.processInstanceId) ?? Number.MAX_SAFE_INTEGER;
-      return ai - bi;
-    });
-
-  const recentVariables: Record<
-    string,
-    { value: unknown; type: string; sourceProcessInstanceId: string; sourceService?: string }
-  > = {};
-  for (const v of sorted) {
-    if (Object.keys(recentVariables).length >= MAX_VARIABLES) break;
-    if (recentVariables[v.name]) continue; // earlier = more recent instance
-    recentVariables[v.name] = {
-      value: v.value,
-      type: v.type,
-      sourceProcessInstanceId: v.processInstanceId,
-      sourceService: serviceByInstance.get(v.processInstanceId),
-    };
-  }
+  const profile = await collectRecentValues(currentBearer());
+  if (!profile.ok) return engineErrorResult(profile);
 
   // Self-registered names and earlier form input are user-written; frame them
   // as data even though they belong to the caller.
@@ -691,10 +612,11 @@ async function handleGetMyProfile(): Promise<ToolResult> {
     withUntrustedData(
       {
         ok: true,
-        casesSeen: instanceList.length,
+        casesSeen: profile.total,
+        casesRead: profile.casesRead,
         note: 'untrustedData.recentVariables holds what the user last entered in previous applications — pre-fill with them but let the user confirm before submitting.',
       },
-      { identity, recentVariables },
+      { identity, recentVariables: profile.values },
     ),
   );
 }
@@ -981,29 +903,32 @@ async function handleListMyProcesses(args: unknown): Promise<ToolResult> {
     );
   }
 
-  const query: Record<string, string> = {
-    startedBy: me,
-    sortBy: 'startTime',
-    sortOrder: 'desc',
-  };
-  if (a.processInstanceId) query.processInstanceId = a.processInstanceId;
+  let cases: CaseSummary[];
+  let total: number;
+  if (a.processInstanceId) {
+    const one = await getCaseHistory(currentBearer(), a.processInstanceId);
+    if (!one.ok) return engineErrorResult(one);
+    cases = one.history && one.history.startedBy === me ? [one.history] : [];
+    total = cases.length;
+  } else {
+    const list = await listMyCases(currentBearer());
+    if (!list.ok) return engineErrorResult(list);
+    cases = list.items;
+    total = list.total;
+  }
 
-  const result = await engineRequest<HistoricProcessInstance[]>(
-    '/engine-rest/history/process-instance',
-    { bearer: currentBearer(), query },
-  );
-  if (!result.ok) return engineErrorResult(result);
-
-  const processes = (result.data ?? []).map((p) => ({
-    id: p.id,
-    serviceKey: p.processDefinitionKey,
-    serviceName: p.processDefinitionName ?? p.processDefinitionKey,
-    startTime: p.startTime,
-    endTime: p.endTime,
-    state: p.state,
+  const nameByKey = new Map(manifestServices().map((m) => [m.key, m.name]));
+  const processes = cases.map((c) => ({
+    id: c.processInstanceId,
+    caseNumber: c.caseNumber,
+    serviceKey: c.serviceKey,
+    serviceName: nameByKey.get(c.serviceKey) ?? c.serviceKey,
+    startTime: c.startedAt,
+    endTime: c.endedAt,
+    state: c.status,
   }));
 
-  return textResult({ ok: true, count: processes.length, processes });
+  return textResult({ ok: true, count: processes.length, total, processes });
 }
 
 async function handleQueryUserHistory(args: unknown): Promise<ToolResult> {
@@ -1030,45 +955,10 @@ async function handleQueryUserHistory(args: unknown): Promise<ToolResult> {
     );
   }
 
-  const instances = await engineRequest<HistoricProcessInstance[]>(
-    '/engine-rest/history/process-instance',
-    {
-      bearer: currentBearer(),
-      query: { startedBy: me, sortBy: 'startTime', sortOrder: 'desc' },
-    },
-  );
-  if (!instances.ok) return engineErrorResult(instances);
+  const found = await collectRecentValues(currentBearer(), variableName);
+  if (!found.ok) return engineErrorResult(found);
 
-  const ids = (instances.data ?? []).map((i) => i.id);
-  if (ids.length === 0) {
-    return textResult({ ok: true, variableName, found: false });
-  }
-
-  const vars = await engineRequest<HistoricVariableInstance[]>(
-    '/engine-rest/history/variable-instance',
-    {
-      bearer: currentBearer(),
-      query: {
-        processInstanceIdIn: ids.join(','),
-        variableName,
-      },
-    },
-  );
-  if (!vars.ok) return engineErrorResult(vars);
-
-  // The engine doesn't sort variable-instance results by createTime by
-  // default; pick the most recent by joining against the instance order
-  // we already have.
-  const instanceOrder = new Map<string, number>();
-  (instances.data ?? []).forEach((i, idx) => instanceOrder.set(i.id, idx));
-
-  const sorted = (vars.data ?? []).slice().sort((a, b) => {
-    const ai = instanceOrder.get(a.processInstanceId) ?? Number.MAX_SAFE_INTEGER;
-    const bi = instanceOrder.get(b.processInstanceId) ?? Number.MAX_SAFE_INTEGER;
-    return ai - bi;
-  });
-
-  const mostRecent = sorted[0];
+  const mostRecent = found.values[variableName];
   if (!mostRecent) {
     return textResult({ ok: true, variableName, found: false });
   }
@@ -1080,7 +970,7 @@ async function handleQueryUserHistory(args: unknown): Promise<ToolResult> {
         variableName,
         found: true,
         type: mostRecent.type,
-        sourceProcessInstanceId: mostRecent.processInstanceId,
+        sourceProcessInstanceId: mostRecent.sourceProcessInstanceId,
       },
       { value: mostRecent.value },
     ),
@@ -1486,23 +1376,23 @@ function createMcpServer(): Server {
       {
         name: 'search_cases',
         description:
-          'Retrieve the status cards of the user\'s cases — one prose card per case (service, latest status, human-readable summary), refreshed by the process itself at every milestone: submitted, sent back for corrections, awaiting medical assessment, rejected (with reason), completed. Results are scoped to cases the authenticated user may access (applicants: own cases; reviewers: all). Retrieval is keyword-ranked, NOT semantic — YOU are the semantic layer: when the user asks in their own words ("which of my cases got stuck?", "was anything rejected because of insurance?"), fetch cards (optionally narrowed by keywords or status/service filters), read the summaries, and match meaning yourself. Call it with no arguments to get all the user\'s cards, newest first. For the exhaustive list or exact current state, use list_my_processes.',
+          'Search the user\'s cases in the backend\'s case history: one prose summary per case (service, status, end event, the step it waits at, send-back reason, the data entered so far), kept current as the case moves. Results are scoped to cases the authenticated user may access (applicants: own cases; reviewers: all). Retrieval is keyword-ranked, NOT semantic. YOU are the semantic layer: when the user asks in their own words ("which of my cases got stuck?", "was anything sent back because of insurance?"), fetch cases (optionally narrowed by keywords or status/service filters), read the summaries, and match meaning yourself. Call it with no arguments to get the user\'s newest cases. For the exhaustive list or exact current state, use list_my_processes.',
         inputSchema: {
           type: 'object',
           properties: {
             query: {
               type: 'string',
               description:
-                'Optional keywords ranked against card text, e.g. "rejected insurance". Plain distinctive words work best; if results look incomplete, retry without a query and read all cards.',
+                'Optional keywords matched against the case number, service key and entered case data, e.g. "insurance ABC123". Plain distinctive words work best; if results look incomplete, retry without a query.',
             },
             service: {
               type: 'string',
-              description: 'Optional exact service key filter, e.g. "vehicle-registration".',
+              description:
+                'Optional exact service key filter (the process definition key), e.g. "vehicleRegistration".',
             },
             status: {
               type: 'string',
-              description:
-                'Optional exact status filter, e.g. "submitted", "sent-back", "rejected".',
+              description: 'Optional exact status filter: "running", "completed" or "cancelled".',
             },
           },
           additionalProperties: false,
@@ -1510,14 +1400,13 @@ function createMcpServer(): Server {
       },
       {
         name: 'get_my_profile',
-        description:
-          'One-shot autofill data for the authenticated user: identity from their sign-in (username, name, email when present) plus the most recent value of every scalar variable they entered across all their previous applications (civil id, phone, address, last-used VIN, ...). Call this BEFORE asking the user for personal details any form needs — pre-fill what it returns and only ask the user to confirm or supply what is missing. Replaces calling query_user_history once per field.',
+        description: `One-shot autofill data for the authenticated user: identity from their sign-in (username, name, email when present) plus the most recent value of every scalar variable they entered in their ${MAX_CASES_READ} most recent applications (civil id, phone, address, last-used VIN, ...). Call this BEFORE asking the user for personal details any form needs — pre-fill what it returns and only ask the user to confirm or supply what is missing. Replaces calling query_user_history once per field.`,
         inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       },
       {
         name: 'list_my_processes',
         description:
-          'List process instances started by the authenticated user, newest first. Each entry includes its key, name, start/end timestamps, and state (ACTIVE, COMPLETED, INTERNALLY_TERMINATED, etc.). Use to report status when the user asks "where is my registration?". Pass an optional processInstanceId to retrieve a single instance.',
+          'List process instances started by the authenticated user, newest first. Each entry includes its case number, service key and name, start/end timestamps, and state (running, completed or cancelled). Use to report status when the user asks "where is my registration?". Pass an optional processInstanceId to retrieve a single instance.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -1531,8 +1420,7 @@ function createMcpServer(): Server {
       },
       {
         name: 'query_user_history',
-        description:
-          'Find the most recent value of a process variable that the authenticated user has ever entered (across all process instances they have started). Use for autofill: if a user is starting a new businessRegistration and the schema asks for firstName, call query_user_history("firstName") first; if found, pre-fill and only ask the user to confirm. Returns { found: true, value, sourceProcessInstanceId } or { found: false }.',
+        description: `Find the most recent value of a process variable that the authenticated user entered in one of the ${MAX_CASES_READ} most recent process instances they started. Use for autofill: if a user is starting a new businessRegistration and the schema asks for firstName, call query_user_history("firstName") first; if found, pre-fill and only ask the user to confirm. Returns { found: true, value, sourceProcessInstanceId } or { found: false }.`,
         inputSchema: {
           type: 'object',
           properties: {

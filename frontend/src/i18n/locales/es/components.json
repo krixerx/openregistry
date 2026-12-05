@@ -20,18 +20,11 @@
     "paymentRequiredTitle": "Se requiere el pago de la tarifa estatal.",
     "paymentRequiredBody": "El trámite queda en espera hasta que se pague la tarifa.",
     "openPaymentPage": "Abrir la página de pago",
-    "fullHistory": "Historial completo",
-    "expectedNextSteps": "Próximos pasos previstos",
-    "onePossiblePath": "· un camino posible",
     "since": "desde {{time}}",
-    "waitingSince": "En espera desde {{time}}",
-    "completed": "Completado",
-    "completedBy": "Completado por {{assignee}}",
     "skipped": "Omitido",
     "upcoming": "próximo",
     "kind": {
       "human": "Realizado por una persona",
-      "system": "Automatizado por el sistema",
       "external": "En espera de una respuesta externa"
     },
     "repeat_one": "×{{count}}",

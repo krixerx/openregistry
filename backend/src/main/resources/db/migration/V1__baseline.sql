@@ -1,17 +1,9 @@
 -- Baseline of the backend's own tables, as Hibernate generated them from the
--- entities (CaseCard, Document, PaymentSession) for both PostgreSQL and H2.
--- Flyway owns the schema from here on; Hibernate only validates it
--- (spring.jpa.hibernate.ddl-auto=validate), so an entity change needs a new
--- V<n>__*.sql next to this file.
-
-create table case_cards (
-  process_instance_id varchar(255) not null,
-  service varchar(255) not null,
-  status varchar(255) not null,
-  summary varchar(4000) not null,
-  updated_at timestamp(6) with time zone not null,
-  primary key (process_instance_id)
-);
+-- entities (Document, PaymentSession, CaseHistory, CaseHistoryStep) for both
+-- PostgreSQL and H2. Flyway owns the schema; Hibernate only validates it
+-- (spring.jpa.hibernate.ddl-auto=validate). There is one baseline and no
+-- upgrade migrations: an entity change edits this file, and existing volumes
+-- are recreated (docker compose down -v).
 
 create table documents (
   id varchar(255) not null,
@@ -44,3 +36,50 @@ create table payment_sessions (
 );
 
 create index idx_payment_sessions_pi on payment_sessions (process_instance_id);
+
+-- One record per top-level case, filled from the engine's case events
+-- (casehistory). data is JSON held as text: H2 has no jsonb, and one column
+-- type keeps this file valid on both databases. A deleted draft stays as a
+-- row with status 'deleted' and no data, so late events cannot recreate it.
+create table case_history (
+  process_instance_id varchar(255) not null,
+  case_number varchar(255),
+  service_key varchar(255),
+  process_definition_id varchar(255),
+  started_by varchar(255),
+  case_language varchar(255),
+  status varchar(16) not null,
+  outcome varchar(255),
+  started_at timestamp(6) with time zone,
+  ended_at timestamp(6) with time zone,
+  data text,
+  last_seq bigint not null,
+  updated_at timestamp(6) with time zone not null,
+  primary key (process_instance_id)
+);
+
+create index idx_case_history_started_by on case_history (started_by, started_at desc);
+create index idx_case_history_service on case_history (service_key, started_at);
+
+create table case_history_step (
+  id varchar(36) not null,
+  process_instance_id varchar(255) not null,
+  position integer not null,
+  step_id varchar(255) not null,
+  kind varchar(16) not null,
+  task_key varchar(255),
+  name varchar(255),
+  form_ref varchar(255),
+  status varchar(16) not null,
+  assignee varchar(255),
+  candidate_group varchar(255),
+  created_at timestamp(6) with time zone not null,
+  assigned_at timestamp(6) with time zone,
+  ended_at timestamp(6) with time zone,
+  outcome varchar(255),
+  primary key (id),
+  constraint uq_case_history_step_step_id unique (step_id),
+  constraint uq_case_history_step_position unique (process_instance_id, position),
+  constraint fk_case_history_step_case foreign key (process_instance_id)
+    references case_history (process_instance_id)
+);

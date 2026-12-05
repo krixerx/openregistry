@@ -65,7 +65,9 @@ frontend/src/
 │   ├── keycloak.ts                — keycloak-js singleton + ensureFreshToken()
 │   └── AuthProvider.tsx           — login gate, useAuth() context (exposes role flags)
 ├── api/
-│   ├── camundaClient.ts           — typed /engine-rest client + interfaces (attaches Bearer JWT)
+│   ├── camundaClient.ts           — typed /engine-rest client (runtime only: definitions, tasks, incidents; attaches Bearer JWT)
+│   ├── caseHistoryApi.ts          — /api/cases and /api/review/cases client: the case history (summaries, steps, case data)
+│   ├── worklist.ts                — civil-servant worklist: review cases joined with the engine's open tasks and incidents
 │   ├── bpmn.ts                    — BPMN XML parsing: user tasks, activity names, flow graph + nextSteps()
 │   ├── documentsApi.ts            — /api/documents client (upload-url, attachments, mine, download-url)
 │   ├── paymentsApi.ts             — /api/public/payments client (pay page: status + checkout)
@@ -84,7 +86,7 @@ frontend/src/
 │   ├── ThemeToggle.tsx            — light/dark switch
 │   ├── LanguageSwitcher.tsx       — buttons for the catalog's languages
 │   ├── CaseDetailLayout.tsx       — shared case-detail chrome (header + sticky Documents sidebar)
-│   ├── ProcessTimeline.tsx        — "Case progress" card: milestone stepper + Full history + payment alert
+│   ├── ProcessTimeline.tsx        — "Case progress" card: milestone stepper + payment alert
 │   ├── DocumentsCard.tsx          — submitted/generated documents list with presigned downloads
 │   └── FileUpload.tsx             — drag-and-drop upload via /api/documents presigned PUT
 ├── pages/
@@ -120,23 +122,20 @@ above the form in `ProcessHistoryView`, below it in `TaskDetailView` — so
 applicants and civil servants see the same answer to "where is this case and
 how did it get here" without opening Cockpit:
 
-- a horizontal **milestone stepper** (user tasks, the DMN
-  auto-decision, wait states, end events; not the start event, which
-  completes when the applicant presses Start) built from
-  `listActivityInstances()`; completed steps show who/when, review steps get
-  an **Approved / Sent back** chip derived from the `decision` variable's
-  write history (`listVariableUpdates()`), the current wait pulses, and the
-  expected remainder is walked forward through the BPMN sequence-flow graph
-  (`parseFlowGraph()` + `nextSteps()` in `bpmn.ts` — one likely path,
-  branching gateways resolved non-default-first);
-- a collapsed **Full history** disclosure with every named activity,
-  including the service-task machinery (emails, PDF generation, storage),
-  consecutive repeats collapsed to one row with a ×N count;
-- in both, a **kind icon** for who does the step: a person (`UserRound`,
-  user tasks), the system (`Bot`, service, send, script and DMN tasks) or an
-  outside party the case waits for (`Hourglass`, receive tasks). In the
-  stepper the icon fills the dot and the dot's colour still shows the state;
-  events keep the check mark or step number;
+- a horizontal **milestone stepper** built from the case's steps in
+  `getCaseHistory()` (`GET /api/cases/{id}/history`): the human steps and wait
+  states the backend recorded, not every engine activity, and not the start
+  event. Completed steps show who and when, review steps get an
+  **Approved / Sent back** chip from the step's `outcome`, cancelled steps read
+  "Skipped", the open step pulses, and for a running case the expected
+  remainder is walked forward from the open step through the BPMN
+  sequence-flow graph (`parseFlowGraph()` + `nextSteps()` in `bpmn.ts` — one
+  likely path, branching gateways resolved non-default-first). The BPMN is read
+  only for that walk, and only while the case runs. Consecutive steps of the
+  same task (one wait per co-owner) collapse to one with a ×N count;
+- a **kind icon** for who does the step: a person (`UserRound`, user steps)
+  or an outside party the case waits for (`Hourglass`, wait steps). The icon
+  fills the dot and the dot's colour still shows the state;
 - a **payment-required alert** whenever the case is parked on
   `Task_WaitForPayment`; its button asks the backend for a pay link
   (`GET /api/cases/{id}/payment-link`, only for the user who started the
@@ -203,35 +202,35 @@ shows none.
 
 ### `MyProcessesPage` (`src/pages/MyProcessesPage.tsx`) — PartA
 
-- `listHistoricProcessInstancesByStarter(username)` returns every instance
-  the applicant started (active + finished, newest first), plus one batched
-  `listUnfinishedReceiveTasks()` call mapping each case to the receive task
-  it is parked on (if any).
-- For each active instance: `listTasksByInstance(id)` + `getHistoricVariable(id, 'sendBackReason')`
-  + the wait-state map decide the status. The applicant's own task is
-  detected by `assignee === username` (the BPMNs assign it to
+- `listMyCases()` (`GET /api/cases`, newest first, paged at 200 and followed
+  to the end) returns every case the applicant started, with its status, end
+  activity, open step and send-back reason. One `listTasks()` call supplies
+  the engine's own task id for the applicant's open task, so a case whose
+  record has not caught up with a just-completed task never links to it.
+- The status comes from the case summary. The applicant's own step is
+  detected by `openStep.assignee === username` (the BPMNs assign it to
   `${initiator}`), so the logic works for every service without hardcoded
   task ids:
 
   | Case state | `sendBackReason` | Status pill | Bucket |
   |---|---|---|---|
-  | task assigned to me | empty / absent | **Awaiting submission** | Needs your attention |
-  | task assigned to me | non-empty | **Sent back for corrections** | Needs your attention |
-  | parked on `Task_WaitForPayment` | — | **Payment required** (card opens `/pay/{token}` via the payment-link endpoint) | Needs your attention |
-  | parked on another receive task | — | **Waiting for signatures** (wait-state name in the meta line) | In progress |
-  | back-office task open | — | **Under review** | In progress |
-  | none (service task in flight) | — | **Processing** | In progress |
+  | open user step assigned to me | empty / absent | **Awaiting submission** | Needs your attention |
+  | open user step assigned to me | non-empty | **Sent back for corrections** | Needs your attention |
+  | open wait step `Task_WaitForPayment` | — | **Payment required** (card opens `/pay/{token}` via the payment-link endpoint) | Needs your attention |
+  | open wait step, any other | — | **Waiting for signatures** (step name in the meta line) | In progress |
+  | open user step of the back office | — | **Under review** | In progress |
+  | running, no open step | — | **Processing** | In progress |
 
 - **Drafts.** Opening a service starts the process instance at once, so an
   abandoned form would otherwise sit in the list for good. `GET
   /api/cases/drafts` names the applicant's cases with no completed task yet;
   their card reads "Draft, not submitted yet" and carries a **Delete**
   button with an inline confirmation. `DELETE /api/cases/{id}` removes the
-  case from the engine runtime and history, so it leaves the list entirely.
+  case from the engine and the backend's case history, so it leaves the list entirely.
   A sent-back case is never a draft, because its first task was completed
   once. If the drafts call fails the page renders without Delete buttons.
-- Finished instances are labelled **Approved** if `endActivityId === 'EndEvent_Approved'`,
-  otherwise **Ended**.
+- Finished cases are labelled **Approved** if completed with outcome `EndEvent_Approved`,
+  otherwise **Ended** (cancelled cases included).
 - Every row is clickable. When the applicant task is active, the row links to
   `/tasks/{taskId}` (editable form); a payment-required card fetches a pay
   link for the case and opens the public `/pay/{token}` page. Otherwise — finished OR in-flight
@@ -245,9 +244,9 @@ shows none.
   /api/documents/mine` returns every document of every case the caller
   started, running or ended, newest first, each with its
   `processInstanceId`. The backend picks the cases from the engine's
-  `startedBy` history for the token's user, never from an id the client
+  case history for the token's user, never from an id the client
   sends, and reviewers get only cases they started themselves.
-- Service names come from `listHistoricProcessInstancesByStarter` plus
+- Service names come from `listMyCases` plus
   `listProcessDefinitions`; if either fails the rows still render, just
   without the service name.
 - Filter chips: **Certificates and issued documents** (the `generated-*`
@@ -259,20 +258,20 @@ shows none.
 ### `TasksPage` (`src/pages/TasksPage.tsx`) — PartB
 
 Two-pane civil-servant worklist. Left: filterable case list. Right: the
-selected case's detail (active form, read-only history, or incident block —
+selected case's detail (active form, read-only case view, or incident block —
 whichever applies). A button in the list header collapses the list to a
 narrow rail (expand button, row count, vertical title) so the detail gets the
 full width; the open form keeps its state, and the choice is remembered in
 `localStorage` under `ereg-worklist-collapsed`.
 
-- `listWorklist()` (in `camundaClient.ts`) loads the worklist in one call:
-  joins `listRecentProcessInstances()` + `listIncidents()` +
-  `listUnfinishedReceiveTasks()` (one batched call — fills `waitingOn` for
-  cases parked on a receive task) + per-instance `firstName`/`lastName`
-  history vars + per-active-instance current task. Returns one
-  `WorklistRow` per case (denormalised, sorted by `startTime` desc). Rows
-  without an open user task show the wait-state name inline, e.g.
-  "⏳ Wait for state fee payment" — no Cockpit needed to see where a case
+- `listWorklist()` (in `worklist.ts`) loads the worklist: one page of
+  `GET /api/review/cases` (every case, newest first, `civil-servant` or
+  `openregistry-admin` only) joined with `listIncidents()` and `listTasks()`
+  from the engine runtime. The record supplies the service, case number,
+  applicant name, status and open step; the runtime supplies only the open
+  task's id for claiming and the incidents. Returns one `WorklistRow` per
+  case. Cases without an open user task show the wait step's name inline,
+  e.g. "⏳ Wait for state fee payment" — no Cockpit needed to see where a case
   is parked.
 - **Filters** (all multi-select, empty = show all):
   - **Service** — process definition key
@@ -283,26 +282,27 @@ full width; the open form keeps its state, and the choice is remembered in
   - **Show drafts** checkbox, off by default — drafts (active, no user task
     completed yet, so the applicant has not submitted the first form) are
     hidden from the list and its count; a draft with an open incident is
-    always shown. `listWorklist()` sets `isDraft` from
-    `GET /history/task/count?finished=true`, the same rule the backend's
-    `/api/cases/drafts` uses. Shown drafts carry a dashed "Draft" tag.
+    always shown. `listWorklist()` sets `isDraft` when the open step is the
+    case's first (`position` 0), since a send-back loop reopens the first task
+    as a later step; this matches the backend's rule for `/api/cases/drafts`. Shown drafts carry a dashed "Draft" tag.
   - **Show payments** checkbox, off by default — cases parked on the fee
     payment receive task (`awaitingPayment`, any activity id matching
     `wait…payment`, today `Task_WaitForPayment`) are hidden the same way, since the
     applicant pays and the back office has nothing to do; one with an open
     incident is always shown.
-- **Status** is computed in `statusFor()` from the instance state:
-  - active + ≥1 open incident → `incident` (row gets soft red wash)
-  - active + no incidents → `pending`
-  - ended at an end event whose id matches `/reject/i` → `rejected`
-  - ended at any other end event → `confirmed` (default-confirmed because
-    today's BPMNs have no terminal "rejected" end event — see the function's
-    own JSDoc for the reasoning)
+- **Status** is computed in `statusFor()` from the case summary:
+  - running + ≥1 open incident → `incident` (row gets soft red wash)
+  - running, open user step held by the starter with a send-back reason → `corrections`
+  - running otherwise → `pending`
+  - ended with an outcome (end activity id) matching `/reject/i` → `rejected`
+  - ended any other way → `confirmed` (default-confirmed because today's
+    services have no terminal "rejected" end event, and a cancelled case also
+    reads as confirmed; see the function's JSDoc)
 - Selection lives in `?case=<processInstanceId>`. Right pane renders one of:
   - `IncidentBlock` if the selected row has open incidents (Retry buttons
     call `setJobRetries(incident.configuration, 1)`)
   - `TaskDetailView` if the row has an active user task (editable form)
-  - `ProcessHistoryView` otherwise (read-only form populated from history)
+  - `ProcessHistoryView` otherwise (read-only form populated from the case data)
 - After a successful `completeTask`, `clearCase()` + `load()` refresh the
   list. `cache: 'no-store'` on every `/engine-rest` fetch keeps the post-
   complete refetch from serving the browser's stale cached response.
@@ -356,12 +356,12 @@ wrapper around it.
 `ProcessHistoryView` is the reusable read-only view. `CompletedProcessPage`
 is a thin route wrapper.
 
-- Works for both ended and in-flight instances. Loads
-  `getHistoricProcessInstance`, `listHistoricTasks`, `listHistoricVariables`,
-  and `getProcessDefinitionXml` in parallel.
-- Renders the LAST completed user task's form with `readOnly` set, populated
-  from historic variables — that's the most recent snapshot of the case from
-  the user's perspective.
+- Works for ended, cancelled and in-flight cases. Loads `getCaseHistory`
+  (`GET /api/cases/{id}/history`), then `getProcessDefinitionXml` for the
+  service and end-event names.
+- Renders the LAST completed user step's form with `readOnly` set, populated
+  from the case data the record holds — that's the most recent snapshot of the
+  case from the user's perspective.
 - Header line adapts: `Submitted {date} · Currently with {step}` for in-flight,
   `Completed {date} · {outcome}` for ended.
 - Same `topSlot` pattern as `TaskDetailView`.
@@ -546,7 +546,7 @@ same form from the engine:
   `/engine-rest/task/{id}/deployed-form`, which the engine serves only to a
   caller with a grant on the task.
 - **Finished or parked case:** `ProcessHistoryView` loads
-  `/api/cases/{id}/last-form`, the form of the case's last completed task from
+  `/api/cases/{id}/last-form`, the form of the case's last completed step from
   the case's own process version (applicants cannot read deployments).
 
 `form-renderer/schema/camundaForm.ts` reads the `.form` into the form model v1 and
@@ -619,18 +619,17 @@ translated sentence and logs the detail.
 Thin typed wrapper around `fetch`. All calls go through `request<T>(path, init)`.
 
 Exported types: `ProcessDefinition`, `CamundaTask`, `CamundaVariable`,
-`CamundaVariables`, `CamundaVariableType`, `Incident`,
-`HistoricProcessInstance`, `HistoricTask`, `HistoricVariableInstance`,
-`WorklistRow`.
+`CamundaVariables`, `CamundaVariableType`, `Incident`.
 
 Exported functions: `listProcessDefinitions`, `getProcessDefinitionXml`,
 `startProcess`, `listTasks`, `listTasksByInstance`, `getTask`,
 `getTaskVariables`, `completeTask`, `listIncidents`,
-`countActiveProcessInstances`, `setJobRetries`,
-`listFinishedProcessInstances`, `listHistoricProcessInstancesByStarter`,
-`getHistoricProcessInstance`, `listHistoricTasks`,
-`listHistoricTasksByDefinition`, `listHistoricVariables`,
-`getHistoricVariable`, `listRecentProcessInstances`, `listWorklist`.
+`countActiveProcessInstances`, `setJobRetries`, `setTaskAssignee`,
+`serviceNameFor`.
+
+The SPA never reads the engine's history. Cases come from the backend through
+`caseHistoryApi.ts` (below), and a test (`src/noEngineHistory.test.ts`) fails
+when a non-test source file contains an engine history path.
 
 Conventions:
 
@@ -641,6 +640,16 @@ Conventions:
   Cache-Control: no-store, and the civil-servant worklist refetches
   immediately after a task completes; without this, the browser would serve
   the just-completed task as still pending until a full page reload.
+
+### `caseHistoryApi.ts`
+
+Typed client for the backend's case history (all JWT, same-origin `/api`).
+Types: `CaseSummary`, `CaseStep`, `CaseHistory`, `CasePage`. Functions:
+`listMyCases` (`GET /api/cases`, all pages), `countMyCases`
+(`GET /api/cases/count`, the nav badge in `App.tsx`), `listReviewCases`
+(`GET /api/review/cases`, for `worklist.ts`) and `getCaseHistory`
+(`GET /api/cases/{id}/history`, for `ProcessHistoryView` and
+`ProcessTimeline`). Failures throw a `CaseHistoryError` (an `ApiError`).
 
 ### `bpmn.ts`
 
@@ -725,24 +734,14 @@ All under `/engine-rest` (standard CIB seven / Camunda 7 REST API):
 | `GET  /process-definition/key/{key}/xml` | `getProcessDefinitionXml` → IncidentsPage, ProcessHistoryView |
 | `POST /process-definition/key/{key}/start` | `startProcess` → ServicesPage |
 | `GET  /process-instance/count?…&active=true` | `countActiveProcessInstances` → TasksPage |
-| `GET  /task?sortBy=…` | `listTasks` → TasksPage |
-| `GET  /task?processInstanceId={id}` | `listTasksByInstance` → ServicesPage, MyProcessesPage |
+| `GET  /task?sortBy=…` | `listTasks` → `listWorklist` (TasksPage), MyProcessesPage |
+| `GET  /task?processInstanceId={id}` | `listTasksByInstance` → ServicesPage |
 | `GET  /task/{id}` | `getTask` → TaskDetailPage |
 | `GET  /task/{id}/form-variables` | `getTaskVariables` → TaskDetailPage |
 | `POST /task/{id}/complete` | `completeTask` → TaskDetailPage |
-| `GET  /incident?…` | `listIncidents` → IncidentsPage, TasksPage |
+| `GET  /incident?…` | `listIncidents` → IncidentsPage, TasksPage (via `listWorklist`) |
+| `POST /task/{id}/assignee` | `setTaskAssignee` → TaskDetailView |
 | `PUT  /job/{id}/retries` | `setJobRetries` → IncidentsPage, TasksPage |
-| `GET  /history/process-instance?startedBy={user}` | `listHistoricProcessInstancesByStarter` → MyProcessesPage |
-| `GET  /history/process-instance?sortBy=startTime&sortOrder=desc` | `listRecentProcessInstances` → TasksPage (via `listWorklist`) |
-| `GET  /history/process-instance/{id}` | `getHistoricProcessInstance` → ProcessHistoryView |
-| `GET  /history/process-instance?…&finished=true` | `listFinishedProcessInstances` → (reserved) |
-| `GET  /history/task?processInstanceId={id}` | `listHistoricTasks` → ProcessHistoryView |
-| `GET  /history/task?processDefinitionId=…&taskDefinitionKey=…` | `listHistoricTasksByDefinition` → (reserved; old tree view used it) |
-| `GET  /history/variable-instance?processInstanceId={id}` | `listHistoricVariables` → ProcessHistoryView |
-| `GET  /history/variable-instance?…&variableName=…` | `getHistoricVariable` → MyProcessesPage, TasksPage (via `listWorklist`) |
-| `GET  /history/activity-instance?processInstanceId={id}` | `listActivityInstances` → ProcessTimeline (case-progress stepper) |
-| `GET  /history/activity-instance?unfinished=true&activityType=receiveTask` | `listUnfinishedReceiveTasks` → MyProcessesPage, TasksPage (wait-state labels, one batched call) |
-| `GET  /history/detail?…&variableUpdates=true&variableName=…` | `listVariableUpdates` → ProcessTimeline (Approved / Sent back chips per review pass) |
 
 If you add an endpoint, add it both as a function in `camundaClient.ts` (with
 JSDoc) and as a row in this table.

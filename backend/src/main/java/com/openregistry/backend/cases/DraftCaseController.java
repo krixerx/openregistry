@@ -1,5 +1,7 @@
 package com.openregistry.backend.cases;
 
+import com.openregistry.backend.casehistory.CaseDrafts;
+import com.openregistry.backend.casehistory.CaseHistoryReader;
 import com.openregistry.backend.engine.EngineClient;
 import com.openregistry.backend.security.CaseAccessService;
 import java.util.List;
@@ -12,15 +14,17 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.client.HttpClientErrorException;
 
 /**
  * Lets an applicant throw away a case they opened but never submitted. Opening a service starts the
  * process instance right away, so without this every abandoned form stays in "My cases" for good.
  *
- * <p>A case is a draft while it is active and none of its user tasks has been completed. Only the
- * user who started it may delete it; reviewers read every case but act as the applicant on none.
- * Applicants hold no DELETE grant in the engine, so the delete runs here with the service account
- * after these checks. Non-owners and unknown ids get the same 404, a submitted case gets 409.
+ * <p>A case is a draft while its case history record is running and none of its user steps is
+ * completed. Only the user who started it may delete it; reviewers read every case but act as the
+ * applicant on none. Applicants hold no DELETE grant in the engine, so the delete runs here with
+ * the service account after these checks. Non-owners and unknown ids get the same 404, a submitted
+ * case gets 409.
  */
 @RestController
 @RequestMapping("/api/cases")
@@ -29,10 +33,18 @@ public class DraftCaseController {
   private static final Logger log = LoggerFactory.getLogger(DraftCaseController.class);
 
   private final CaseAccessService caseAccess;
+  private final CaseHistoryReader records;
+  private final CaseDrafts drafts;
   private final EngineClient engine;
 
-  public DraftCaseController(CaseAccessService caseAccess, EngineClient engine) {
+  public DraftCaseController(
+      CaseAccessService caseAccess,
+      CaseHistoryReader records,
+      CaseDrafts drafts,
+      EngineClient engine) {
     this.caseAccess = caseAccess;
+    this.records = records;
+    this.drafts = drafts;
     this.engine = engine;
   }
 
@@ -42,27 +54,36 @@ public class DraftCaseController {
     if (me == null) {
       return ResponseEntity.ok(new DraftsResponse(List.of()));
     }
-    List<String> ids =
-        engine.unfinishedInstanceIdsStartedBy(me).stream()
-            .filter(id -> engine.finishedTaskCount(id) == 0)
-            .toList();
-    return ResponseEntity.ok(new DraftsResponse(ids));
+    return ResponseEntity.ok(new DraftsResponse(records.draftIdsStartedBy(me)));
   }
 
   @DeleteMapping("/{processInstanceId}")
   public ResponseEntity<?> delete(@PathVariable String processInstanceId) {
-    if (!caseAccess.isCaseStarter(processInstanceId)
-        || engine.findActiveById(processInstanceId) == null) {
-      return ResponseEntity.status(HttpStatus.NOT_FOUND)
-          .body(new ErrorResponse("not_found", "No such case."));
+    String me = caseAccess.callerUsername();
+    CaseDrafts.Outcome outcome;
+    try {
+      outcome =
+          drafts.delete(
+              processInstanceId, me, () -> engine.deleteProcessInstance(processInstanceId));
+    } catch (HttpClientErrorException.NotFound e) {
+      outcome = CaseDrafts.Outcome.NOT_FOUND;
     }
-    if (engine.finishedTaskCount(processInstanceId) > 0) {
-      return ResponseEntity.status(HttpStatus.CONFLICT)
-          .body(new ErrorResponse("not_a_draft", "The case has been submitted already."));
-    }
-    engine.deleteProcessInstance(processInstanceId);
-    log.info("Deleted draft case {}.", processInstanceId);
-    return ResponseEntity.noContent().build();
+    return switch (outcome) {
+      case DELETED -> {
+        log.info("Deleted draft case {}.", processInstanceId);
+        yield ResponseEntity.noContent().build();
+      }
+      case NOT_A_DRAFT -> {
+        log.warn("Refused to delete case {} as a draft: it was submitted.", processInstanceId);
+        yield ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(new ErrorResponse("not_a_draft", "The case has been submitted already."));
+      }
+      case NOT_FOUND -> {
+        log.warn("Refused to delete case {} for {}: no such draft.", processInstanceId, me);
+        yield ResponseEntity.status(HttpStatus.NOT_FOUND)
+            .body(new ErrorResponse("not_found", "No such case."));
+      }
+    };
   }
 
   public record DraftsResponse(List<String> processInstanceIds) {}

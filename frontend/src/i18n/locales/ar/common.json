@@ -61,7 +61,8 @@
     "incident": "عطل",
     "paymentRequired": "السداد مطلوب",
     "sentBack": "أُعيد للتصحيح",
-    "corrections": "تصحيحات"
+    "corrections": "تصحيحات",
+    "cancelled": "ملغى"
   },
   "feedback": {
     "loading": "جارٍ التحميل…",

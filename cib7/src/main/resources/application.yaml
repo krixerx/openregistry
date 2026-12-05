@@ -128,6 +128,16 @@ app:
     # Sent as X-Internal-Token on calls to ${backendBaseUrl}/api/internal/;
     # must equal the backend's INTERNAL_TASK_TOKEN.
     internal-token: ${INTERNAL_TASK_TOKEN:internal-task-token-change-me}
+  # Case events (docs/cib7.md, "Case events"): the outbox dispatcher posts them to
+  # ${backendBaseUrl}/api/internal/case-history/events, one thread, a round per
+  # interval plus one after each commit, per-case back-off up to max-backoff.
+  case-history:
+    dispatch:
+      enabled: ${CASE_HISTORY_DISPATCH_ENABLED:true}
+      interval: PT1S
+      initial-backoff: PT1S
+      max-backoff: PT1M
+      batch-size: 100
   # Capability links in emails (co-owner confirmation, founder signature,
   # payment). CapabilityLinks (bean `links`) signs them with this key; the
   # backend verifies them with the same LINK_SIGNING_SECRET. The default is a

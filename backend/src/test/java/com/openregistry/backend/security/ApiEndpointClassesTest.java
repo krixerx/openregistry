@@ -32,9 +32,10 @@ class ApiEndpointClassesTest {
 
   static final String TOKEN = "test-internal-token";
 
-  private static final String CARD =
-      "{\"processInstanceId\":\"pi-1\",\"service\":\"s\",\"status\":\"submitted\","
-          + "\"summary\":\"x\"}";
+  private static final String BATCH =
+      "{\"processInstanceId\":\"pi-endpoint-classes\",\"events\":[{\"eventId\":\"e1\","
+          + "\"seq\":1,\"occurredAt\":\"2026-12-05T10:00:00Z\",\"type\":\"case-started\","
+          + "\"serviceKey\":\"s\",\"processDefinitionId\":\"s:1:d\",\"startedBy\":\"bart\"}]}";
 
   @Autowired MockMvc mvc;
   @MockitoBean S3Client s3Client;
@@ -44,7 +45,9 @@ class ApiEndpointClassesTest {
   @Test
   void internalEndpointWithoutTokenIs401() throws Exception {
     mvc.perform(
-            post("/api/internal/cases/index").contentType(MediaType.APPLICATION_JSON).content(CARD))
+            post("/api/internal/case-history/events")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(BATCH))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("invalid_internal_token"));
   }
@@ -70,9 +73,9 @@ class ApiEndpointClassesTest {
   @Test
   void internalEndpointWithWrongTokenIs401() throws Exception {
     mvc.perform(
-            post("/api/internal/cases/index")
+            post("/api/internal/case-history/events")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(CARD)
+                .content(BATCH)
                 .header("X-Internal-Token", "not-" + TOKEN))
         .andExpect(status().isUnauthorized());
   }
@@ -81,9 +84,9 @@ class ApiEndpointClassesTest {
   void internalEndpointIgnoresAUserJwt() throws Exception {
     // A logged-in user is not the engine: a valid Bearer does not open /api/internal/**.
     mvc.perform(
-            post("/api/internal/cases/index")
+            post("/api/internal/case-history/events")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(CARD)
+                .content(BATCH)
                 .with(jwt().jwt(j -> j.claim("preferred_username", "bart"))))
         .andExpect(status().isUnauthorized());
   }
@@ -91,12 +94,12 @@ class ApiEndpointClassesTest {
   @Test
   void internalEndpointWithTheTokenIsServed() throws Exception {
     mvc.perform(
-            post("/api/internal/cases/index")
+            post("/api/internal/case-history/events")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(CARD)
+                .content(BATCH)
                 .header("X-Internal-Token", TOKEN))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.indexed").value(true));
+        .andExpect(jsonPath("$.accepted").value(1));
   }
 
   @Test
@@ -123,7 +126,7 @@ class ApiEndpointClassesTest {
 
   @Test
   void reviewerGets404ForANonExistentCase() throws Exception {
-    when(engine.historicProcessInstanceExists("pi-missing")).thenReturn(false);
+    when(engine.runningInstanceExists("pi-missing")).thenReturn(false);
 
     mvc.perform(
             get("/api/documents/{pi}", "pi-missing")

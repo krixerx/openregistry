@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A case for the case history tests: an applicant step, a review whose
+     decision "boom" fails the completion, a receive task, a called
+     sub-process with its own user task, and an end event. -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  id="Definitions_CaseHistoryTest"
+                  targetNamespace="http://openregistry.engine/test">
+  <bpmn:message id="Message_Go" name="CaseHistoryTestGo" />
+  <bpmn:process id="caseHistoryTest" name="Case history test" isExecutable="true"
+                camunda:historyTimeToLive="P1D">
+    <bpmn:startEvent id="Start" camunda:initiator="initiator" />
+    <bpmn:sequenceFlow id="F1" sourceRef="Start" targetRef="Task_Submit" />
+    <bpmn:userTask id="Task_Submit" name="Submit details" camunda:assignee="${initiator}"
+                   camunda:formRef="submit-form" camunda:formRefBinding="deployment" />
+    <bpmn:sequenceFlow id="F2" sourceRef="Task_Submit" targetRef="Task_Review" />
+    <bpmn:userTask id="Task_Review" name="Review" camunda:candidateGroups="civil-servant"
+                   camunda:formRef="review-form" camunda:formRefBinding="deployment" />
+    <bpmn:sequenceFlow id="F3" sourceRef="Task_Review" targetRef="Gateway_Decision" />
+    <bpmn:exclusiveGateway id="Gateway_Decision" default="F_Ok" />
+    <bpmn:sequenceFlow id="F_Ok" sourceRef="Gateway_Decision" targetRef="Task_Wait" />
+    <bpmn:sequenceFlow id="F_Boom" sourceRef="Gateway_Decision" targetRef="Task_Fail">
+      <bpmn:conditionExpression>${decision == 'boom'}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:serviceTask id="Task_Fail" name="Fail" camunda:expression="${noSuchBean.call()}" />
+    <bpmn:sequenceFlow id="F_FailEnd" sourceRef="Task_Fail" targetRef="EndEvent_Failed" />
+    <bpmn:endEvent id="EndEvent_Failed" />
+    <bpmn:receiveTask id="Task_Wait" name="Wait for go" messageRef="Message_Go" />
+    <bpmn:sequenceFlow id="F4" sourceRef="Task_Wait" targetRef="Call_Sub" />
+    <bpmn:callActivity id="Call_Sub" name="Sub" calledElement="caseHistorySubTest" />
+    <bpmn:sequenceFlow id="F5" sourceRef="Call_Sub" targetRef="EndEvent_Done" />
+    <bpmn:endEvent id="EndEvent_Done" name="Done" />
+  </bpmn:process>
+  <bpmn:process id="caseHistorySubTest" name="Case history sub-process" isExecutable="true"
+                camunda:historyTimeToLive="P1D">
+    <bpmn:startEvent id="SubStart" />
+    <bpmn:sequenceFlow id="S1" sourceRef="SubStart" targetRef="Task_SubStep" />
+    <bpmn:userTask id="Task_SubStep" name="Sub step" camunda:candidateGroups="civil-servant" />
+    <bpmn:sequenceFlow id="S2" sourceRef="Task_SubStep" targetRef="SubEnd" />
+    <bpmn:endEvent id="SubEnd" />
+  </bpmn:process>
+</bpmn:definitions>

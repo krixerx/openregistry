@@ -14,7 +14,8 @@ import {
   X,
 } from 'lucide-react';
 import type { TFunction } from 'i18next';
-import { listWorklist, setJobRetries, type Incident, type WorklistRow } from '../api/camundaClient';
+import { setJobRetries, type Incident } from '../api/camundaClient';
+import { listWorklist, type WorklistRow } from '../api/worklist';
 import { useAuth } from '../auth/AuthProvider';
 import { formatDate, formatDateTime, formatNumber } from '../i18n/format';
 import { translateBackendName } from '../i18n/backendNames';

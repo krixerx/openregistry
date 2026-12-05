@@ -9,11 +9,8 @@ import {
   listMyDocuments,
   type CaseDocumentEntry,
 } from '../api/documentsApi';
-import {
-  listHistoricProcessInstancesByStarter,
-  listProcessDefinitions,
-} from '../api/camundaClient';
-import { useAuth } from '../auth/AuthProvider';
+import { listProcessDefinitions, serviceNameFor } from '../api/camundaClient';
+import { listMyCases } from '../api/caseHistoryApi';
 import { translateBackendName } from '../i18n/backendNames';
 import { formatDate } from '../i18n/format';
 import { failureText, type Failure } from '../i18n/errorText';
@@ -42,13 +39,12 @@ function matchesFilter(doc: CaseDocumentEntry, filter: Filter): boolean {
 interface FileRow {
   doc: CaseDocumentEntry;
   categoryText: string;
-  /** Service the case belongs to; null when the case is no longer in history. */
+  /** Service the case belongs to; null when the case is not in the case history. */
   serviceName: string | null;
 }
 
 export default function MyFilesPage() {
   const { t } = useTranslation('my-files');
-  const { username } = useAuth();
   const [rows, setRows] = useState<FileRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -62,18 +58,17 @@ export default function MyFilesPage() {
     setLoading(true);
     setFailure(null);
     try {
-      const [docs, instances, defs] = await Promise.all([
+      const [docs, cases, defs] = await Promise.all([
         listMyDocuments(),
         // Service names are a label only; the list works without them.
-        listHistoricProcessInstancesByStarter(username).catch(() => []),
+        listMyCases().catch(() => []),
         listProcessDefinitions().catch(() => []),
       ]);
-      const defById = new Map(defs.map((d) => [d.id, d]));
       const serviceByCase = new Map(
-        instances.map((pi) => {
-          const def = defById.get(pi.processDefinitionId);
-          return [pi.id, def?.name ?? def?.key ?? pi.processDefinitionKey];
-        }),
+        cases.map((c) => [
+          c.processInstanceId,
+          serviceNameFor(defs, c.processDefinitionId, c.serviceKey),
+        ]),
       );
       setRows(
         docs.map((doc) => {
@@ -90,7 +85,7 @@ export default function MyFilesPage() {
     } finally {
       setLoading(false);
     }
-  }, [username, t]);
+  }, [t]);
 
   useEffect(() => {
     load();

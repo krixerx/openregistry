@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { WorklistRow } from '../api/camundaClient';
+import type { WorklistRow } from '../api/worklist';
 
 type CaseIdentity = Pick<WorklistRow, 'processInstanceId' | 'businessKey'>;
 

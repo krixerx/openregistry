@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { TFunction } from 'i18next';
-import type { WorklistRow } from '../api/camundaClient';
+import type { WorklistRow } from '../api/worklist';
 import {
   caseReference,
   caseSettled,

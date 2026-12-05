@@ -10,7 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.openregistry.backend.engine.EngineClient;
+import com.openregistry.backend.security.CaseAccessService;
 import com.openregistry.backend.storage.S3Properties;
 import java.util.Base64;
 import java.util.Set;
@@ -60,12 +60,12 @@ class InternalDocumentsControllerWebTest {
   @Autowired MockMvc mvc;
   @MockitoBean S3Client s3;
   @MockitoBean DocumentRepository documents;
-  @MockitoBean EngineClient engine;
+  @MockitoBean CaseAccessService caseAccess;
 
   @BeforeEach
   void stubCollaborators() {
     when(documents.save(any(Document.class))).thenAnswer(inv -> inv.getArgument(0));
-    when(engine.getHistoricStartUserId(PI)).thenReturn(INITIATOR);
+    when(caseAccess.starterOf(PI)).thenReturn(INITIATOR);
   }
 
   private void givenObjectExists() {
@@ -144,7 +144,7 @@ class InternalDocumentsControllerWebTest {
   @Test
   void movePendingOnAnUnknownCaseIsRefused() throws Exception {
     givenObjectExists();
-    when(engine.getHistoricStartUserId(PI)).thenReturn(null);
+    when(caseAccess.starterOf(PI)).thenReturn(null);
 
     mvc.perform(
             post("/api/internal/documents/move-pending")
@@ -201,7 +201,7 @@ class InternalDocumentsControllerWebTest {
   @Test
   void movePendingAcceptsTheUploadOfAUserWhoCompletedATaskOfTheCase() throws Exception {
     givenObjectExists();
-    when(engine.completedTaskAssignees(PI)).thenReturn(Set.of("homer"));
+    when(caseAccess.completedStepAssignees(PI)).thenReturn(Set.of("homer"));
 
     mvc.perform(
             post("/api/internal/documents/move-pending")
@@ -217,7 +217,7 @@ class InternalDocumentsControllerWebTest {
   @Test
   void movePendingRefusesTheUploadOfAUserWhoNeverActedOnTheCase() throws Exception {
     givenObjectExists();
-    when(engine.completedTaskAssignees(PI)).thenReturn(Set.of("homer"));
+    when(caseAccess.completedStepAssignees(PI)).thenReturn(Set.of("homer"));
 
     mvc.perform(
             post("/api/internal/documents/move-pending")

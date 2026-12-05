@@ -1,0 +1,565 @@
+package com.openregistry.backend.casehistory;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.openregistry.backend.casehistory.CaseEventBatch.CaseEvent;
+import com.openregistry.backend.casehistory.CaseHistoryIngest.Applied;
+import com.openregistry.backend.casehistory.CaseHistoryIngest.Gap;
+import com.openregistry.backend.engine.EngineClient;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionTemplate;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/** The apply rules of the case event ingest, against the real schema on H2. */
+@SpringBootTest
+class CaseHistoryIngestTest {
+
+  private static final Instant T0 = Instant.parse("2026-12-05T10:00:00Z");
+
+  @Autowired CaseHistoryIngest ingest;
+  @Autowired CaseHistoryRepository cases;
+  @Autowired CaseHistoryStepRepository steps;
+  @Autowired ObjectMapper json;
+  @Autowired TransactionTemplate transactions;
+  @MockitoBean S3Client s3Client;
+  @MockitoBean S3Presigner s3Presigner;
+  @MockitoBean EngineClient engine;
+
+  private String pi;
+
+  @BeforeEach
+  void newCase() {
+    pi = "pi-" + UUID.randomUUID();
+  }
+
+  @Test
+  void caseStartedCreatesARunningRecord() {
+    Applied result = (Applied) ingest.apply(batch(started(1)));
+
+    assertThat(result).isEqualTo(new Applied(1, 1));
+    CaseHistory record = cases.findById(pi).orElseThrow();
+    assertThat(record.getServiceKey()).isEqualTo("vehicleRegistration");
+    assertThat(record.getProcessDefinitionId()).isEqualTo("vehicleRegistration:3:abc");
+    assertThat(record.getStartedBy()).isEqualTo("bart");
+    assertThat(record.getStartedAt()).isEqualTo(T0);
+    assertThat(record.getStatus()).isEqualTo(CaseHistory.RUNNING);
+    assertThat(record.getEndedAt()).isNull();
+    assertThat(record.getData()).isEqualTo("{}");
+    assertThat(record.getLastSeq()).isEqualTo(1);
+  }
+
+  @Test
+  void dataChangedMergesIntoDataAndMirrorsCaseNumberAndLanguage() {
+    ingest.apply(
+        batch(
+            started(1),
+            data(2, "plateNumber", "\"ABC123\""),
+            data(3, "caseNumber", "\"VR-2026-000123\""),
+            data(4, "caseLanguage", "\"es\""),
+            data(5, "plateNumber", "\"ABC124\""),
+            data(6, "owner", "{\"firstName\":\"Bart\",\"age\":10}"),
+            data(7, "sendBackReason", "null")));
+
+    CaseHistory record = cases.findById(pi).orElseThrow();
+    assertThat(record.getCaseNumber()).isEqualTo("VR-2026-000123");
+    assertThat(record.getCaseLanguage()).isEqualTo("es");
+    JsonNode data = json.readTree(record.getData());
+    assertThat(data.get("plateNumber").asString()).isEqualTo("ABC124");
+    assertThat(data.get("owner").get("age").asInt()).isEqualTo(10);
+    assertThat(data.get("sendBackReason").isNull()).isTrue();
+    assertThat(data.get("caseNumber").asString()).isEqualTo("VR-2026-000123");
+  }
+
+  @Test
+  void userStepIsOpenedAssignedAndCompletedWithItsOutcome() {
+    ingest.apply(
+        batch(
+            started(1),
+            opened(2, "task-1", "user", "Task_Review", null, "civil-servant"),
+            assigned(3, "task-1", "homer"),
+            completed(4, "task-1", "homer", "sendback")));
+
+    CaseHistoryStep step = steps.findByProcessInstanceIdOrderByPosition(pi).getFirst();
+    assertThat(step.getStepId()).isEqualTo(scoped("task-1"));
+    assertThat(step.getKind()).isEqualTo("user");
+    assertThat(step.getTaskKey()).isEqualTo("Task_Review");
+    assertThat(step.getName()).isEqualTo("Task_Review name");
+    assertThat(step.getFormRef()).isEqualTo("Task_Review-form");
+    assertThat(step.getCandidateGroup()).isEqualTo("civil-servant");
+    assertThat(step.getStatus()).isEqualTo(CaseHistoryStep.COMPLETED);
+    assertThat(step.getAssignee()).isEqualTo("homer");
+    assertThat(step.getCreatedAt()).isEqualTo(at(2));
+    assertThat(step.getAssignedAt()).isEqualTo(at(3));
+    assertThat(step.getEndedAt()).isEqualTo(at(4));
+    assertThat(step.getOutcome()).isEqualTo("sendback");
+  }
+
+  @Test
+  void waitStepIsCancelled() {
+    ingest.apply(
+        batch(
+            started(1),
+            opened(2, "act-1", "wait", "Receive_Payment", null, null),
+            cancelled(3, "act-1")));
+
+    CaseHistoryStep step = steps.findByProcessInstanceIdOrderByPosition(pi).getFirst();
+    assertThat(step.getKind()).isEqualTo("wait");
+    assertThat(step.getStatus()).isEqualTo(CaseHistoryStep.CANCELLED);
+    assertThat(step.getEndedAt()).isEqualTo(at(3));
+    assertThat(step.getAssignee()).isNull();
+    assertThat(step.getAssignedAt()).isNull();
+  }
+
+  @Test
+  void anUnclaimAndAWaitCompletionWithoutAssigneeAreApplied() {
+    Applied result =
+        (Applied)
+            ingest.apply(
+                batch(
+                    started(1),
+                    opened(2, "task-1", "user", "Task_Review", null, "civil-servant"),
+                    assigned(3, "task-1", "homer"),
+                    assigned(4, "task-1", null),
+                    opened(5, "act-1", "wait", "Task_WaitForPayment", null, null),
+                    completed(6, "act-1", null, null)));
+
+    assertThat(result).isEqualTo(new Applied(6, 6));
+    List<CaseHistoryStep> list = steps.findByProcessInstanceIdOrderByPosition(pi);
+    assertThat(list.get(0).getStatus()).isEqualTo(CaseHistoryStep.OPEN);
+    assertThat(list.get(0).getAssignee()).isNull();
+    assertThat(list.get(0).getAssignedAt()).isNull();
+    assertThat(list.get(1).getStatus()).isEqualTo(CaseHistoryStep.COMPLETED);
+    assertThat(list.get(1).getAssignee()).isNull();
+    assertThat(list.get(1).getEndedAt()).isEqualTo(at(6));
+  }
+
+  @Test
+  void stepOpenedWithAnAssigneeIsAssignedAtCreation() {
+    ingest.apply(batch(started(1), opened(2, "task-1", "user", "Task_Submit", "bart", null)));
+
+    CaseHistoryStep step = steps.findByProcessInstanceIdOrderByPosition(pi).getFirst();
+    assertThat(step.getStatus()).isEqualTo(CaseHistoryStep.OPEN);
+    assertThat(step.getAssignee()).isEqualTo("bart");
+    assertThat(step.getAssignedAt()).isEqualTo(at(2));
+  }
+
+  @Test
+  void aRepeatedTaskGivesTwoStepsInOrder() {
+    ingest.apply(
+        batch(
+            started(1),
+            opened(2, "task-1", "user", "Task_Review", null, "civil-servant"),
+            completed(3, "task-1", "homer", "sendback"),
+            opened(4, "task-2", "user", "Task_Review", null, "civil-servant")));
+
+    List<CaseHistoryStep> list = steps.findByProcessInstanceIdOrderByPosition(pi);
+    assertThat(list)
+        .extracting(CaseHistoryStep::getStepId)
+        .containsExactly(scoped("task-1"), scoped("task-2"));
+    assertThat(list).extracting(CaseHistoryStep::getPosition).containsExactly(0, 1);
+    assertThat(list)
+        .extracting(CaseHistoryStep::getStatus)
+        .containsExactly(CaseHistoryStep.COMPLETED, CaseHistoryStep.OPEN);
+  }
+
+  @Test
+  void caseEndedCompletedNamesTheEndEvent() {
+    ingest.apply(batch(started(1), ended(2, "completed", "EndEvent_Registered", null)));
+
+    CaseHistory record = cases.findById(pi).orElseThrow();
+    assertThat(record.getStatus()).isEqualTo(CaseHistory.COMPLETED);
+    assertThat(record.getOutcome()).isEqualTo("EndEvent_Registered");
+    assertThat(record.getEndedAt()).isEqualTo(at(2));
+    assertThat(record.getUpdatedAt()).isEqualTo(at(2));
+  }
+
+  @Test
+  void caseEndedCancelledHasNoOutcomeAndKeepsData() {
+    ingest.apply(
+        batch(started(1), data(2, "plateNumber", "\"ABC123\""), ended(3, "cancelled", null, "x")));
+
+    CaseHistory record = cases.findById(pi).orElseThrow();
+    assertThat(record.getStatus()).isEqualTo(CaseHistory.CANCELLED);
+    assertThat(record.getOutcome()).isNull();
+    assertThat(record.getEndedAt()).isEqualTo(at(3));
+    assertThat(record.getData()).contains("ABC123");
+  }
+
+  @Test
+  void overlongVariableValuesAreClippedInTheirColumnsAndKeptWholeInData() {
+    String longValue = "x".repeat(5000);
+    ingest.apply(
+        batch(
+            started(1),
+            data(2, "caseNumber", "\"" + longValue + "\""),
+            opened(3, "task-1", "user", "Task_Review", null, "civil-servant"),
+            completed(4, "task-1", "homer", longValue)));
+
+    CaseHistory record = cases.findById(pi).orElseThrow();
+    assertThat(record.getCaseNumber()).hasSize(255);
+    assertThat(json.readTree(record.getData()).get("caseNumber").asString()).hasSize(5000);
+    assertThat(steps.findByProcessInstanceIdOrderByPosition(pi).getFirst().getOutcome())
+        .hasSize(255);
+  }
+
+  @Test
+  void overlongEngineStringsAreClippedAndTheStepIsStillFound() {
+    String longText = "y".repeat(300);
+    CaseEvent start =
+        new CaseEvent(
+            UUID.randomUUID().toString(),
+            1L,
+            at(1),
+            "case-started",
+            longText,
+            longText,
+            longText,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null);
+    CaseEvent open =
+        new CaseEvent(
+            UUID.randomUUID().toString(),
+            2L,
+            at(2),
+            "step-opened",
+            null,
+            null,
+            null,
+            null,
+            longText,
+            null,
+            scoped(longText),
+            "user",
+            longText,
+            longText,
+            longText,
+            longText,
+            null,
+            null,
+            null,
+            null);
+
+    Applied result =
+        (Applied)
+            ingest.apply(
+                batch(
+                    start,
+                    open,
+                    completed(3, longText, longText, "approve"),
+                    ended(4, "completed", longText, null)));
+
+    assertThat(result).isEqualTo(new Applied(4, 4));
+    CaseHistory record = cases.findById(pi).orElseThrow();
+    assertThat(record.getServiceKey()).hasSize(255);
+    assertThat(record.getProcessDefinitionId()).hasSize(255);
+    assertThat(record.getStartedBy()).hasSize(255);
+    assertThat(record.getOutcome()).hasSize(255);
+    CaseHistoryStep step = steps.findByProcessInstanceIdOrderByPosition(pi).getFirst();
+    assertThat(step.getStepId()).hasSize(255);
+    assertThat(step.getTaskKey()).hasSize(255);
+    assertThat(step.getName()).hasSize(255);
+    assertThat(step.getFormRef()).hasSize(255);
+    assertThat(step.getCandidateGroup()).hasSize(255);
+    assertThat(step.getAssignee()).hasSize(255);
+    assertThat(step.getStatus()).isEqualTo(CaseHistoryStep.COMPLETED);
+    assertThat(step.getOutcome()).isEqualTo("approve");
+  }
+
+  @Test
+  void duplicatesAreAcceptedAndChangeNothing() {
+    ingest.apply(batch(started(1), data(2, "plateNumber", "\"ABC123\"")));
+
+    Applied again =
+        (Applied) ingest.apply(batch(started(1), data(2, "plateNumber", "\"CHANGED\"")));
+
+    assertThat(again).isEqualTo(new Applied(0, 2));
+    assertThat(json.readTree(cases.findById(pi).orElseThrow().getData()).get("plateNumber"))
+        .hasToString("\"ABC123\"");
+  }
+
+  @Test
+  void aBatchOverlappingTheLastSeqAppliesOnlyTheNewEvents() {
+    ingest.apply(batch(started(1), data(2, "a", "1")));
+
+    Applied result = (Applied) ingest.apply(batch(data(2, "a", "99"), data(3, "b", "2")));
+
+    assertThat(result).isEqualTo(new Applied(1, 3));
+    JsonNode data = json.readTree(cases.findById(pi).orElseThrow().getData());
+    assertThat(data.get("a").asInt()).isEqualTo(1);
+    assertThat(data.get("b").asInt()).isEqualTo(2);
+  }
+
+  @Test
+  void aGapIsRefusedWithTheExpectedSeqAndAppliesNothing() {
+    ingest.apply(batch(started(1)));
+
+    assertThat(ingest.apply(batch(data(3, "a", "1"), data(4, "b", "2")))).isEqualTo(new Gap(2));
+
+    CaseHistory record = cases.findById(pi).orElseThrow();
+    assertThat(record.getLastSeq()).isEqualTo(1);
+    assertThat(record.getData()).isEqualTo("{}");
+  }
+
+  @Test
+  void aGapInsideTheBatchAppliesNothing() {
+    ingest.apply(batch(started(1)));
+
+    assertThat(ingest.apply(batch(data(2, "a", "1"), data(4, "b", "2")))).isEqualTo(new Gap(2));
+
+    assertThat(cases.findById(pi).orElseThrow().getData()).isEqualTo("{}");
+  }
+
+  @Test
+  void anUnknownCaseStartingAfterSeqOneIsAGapAndStoresNothing() {
+    assertThat(ingest.apply(batch(data(2, "a", "1")))).isEqualTo(new Gap(1));
+
+    assertThat(cases.findById(pi)).isEmpty();
+  }
+
+  @Test
+  void aFirstEventOtherThanCaseStartedAtSeqOneCreatesTheRecord() {
+    assertThat(ingest.apply(batch(data(1, "a", "1")))).isEqualTo(new Applied(1, 1));
+
+    CaseHistory record = cases.findById(pi).orElseThrow();
+    assertThat(record.getStatus()).isEqualTo(CaseHistory.RUNNING);
+    assertThat(record.getServiceKey()).isNull();
+    assertThat(record.getStartedAt()).isEqualTo(at(1));
+  }
+
+  @Test
+  void anEventForAnUnknownStepIsSkippedAndTheSeqAdvances() {
+    Applied result = (Applied) ingest.apply(batch(started(1), completed(2, "nope", "homer", "x")));
+
+    assertThat(result).isEqualTo(new Applied(2, 2));
+    assertThat(steps.findByProcessInstanceIdOrderByPosition(pi)).isEmpty();
+  }
+
+  @Test
+  void aFailureInsideTheBatchRollsBackTheWholeBatch() {
+    String other = pi;
+    ingest.apply(batch(started(1), opened(2, "shared-step", "user", "Task_Submit", null, null)));
+    pi = "pi-" + UUID.randomUUID();
+
+    assertThatThrownBy(
+            () ->
+                ingest.apply(
+                    batch(
+                        started(1),
+                        data(2, "a", "1"),
+                        opened(3, "shared-step", "user", "Task_Submit", null, null))))
+        .isInstanceOf(DataIntegrityViolationException.class);
+
+    assertThat(cases.findById(pi)).isEmpty();
+    assertThat(cases.findById(other).orElseThrow().getLastSeq()).isEqualTo(2);
+  }
+
+  @Test
+  void aLateEventAfterDeleteLeavesTheTombstone() {
+    ingest.apply(
+        batch(
+            started(1),
+            data(2, "plateNumber", "\"ABC123\""),
+            opened(3, "task-1", "user", "Task_Submit", "bart", null)));
+    transactions.executeWithoutResult(
+        status -> {
+          steps.deleteByProcessInstanceId(pi);
+          cases.findById(pi).orElseThrow().markDeleted(at(4));
+        });
+
+    Applied result =
+        (Applied)
+            ingest.apply(
+                batch(
+                    cancelled(4, "task-1"),
+                    ended(5, "cancelled", null, "draft deleted"),
+                    data(9, "a", "1")));
+
+    assertThat(result).isEqualTo(new Applied(0, 9));
+    CaseHistory record = cases.findById(pi).orElseThrow();
+    assertThat(record.getStatus()).isEqualTo(CaseHistory.DELETED);
+    assertThat(record.getData()).isNull();
+    assertThat(record.getStartedBy()).isNull();
+    assertThat(record.getServiceKey()).isNull();
+    assertThat(record.getOutcome()).isNull();
+    assertThat(steps.findByProcessInstanceIdOrderByPosition(pi)).isEmpty();
+  }
+
+  @Test
+  void aTombstoneWithoutEventsStaysDeleted() {
+    ingest.apply(batch(started(1)));
+    transactions.executeWithoutResult(
+        status -> cases.findById(pi).orElseThrow().markDeleted(at(2)));
+
+    assertThat(ingest.apply(batch(started(1)))).isEqualTo(new Applied(0, 1));
+    assertThat(cases.findById(pi).orElseThrow().isDeleted()).isTrue();
+  }
+
+  private CaseEventBatch batch(CaseEvent... events) {
+    return new CaseEventBatch(pi, List.of(events));
+  }
+
+  /** Step ids are unique across cases and the tests share one database; "shared-step" is not. */
+  private String scoped(String stepId) {
+    return stepId.equals("shared-step") ? stepId : pi + "/" + stepId;
+  }
+
+  private static Instant at(long seq) {
+    return T0.plusSeconds(seq - 1);
+  }
+
+  private static CaseEvent started(long seq) {
+    return new CaseEvent(
+        UUID.randomUUID().toString(),
+        seq,
+        at(seq),
+        "case-started",
+        "vehicleRegistration",
+        "vehicleRegistration:3:abc",
+        "bart",
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null);
+  }
+
+  private CaseEvent data(long seq, String name, String valueJson) {
+    return new CaseEvent(
+        UUID.randomUUID().toString(),
+        seq,
+        at(seq),
+        "data-changed",
+        null,
+        null,
+        null,
+        null,
+        name,
+        json.readTree(valueJson),
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null);
+  }
+
+  private CaseEvent opened(
+      long seq, String stepId, String kind, String taskKey, String assignee, String group) {
+    return new CaseEvent(
+        UUID.randomUUID().toString(),
+        seq,
+        at(seq),
+        "step-opened",
+        null,
+        null,
+        null,
+        null,
+        taskKey + " name",
+        null,
+        scoped(stepId),
+        kind,
+        taskKey,
+        "user".equals(kind) ? taskKey + "-form" : null,
+        group,
+        assignee,
+        null,
+        null,
+        null,
+        null);
+  }
+
+  private CaseEvent assigned(long seq, String stepId, String assignee) {
+    return step(seq, "step-assigned", stepId, assignee, null);
+  }
+
+  private CaseEvent completed(long seq, String stepId, String assignee, String outcome) {
+    return step(seq, "step-completed", stepId, assignee, outcome);
+  }
+
+  private CaseEvent cancelled(long seq, String stepId) {
+    return step(seq, "step-cancelled", stepId, null, null);
+  }
+
+  private CaseEvent step(long seq, String type, String stepId, String assignee, String outcome) {
+    return new CaseEvent(
+        UUID.randomUUID().toString(),
+        seq,
+        at(seq),
+        type,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        scoped(stepId),
+        null,
+        null,
+        null,
+        null,
+        assignee,
+        outcome,
+        null,
+        null,
+        null);
+  }
+
+  private static CaseEvent ended(long seq, String status, String endActivityId, String reason) {
+    return new CaseEvent(
+        UUID.randomUUID().toString(),
+        seq,
+        at(seq),
+        "case-ended",
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        status,
+        endActivityId,
+        reason);
+  }
+}

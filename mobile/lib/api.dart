@@ -39,9 +39,8 @@ class ServiceDefinition {
 /// approved from otherwise-ended.
 enum ApplicationStatus { inProgress, approved, ended }
 
-/// One of the applicant's process instances, from the history API. Mirrors the
-/// SPA's `HistoricProcessInstance` (frontend/src/api/camundaClient.ts) but only
-/// the fields the mobile list needs.
+/// One of the applicant's cases, from the backend's case history
+/// (`GET /api/cases`), with only the fields the mobile list needs.
 class ProcessInstance {
   ProcessInstance({
     required this.id,
@@ -61,13 +60,14 @@ class ProcessInstance {
 
   bool get isEnded => endTime != null;
 
-  factory ProcessInstance.fromJson(Map<String, dynamic> json) => ProcessInstance(
-        id: json['id'] as String,
+  factory ProcessInstance.fromCaseSummary(Map<String, dynamic> json) =>
+      ProcessInstance(
+        id: json['processInstanceId'] as String,
         processDefinitionId: json['processDefinitionId'] as String,
-        processDefinitionKey: json['processDefinitionKey'] as String,
-        startTime: DateTime.parse(json['startTime'] as String),
-        endTime: (json['endTime'] as String?) != null
-            ? DateTime.parse(json['endTime'] as String)
+        processDefinitionKey: json['serviceKey'] as String,
+        startTime: DateTime.parse(json['startedAt'] as String),
+        endTime: (json['endedAt'] as String?) != null
+            ? DateTime.parse(json['endedAt'] as String)
             : null,
       );
 }
@@ -84,10 +84,9 @@ class Application {
   final String serviceName;
 
   /// Whether the case issued a certificate — a `generated-certificate`
-  /// document. This is the approval signal: the engine's history API doesn't
-  /// populate `endActivityId`, so the issued certificate (the same credential
-  /// the wallet holds) is what distinguishes an approved case from one that
-  /// ended without one.
+  /// document. This is the approval signal: the end event ids differ per
+  /// service, so the issued certificate (the same credential the wallet holds)
+  /// is what distinguishes an approved case from one that ended without one.
   final bool hasCertificate;
 
   ApplicationStatus get status {
@@ -98,12 +97,12 @@ class Application {
   }
 }
 
-/// Thin client for the CIB seven REST API (`/engine-rest`).
+/// Thin client for the backend's `/api` paths the applicant app reads.
 ///
-/// Engine calls (my-applications, tasks) attach the Keycloak bearer token via
-/// [tokenProvider], supplied by the AuthService; the engine answers a call
-/// without one with 401. The services list, which the app shows before
-/// sign-in, comes from the backend's anonymous `/api/public/services`.
+/// Calls for the signed-in user (my applications, documents) attach the
+/// Keycloak bearer token via [tokenProvider], supplied by the AuthService. The
+/// services list, which the app shows before sign-in, comes from the backend's
+/// anonymous `/api/public/services`.
 class EngineClient {
   EngineClient({http.Client? client, this.tokenProvider})
       : _client = client ?? http.Client();
@@ -138,13 +137,10 @@ class EngineClient {
   }
 
   /// The signed-in applicant's applications, newest first, each joined with its
-  /// service name. Mirrors `MyProcessesPage`'s data load: list the user's
-  /// historic instances (`startedBy`) and name them from the process
-  /// definitions. [userId] must be the Keycloak login name (preferred_username)
-  /// — the engine records that as the instance initiator.
-  Future<List<Application>> listMyApplications(String userId) async {
+  /// service name. The backend scopes `/api/cases` to the token's user.
+  Future<List<Application>> listMyApplications() async {
     final results = await Future.wait([
-      _listMyInstances(userId),
+      _listMyInstances(),
       listServices(),
     ]);
     final instances = results[0] as List<ProcessInstance>;
@@ -159,10 +155,8 @@ class EngineClient {
         nameByKey[pi.processDefinitionKey] ??
         pi.processDefinitionKey;
 
-    // Approval signal: the engine's history API doesn't expose the end event
-    // id, so an ended instance counts as approved only if it issued a
-    // `generated-certificate`. Looked up per ended instance (concurrently) and
-    // degraded to false on error, so a documents hiccup never fails the list.
+    // Looked up per ended instance (concurrently) and degraded to false on
+    // error, so a documents hiccup never fails the list.
     final hasCert = await Future.wait(
       instances.map((pi) async {
         if (!pi.isEnded) return false;
@@ -185,23 +179,18 @@ class EngineClient {
     ];
   }
 
-  Future<List<ProcessInstance>> _listMyInstances(String userId) async {
+  Future<List<ProcessInstance>> _listMyInstances() async {
     final uri = engineBase.replace(
-      path: '/engine-rest/history/process-instance',
-      queryParameters: {
-        'startedBy': userId,
-        'sortBy': 'startTime',
-        'sortOrder': 'desc',
-        'maxResults': '100',
-      },
+      path: '/api/cases',
+      queryParameters: {'page': '0', 'size': '100'},
     );
     final res = await _client.get(uri, headers: await _headers());
     if (res.statusCode != 200) {
-      throw Exception('Engine returned HTTP ${res.statusCode}');
+      throw Exception('Backend returned HTTP ${res.statusCode}');
     }
-    final list = jsonDecode(res.body) as List<dynamic>;
-    return list
-        .map((e) => ProcessInstance.fromJson(e as Map<String, dynamic>))
+    final page = jsonDecode(res.body) as Map<String, dynamic>;
+    return (page['items'] as List<dynamic>)
+        .map((e) => ProcessInstance.fromCaseSummary(e as Map<String, dynamic>))
         .toList();
   }
 }

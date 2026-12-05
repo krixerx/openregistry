@@ -1,15 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  getHistoricProcessInstance,
-  getProcessDefinitionXml,
-  listHistoricTasks,
-  listHistoricVariables,
-  type CamundaTask,
-  type HistoricProcessInstance,
-  type HistoricTask,
-  type HistoricVariableInstance,
-} from '../api/camundaClient';
+import { getProcessDefinitionXml, type CamundaTask } from '../api/camundaClient';
+import { getCaseHistory, type CaseHistory, type CaseStep } from '../api/caseHistoryApi';
 import { parseActivityNames, parseProcessName } from '../api/bpmn';
 import { getLastForm } from '../api/caseFormApi';
 import DeployedForm from '../form-renderer/DeployedForm';
@@ -20,8 +12,8 @@ import { formatDateTime } from '../i18n/format';
 import { failureText, type Failure } from '../i18n/errorText';
 
 /**
- * Read-only view of a process instance. Loads the historic variables and
- * renders the LAST completed user task's Camunda form with `readOnly` set, so
+ * Read-only view of a process instance. Loads the case's history from the
+ * backend and renders the LAST completed user task's Camunda form with `readOnly` set, so
  * the viewer sees the same fields the case actually carried but can't edit
  * them. Works for both ended cases and in-flight cases (e.g. an applicant
  * watching a case that's parked with the back office).
@@ -48,10 +40,10 @@ export interface ProcessHistoryViewProps {
 }
 
 interface LoadedState {
-  pi: HistoricProcessInstance;
-  /** The last completed user task — its form drives the read-only render. */
-  lastTask: HistoricTask;
-  /** Historic variables collapsed to plain values keyed by name. */
+  pi: CaseHistory;
+  /** The last completed user step — its form drives the read-only render. */
+  lastTask: CaseStep;
+  /** The case data as the record holds it. */
   data: Record<string, unknown>;
   /** End-event label for ended cases, or "Currently with <step>" for in-flight. */
   outcome: string;
@@ -59,21 +51,17 @@ interface LoadedState {
   serviceName: string;
 }
 
-function unwrap(vars: HistoricVariableInstance[]): Record<string, unknown> {
-  return Object.fromEntries(vars.map((v) => [v.name, v.value]));
-}
-
-/** Builds a CamundaTask shape from a historic task so the form contract holds. */
-function synthesizeTask(ht: HistoricTask): CamundaTask {
+/** Builds a CamundaTask shape from a completed step so the form contract holds. */
+function synthesizeTask(step: CaseStep, pi: CaseHistory): CamundaTask {
   return {
-    id: ht.id,
-    name: ht.name,
-    created: ht.startTime,
-    processInstanceId: ht.processInstanceId,
-    processDefinitionId: ht.processDefinitionId,
-    taskDefinitionKey: ht.taskDefinitionKey,
+    id: step.stepId,
+    name: step.name,
+    created: step.createdAt,
+    processInstanceId: pi.processInstanceId,
+    processDefinitionId: pi.processDefinitionId,
+    taskDefinitionKey: step.taskKey,
     camundaFormRef: null,
-    assignee: ht.assignee,
+    assignee: step.assignee,
   };
 }
 
@@ -97,32 +85,25 @@ export default function ProcessHistoryView({
     setFailure(null);
     setState(null);
     try {
-      const pi = await getHistoricProcessInstance(processInstanceId);
-      const [tasks, vars, xml] = await Promise.all([
-        listHistoricTasks(processInstanceId),
-        listHistoricVariables(processInstanceId),
-        getProcessDefinitionXml(pi.processDefinitionKey),
-      ]);
-      const completedTasks = tasks.filter((t) => t.endTime);
-      if (completedTasks.length === 0) {
+      const pi = await getCaseHistory(processInstanceId);
+      const xml = await getProcessDefinitionXml(pi.serviceKey);
+      const completed = pi.steps.filter((st) => st.kind === 'user' && st.status === 'completed');
+      if (completed.length === 0) {
         setFailure({ key: 'errors.noCompletedTask' });
         return;
       }
-      const lastTask = completedTasks[0]; // sorted desc by endTime
+      const lastTask = completed.reduce((a, b) => (b.position > a.position ? b : a));
       const activityNames = parseActivityNames(xml.bpmn20Xml);
-      const activeTask = tasks.find((t) => !t.endTime);
-      const outcome = pi.endTime
-        ? pi.endActivityId
-          ? translateBackendName(t, activityNames.get(pi.endActivityId) ?? pi.endActivityId)
-          : pi.state
-        : activeTask
-          ? t('outcome.currentlyWith', { step: translateBackendName(t, activeTask.name) })
-          : t('common:status.inProgress');
-      const serviceName = translateBackendName(
-        t,
-        parseProcessName(xml.bpmn20Xml) ?? pi.processDefinitionKey,
-      );
-      setState({ pi, lastTask, data: unwrap(vars), outcome, serviceName });
+      const outcome =
+        pi.status === 'cancelled'
+          ? t('common:status.cancelled')
+          : pi.status === 'completed'
+            ? translateBackendName(t, activityNames.get(pi.outcome ?? '') ?? pi.outcome ?? '')
+            : pi.openStep
+              ? t('outcome.currentlyWith', { step: translateBackendName(t, pi.openStep.name) })
+              : t('common:status.inProgress');
+      const serviceName = translateBackendName(t, parseProcessName(xml.bpmn20Xml) ?? pi.serviceKey);
+      setState({ pi, lastTask, data: pi.data, outcome, serviceName });
     } catch (e) {
       setFailure({ action: 'loadProcess', cause: e });
     } finally {
@@ -139,8 +120,8 @@ export default function ProcessHistoryView({
       onLoaded({
         serviceName: state.serviceName,
         outcome: state.outcome,
-        isInFlight: state.pi.endTime === null,
-        processDefinitionKey: state.pi.processDefinitionKey,
+        isInFlight: state.pi.status === 'running',
+        processDefinitionKey: state.pi.serviceKey,
       });
     }
   }, [state, onLoaded]);
@@ -163,16 +144,18 @@ export default function ProcessHistoryView({
     );
   }
 
-  const isInFlight = state.pi.endTime === null;
-  const stubTask = synthesizeTask(state.lastTask);
-  const stampDate = isInFlight ? (state.lastTask.endTime ?? state.pi.startTime) : state.pi.endTime!;
+  const isInFlight = state.pi.status === 'running';
+  const stubTask = synthesizeTask(state.lastTask, state.pi);
+  const stampDate = isInFlight
+    ? (state.lastTask.endedAt ?? state.pi.startedAt)
+    : (state.pi.endedAt ?? state.pi.startedAt);
 
   return (
     <>
       {/* Progress first: "where is my case and how did it get here" is the
           question this read-only view usually answers — the submitted form
           below is the supporting detail. */}
-      <ProcessTimeline processInstanceId={state.pi.id} />
+      <ProcessTimeline processInstanceId={state.pi.processInstanceId} />
       <div className="card">
         {!hideOwnHeader && (
           <>
@@ -196,7 +179,7 @@ export default function ProcessHistoryView({
           readOnly
         />
       </div>
-      {!hideDocuments && <DocumentsCard processInstanceId={state.pi.id} />}
+      {!hideDocuments && <DocumentsCard processInstanceId={state.pi.processInstanceId} />}
     </>
   );
 }

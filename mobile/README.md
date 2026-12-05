@@ -10,9 +10,8 @@ install required** — and tested in a browser, including on a real phone.
 - **Sign in** with Keycloak (Authorization Code + PKCE) via the `openregistry-mobile`
   public client.
 - **My Applications** — lists the signed-in applicant's process instances
-  (`GET /engine-rest/history/process-instance?startedBy=…`, bearer-authed),
-  each with a coarse status (In progress / Approved / Closed). Mirrors the
-  SPA's `MyProcessesPage`.
+  from the backend's case history (`GET /api/cases`, bearer-authed), each
+  with a coarse status (In progress / Approved / Closed).
 - **Application detail** — tap an application to see its documents
   (`GET /api/documents/{piId}`). When the case produced a
   `generated-certificate`, it shows as a wallet-style card: a verification QR

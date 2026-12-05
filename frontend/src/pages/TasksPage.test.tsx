@@ -10,7 +10,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../i18n';
-import type { WorklistRow } from '../api/camundaClient';
+import type { WorklistRow } from '../api/worklist';
 
 function row(overrides: Partial<WorklistRow> = {}): WorklistRow {
   return {
@@ -43,10 +43,8 @@ const followUp = {
 
 const listWorklist = vi.fn<() => Promise<WorklistRow[]>>();
 
-vi.mock('../api/camundaClient', () => ({
-  listWorklist: () => listWorklist(),
-  setJobRetries: vi.fn(),
-}));
+vi.mock('../api/camundaClient', () => ({ setJobRetries: vi.fn() }));
+vi.mock('../api/worklist', () => ({ listWorklist: () => listWorklist() }));
 vi.mock('../auth/AuthProvider', () => ({ useAuth: () => ({ username: 'homer' }) }));
 vi.mock('./TaskDetailView', () => ({
   default: ({ taskId, onCompleted }: { taskId: string; onCompleted: () => void }) => (

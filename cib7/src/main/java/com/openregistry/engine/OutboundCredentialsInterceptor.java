@@ -5,6 +5,8 @@ import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.core5.http.ClassicHttpResponse;
@@ -45,8 +47,8 @@ import org.springframework.stereotype.Component;
 public class OutboundCredentialsInterceptor extends AbstractProcessEnginePlugin
     implements ConnectorRequestInterceptor {
 
-  static final String API_KEY_HEADER = "X-API-Key";
-  static final String INTERNAL_TOKEN_HEADER = "X-Internal-Token";
+  public static final String API_KEY_HEADER = "X-API-Key";
+  public static final String INTERNAL_TOKEN_HEADER = "X-Internal-Token";
 
   private static final CloseableHttpClient NO_REDIRECTS =
       HttpClients.custom().useSystemProperties().disableRedirectHandling().build();
@@ -96,12 +98,7 @@ public class OutboundCredentialsInterceptor extends AbstractProcessEnginePlugin
     if (invocation.getTarget() instanceof HttpRequest request) {
       request.removeHeaders(API_KEY_HEADER);
       request.removeHeaders(INTERNAL_TOKEN_HEADER);
-      URI target = target(request);
-      if (patchbay.matches(target)) {
-        request.setHeader(API_KEY_HEADER, apiKey);
-      } else if (backend.matches(target)) {
-        request.setHeader(INTERNAL_TOKEN_HEADER, internalToken);
-      }
+      credentialFor(target(request)).ifPresent(h -> request.setHeader(h.getKey(), h.getValue()));
     }
     Object response = invocation.proceed();
     // Unfollowed, a 3xx would reach the process as an ordinary answer; it becomes an incident.
@@ -116,6 +113,21 @@ public class OutboundCredentialsInterceptor extends AbstractProcessEnginePlugin
               + "; connector calls do not follow a redirect (docs/cib7.md)");
     }
     return response;
+  }
+
+  /**
+   * The one credential header a request to {@code target} carries, or none. Every outbound client
+   * of the engine removes both headers first and then adds only this one.
+   */
+  public Optional<Map.Entry<String, String>> credentialFor(URI target) {
+    URI normalized = target == null ? null : target.normalize();
+    if (patchbay.matches(normalized)) {
+      return Optional.of(Map.entry(API_KEY_HEADER, apiKey));
+    }
+    if (backend.matches(normalized)) {
+      return Optional.of(Map.entry(INTERNAL_TOKEN_HEADER, internalToken));
+    }
+    return Optional.empty();
   }
 
   private static URI target(HttpRequest request) {

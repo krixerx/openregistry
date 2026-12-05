@@ -110,7 +110,7 @@ them. `OutboundCredentialsInterceptor` is a small engine plugin of its own: in
 request interceptor. For every request it first removes `X-API-Key` and
 `X-Internal-Token`, whatever the BPMN set, then compares the parsed target
 (scheme, host, effective port, path with dot segments removed) with the two
-configured addresses:
+configured addresses (`credentialFor`, which the case event client reuses):
 
 | Target | Header added | Value from |
 |---|---|---|
@@ -502,6 +502,105 @@ or a matched deployment also holds a key of a visible service
 (`ServiceDeploymentsHiddenTest`). Clearing the setting deploys the service
 again, without the deleted cases. The MCP sidecar reads the same variable
 (`docs/mcp.md`).
+
+## Case events (`casehistory/`)
+
+The engine reports every case and human-task change to the backend's case
+history (`POST ${backendBaseUrl}/api/internal/case-history/events`), so the
+backend keeps a record of each case after the engine has cleaned up its own
+history. The wire contract is in
+`openspec/changes/backend-case-history/handoffs.md` ("Case event contract").
+
+**Capture.** `CaseHistoryPlugin` adds `CaseHistoryEventHandler` to the
+engine's custom history event handlers, next to the default database
+handler. It sees every history event the engine produces, on every path, and
+maps them:
+
+| History event | Case event |
+|---|---|
+| process start of the top-level instance | `case-started` (service key, definition id, starter, business key) |
+| process end of the top-level instance | `case-ended`: `completed` with the end event when the state is `COMPLETED`, otherwise `cancelled` with the delete reason |
+| task create | `step-opened`, kind `user`, with the form ref and first candidate group read from the deployed BPMN model |
+| task update that follows an assignee identity link in the same command | `step-assigned` (assignee `null` after an unclaim) |
+| task complete with reason `completed` | `step-completed`, outcome = the last `decision` written in the same command |
+| task complete or delete with any other reason | `step-cancelled` |
+| `receiveTask` activity start / end | `step-opened` kind `wait` / `step-completed`, or `step-cancelled` when the activity was cancelled |
+| process-scope variable create or update of an allowed name | `data-changed` with the value as JSON |
+
+Events of a called sub-process carry the top-level case's id and use its
+sequence; the sub-process's own start and end produce nothing.
+
+What CIB seven 3.0.0 emits at history level `full`, checked with an engine
+test that logged every event of a start, completions, a claim, a
+reassignment, an unclaim, a message, a called sub-process and deletions:
+
+- The `initiator` variable's create event comes before the process start
+  event; every other start variable comes after it. So the sequence is
+  opened only by `case-started`, and an event for a case without an open
+  sequence is dropped (it never restarts a case at 1).
+- A delete, also with `skipCustomListeners=true`, emits the open task as a
+  task `complete` event whose delete reason is the given reason (`deleted`
+  when none), task state `Deleted`; then the activity end with `canceled`;
+  then the process end with state `INTERNALLY_TERMINATED` (or
+  `EXTERNALLY_TERMINATED`) and no end activity. A completion has reason
+  `completed`. No separate task `delete` event was seen; it is mapped the
+  same way if it comes.
+- The assignee identity link comes before the task's create event, and a
+  task `update` event follows every create and every assignee change without
+  saying what changed. Hence the rule above.
+- A completion writing the same `decision` value again still emits a variable
+  update event, so a repeated review gets its outcome.
+- Values by serializer: `string`, `boolean`, `integer`/`long`/`short`,
+  `double` and `date` from their columns; `json` (form JSON),
+  `spin://application/json` and `bytes` (B11) carry JSON bytes and are parsed;
+  `file` carries only its file name; anything else (Java-serialized, XML) is
+  dropped.
+
+A later drop of the history level must keep the process, task, activity,
+variable and identity link events these rows depend on.
+
+**Allowed data** (`CaseDataAllowlist`). A variable is carried only when its
+name is in the case's service `variable-policy.json` (start or any form) or
+one of the system facts `decision`, `sendBackReason`, `caseNumber`,
+`paymentReceived`, `caseLanguage`. Everything else, capability-link state,
+consent state, payment references and configuration names included, never
+reaches the outbox. `CaseDataAllowlistTest` checks the list against both
+services.
+
+**Outbox.** The handler inserts into `or_case_event_outbox` with a
+`JdbcTemplate` on the engine's `DataSource`, so the row joins the engine
+command's Spring transaction and rolls back with it. The per-case sequence is
+a row in `or_case_event_seq`, incremented in the same transaction (its row
+lock orders parallel branches, and a rollback leaves no gap), and deleted with
+the case's `case-ended`. Both tables are in `V1__Baseline`; they are not
+`ACT_HI_*` tables, so history cleanup never touches them.
+
+**Delivery** (`CaseEventDispatcher`, `CaseEventClient`). One thread runs a
+round every second and once after each command that wrote events commits. A
+round takes the cases with pending events, oldest first, skipping those
+backing off or parked, and posts each case's events in sequence order, at
+most 100 events a round. On Postgres the rows are claimed with
+`FOR UPDATE SKIP LOCKED`, so two engine nodes never send the same rows.
+
+| Backend answer | Dispatcher |
+|---|---|
+| 200 | deletes the posted rows |
+| 409 with `expectedSeq` the outbox still holds | deletes the rows below it and resends from there |
+| 409 with `expectedSeq` below every row held | parks the case until restart and logs an ERROR naming it (the backend lost confirmed events) |
+| anything else, or unreachable | keeps the rows; that case backs off 1 s, doubling to 1 min, others keep flowing |
+
+A WARN line reports the pending count and the oldest event's age when it is
+over a minute. The client follows no redirect, has a 5 s connect and 15 s
+read timeout, and adds credentials through
+`OutboundCredentialsInterceptor.credentialFor`, the connector's own rule:
+`X-Internal-Token` only on the backend's `/api/internal/`.
+
+| Property | Default |
+|---|---|
+| `app.case-history.dispatch.enabled` (`CASE_HISTORY_DISPATCH_ENABLED`) | `true`; `false` in the `test` profile, so no context test posts events |
+| `app.case-history.dispatch.interval` | `PT1S` |
+| `app.case-history.dispatch.initial-backoff` / `max-backoff` | `PT1S` / `PT1M` |
+| `app.case-history.dispatch.batch-size` | `100` |
 
 ## BPMN files
 

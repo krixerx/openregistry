@@ -61,7 +61,8 @@
     "incident": "Incident",
     "paymentRequired": "Payment required",
     "sentBack": "Sent back",
-    "corrections": "Corrections"
+    "corrections": "Corrections",
+    "cancelled": "Cancelled"
   },
   "feedback": {
     "loading": "Loading…",

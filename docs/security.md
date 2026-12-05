@@ -288,9 +288,21 @@ Every `/api/**` path belongs to exactly one class, chosen by its prefix:
 | everything else | the SPA, the mobile app, MCP | Keycloak JWT with the `openregistry-rest-api` audience |
 
 Inside the JWT class, `/api/statistics/**` additionally requires the
-`statistics-viewer` realm role, read from `realm_access.roles` by
-`RealmRoleAuthorities`. Other JWT endpoints decide access per object (rule 6) rather
-than by role.
+`statistics-viewer` realm role and `/api/review/**` the `civil-servant` or
+`openregistry-admin` one (403 otherwise), both read from
+`realm_access.roles` by `RealmRoleAuthorities`. Other JWT endpoints decide
+access per object (rule 6) rather than by role. The JWT chain matches
+`/api/documents/**`, `/api/cases/**`, `/api/review/**` and
+`/api/statistics/**`; the case paths read the backend's case history:
+
+| Path | Who gets what |
+|---|---|
+| `GET /api/cases`, `GET /api/cases/count` | the cases the caller started, with the username from the token in the query; a reviewer too gets only their own |
+| `GET /api/cases/{id}/history` | the record, its steps and data, to its starter and to reviewers; anyone else and an unknown or deleted case get the same 404 |
+| `GET /api/cases/search` | keyword search over the caller's own cases, or every case for a reviewer; the scope is part of the query |
+| `GET /api/cases/drafts`, `DELETE /api/cases/{id}` | the caller's own drafts; delete only by the starter (rule 6) |
+| `GET /api/cases/{id}/last-form`, `GET /api/cases/{id}/payment-link` | as before, after `CaseAccessService` |
+| `GET /api/review/cases` | every case, for the reviewer roles only |
 
 The engine is the only caller of `/api/internal/**`. Its
 `OutboundCredentialsInterceptor` adds `X-Internal-Token` (`INTERNAL_TASK_TOKEN`)
@@ -302,6 +314,30 @@ and answers 401 to a missing, empty or wrong token
 (`InternalTokenAuthenticationFilterTest`). Patchbay never holds the token and
 shares no network with the backend (rule 9); the token stops any
 container on the networks the backend shares (`edge`, `app`).
+
+The internal paths, all under `SecurityConfig`'s internal chain:
+
+| Path | What the engine sends |
+|---|---|
+| `/api/internal/documents/**` | staged upload promotion and server-generated documents |
+| `/api/internal/registry/**` | registry reads and the declared writes |
+| `/api/internal/payments/quote/{id}` | the fee quote of a case |
+| `/api/internal/case-history/events` | one case's batch of case events for the case history |
+
+The case event ingest takes only what the engine let through its filter: the
+case's start and end, its human steps, and the variables its service's
+`variable-policy.json` lets a form write plus a fixed list of system facts
+(`decision`, `sendBackReason`, `caseNumber`, `paymentReceived`, `caseLanguage`);
+no token, capability link or consent variable. Every refusal or failure is an error
+status (400 malformed, 409 sequence gap, 5xx storage), so the engine keeps the
+events and sends them again; a 200 means stored. A missing or wrong token
+answers 401 and stores nothing (`CaseHistoryIngestControllerTest`). The
+ingress does not route it: `frontend/nginx.conf` and `mobile/nginx.conf`
+answer `location ^~ /api/internal` with 404, the `backend-api` router in
+`docker-compose.yml` and in both `routes.yml.example` files
+(`traefik/dynamic/`, `deploy/traefik/dynamic/`) excludes
+`PathPrefix(/api/internal)`, and the catch-all router sends it to the frontend
+nginx, which answers 404 (checked for this path in December 2026).
 
 `SecurityConfig` ends with a deny-all chain, so a new path outside these
 prefixes is rejected rather than silently open. Every refusal of a public or
@@ -324,22 +360,28 @@ distinct values (`RegistryWritesTest.parallelIncrementsNeverHandOutTheSameNumber
 
 Every id or key a caller passes (process instance, document id, S3 key, case
 reference) is checked against the caller before use: case access through
-`CaseAccessService` (engine `startUserId` or reviewer role), storage keys by
+`CaseAccessService` (the case history record's starter or a reviewer role; a
+deleted draft for nobody; only for an id without a record yet, the running
+instance's `initiator` variable, never engine history), storage keys by
 prefix (`pending/<user>/`, `process/<case>/`). Unknown and forbidden look the
 same (404).
 
 Deleting a draft case is the one place an applicant removes engine state.
 Applicants hold no DELETE grant, so `DELETE /api/cases/{id}`
 (`DraftCaseController`) does it with the service account, and only for the
-user who started the case (`isCaseStarter`, so reviewers cannot), only while
-the case is active and only while none of its user tasks has been completed
-(409 otherwise). Once the first form is submitted the case is on record and
-stays.
+user who started the case (so reviewers cannot), only while its case history
+record is running and none of its user steps is completed (409 otherwise). The
+check and the delete run under a lock on the record, which the event ingest
+takes too, and the record becomes a tombstone in the same transaction as the
+engine delete, so a late event cannot bring the case back. A case the backend
+holds no record of yet answers 404: it cannot be proven a draft. Once the
+first form is submitted the case is on record and stays.
 
 Applicants cannot read engine deployments, so the form of a case's last
-completed task comes from `GET /api/cases/{id}/last-form`
-(`LastFormController`): the service account reads it from the case's own
-process definition version only after `canAccessCase` allowed the caller
+completed user step comes from `GET /api/cases/{id}/last-form`
+(`LastFormController`): the step's form ref and the case's process definition
+come from the case history record, and the service account reads the form from
+that version's deployment only after `canAccessCase` allowed the caller
 (starter or reviewer role); everyone else and unknown ids get 404. An open
 task's form needs no backend: `/engine-rest/task/{id}/deployed-form` checks
 the caller's own grant on the task.
@@ -491,6 +533,10 @@ The tests that hold the outbound boundary and the trust in the service files:
 | 5, 9 | `OutboundCredentialsInterceptorTest` (query) | `X-Internal-Token` on a Patchbay integration URL with a query, and `X-API-Key` on a backend `/api/internal/` URL whose query names Patchbay's path |
 | 5, 9 | `OutboundRedirectTest` | a 3xx from the backend or Patchbay pointing at another host; it is not followed, no credential leaves, the call fails |
 | 5 | `InternalTokenAuthenticationFilterTest` | a missing, empty, wrong or wrong-length `X-Internal-Token` |
+| 5 | `CaseHistoryIngestControllerTest` | a case event batch without the token, with a wrong one or with a user JWT; nothing is stored |
+| 5, 6 | `CaseHistoryControllerTest` | the case reads without a token, another applicant's case (same 404 as an unknown id), the reviewers' list for an applicant (403) |
+| 6 | `CaseAccessServiceTest` | another user's case from the record or from the runtime fallback, a deleted draft, identity by `sub` instead of the username |
+| 6 | `DraftCaseControllerTest` | a draft delete by another applicant or a reviewer, of a submitted case, and a late event bringing a deleted draft back |
 | 12 | `DefaultSecretsGuardTest` (engine and backend) | starting with a `-change-me` default when real secrets are required |
 
 Still proved by hand on the running stack, not by a test: Patchbay's 401

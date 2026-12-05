@@ -107,125 +107,18 @@ public class EngineClient {
     }
   }
 
-  /**
-   * {@code startUserId} of the (possibly already ended) process instance from history, or {@code
-   * null} when the instance is unknown or was started without an authenticated user. Drives the
-   * documents API's per-case access rule.
-   */
-  public String getHistoricStartUserId(String processInstanceId) {
+  /** Whether a process instance with this id is running (active or suspended). */
+  public boolean runningInstanceExists(String processInstanceId) {
     try {
       JsonNode pi =
           rest.get()
-              .uri("/history/process-instance/{id}", processInstanceId)
+              .uri("/process-instance/{id}", processInstanceId)
               .retrieve()
               .body(JsonNode.class);
-      if (pi == null || pi.path("startUserId").isNull()) {
-        return null;
-      }
-      return pi.path("startUserId").asText();
-    } catch (HttpClientErrorException.NotFound e) {
-      return null;
-    }
-  }
-
-  /**
-   * Whether the engine's history knows this process instance (running or ended). Reviewers may see
-   * any case, but only cases that exist: without this check an unknown id would answer like a real
-   * one and let a reviewer stage objects under an invented {@code process/<id>/} prefix.
-   */
-  public boolean historicProcessInstanceExists(String processInstanceId) {
-    try {
-      JsonNode pi =
-          rest.get()
-              .uri("/history/process-instance/{id}", processInstanceId)
-              .retrieve()
-              .body(JsonNode.class);
-      return pi != null && !pi.path("id").asText("").isEmpty();
+      return pi != null && !pi.path("id").asString("").isEmpty();
     } catch (HttpClientErrorException.NotFound e) {
       return false;
     }
-  }
-
-  /** Ids of the unfinished top-level cases {@code userId} started, newest first. */
-  public List<String> unfinishedInstanceIdsStartedBy(String userId) {
-    JsonNode result =
-        rest.get()
-            .uri(
-                "/history/process-instance?startedBy={user}&unfinished=true"
-                    + "&rootProcessInstances=true&sortBy=startTime&sortOrder=desc&maxResults=100",
-                userId)
-            .retrieve()
-            .body(JsonNode.class);
-    return toList(result).stream().map(pi -> pi.path("id").asText()).toList();
-  }
-
-  /**
-   * Ids of every top-level case {@code userId} started, running or ended, capped at {@code limit}.
-   * Backs the applicant's "My files" list, which must still show certificates of closed cases.
-   */
-  public List<String> instanceIdsStartedBy(String userId, int limit) {
-    return historicProcessInstances(Map.of("startedBy", userId), limit).stream()
-        .map(pi -> pi.path("id").asText())
-        .toList();
-  }
-
-  /**
-   * How many user tasks of this case have been completed. Zero means the applicant has not
-   * submitted the first form yet, which is what makes a case a draft: three of the four services
-   * loop back to their first task on send-back, so "sitting at the first task" is not enough.
-   */
-  public long finishedTaskCount(String processInstanceId) {
-    JsonNode result =
-        rest.get()
-            .uri("/history/task/count?processInstanceId={id}&finished=true", processInstanceId)
-            .retrieve()
-            .body(JsonNode.class);
-    return result == null ? 0 : result.path("count").asLong(0);
-  }
-
-  /**
-   * Usernames of the assignees of this case's completed user tasks. A civil servant who acted on a
-   * case (the SPA assigns the task to them before completing it) may have staged an upload for it,
-   * e.g. a registrar attaching a written answer; move-pending accepts their pending prefix too.
-   */
-  public java.util.Set<String> completedTaskAssignees(String processInstanceId) {
-    JsonNode result =
-        rest.get()
-            .uri(
-                "/history/task?processInstanceId={id}&finished=true&maxResults=200",
-                processInstanceId)
-            .retrieve()
-            .body(JsonNode.class);
-    java.util.Set<String> assignees = new java.util.LinkedHashSet<>();
-    for (JsonNode task : toList(result)) {
-      String assignee = task.path("assignee").asText("");
-      if (!assignee.isBlank() && !task.path("assignee").isNull()) {
-        assignees.add(assignee);
-      }
-    }
-    return assignees;
-  }
-
-  /** A completed user task: which task of which process definition it was. */
-  public record CompletedTask(String taskDefinitionKey, String processDefinitionId) {}
-
-  /** The most recently completed user task of a case, or {@code null} when none is completed. */
-  public CompletedTask lastCompletedTask(String processInstanceId) {
-    JsonNode result =
-        rest.get()
-            .uri(
-                "/history/task?processInstanceId={id}&finished=true"
-                    + "&sortBy=endTime&sortOrder=desc&firstResult=0&maxResults=1",
-                processInstanceId)
-            .retrieve()
-            .body(JsonNode.class);
-    List<JsonNode> tasks = toList(result);
-    if (tasks.isEmpty()) {
-      return null;
-    }
-    JsonNode task = tasks.get(0);
-    return new CompletedTask(
-        task.path("taskDefinitionKey").asText(""), task.path("processDefinitionId").asText(""));
   }
 
   /** The BPMN XML of one process definition version, or {@code null} when it is unknown. */
@@ -280,19 +173,14 @@ public class EngineClient {
   }
 
   /**
-   * Removes a case from the runtime and from history, so it disappears from every list instead of
-   * showing up as an ended case. Listeners and I/O mappings are skipped: nothing a draft could have
-   * triggered needs undoing.
+   * Removes a running case from the engine. Listeners and I/O mappings are skipped: nothing a draft
+   * could have triggered needs undoing.
    */
   public void deleteProcessInstance(String processInstanceId) {
     rest.delete()
         .uri(
             "/process-instance/{id}?skipCustomListeners=true&skipIoMappings=true",
             processInstanceId)
-        .retrieve()
-        .toBodilessEntity();
-    rest.delete()
-        .uri("/history/process-instance/{id}", processInstanceId)
         .retrieve()
         .toBodilessEntity();
   }
@@ -319,53 +207,22 @@ public class EngineClient {
   }
 
   /**
-   * Historic top-level process instances matching {@code query} (a {@code POST
-   * /history/process-instance} body), paged through until exhausted or {@code limit} rows are read.
-   * Callers pass {@code limit + 1} to detect truncation.
+   * Open incidents from the runtime, including the copies propagated to parent instances, capped at
+   * {@code limit}.
    */
-  public List<JsonNode> historicProcessInstances(Map<String, Object> query, int limit) {
-    Map<String, Object> body = new LinkedHashMap<>(query);
-    body.put("rootProcessInstances", true);
-    body.put(
-        "sorting",
-        List.of(
-            Map.of("sortBy", "startTime", "sortOrder", "asc"),
-            Map.of("sortBy", "instanceId", "sortOrder", "asc")));
-    return pagedPost("/history/process-instance", body, limit);
-  }
-
-  /** Historic activity instances started at or after {@code startedAfter}, any process. */
-  public List<JsonNode> historicActivityInstancesStartedAfter(String startedAfter, int limit) {
-    Map<String, Object> body = new LinkedHashMap<>();
-    body.put("startedAfter", startedAfter);
-    body.put(
-        "sorting",
-        List.of(
-            Map.of("sortBy", "startTime", "sortOrder", "asc"),
-            Map.of("sortBy", "activityInstanceId", "sortOrder", "asc")));
-    return pagedPost("/history/activity-instance", body, limit);
-  }
-
-  /** Every incident that is still open, including the copies propagated to parent instances. */
-  public List<JsonNode> openIncidents() {
-    JsonNode result = rest.get().uri("/history/incident?open=true").retrieve().body(JsonNode.class);
-    return toList(result);
-  }
-
-  private List<JsonNode> pagedPost(String path, Map<String, Object> body, int limit) {
+  public List<JsonNode> openIncidents(int limit) {
     List<JsonNode> rows = new ArrayList<>();
     while (rows.size() < limit) {
       int first = rows.size();
       int max = Math.min(PAGE_SIZE, limit - first);
-      JsonNode page =
-          rest.post()
-              .uri(path + "?firstResult={first}&maxResults={max}", first, max)
-              .body(body)
-              .retrieve()
-              .body(JsonNode.class);
-      List<JsonNode> pageRows = toList(page);
-      rows.addAll(pageRows);
-      if (pageRows.size() < max) {
+      List<JsonNode> page =
+          toList(
+              rest.get()
+                  .uri("/incident?firstResult={first}&maxResults={max}", first, max)
+                  .retrieve()
+                  .body(JsonNode.class));
+      rows.addAll(page);
+      if (page.size() < max) {
         break;
       }
     }

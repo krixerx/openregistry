@@ -1,0 +1,290 @@
+package com.openregistry.backend.casehistory;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.openregistry.backend.engine.EngineClient;
+import com.openregistry.backend.security.RealmRoleAuthorities;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.support.TransactionTemplate;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * The case history read API through the real filter chains and store. Every test gets its own users
+ * and service key, because the tests share one database.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+class CaseHistoryControllerTest {
+
+  private static final Instant T0 = Instant.parse("2026-11-01T08:00:00Z");
+
+  @Autowired MockMvc mvc;
+  @Autowired CaseHistoryIngest ingest;
+  @Autowired CaseHistoryRepository cases;
+  @Autowired CaseHistoryStepRepository steps;
+  @Autowired TransactionTemplate transactions;
+  @Autowired ObjectMapper json;
+  @MockitoBean EngineClient engine;
+  @MockitoBean S3Client s3Client;
+  @MockitoBean S3Presigner s3Presigner;
+
+  private CaseFixtures fixtures;
+  private String bart;
+  private String lisa;
+  private String service;
+
+  @BeforeEach
+  void setUp() {
+    fixtures = new CaseFixtures(ingest, json);
+    String run = UUID.randomUUID().toString();
+    bart = "bart-" + run;
+    lisa = "lisa-" + run;
+    service = "svc-" + run;
+  }
+
+  private static String id() {
+    return "pi-" + UUID.randomUUID();
+  }
+
+  private static RequestPostProcessor user(String name, String... roles) {
+    return jwt()
+        .jwt(
+            j ->
+                j.claim("preferred_username", name)
+                    .claim("realm_access", Map.of("roles", List.of(roles))))
+        .authorities(new RealmRoleAuthorities());
+  }
+
+  private RequestPostProcessor civilServant() {
+    return user("homer", "civil-servant");
+  }
+
+  /** A sent-back vehicle case waiting for bart's correction. */
+  private String sentBackCase(String starter, Instant at) {
+    return fixtures
+        .start(id(), service, starter, at)
+        .data("caseNumber", "\"VR-1\"")
+        .data("firstName", "\"Bart\"")
+        .data("lastName", "\"Simpson\"")
+        .data("owner", "{\"address\":{\"city\":\"Springfield\"}}")
+        .openUser("submit-1", "Task_Submit", "owner-vehicle", null, starter)
+        .complete("submit-1", starter, null)
+        .openUser("review-1", "Task_Review", "review", "civil-servant", null)
+        .assign("review-1", "homer")
+        .data("sendBackReason", "\"Insurance missing\"")
+        .data("decision", "\"sendback\"")
+        .complete("review-1", "homer", "sendback")
+        .openUser("submit-2", "Task_Submit", "owner-vehicle", null, starter)
+        .apply();
+  }
+
+  private String endedCase(String starter, Instant at) {
+    return fixtures
+        .start(id(), service, starter, at)
+        .data("firstName", "\"Lisa\"")
+        .openUser("submit-1", "Task_Submit", "owner-vehicle", null, starter)
+        .complete("submit-1", starter, null)
+        .end("completed", "EndEvent_Approved")
+        .apply();
+  }
+
+  @Test
+  void applicantListsOnlyTheirOwnCasesNewestFirst() throws Exception {
+    String older = endedCase(bart, T0);
+    String newer = sentBackCase(bart, T0.plusSeconds(3600));
+    endedCase(lisa, T0.plusSeconds(7200));
+
+    mvc.perform(get("/api/cases").param("size", "500").with(user(bart, "applicant")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value(2))
+        .andExpect(jsonPath("$.page").value(0))
+        .andExpect(jsonPath("$.size").value(200))
+        .andExpect(jsonPath("$.items.length()").value(2))
+        .andExpect(jsonPath("$.items[0].processInstanceId").value(newer))
+        .andExpect(jsonPath("$.items[0].status").value("running"))
+        .andExpect(jsonPath("$.items[0].caseNumber").value("VR-1"))
+        .andExpect(jsonPath("$.items[0].openStep.taskKey").value("Task_Submit"))
+        .andExpect(jsonPath("$.items[0].openStep.position").value(2))
+        .andExpect(jsonPath("$.items[0].sendBackReason").value("Insurance missing"))
+        .andExpect(jsonPath("$.items[0].applicantName").value("Bart Simpson"))
+        .andExpect(jsonPath("$.items[1].processInstanceId").value(older))
+        .andExpect(jsonPath("$.items[1].status").value("completed"))
+        .andExpect(jsonPath("$.items[1].outcome").value("EndEvent_Approved"))
+        .andExpect(jsonPath("$.items[1].openStep").doesNotExist())
+        .andExpect(jsonPath("$.items[1].sendBackReason").doesNotExist());
+
+    mvc.perform(get("/api/cases/count").with(user(bart, "applicant")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.count").value(2));
+  }
+
+  @Test
+  void pagesSplitTheListAndKeepTheTotal() throws Exception {
+    endedCase(bart, T0);
+    String newest = endedCase(bart, T0.plusSeconds(60));
+
+    mvc.perform(get("/api/cases").param("page", "1").param("size", "1").with(user(bart)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value(2))
+        .andExpect(jsonPath("$.page").value(1))
+        .andExpect(jsonPath("$.items.length()").value(1))
+        .andExpect(
+            jsonPath("$.items[0].processInstanceId").value(org.hamcrest.Matchers.not(newest)));
+  }
+
+  @Test
+  void aCivilServantsOwnListHoldsOnlyTheCasesTheyStarted() throws Exception {
+    endedCase(bart, T0);
+    String reviewer = "homer-" + UUID.randomUUID();
+
+    mvc.perform(get("/api/cases").with(user(reviewer, "civil-servant")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value(0))
+        .andExpect(jsonPath("$.items.length()").value(0));
+  }
+
+  @Test
+  void starterReadsTheHistoryOfTheirEndedCase() throws Exception {
+    String pi = sentBackCase(bart, T0);
+
+    mvc.perform(get("/api/cases/{id}/history", pi).with(user(bart, "applicant")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.processInstanceId").value(pi))
+        .andExpect(jsonPath("$.serviceKey").value(service))
+        .andExpect(jsonPath("$.processDefinitionId").value(service + ":1:def"))
+        .andExpect(jsonPath("$.startedBy").value(bart))
+        .andExpect(jsonPath("$.startedAt").value("2026-11-01T08:00:00Z"))
+        .andExpect(jsonPath("$.data.owner.address.city").value("Springfield"))
+        .andExpect(jsonPath("$.data.decision").value("sendback"))
+        .andExpect(jsonPath("$.steps.length()").value(3))
+        .andExpect(jsonPath("$.steps[1].taskKey").value("Task_Review"))
+        .andExpect(jsonPath("$.steps[1].status").value("completed"))
+        .andExpect(jsonPath("$.steps[1].assignee").value("homer"))
+        .andExpect(jsonPath("$.steps[1].outcome").value("sendback"))
+        .andExpect(jsonPath("$.steps[1].candidateGroup").value("civil-servant"))
+        .andExpect(jsonPath("$.steps[2].status").value("open"))
+        .andExpect(jsonPath("$.openStep.position").value(2));
+  }
+
+  @Test
+  void anotherApplicantGetsTheSame404AsAnUnknownId() throws Exception {
+    String pi = endedCase(bart, T0);
+
+    mvc.perform(get("/api/cases/{id}/history", pi).with(user(lisa, "applicant")))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("not_found"))
+        .andExpect(jsonPath("$.message").value("No such case."));
+    mvc.perform(get("/api/cases/{id}/history", id()).with(user(lisa, "applicant")))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("not_found"))
+        .andExpect(jsonPath("$.message").value("No such case."));
+  }
+
+  @Test
+  void civilServantReadsAnyCaseButNotAnUnknownOne() throws Exception {
+    String pi = endedCase(bart, T0);
+
+    mvc.perform(get("/api/cases/{id}/history", pi).with(civilServant()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.startedBy").value(bart));
+    mvc.perform(get("/api/cases/{id}/history", id()).with(civilServant()))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.message").value("No such case."));
+  }
+
+  @Test
+  void aDeletedDraftIsGoneForItsStarterAndReviewers() throws Exception {
+    String pi = fixtures.start(id(), service, bart, T0).apply();
+    transactions.executeWithoutResult(s -> cases.findById(pi).orElseThrow().markDeleted(T0));
+
+    mvc.perform(get("/api/cases/{id}/history", pi).with(user(bart, "applicant")))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("not_found"));
+    mvc.perform(get("/api/cases/{id}/history", pi).with(civilServant()))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("not_found"));
+    mvc.perform(get("/api/cases/count").with(user(bart)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.count").value(0));
+  }
+
+  @Test
+  void reviewersListEveryApplicantsCasesIncludingEndedOnes() throws Exception {
+    String running = sentBackCase(bart, T0.plusSeconds(60));
+    String ended = endedCase(lisa, T0);
+
+    mvc.perform(get("/api/review/cases").param("service", service).with(civilServant()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value(2))
+        .andExpect(jsonPath("$.items[0].processInstanceId").value(running))
+        .andExpect(jsonPath("$.items[0].applicantName").value("Bart Simpson"))
+        .andExpect(jsonPath("$.items[0].openStep.taskKey").value("Task_Submit"))
+        .andExpect(jsonPath("$.items[0].sendBackReason").value("Insurance missing"))
+        .andExpect(jsonPath("$.items[1].processInstanceId").value(ended))
+        .andExpect(jsonPath("$.items[1].applicantName").value("Lisa"))
+        .andExpect(jsonPath("$.items[1].status").value("completed"));
+
+    mvc.perform(
+            get("/api/review/cases")
+                .param("service", service)
+                .param("status", "completed")
+                .with(user("root", "openregistry-admin")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].processInstanceId").value(ended));
+  }
+
+  @Test
+  void anApplicantMayNotListEveryCase() throws Exception {
+    sentBackCase(bart, T0);
+    mvc.perform(get("/api/review/cases").param("service", service).with(civilServant()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value(1));
+
+    mvc.perform(get("/api/review/cases").param("service", service).with(user(bart, "applicant")))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("forbidden"));
+  }
+
+  @Test
+  void anUnknownStatusFilterIs400() throws Exception {
+    mvc.perform(get("/api/review/cases").param("status", "deleted").with(civilServant()))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("bad_request"));
+  }
+
+  @Test
+  void everyReadNeedsAToken() throws Exception {
+    String pi = endedCase(bart, T0);
+    for (String path :
+        List.of(
+            "/api/cases",
+            "/api/cases/count",
+            "/api/cases/" + pi + "/history",
+            "/api/review/cases")) {
+      mvc.perform(get(path))
+          .andExpect(status().isUnauthorized())
+          .andExpect(jsonPath("$.code").value("unauthorized"));
+    }
+  }
+
+  private static RequestPostProcessor user(String name) {
+    return user(name, "applicant");
+  }
+}

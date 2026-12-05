@@ -296,7 +296,7 @@ class PaymentFlowTest {
 
   @Test
   void signedInStarterGetsAWorkingPaymentLinkOthersGet404() throws Exception {
-    when(engine.getHistoricStartUserId(PI)).thenReturn("bart");
+    when(engine.getStringVariable(PI, "initiator")).thenReturn("bart");
 
     String body =
         mvc.perform(
