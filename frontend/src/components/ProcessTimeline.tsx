@@ -9,6 +9,7 @@ import { translateBackendName } from '../i18n/backendNames';
 import { getProcessDefinitionXml } from '../api/camundaClient';
 import { getCaseHistory, type CaseStep } from '../api/caseHistoryApi';
 import { nextSteps, parseFlowGraph, type FlowNode } from '../api/bpmn';
+import { useAuth } from '../auth/AuthProvider';
 
 /**
  * "Case progress" card — the answer to "where is my case right now and how
@@ -115,6 +116,7 @@ function stepTime(iso: string): string {
 export default function ProcessTimeline({ processInstanceId }: ProcessTimelineProps) {
   const { t } = useTranslation('components');
   const navigate = useNavigate();
+  const { username } = useAuth();
   const [state, setState] = useState<LoadedState | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [payFailure, setPayFailure] = useState<Failure | null>(null);
@@ -149,12 +151,15 @@ export default function ProcessTimeline({ processInstanceId }: ProcessTimelinePr
       setState({
         rows,
         upcoming,
-        paymentDue: open?.kind === 'wait' && open.taskKey === PAYMENT_ACTIVITY_ID,
+        paymentDue:
+          open?.kind === 'wait' &&
+          open.taskKey === PAYMENT_ACTIVITY_ID &&
+          history.startedBy === username,
       });
     } catch (e) {
       setFailure({ action: 'loadHistory', cause: e });
     }
-  }, [processInstanceId]);
+  }, [processInstanceId, username]);
 
   useEffect(() => {
     load();

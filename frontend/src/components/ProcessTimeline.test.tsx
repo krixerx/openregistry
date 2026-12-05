@@ -28,12 +28,14 @@ const getCaseHistory = vi.fn<(id: string) => Promise<CaseHistory>>();
 const getProcessDefinitionXml = vi.fn(async () => ({ id: 'def', bpmn20Xml: BPMN }));
 const getPaymentLink = vi.fn(async () => '/pay/token');
 const navigate = vi.fn();
+let username = 'bart';
 
 vi.mock('../api/caseHistoryApi', () => ({ getCaseHistory: (id: string) => getCaseHistory(id) }));
 vi.mock('../api/camundaClient', () => ({
   getProcessDefinitionXml: () => getProcessDefinitionXml(),
 }));
 vi.mock('../api/paymentLinkApi', () => ({ getPaymentLink: () => getPaymentLink() }));
+vi.mock('../auth/AuthProvider', () => ({ useAuth: () => ({ username }) }));
 vi.mock('react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-router')>()),
   useNavigate: () => navigate,
@@ -107,6 +109,7 @@ describe('ProcessTimeline', () => {
     getProcessDefinitionXml.mockClear();
     getPaymentLink.mockClear();
     navigate.mockClear();
+    username = 'bart';
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -200,6 +203,24 @@ describe('ProcessTimeline', () => {
     await act(async () => container.querySelector<HTMLButtonElement>('.pay-alert-btn')!.click());
     expect(getPaymentLink).toHaveBeenCalledTimes(1);
     expect(navigate).toHaveBeenCalledWith('/pay/token');
+  });
+
+  it('offers no pay call to action to someone who did not start the case', async () => {
+    username = 'homer';
+    const wait = step({
+      stepId: 'w1',
+      position: 2,
+      kind: 'wait',
+      taskKey: 'Task_WaitForPayment',
+      name: 'Wait for state fee payment',
+      status: 'open',
+      assignee: null,
+      endedAt: null,
+    });
+    await render(history({ openStep: wait, steps: [step({}), wait] }));
+
+    expect(labels()).toContain('Wait for state fee payment');
+    expect(container.querySelector('.pay-alert')).toBeNull();
   });
 
   it('shows the steps of a cancelled case as skipped, with nothing upcoming', async () => {
