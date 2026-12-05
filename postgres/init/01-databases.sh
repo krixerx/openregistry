@@ -29,19 +29,19 @@ psql -v ON_ERROR_STOP=1 --username "${POSTGRES_USER:-postgres}" --dbname postgre
   -v keycloak_pw="$KEYCLOAK_DB_PASSWORD" <<'SQL'
 SELECT format('CREATE ROLE cib7 LOGIN PASSWORD %L', :'engine_pw')
   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'cib7') \gexec
-SELECT 'CREATE DATABASE cib7 OWNER cib7'
-  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'cib7') \gexec
-REVOKE ALL ON DATABASE cib7 FROM PUBLIC;
+SELECT 'CREATE DATABASE openregistry_cib7 OWNER cib7'
+  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'openregistry_cib7') \gexec
+REVOKE ALL ON DATABASE openregistry_cib7 FROM PUBLIC;
 
 SELECT format('CREATE ROLE backend LOGIN PASSWORD %L', :'backend_pw')
   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'backend') \gexec
-SELECT 'CREATE DATABASE backend OWNER backend'
-  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'backend') \gexec
-REVOKE ALL ON DATABASE backend FROM PUBLIC;
+SELECT 'CREATE DATABASE openregistry_backend OWNER backend'
+  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'openregistry_backend') \gexec
+REVOKE ALL ON DATABASE openregistry_backend FROM PUBLIC;
 
 SELECT format('CREATE ROLE keycloak LOGIN PASSWORD %L', :'keycloak_pw')
   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'keycloak') \gexec
-SELECT 'CREATE DATABASE keycloak OWNER keycloak'
-  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'keycloak') \gexec
-REVOKE ALL ON DATABASE keycloak FROM PUBLIC;
+SELECT 'CREATE DATABASE openregistry_keycloak OWNER keycloak'
+  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'openregistry_keycloak') \gexec
+REVOKE ALL ON DATABASE openregistry_keycloak FROM PUBLIC;
 SQL

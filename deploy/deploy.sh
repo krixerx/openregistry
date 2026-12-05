@@ -38,8 +38,8 @@
 #      ssh itself, from the commit being deployed, so there is nothing to pull.
 #   2. Counts the realm's accounts in the running Keycloak (bootstrap admin
 #      from .env; a failed login stops the deploy here), then backs up the
-#      persistent data into this directory: pg_dump -Fc of the cib7, backend
-#      and keycloak databases (cases, documents' metadata, every account) and
+#      persistent data into this directory: pg_dump -Fc of the openregistry_cib7, openregistry_backend
+#      and openregistry_keycloak databases (cases, documents' metadata, every account) and
 #      a tar of the rustfs volume (the documents). Skip the backup with
 #      --no-backup; the count always runs.
 #   3. docker compose pull + up -d (asks first unless --yes). Containers whose
@@ -513,7 +513,7 @@ kc_dump=""
 if [ "$DO_BACKUP" = 1 ]; then
   stamp=$(date +%Y%m%d-%H%M%S)
   if [ -n "$(docker compose "${PROFILES[@]}" ps -q postgres 2>/dev/null || true)" ]; then
-    for db in cib7 backend keycloak; do
+    for db in openregistry_cib7 openregistry_backend openregistry_keycloak; do
       if [ "$(docker compose "${PROFILES[@]}" exec -T postgres psql -U postgres -d postgres -tAc \
             "SELECT 1 FROM pg_database WHERE datname = '$db'")" != 1 ]; then
         echo "no $db database yet: nothing to dump"; continue
@@ -522,7 +522,7 @@ if [ "$DO_BACKUP" = 1 ]; then
       # The keycloak dump holds every password hash: readable by this user only.
       (umask 077 && docker compose "${PROFILES[@]}" exec -T postgres pg_dump -U postgres -Fc "$db" > "pg-$db-$stamp.dump.part")
       mv "pg-$db-$stamp.dump.part" "pg-$db-$stamp.dump"
-      if [ "$db" = keycloak ]; then kc_dump="$PWD/pg-$db-$stamp.dump"; fi
+      if [ "$db" = openregistry_keycloak ]; then kc_dump="$PWD/pg-$db-$stamp.dump"; fi
     done
   else
     echo "postgres is not running: no database to dump"

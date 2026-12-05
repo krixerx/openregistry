@@ -456,7 +456,7 @@ not in that copy; they stay in the `keycloak` database and come back with
 the next forward deploy. Delete `keycloak-devfile-<stamp>/` once the users
 have confirmed they can sign in after the cut-over: it holds every account's
 password hash (`export.json` and the H2 file), and nothing reads it after
-its `imported` marker exists. Prune old `pg-keycloak-*.dump` files for the
+its `imported` marker exists. Prune old `pg-openregistry_keycloak-*.dump` files for the
 same reason.
 
 

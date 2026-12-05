@@ -563,7 +563,7 @@ appear.
 `deploy.sh` backs up the databases and the documents before every deploy:
 `pg-<db>-<stamp>.dump` for each database and `rustfs-backup-<stamp>.tgz`,
 in this folder. They accumulate; prune them, and keep the
-`pg-keycloak-*.dump` files private, since they hold every password hash.
+`pg-openregistry_keycloak-*.dump` files private, since they hold every password hash.
 Restoring is in *Back up and restore the databases* in
 `docs/deployment.md`. `docker compose down -v` deletes everything.
 

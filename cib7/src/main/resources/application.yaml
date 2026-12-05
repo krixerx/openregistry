@@ -239,6 +239,6 @@ spring:
     activate:
       on-profile: postgres
   datasource:
-    url: ${ENGINE_DB_URL:jdbc:postgresql://postgres:5432/cib7}
+    url: ${ENGINE_DB_URL:jdbc:postgresql://postgres:5432/openregistry_cib7}
     username: ${ENGINE_DB_USER:cib7}
     password: ${ENGINE_DB_PASSWORD}

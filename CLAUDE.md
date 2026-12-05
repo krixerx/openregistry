@@ -159,7 +159,8 @@ is no CORS config on either Java service. The only cross-origin browser call is
 document upload/download straight to RustFS with presigned URLs.
 
 Both Java modules and Keycloak keep their state in **Postgres** (one `postgres`
-container, a database and login role each: `cib7`, `backend`, `keycloak`,
+container, a login role each (`cib7`, `backend`, `keycloak`) owning a database
+with the `openregistry_` prefix (`openregistry_cib7` and so on),
 created if missing by `postgres/init/01-databases.sh` on a fresh volume and by
 the `postgres-setup` one-shot on every `up`; volume `postgres-data`). Flyway
 owns the two Java schemas, Keycloak its own: the engine's `ACT_*` tables

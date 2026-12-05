@@ -116,6 +116,6 @@ spring:
     activate:
       on-profile: postgres
   datasource:
-    url: ${BACKEND_DB_URL:jdbc:postgresql://postgres:5432/backend}
+    url: ${BACKEND_DB_URL:jdbc:postgresql://postgres:5432/openregistry_backend}
     username: ${BACKEND_DB_USER:backend}
     password: ${BACKEND_DB_PASSWORD}

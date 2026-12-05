@@ -319,8 +319,8 @@ schema a newer image already migrated is not rolled back, see below.
   touches an account that is not a client service account in that file.
   The seeded users file is read only when the realm is first created, so a
   user added to it later does not appear on an existing host.
-- **Accounts, cases and documents survive**: accounts in the `keycloak`
-  database, cases in `cib7` and `backend`, documents in the `rustfs-data`
+- **Accounts, cases and documents survive**: accounts in the `openregistry_keycloak`
+  database, cases in `openregistry_cib7` and `openregistry_backend`, documents in the `rustfs-data`
   volume. `deploy.sh` dumps the three databases and tars the volume into
   the deploy directory before touching anything unless you pass
   `skip_backup`, and fails the deploy if the realm holds fewer accounts

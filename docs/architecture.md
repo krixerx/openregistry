@@ -176,7 +176,7 @@ The runtime pieces:
 | REST API and webapp security | `cibseven-bpm-spring-boot-starter-security` (OAuth2 resource server and client) | `cib7/pom.xml`, `application.yaml`; `keycloak/EngineRestSecurityConfig.java` closes the engine's anonymous whitelist | Validates Bearer JWTs on `/engine-rest` and pushes the user into `IdentityService` per request; Authorization Code login for `/camunda` |
 | Engine authorization bootstrap | `com/openregistry/engine/AuthorizationBootstrap.java` | local | The only group-level engine grants: applicants list and start services, civil servants read every case and retry jobs. Per-case access comes from `authorization/InitiatorAuthorizationListener.java` and the engine's default task authorizations (admins are handled by the plugin's `administratorGroupName`) |
 | Identity provider | Keycloak 26 | `keycloak/openregistry-realm.json` + compose services `keycloak` and `keycloak-config` | OIDC; state in the `keycloak` database; realm `openregistry`, applied from the realm file on every `up`, seeded once with two users: `bart` / `bart` (applicant — PartA) and `homer` / `homer` (civil servant + admin — PartB) |
-| Database | PostgreSQL 17 | `postgres` compose service, `postgres` Spring profile, Flyway | Engine (database `cib7`), backend (database `backend`) and Keycloak (database `keycloak`) state on the `postgres-data` volume, created by `postgres-setup`; in-memory H2 in the Java modules' tests |
+| Database | PostgreSQL 17 | `postgres` compose service, `postgres` Spring profile, Flyway | Engine (database `openregistry_cib7`), backend (database `openregistry_backend`) and Keycloak (database `openregistry_keycloak`) state on the `postgres-data` volume, created by `postgres-setup`; in-memory H2 in the Java modules' tests |
 | Email sink | Mailpit | compose service | Captures every notification + attachment the process sends; UI at `:8025` |
 | PDF generator | Gotenberg 8 (headless Chromium) | compose service | Internal only — converts HTML → PDF over multipart REST |
 | PDF adapter | `pdf-renderer/` (Node + Express, 20 LOC) | local module, compose service | JSON-in / JSON-out facade over Gotenberg so the http-connector stays plain HTTP + JSON |
@@ -347,7 +347,8 @@ so it reaches the compose Patchbay through that loopback binding.
 - **postgres-setup**: one-shot on the `postgres` image, run on every `up`
   once Postgres accepts TCP connections. Runs
   `postgres/init/01-databases.sh`, which creates any missing role and
-  database of `cib7`, `backend` and `keycloak` and changes nothing that
+  database of `cib7`, `backend` and `keycloak` (databases prefixed
+  `openregistry_`) and changes nothing that
   exists, so a volume made before a database was added gets it without a
   wipe. Keycloak waits for it.
 - **cib7** — built from `cib7/Dockerfile` with the repository root as

@@ -510,7 +510,7 @@ the caller's own grant on the task.
   (`RealmFilesTest`). On the VM the relay password is a Gmail app password in
   the host's `.env`; revoking it in the Google account stops account mail and
   nothing else.
-- The `keycloak` database dumps (`pg-keycloak-*.dump`) and a cut-over's
+- The `openregistry_keycloak` database dumps (`pg-openregistry_keycloak-*.dump`) and a cut-over's
   `keycloak-devfile-*/` copy hold every account's password hash. `deploy.sh`
   writes them readable by the deploying user only, and they stay on the host.
 - Secrets are compared in constant time and never logged.
