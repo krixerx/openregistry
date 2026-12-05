@@ -85,7 +85,7 @@ describe('the print action', () => {
       await act(async () => {
         root.render(
           <SchemaForm
-            formId="printable"
+            definition={parseDefinition(raw(), 'printable')}
             data={{ ownerCode: '90072800217' }}
             onComplete={onComplete}
             submitting={false}

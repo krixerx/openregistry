@@ -149,7 +149,7 @@
     </bpmn:startEvent>
 
     <bpmn:userTask id="Task_SubmitBusinessDetails" name="Submit OÜ founding details"
-                   camunda:formKey="react:business-details"
+                   camunda:formRef="business-details" camunda:formRefBinding="deployment"
                    camunda:assignee="${initiator}">
       <!--
         Server-side consent state (docs/security.md rule 3): keeps only name
@@ -474,7 +474,7 @@
 
     <bpmn:userTask id="Task_ReviewBusinessRegistration"
                    name="Business Register review"
-                   camunda:formKey="react:review-business-registration"
+                   camunda:formRef="review-business-registration" camunda:formRefBinding="deployment"
                    camunda:candidateGroups="civil-servant">
       <bpmn:incoming>Flow_NeedsReview</bpmn:incoming>
       <bpmn:outgoing>Flow_Reviewed</bpmn:outgoing>

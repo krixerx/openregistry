@@ -26,6 +26,7 @@ import org.cibseven.bpm.engine.IdentityService;
 import org.cibseven.bpm.engine.ProcessEngineException;
 import org.cibseven.bpm.engine.RepositoryService;
 import org.cibseven.bpm.engine.TaskService;
+import org.cibseven.bpm.engine.form.CamundaFormRef;
 import org.cibseven.bpm.engine.impl.identity.Authentication;
 import org.cibseven.bpm.engine.task.Task;
 import org.slf4j.Logger;
@@ -44,7 +45,7 @@ import org.springframework.web.util.UriUtils;
  *
  * <ul>
  *   <li>checks the {@code variables} of task completions ({@code complete}, {@code submit-form},
- *       {@code resolve}) against the allowlist of the task's {@code formKey}, and of process starts
+ *       {@code resolve}) against the allowlist of the task's form ref, and of process starts
  *       against the definition's start allowlist ({@link VariablePolicyRegistry});
  *   <li>then checks the values of those variables against the form's or the start's value schema
  *       when the service pack has one ({@link FormSchemaRegistry}), answering 400 with the failed
@@ -182,13 +183,14 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
     }
     if (!written.isEmpty()) {
       Optional<Task> task = task(taskId);
-      String formKey = task.map(Task::getFormKey).orElse(null);
-      String formName = formKey == null ? "this task" : VariablePolicy.formId(formKey);
+      // Only a form ref names a form: a task with a bare formKey gets no allowlist.
+      String formId = task.map(Task::getCamundaFormRef).map(CamundaFormRef::getKey).orElse(null);
+      String formName = formId == null ? "this task" : formId;
       String processKey = task.map(t -> definitionKey(t.getProcessDefinitionId())).orElse(null);
       Optional<Set<String>> allowed =
           Optional.ofNullable(processKey)
               .flatMap(registry::forProcess)
-              .flatMap(p -> p.form(formKey));
+              .flatMap(p -> p.form(formId));
       Optional<String> refused = firstNotIn(written, allowed);
       if (refused.isPresent()) {
         deny(
@@ -197,7 +199,7 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
             "variable '" + refused.get() + "' is not writable from form '" + formName + "'");
         return;
       }
-      if (values != null && formKey != null) {
+      if (values != null && formId != null) {
         Optional<String> invalid =
             schemas.forForm(processKey, formName).flatMap(schema -> firstViolation(schema, values));
         if (invalid.isPresent()) {

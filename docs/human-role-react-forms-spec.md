@@ -1,7 +1,10 @@
 # Human-Role React Forms — Design Spec
 
 **Project:** BPA-backend process platform
-**Status:** Draft
+**Status:** Draft. The form binding (§6, §8, §11) is superseded: a user task
+names a Camunda form deployed with the process (`camunda:formRef`, see
+[`frontend.md`](frontend.md#schema-driven-forms)), not a React component by
+`camunda:formKey`. The rest stands as the design OpenRegistry builds on.
 **Last updated:** 2026-05-22
 **Engine:** CIB seven (Camunda 7 fork), dynamic BPMN generation
 

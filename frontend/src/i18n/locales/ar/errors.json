@@ -48,6 +48,7 @@
     "loadStatistics": "تعذّر تحميل الإحصاءات: {{reason}}",
     "loadTasks": "تعذّر تحميل المهام: {{reason}}",
     "loadTask": "تعذّر تحميل المهمة: {{reason}}",
+    "loadForm": "تعذّر تحميل النموذج: {{reason}}",
     "completeTask": "تعذّر إكمال المهمة: {{reason}}",
     "loadProcess": "تعذّر تحميل المعاملة: {{reason}}",
     "loadFiles": "تعذّر تحميل ملفاتك: {{reason}}",

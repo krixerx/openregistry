@@ -71,7 +71,7 @@ describe('hints below', () => {
     await act(async () => {
       root.render(
         <SchemaForm
-          formId="hints"
+          definition={parseDefinition(def, 'hints')}
           data={{}}
           onComplete={vi.fn()}
           submitting={false}

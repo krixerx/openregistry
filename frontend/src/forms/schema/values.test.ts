@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   InvalidDefinition,
@@ -9,12 +7,10 @@ import {
   type FormDefinition,
 } from './definition';
 import { completion, initialInputs, type FieldError, type Inputs } from './values';
-import { CONTENT } from '../../pack/paths';
-
-const PACK_FORMS = resolve(CONTENT, 'forms');
+import { packFormModel } from '../../pack/packForms';
 
 function raw(id: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(resolve(PACK_FORMS, `${id}.json`), 'utf-8'));
+  return packFormModel(id);
 }
 
 function ownerVehicle(): FormDefinition {

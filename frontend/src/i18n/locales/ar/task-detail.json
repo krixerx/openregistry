@@ -7,8 +7,6 @@
   },
   "errors": {
     "noTaskId": "لا يوجد معرّف للمهمة.",
-    "taskNotFound": "المهمة غير موجودة.",
-    "noFormRegistered": "لا يوجد نموذج React مسجّل لمفتاح النموذج <code>{{formKey}}</code>.",
-    "formKeyNone": "(بدون)"
+    "taskNotFound": "المهمة غير موجودة."
   }
 }

@@ -66,7 +66,7 @@ describe('task draft', () => {
     await act(async () => {
       root.render(
         <SchemaForm
-          formId="draft"
+          definition={parseDefinition(definition, 'draft')}
           data={{}}
           onComplete={vi.fn()}
           submitting={false}
@@ -112,7 +112,7 @@ describe('task draft', () => {
     await act(async () => {
       root.render(
         <SchemaForm
-          formId="draft"
+          definition={parseDefinition(definition, 'draft')}
           data={{}}
           onComplete={vi.fn()}
           submitting={false}
@@ -141,7 +141,7 @@ describe('task draft', () => {
     await act(async () => {
       root.render(
         <SchemaForm
-          formId="draft"
+          definition={parseDefinition(definition, 'draft')}
           data={{}}
           onComplete={onComplete}
           submitting={false}

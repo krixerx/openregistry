@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import {
+  getDeployedForm,
   getProcessDefinitionXml,
   getTask,
   getTaskVariables,
@@ -11,15 +12,14 @@ import {
 } from '../api/camundaClient';
 import { useAuth } from '../auth/AuthProvider';
 import { parseProcessName } from '../api/bpmn';
-import { parseFormId } from '../forms/registry';
-import { formFor } from '../forms/resolve';
+import DeployedForm from '../forms/DeployedForm';
 import { translateBackendName } from '../i18n/backendNames';
 import { failureText, type Failure } from '../i18n/errorText';
 import DocumentsCard from '../components/DocumentsCard';
 import ProcessTimeline from '../components/ProcessTimeline';
 
 /**
- * Renders one task: resolves its formKey to a React form and lets the user
+ * Renders one task: draws the Camunda form deployed with it and lets the user
  * complete it. Shared by the standalone route page (TaskDetailPage) and the
  * embedded right-pane on the civil-servant worklist (TasksPage).
  *
@@ -69,6 +69,8 @@ export default function TaskDetailView({
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
+
+  const loadForm = useCallback(() => getDeployedForm(taskId), [taskId]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -158,9 +160,6 @@ export default function TaskDetailView({
     );
   }
 
-  const formId = parseFormId(task.formKey);
-  const Form = formId ? formFor(formId) : undefined;
-
   return (
     <>
       {/* The milestone stepper sits above the form, like the reference
@@ -177,17 +176,17 @@ export default function TaskDetailView({
 
         {error && <p className="form-error">{error}</p>}
 
-        {Form ? (
-          <Form task={task} data={data} onComplete={handleComplete} submitting={submitting} />
+        {task.camundaFormRef ? (
+          <DeployedForm
+            load={loadForm}
+            formId={task.camundaFormRef.key}
+            task={task}
+            data={data}
+            onComplete={handleComplete}
+            submitting={submitting}
+          />
         ) : (
-          <p className="form-error">
-            <Trans
-              t={t}
-              i18nKey="errors.noFormRegistered"
-              values={{ formKey: task.formKey ?? t('errors.formKeyNone') }}
-              components={{ code: <code /> }}
-            />
-          </p>
+          <p className="form-error">{t('common:schemaForm.missing')}</p>
         )}
       </div>
       {!hideDocuments && <DocumentsCard processInstanceId={task.processInstanceId} />}

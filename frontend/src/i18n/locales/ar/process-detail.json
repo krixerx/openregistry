@@ -15,8 +15,6 @@
   "errors": {
     "noProcessId": "لا يوجد معرّف للمعاملة.",
     "processNotFound": "المعاملة غير موجودة.",
-    "noCompletedTask": "لم تُنجز أي مهمة في هذه المعاملة حتى الآن.",
-    "noFormRegistered": "لا يوجد نموذج React مسجّل لمفتاح النموذج <code>{{formKey}}</code>.",
-    "formKeyNone": "(بدون)"
+    "noCompletedTask": "لم تُنجز أي مهمة في هذه المعاملة حتى الآن."
   }
 }

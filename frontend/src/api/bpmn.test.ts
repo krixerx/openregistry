@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { nextSteps, parseFlowGraph, parseProcessName, parseUserTasks } from './bpmn';
+import { nextSteps, parseFlowGraph, parseProcessName } from './bpmn';
 
 /**
  * Minimal but well-formed BPMN: start event → user task → exclusive gateway
@@ -17,7 +17,7 @@ const BPMN_XML = `<?xml version="1.0" encoding="UTF-8"?>
     targetNamespace="http://openregistry.test/bpmn">
   <bpmn:process id="toyRegistration" name="Toy Registration" isExecutable="true">
     <bpmn:startEvent id="StartEvent_1" name="Application received" />
-    <bpmn:userTask id="Task_Review" name="Review application" camunda:formKey="react:toy-review" />
+    <bpmn:userTask id="Task_Review" name="Review application" camunda:formRef="toy-review" camunda:formRefBinding="deployment" />
     <bpmn:exclusiveGateway id="Gateway_Decision" name="Approved?" default="Flow_ToRejected" />
     <bpmn:endEvent id="EndEvent_Approved" name="Approved" />
     <bpmn:endEvent id="EndEvent_Rejected" name="Rejected" />
@@ -27,14 +27,6 @@ const BPMN_XML = `<?xml version="1.0" encoding="UTF-8"?>
     <bpmn:sequenceFlow id="Flow_ToRejected" sourceRef="Gateway_Decision" targetRef="EndEvent_Rejected" />
   </bpmn:process>
 </bpmn:definitions>`;
-
-describe('parseUserTasks', () => {
-  it('finds the user task with id, name and camunda:formKey', () => {
-    expect(parseUserTasks(BPMN_XML)).toEqual([
-      { id: 'Task_Review', name: 'Review application', formKey: 'react:toy-review' },
-    ]);
-  });
-});
 
 describe('parseProcessName', () => {
   it('returns the process name attribute', () => {

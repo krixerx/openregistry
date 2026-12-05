@@ -48,6 +48,7 @@
     "loadStatistics": "Could not load the statistics: {{reason}}",
     "loadTasks": "Could not load the tasks: {{reason}}",
     "loadTask": "Could not load the task: {{reason}}",
+    "loadForm": "Could not load the form: {{reason}}",
     "completeTask": "The task could not be completed: {{reason}}",
     "loadProcess": "Could not load the case: {{reason}}",
     "loadFiles": "Could not load your files: {{reason}}",

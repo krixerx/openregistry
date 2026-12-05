@@ -123,7 +123,7 @@
     "formComplete": "Todos los campos obligatorios están completos. El formulario está listo para enviar.",
     "showMissing": "Comprobar formulario",
     "loading": "Cargando el formulario…",
-    "missing": "No se encontró la definición del formulario {{formId}}.",
+    "missing": "No se encontró la definición del formulario.",
     "invalid": "La definición del formulario {{formId}} no es válida.",
     "errorSummary": "Revise los campos resaltados:",
     "invalidDate": "Ingrese una fecha válida (no futura cuando así se indique).",

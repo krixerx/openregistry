@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import SchemaForm from './SchemaForm';
+import { parseDefinition } from './definition';
 
 const definition = {
   version: 1,
@@ -70,7 +71,7 @@ describe('errors shown after a check', () => {
     await act(async () => {
       root.render(
         <SchemaForm
-          formId="stale"
+          definition={parseDefinition(definition, 'stale')}
           data={{}}
           onComplete={vi.fn()}
           submitting={false}

@@ -181,7 +181,7 @@ describe('cascading selects on screen', () => {
     await act(async () => {
       root.render(
         <SchemaForm
-          formId="cascade"
+          definition={parseDefinition(raw(), 'cascade')}
           data={{}}
           onComplete={vi.fn()}
           submitting={false}

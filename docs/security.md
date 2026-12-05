@@ -152,7 +152,7 @@ credential) is listed in `docs/service-files.md`, "What a service cannot do".
 ## 2. Process variables are untrusted input
 
 - A client (SPA, mobile app, MCP agent) may write only the variables its form
-  declares. The allowlist per `formKey` and per start is generated from the
+  declares. The allowlist per form ref and per start is generated from the
   spec into `cib7/src/main/resources/processes/<service>/variable-policy.json`
   and enforced by `VariableWritePolicyFilter` on every `/engine-rest` endpoint
   that writes variables: task `complete`, `submit-form` and `resolve`, and
@@ -335,6 +335,14 @@ user who started the case (`isCaseStarter`, so reviewers cannot), only while
 the case is active and only while none of its user tasks has been completed
 (409 otherwise). Once the first form is submitted the case is on record and
 stays.
+
+Applicants cannot read engine deployments, so the form of a case's last
+completed task comes from `GET /api/cases/{id}/last-form`
+(`LastFormController`): the service account reads it from the case's own
+process definition version only after `canAccessCase` allowed the caller
+(starter or reviewer role); everyone else and unknown ids get 404. An open
+task's form needs no backend: `/engine-rest/task/{id}/deployed-form` checks
+the caller's own grant on the task.
 
 ## 7. Encoding at every boundary
 

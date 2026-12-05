@@ -4,8 +4,6 @@
 **BPMN task:** `Task_SubmitBusinessDetails`
 **Audience:** `initiator`
 **Mode:** `entry` (collects new data; supports send-back resubmit too)
-**Renderer:** `schema` (JSON definition drawn by the core form renderer)
-**Texts:** i18n namespace `business-details`
 
 ## Intro
 

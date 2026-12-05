@@ -81,7 +81,7 @@ describe('select with pickSingle', () => {
     await act(async () => {
       root.render(
         <SchemaForm
-          formId="pick"
+          definition={parseDefinition(definition, 'pick')}
           data={{ office: 'H1' }}
           onComplete={vi.fn()}
           submitting={false}
@@ -99,7 +99,7 @@ describe('select with pickSingle', () => {
     await act(async () => {
       root.render(
         <SchemaForm
-          formId="pick"
+          definition={parseDefinition(definition, 'pick')}
           data={{ office: 'H2' }}
           onComplete={vi.fn()}
           submitting={false}
@@ -116,7 +116,7 @@ describe('select with pickSingle', () => {
     await act(async () => {
       root.render(
         <SchemaForm
-          formId="pick"
+          definition={parseDefinition(definition, 'pick')}
           data={{ director: 'Bart Simpson' }}
           onComplete={vi.fn()}
           submitting={false}

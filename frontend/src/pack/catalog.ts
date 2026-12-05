@@ -9,7 +9,7 @@ import { DATE_FORMATS, setDateFormat, type DateFormat } from '../i18n/dateFormat
  * (`/content/locales/<lang>/<namespace>.json`) to i18next before the first render.
  *
  * Part of the platform API (catalog format v1). Strict like the form
- * definitions: an unknown key or value refuses the whole catalog, and the SPA
+ * reader: an unknown key or value refuses the whole catalog, and the SPA
  * then runs without pack texts rather than with half of them.
  */
 export interface Catalog {

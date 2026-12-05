@@ -141,9 +141,7 @@ public class VariablePolicyRegistry {
       Iterator<Map.Entry<String, JsonNode>> fields = formsNode.fields();
       while (fields.hasNext()) {
         Map.Entry<String, JsonNode> form = fields.next();
-        forms.put(
-            VariablePolicy.formId(form.getKey()),
-            names(form.getValue(), source + " form " + form.getKey()));
+        forms.put(form.getKey(), names(form.getValue(), source + " form " + form.getKey()));
       }
     }
     Map<String, String> identity = new LinkedHashMap<>();
@@ -234,7 +232,7 @@ public class VariablePolicyRegistry {
     Iterator<Map.Entry<String, JsonNode>> formEntries = node.fields();
     while (formEntries.hasNext()) {
       Map.Entry<String, JsonNode> form = formEntries.next();
-      String formId = VariablePolicy.formId(form.getKey());
+      String formId = form.getKey();
       String where = source + ": completedBy." + form.getKey();
       if (!forms.containsKey(formId)) {
         throw new IllegalStateException(where + " names no form of this policy");

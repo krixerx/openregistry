@@ -100,7 +100,9 @@ The runtime pieces:
   declared registries such as the `vehicles` Liiklusregister stand-in
   the engine calls via http-connector), `/api/documents` (S3 presigned upload /
   download against RustFS; metadata as a JPA `Document` entity in its own
-  Postgres database), and the engine-only `/api/internal/**` endpoints (document
+  Postgres database), `/api/cases/{id}/last-form` (the Camunda form of a
+  case's last completed task, for the read-only case view; an open task's
+  form comes from `/engine-rest/task/{id}/deployed-form`), and the engine-only `/api/internal/**` endpoints (document
   filing, case index). Talks to the engine only over `/engine-rest`, authenticated
   with the `openregistry-business` Keycloak service account (client_credentials; the
   service account sits in `/openregistry-admin` so engine authorization passes).
@@ -153,7 +155,7 @@ The runtime pieces:
 
 | Component | Tech | Where | Purpose |
 |---|---|---|---|
-| React SPA | React 18 + TypeScript + Vite + React Router 7 | `frontend/` | Services / Tasks / TaskDetail pages, the form definitions in `public/content/forms/` |
+| React SPA | React 18 + TypeScript + Vite + React Router 7 | `frontend/` | Services / Tasks / TaskDetail pages, the renderer for the Camunda forms deployed with each process |
 | SPA auth client | `keycloak-js` | `frontend/src/auth/` | OIDC PKCE login + token refresh; gates every route |
 | Ingress (prod compose) | Traefik v3.4 | `docker-compose.yml` (`traefik` service) | Single public front door on `:3000`; path-routes `/engine-rest`, `/camunda`, `/oauth2`, `/login`, `/logout` → cib7; `/api` → backend; `/mcp`, `/.well-known/oauth-protected-resource` → mcp; everything else → frontend. The engine, backend, MCP, frontend, and Mailpit are network-internal — only Traefik, Keycloak, and RustFS publish host ports. |
 | HTTP server (prod) | nginx | `frontend/nginx.conf` | Serves the built SPA: `index.html` and `env.js` `no-store`, hashed `/assets/` cacheable for a year and a 404 when missing, everything else falls back to `index.html`. In single-machine mode it also proxies the same-origin paths (`/api`, `/engine-rest`, `/camunda`, `/mcp`, `/mobile`); upstreams are variables resolved per request through Docker's DNS, so a recreated container is found again. Behind Traefik those paths are routed directly. |
@@ -194,11 +196,10 @@ A single "Vehicle Registration" process instance:
      SPA → POST /engine-rest/process-definition/key/vehicleRegistration/start
      SPA → GET  /engine-rest/task?processInstanceId={id}    (find first task)
      SPA navigates to /tasks/{taskId}
-3. TaskDetail loads the task + variables, resolves the form
-     SPA → GET /engine-rest/task/{taskId}
+3. TaskDetail loads the task + variables and the Camunda form deployed with it
+     SPA → GET /engine-rest/task/{taskId}          (camundaFormRef.key "owner-vehicle")
      SPA → GET /engine-rest/task/{taskId}/form-variables
-     SPA → looks up formKey "react:owner-vehicle" → schema renderer
-     SPA → GET /content/forms/owner-vehicle.json   (the form definition)
+     SPA → GET /engine-rest/task/{taskId}/deployed-form   (owner-vehicle.form, with its texts)
 4. The form fetches the vehicle dropdown (browser → backend)
      SPA → GET /api/public/registry/vehicles
    and stages the ID upload (browser → backend → RustFS)

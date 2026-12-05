@@ -203,10 +203,9 @@ Generated from the spec:
 - `backend/src/main/resources/consent/<purpose>.yaml` from `consent.md`
 - `backend/src/main/resources/payment/<service>.yaml` from the README's State fee
 - `backend/src/main/resources/documents.json` and the `documents.*` catalog texts from the READMEs' Documents sections
-- `frontend/public/content/forms/<form-id>.json` (form definition, the default),
-  its texts in `frontend/public/content/locales/<lang>/` and `catalog.json`;
-  `frontend/src/forms/<form-id>/` and `frontend/src/forms/registry.ts` only for
-  `Renderer: tsx` forms
+- `cib7/src/main/resources/processes/<service>/<form-id>.form` (the Camunda
+  form with its texts in every language, deployed with the BPMN), and the
+  service's other texts in `frontend/public/content/locales/<lang>/` and `catalog.json`
 - `docs/business/services/<service>/build/mcp-service.json` and `mcp-training.md`,
   plus the aggregated `docs/business/services/build/services.json`
 - the mermaid block between the `bpmn-diagram:start` / `bpmn-diagram:end` markers
@@ -251,7 +250,7 @@ you write or change. The short form of the project rules:
 
 Lessons that apply to one area live in its skill in `.claude/skills/`, each with a rule table and the full story behind every rule: `backend-conventions` (B), `frontend-conventions` (F), `deployment-conventions` (D), `process-artifacts` (P), `patchbay-conventions` (PB), `mcp-conventions` (MCP), `mobile-conventions` (MOB) and `pdf-renderer-conventions` (PDF). A new lesson goes into the skill with one line here, so this file stays small: it is loaded into every session and every agent. `.claude/rules/` points each module at its skill when its files are touched.
 
-- A wrong form id shows up only on the task page, as "No form definition found". See `process-artifacts` P1.
+- A user task's `camunda:formRef` must name a `.form` in its own service folder; the engine does not check it, the pack checks do. See `process-artifacts` P1.
 - One engine deployment per service folder; its DMNs live there too. See `process-artifacts` P2.
 - Group ids have no leading slash (`civil-servant`). See `process-artifacts` P3.
 - A payload template cannot `<#include>`; call the `documents` bean. See `process-artifacts` P4.
@@ -266,7 +265,7 @@ Lessons that apply to one area live in its skill in `.claude/skills/`, each with
 - The realm export holds only placeholders, written `${VAR}`, never `${env.VAR}`. See `deployment-conventions` D8.
 - A client calling the Keycloak Admin REST API needs the `kc-admin-api` client scope (Keycloak 26.8+). See `deployment-conventions` D16.
 - nginx upstreams are variables, and `index.html` is never cached. See `deployment-conventions` D1, D2.
-- Service texts live in `frontend/public/content/locales`, in every language of `catalog.json`; core texts live in `frontend/src/i18n/locales`, in `en`, `ar` and `es`. See `frontend-conventions` F6.
+- Form texts live in the `.form` file, other service texts in `frontend/public/content/locales`, in every language of `catalog.json`; core texts live in `frontend/src/i18n/locales`, in `en`, `ar` and `es`. See `frontend-conventions` F6.
 - Styling is plain CSS on tokens, with no component library. See `frontend-conventions` F4.
 - **Cockpit is the debugger.** Connector, DMN and FreeMarker failures surface as
   engine incidents at `/camunda/app/cockpit/`; an incident usually means the spec

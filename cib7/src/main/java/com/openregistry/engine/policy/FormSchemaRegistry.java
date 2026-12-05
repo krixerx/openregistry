@@ -67,7 +67,7 @@ public class FormSchemaRegistry {
     this.schemas = load(locations);
   }
 
-  /** The schema for a form id (without the {@code react:} prefix), if the pack has one. */
+  /** The schema for a form id (a task's form ref key), if the pack has one. */
   public Optional<Schema> forForm(String processDefinitionKey, String formId) {
     return Optional.ofNullable(schemas.get(new Key(processDefinitionKey, formId)));
   }

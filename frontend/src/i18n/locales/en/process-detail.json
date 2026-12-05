@@ -15,8 +15,6 @@
   "errors": {
     "noProcessId": "No process id.",
     "processNotFound": "Process not found.",
-    "noCompletedTask": "No user task has been completed on this case yet.",
-    "noFormRegistered": "No React form is registered for formKey <code>{{formKey}}</code>.",
-    "formKeyNone": "(none)"
+    "noCompletedTask": "No user task has been completed on this case yet."
   }
 }

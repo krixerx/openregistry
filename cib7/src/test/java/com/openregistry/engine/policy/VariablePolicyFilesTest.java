@@ -40,7 +40,7 @@ class VariablePolicyFilesTest {
   private static final ObjectMapper JSON = new ObjectMapper();
 
   private static final Pattern PROCESS = Pattern.compile("<bpmn:process\\s[^>]*id=\"([^\"]+)\"");
-  private static final Pattern FORM_KEY = Pattern.compile("camunda:formKey=\"([^\"]+)\"");
+  private static final Pattern FORM_REF = Pattern.compile("camunda:formRef=\"([^\"]+)\"");
   private static final Pattern USER_TASK =
       Pattern.compile("<bpmn:userTask\\s([^>]*)>", Pattern.DOTALL);
   private static final Pattern SYSTEM_OUTPUT =
@@ -81,7 +81,7 @@ class VariablePolicyFilesTest {
 
   @Tag("pack")
   @Test
-  void everyProcessAndFormKeyHasAPolicyEntry() throws IOException {
+  void everyProcessAndFormRefHasAPolicyEntry() throws IOException {
     for (Path service : services()) {
       VariablePolicy policy = policy(service).orElse(null);
       if (policy == null) {
@@ -97,15 +97,15 @@ class VariablePolicyFilesTest {
               policy.processDefinitionKey(),
               bpmn + ": policy is for a different process definition key");
         }
-        Matcher formKey = FORM_KEY.matcher(xml);
-        while (formKey.find()) {
-          formIds.add(VariablePolicy.formId(formKey.group(1)));
+        Matcher formRef = FORM_REF.matcher(xml);
+        while (formRef.find()) {
+          formIds.add(formRef.group(1));
         }
       }
       assertEquals(
           formIds,
           new TreeSet<>(policy.forms().keySet()),
-          service.getFileName() + ": policy forms must match the BPMN formKeys exactly");
+          service.getFileName() + ": policy forms must match the BPMN form refs exactly");
     }
   }
 
@@ -144,11 +144,10 @@ class VariablePolicyFilesTest {
       for (Path bpmn : files(service, ".bpmn")) {
         Matcher task = USER_TASK.matcher(Files.readString(bpmn));
         while (task.find()) {
-          Matcher formKey = FORM_KEY.matcher(task.group(1));
-          if (formKey.find()) {
+          Matcher formRef = FORM_REF.matcher(task.group(1));
+          if (formRef.find()) {
             applicantForm.put(
-                VariablePolicy.formId(formKey.group(1)),
-                task.group(1).contains("camunda:assignee=\"${initiator}\""));
+                formRef.group(1), task.group(1).contains("camunda:assignee=\"${initiator}\""));
           }
         }
       }
@@ -190,7 +189,7 @@ class VariablePolicyFilesTest {
           service.getFileName() + ": start policy must equal the MCP start fields and notOffered");
 
       for (JsonNode task : manifest.path("userTasks")) {
-        String form = VariablePolicy.formId(task.path("formKey").asText());
+        String form = task.path("formId").asText();
         Set<String> offered = fieldNames(task.path("fields"));
         for (JsonNode name : task.path("notOffered")) {
           assertFalse(

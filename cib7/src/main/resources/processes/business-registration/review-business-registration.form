@@ -1,0 +1,193 @@
+{
+  "id": "review-business-registration",
+  "type": "default",
+  "schemaVersion": 19,
+  "exporter": {
+    "name": "openregistry service-builder",
+    "version": "1"
+  },
+  "executionPlatform": "Camunda Platform",
+  "executionPlatformVersion": "7.24.0",
+  "components": [
+    {
+      "id": "Field_sendBackReason",
+      "type": "textarea",
+      "key": "sendBackReason",
+      "label": "fields.sendBackReason.label",
+      "validate": {
+        "required": true
+      },
+      "openregistry": {
+        "placeholder": "fields.sendBackReason.placeholder",
+        "rows": 3,
+        "revealedBy": "sendback",
+        "requiredMessage": "errors.reasonRequired"
+      }
+    }
+  ],
+  "openregistry": {
+    "version": 1,
+    "process": "businessRegistration",
+    "intro": {
+      "edit": "intro.review",
+      "readOnly": "intro.readOnly"
+    },
+    "summary": [
+      {
+        "label": "summary.companyName",
+        "variable": "companyName"
+      },
+      {
+        "label": "summary.shareCapital",
+        "variable": "shareCapital",
+        "format": "currency"
+      },
+      {
+        "label": "summary.founder",
+        "template": "summary.founderValue",
+        "variables": [
+          "applicantFirstName",
+          "applicantLastName",
+          "applicantAge"
+        ]
+      },
+      {
+        "label": "summary.residency",
+        "variable": "applicantResidency",
+        "options": {
+          "citizen": "residency.citizen",
+          "e-resident": "residency.eResident",
+          "foreign": "residency.foreign"
+        }
+      },
+      {
+        "label": "summary.boardMembers",
+        "variable": "boardMembers",
+        "item": "summary.boardMemberItem"
+      },
+      {
+        "label": "summary.decision",
+        "variable": "decision",
+        "format": "decision",
+        "show": "readOnly"
+      },
+      {
+        "label": "summary.sendBackReason",
+        "variable": "sendBackReason",
+        "show": "readOnly"
+      }
+    ],
+    "notices": [
+      {
+        "label": "previousReason",
+        "variable": "sendBackReason",
+        "show": "editing"
+      }
+    ],
+    "actions": [
+      {
+        "id": "approve",
+        "label": "common:actions.approve",
+        "style": "primary",
+        "workingLabel": "common:feedback.submitting",
+        "complete": {
+          "decision": {
+            "value": "approve",
+            "type": "String"
+          }
+        }
+      },
+      {
+        "id": "sendback",
+        "label": "actions.openSendBack",
+        "style": "danger",
+        "confirmLabel": "actions.confirmSendBack",
+        "workingLabel": "common:feedback.submitting",
+        "complete": {
+          "decision": {
+            "value": "sendback",
+            "type": "String"
+          },
+          "sendBackReason": {
+            "field": "sendBackReason",
+            "type": "String"
+          }
+        }
+      }
+    ],
+    "texts": {
+      "en": {
+        "intro": {
+          "review": "Business Register review. Approve to enter the OÜ in the äriregister; send back with a reason to ask the founder for corrections.",
+          "readOnly": "A read-only view of the submitted OÜ founding details and the reviewer’s decision."
+        },
+        "summary": {
+          "companyName": "Company name",
+          "shareCapital": "Share capital",
+          "founder": "Founder",
+          "founderValue": "{{applicantFirstName}} {{applicantLastName}} (age {{applicantAge}})",
+          "residency": "Residency",
+          "boardMembers": "Board members",
+          "boardMemberItem": "{{firstName}} {{lastName}} ({{personalCode}})",
+          "decision": "Decision",
+          "sendBackReason": "Send-back reason"
+        },
+        "residency": {
+          "citizen": "Estonian citizen",
+          "eResident": "E-resident",
+          "foreign": "Foreign founder"
+        },
+        "previousReason": "Previous send-back reason (now resubmitted by the founder):",
+        "fields": {
+          "sendBackReason": {
+            "label": "Reason to send back",
+            "placeholder": "Tell the founder what to fix (e.g. share capital below €2500)."
+          }
+        },
+        "errors": {
+          "reasonRequired": "Please give the founder a reason for sending the registration back."
+        },
+        "actions": {
+          "openSendBack": "Send back…",
+          "confirmSendBack": "Confirm send back"
+        }
+      },
+      "es": {
+        "intro": {
+          "review": "Revisión del Registro Mercantil. Apruebe para inscribir la OÜ en el äriregister, o devuelva el trámite con un motivo para pedir correcciones a la persona fundadora.",
+          "readOnly": "Vista de solo lectura de los datos de constitución de la OÜ presentados y de la decisión de la revisión."
+        },
+        "summary": {
+          "companyName": "Nombre de la empresa",
+          "shareCapital": "Capital social",
+          "founder": "Persona fundadora",
+          "founderValue": "{{applicantFirstName}} {{applicantLastName}} ({{applicantAge}} años)",
+          "residency": "Residencia",
+          "boardMembers": "Miembros de la junta directiva",
+          "boardMemberItem": "{{firstName}} {{lastName}} ({{personalCode}})",
+          "decision": "Decisión",
+          "sendBackReason": "Motivo de la devolución"
+        },
+        "residency": {
+          "citizen": "Ciudadanía estonia",
+          "eResident": "Residencia electrónica",
+          "foreign": "Persona fundadora extranjera"
+        },
+        "previousReason": "Motivo de la devolución anterior (la persona fundadora ya volvió a presentar el registro):",
+        "fields": {
+          "sendBackReason": {
+            "label": "Motivo de la devolución",
+            "placeholder": "Indique a la persona fundadora qué debe corregir (por ejemplo, el capital social es inferior a 2500 EUR)."
+          }
+        },
+        "errors": {
+          "reasonRequired": "Indique a la persona fundadora el motivo por el que se devuelve el registro."
+        },
+        "actions": {
+          "openSendBack": "Devolver…",
+          "confirmSendBack": "Confirmar devolución"
+        }
+      }
+    }
+  }
+}

@@ -48,6 +48,7 @@
     "loadStatistics": "No se pudieron cargar las estadísticas: {{reason}}",
     "loadTasks": "No se pudieron cargar las tareas: {{reason}}",
     "loadTask": "No se pudo cargar la tarea: {{reason}}",
+    "loadForm": "No se pudo cargar el formulario: {{reason}}",
     "completeTask": "No se pudo completar la tarea: {{reason}}",
     "loadProcess": "No se pudo cargar el trámite: {{reason}}",
     "loadFiles": "No se pudieron cargar sus archivos: {{reason}}",

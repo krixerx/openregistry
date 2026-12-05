@@ -48,7 +48,7 @@ export interface RequiredDocumentDescriptor {
 export type FieldDescriptions = Record<string, string>;
 
 interface ManifestTaskFile {
-  formKey: string;
+  formId: string;
   name?: string;
   audience?: string;
   description?: string;
@@ -69,13 +69,13 @@ interface ManifestFile {
   description: string;
   audience?: string;
   candidateGroups?: string[];
-  initialTask?: { formKey?: string; audience?: string; name?: string };
+  initialTask?: { formId?: string; audience?: string; name?: string };
   start?: { description?: string; fields: FieldDescriptions };
   userTasks?: ManifestTaskFile[];
 }
 
 export interface UserTaskDescriptor {
-  formKey: string;
+  formId: string;
   name?: string;
   audience?: string;
   description?: string;
@@ -92,7 +92,7 @@ export interface ServiceManifest {
   description: string;
   audience?: string;
   candidateGroups?: string[];
-  initialTask?: { formKey?: string; audience?: string; name?: string };
+  initialTask?: { formId?: string; audience?: string; name?: string };
   variables: Record<string, unknown>;
   userTasks?: UserTaskDescriptor[];
 }
@@ -119,7 +119,7 @@ const ajv = new Ajv2020({ allErrors: true, strict: false });
 addFormats(ajv);
 
 const registry = new Map<string, CompiledManifest>();
-const formKeyIndex = new Map<string, { serviceKey: string; task: CompiledUserTask }>();
+const formIdIndex = new Map<string, { serviceKey: string; task: CompiledUserTask }>();
 let initialized = false;
 
 const isObject = (v: unknown): v is Schema =>
@@ -274,10 +274,10 @@ function loadOne(serviceDir: string, forms: Map<string, Schema>): CompiledManife
   const userTasks = new Map<string, CompiledUserTask>();
   const descriptors: UserTaskDescriptor[] = [];
   for (const task of file.userTasks ?? []) {
-    const at = `${where} ${task.formKey}`;
-    if (!task.formKey) throw new Error(`${where}: a user task has no formKey`);
-    const engine = forms.get(`${file.key}/${task.formKey}`);
-    if (!engine) throw new Error(`${at}: the engine has no form schema ${task.formKey}.json`);
+    const at = `${where} ${task.formId}`;
+    if (!task.formId) throw new Error(`${where}: a user task has no formId`);
+    const engine = forms.get(`${file.key}/${task.formId}`);
+    if (!engine) throw new Error(`${at}: the engine has no form schema ${task.formId}.json`);
     const form = compileForm(engine, fieldDescriptions(task.fields, at), at);
     if (task.notOffered !== undefined) {
       if (!Array.isArray(task.notOffered) || task.notOffered.some((n) => typeof n !== 'string')) {
@@ -294,7 +294,7 @@ function loadOne(serviceDir: string, forms: Map<string, Schema>): CompiledManife
       }
     }
     const descriptor: UserTaskDescriptor = {
-      formKey: task.formKey,
+      formId: task.formId,
       name: task.name,
       audience: task.audience,
       description: task.description,
@@ -302,7 +302,7 @@ function loadOne(serviceDir: string, forms: Map<string, Schema>): CompiledManife
       schema: form.schema,
     };
     descriptors.push(descriptor);
-    userTasks.set(task.formKey, { ...form.compiled, descriptor });
+    userTasks.set(task.formId, { ...form.compiled, descriptor });
   }
 
   const manifest: ServiceManifest = {
@@ -320,7 +320,7 @@ function loadOne(serviceDir: string, forms: Map<string, Schema>): CompiledManife
 
 export function loadManifests(): Map<string, CompiledManifest> {
   registry.clear();
-  formKeyIndex.clear();
+  formIdIndex.clear();
 
   let entries: string[];
   let forms: Map<string, Schema>;
@@ -349,8 +349,8 @@ export function loadManifests(): Map<string, CompiledManifest> {
       const compiled = loadOne(path, forms);
       if (compiled) {
         registry.set(compiled.manifest.key, compiled);
-        for (const [formKey, task] of compiled.userTasks) {
-          formKeyIndex.set(formKey, { serviceKey: compiled.manifest.key, task });
+        for (const [formId, task] of compiled.userTasks) {
+          formIdIndex.set(formId, { serviceKey: compiled.manifest.key, task });
         }
       }
     } catch (e) {
@@ -386,15 +386,14 @@ export function listManifests(): CompiledManifest[] {
 }
 
 /**
- * Look up which service owns a given formKey. The formKey is the contract
- * between BPMN user tasks and the React form registry (and the MCP manifest);
- * each formKey should be globally unique across services.
+ * Look up which service owns a given form id: the key of a user task's
+ * `camunda:formRef`, unique across services.
  */
-export function findServiceByFormKey(
-  formKey: string,
+export function findServiceByFormId(
+  formId: string,
 ): { serviceKey: string; task: CompiledUserTask } | undefined {
   if (!initialized) loadManifests();
-  return formKeyIndex.get(formKey);
+  return formIdIndex.get(formId);
 }
 
 export interface ValidationFailure {
@@ -466,20 +465,20 @@ export function validateVariables(
 }
 
 export function validateTaskVariables(
-  formKey: string,
+  formId: string,
   variables: unknown,
   opts?: { partial?: boolean },
 ):
   | { ok: true; data: Record<string, unknown>; serviceKey: string; task: CompiledUserTask }
   | { ok: false; issues: ValidationFailure[] } {
-  const hit = findServiceByFormKey(formKey);
+  const hit = findServiceByFormId(formId);
   if (!hit) {
     return {
       ok: false,
       issues: [
         {
           path: '',
-          message: `No manifest entry found for formKey "${formKey}". Either the form is not MCP-callable yet or the user task lacks a manifest entry under userTasks.`,
+          message: `No manifest entry found for formId "${formId}". Either the form is not MCP-callable yet or the user task lacks a manifest entry under userTasks.`,
         },
       ],
     };

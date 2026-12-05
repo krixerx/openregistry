@@ -1,11 +1,11 @@
 <!--
   Form spec — one file per BPMN user task. Filename = form id (kebab-case).
-  The service-builder skill reads this file to emit the form definition
-    frontend/public/content/forms/<form-id>.json
-  drawn by the core form renderer (Renderer: schema). Only a spec that says
-  Renderer: tsx gets React code (frontend/src/forms/<form-id>/) instead.
+  The service-builder skill reads this file to emit the Camunda form
+    cib7/src/main/resources/processes/<service>/<form-id>.form
+  (with its texts in every language), drawn by the core form renderer.
 
-  The corresponding BPMN user task gets camunda:formKey="react:<form-id>".
+  The corresponding BPMN user task gets camunda:formRef="<form-id>" with
+  camunda:formRefBinding="deployment".
 
   Replace ALL `<…>` placeholders. Delete sections that don't apply.
 -->
@@ -15,8 +15,6 @@
 **Form id:** `<form-id>` (kebab-case, globally unique)
 **BPMN task:** `<task-id>` (the user task this form is mounted on)
 **Audience:** `<initiator>` | `<group-name>` (e.g. `civil-servant`)
-**Renderer:** `schema` (default) | `tsx` (escape hatch, needs a reason in Notes)
-**Texts:** i18n namespace `<form-id>`
 **Mode:** `entry` (collects new data) | `review` (read-only with action buttons)
 
 ## Intro
@@ -38,7 +36,7 @@ send-back loop:
 
 The Validation column is not free text: the engine enforces it on every
 client (SPA, MCP agent, direct REST call) through a generated value schema.
-Use only the phrases in SKILL.md step 10a (`non-empty`, `non-empty, max N
+Use only the phrases in SKILL.md step 9a (`non-empty`, `non-empty, max N
 chars`, `integer A..B`, `number >= N`, `one of a, b, c`, `email`, `email or
 empty`, `personal code (EE)`, `vehicle VIN`, `list of contacts`, `list of {f1, f2}, min N`,
 `pending upload or null`, `cleared to ""`, `identity`). UI-only behaviour

@@ -137,7 +137,7 @@
       the initial submit and when the civil servant sends the case back.
     -->
     <bpmn:userTask id="Task_SubmitDetails" name="Submit owner &amp; vehicle details"
-                   camunda:formKey="react:owner-vehicle"
+                   camunda:formRef="owner-vehicle" camunda:formRefBinding="deployment"
                    camunda:assignee="${initiator}">
       <!--
         Server-side consent state (docs/security.md rule 3): keeps only name
@@ -500,7 +500,7 @@
       and can fire again — handy for repeated nudges.
     -->
     <bpmn:userTask id="Task_Review" name="Transport Authority review"
-                   camunda:formKey="react:vehicle-review"
+                   camunda:formRef="vehicle-review" camunda:formRefBinding="deployment"
                    camunda:candidateGroups="civil-servant">
       <bpmn:incoming>Flow_AutoApproval_Review</bpmn:incoming>
       <bpmn:outgoing>Flow_Review_Gateway</bpmn:outgoing>

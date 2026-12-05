@@ -1,6 +1,6 @@
 ---
 name: process-artifacts
-description: Rules the engine imposes on the generated service artifacts in cib7/src/main/resources/ (BPMN, DMN, FreeMarker payloads, formKey, candidate groups). Use when a generated artifact misbehaves, a service will not deploy, a form is not found, when reviewing a change to the service files and when running /review. To generate artifacts, use service-builder; never hand-edit them.
+description: Rules the engine imposes on the generated service artifacts in cib7/src/main/resources/ (BPMN, DMN, FreeMarker payloads, form refs and .form files, candidate groups). Use when a generated artifact misbehaves, a service will not deploy, a form is not found, when reviewing a change to the service files and when running /review. To generate artifacts, use service-builder; never hand-edit them.
 ---
 
 # Process artifacts
@@ -17,7 +17,7 @@ to skip. **INFO** is advice. `/review` uses these levels.
 
 | ID | Severity | Rule |
 |---|---|---|
-| [P1](#p1) | BLOCKER P2 | `formKey` resolves to a form; nothing validates the id at deploy time |
+| [P1](#p1) | BLOCKER P2 | `camunda:formRef` names a `.form` in the same service folder; the engine does not check it at deploy time |
 | [P2](#p2) | BLOCKER P2 | One engine deployment per `processes/<service>/` folder; a service's DMNs live in it |
 | [P3](#p3) | BLOCKER P2 | Group ids have no leading slash |
 | [P4](#p4) | BLOCKER P2 | A payload template cannot `<#include>` |
@@ -30,15 +30,19 @@ to skip. **INFO** is advice. `/review` uses these levels.
 
 ### P1
 
-**BLOCKER P2.** `formKey` resolves to a form; nothing validates the id at deploy time.
+**BLOCKER P2.** `camunda:formRef` names a `.form` in the same service folder; the engine does not check it at deploy time.
 
-**`formKey` to form.** A user task carries `camunda:formKey="react:<form-id>"`;
-the SPA strips `react:` and `forms/resolve.ts` picks the form: a TSX component
-from `frontend/src/forms/registry.ts` if the spec says `Renderer: tsx`,
-otherwise the schema renderer, which fetches
-`/content/forms/<form-id>.json` (`frontend/public/content/forms/`, served by
-the image and by the Vite dev server alike). Nothing validates the id at deploy time,
-so a wrong id shows up only on the task page, as "No form definition found".
+**Form ref to form.** A user task carries `camunda:formRef="<form-id>"
+camunda:formRefBinding="deployment"` and never `camunda:formKey`. The engine
+deploys `processes/<service>/<form-id>.form` with the BPMN and resolves the
+ref inside that deployment, so a running case keeps its form version. The
+deployer reads only the form's `id`; it does not check that every task's ref
+has a form, so a missing or misnamed form shows up when the task is opened
+(`GET /engine-rest/task/{id}/deployed-form` fails and the portal shows "No
+form definition found"). The pack checks (`PackConformanceTest`,
+`src/pack/pack.test.ts`) refuse a ref without its file, a file whose `id` is
+not its name, and a component type form-js does not know (form-js then
+refuses to import the whole file).
 
 ### P2
 

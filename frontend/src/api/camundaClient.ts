@@ -35,8 +35,8 @@ export interface CamundaTask {
   processDefinitionId: string;
   /** BPMN id of the user task — matches a <userTask> id in the model. */
   taskDefinitionKey: string;
-  /** e.g. "react:owner-vehicle" — see forms/registry.ts. */
-  formKey: string | null;
+  /** The deployed Camunda form the task names (`camunda:formRef`), or null. */
+  camundaFormRef: { key: string; binding: string; version: number | null } | null;
   assignee: string | null;
 }
 
@@ -135,9 +135,14 @@ export function listTasksByInstance(processInstanceId: string): Promise<CamundaT
   return request(`/task?processInstanceId=${processInstanceId}`);
 }
 
-/** Fetches a single task, including its `formKey`. */
+/** Fetches a single task, including its `camundaFormRef`. */
 export function getTask(id: string): Promise<CamundaTask> {
   return request(`/task/${id}`);
+}
+
+/** The Camunda form deployed with the task's process, checked against the caller's task grant. */
+export function getDeployedForm(id: string): Promise<unknown> {
+  return request(`/task/${encodeURIComponent(id)}/deployed-form`);
 }
 
 /** Fetches the process variables visible to a task's form. */

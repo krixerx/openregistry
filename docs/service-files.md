@@ -21,6 +21,7 @@ docs/business/services/build/services.json
 cib7/src/main/resources/                 on the engine's classpath
 ├── processes/<service>/                 one engine deployment per folder
 │   ├── <service>.bpmn, *.dmn
+│   ├── <form-id>.form                   one Camunda form per user task, texts included
 │   ├── variable-policy.json
 │   └── schemas/<form-id>.json, schemas/start.json
 ├── templates/*.json.ftl                 connector payloads
@@ -33,8 +34,7 @@ backend/src/main/resources/              on the backend's classpath
 └── documents.json
 frontend/public/content/                 served at /content/
 ├── catalog.json
-├── forms/<form-id>.json
-└── locales/<lang>/<namespace>.json
+└── locales/<lang>/<namespace>.json       catalog, names, consent
 frontend/public/branding/                served at /branding/; on the engine's classpath as branding/,
 ├── brand.json, tokens.json, images      copied into the mobile image, mounted into Keycloak's
 └── locales/<lang>/brand.json            login theme
@@ -52,7 +52,7 @@ The languages are `openregistry.languages` in the cib7 and backend
 the same list in the same order (first entry the default), from `en`, `ar`,
 `es`. A test fails when the three disagree.
 
-Formats read by the SPA carry `"version": 1` (form definitions, the catalog,
+Formats read by the SPA carry `"version": 1` (a form's `openregistry` object, the catalog,
 `brand.json`, `tokens.json`) and backend descriptors `platform: 3`; a file
 with another value is refused whole. Every format is **strict**: an unknown
 key or a value outside its pattern refuses the file (or the start), never half
@@ -62,7 +62,7 @@ of it.
 
 | Path | Format | Read by | Checked by |
 |---|---|---|---|
-| `cib7/src/main/resources/processes/<service>/*.bpmn` | BPMN 2.0, `camunda:` namespace; user tasks `camunda:formKey="react:<form-id>"`; `candidateGroups` without a leading slash; connectors only to the [destinations a service may call](#integrations-a-service-may-call), with no `X-API-Key` or `X-Internal-Token` header; business rule tasks `decisionRefBinding="deployment"` | `ServiceDeployments` | `PackConformanceTest`, `PackIntegrationTest`, `ServiceSpecsTest` |
+| `cib7/src/main/resources/processes/<service>/*.bpmn` | BPMN 2.0, `camunda:` namespace; user tasks `camunda:formRef="<form-id>" camunda:formRefBinding="deployment"` and never `camunda:formKey`; `candidateGroups` without a leading slash; connectors only to the [destinations a service may call](#integrations-a-service-may-call), with no `X-API-Key` or `X-Internal-Token` header; business rule tasks `decisionRefBinding="deployment"` | `ServiceDeployments` | `PackConformanceTest`, `PackIntegrationTest`, `ServiceSpecsTest` |
 | `cib7/src/main/resources/processes/<service>/*.dmn` | DMN 1.3 with `camunda:historyTimeToLive`; decision tables or (3.2) literal expressions; FEEL only: no other `expressionLanguage`, no FEEL `external` function, no Java names | the engine, in the service's deployment | `PackConformanceTest` (`DmnSafety`), `DecisionExamplesTest` |
 | `cib7/src/main/resources/processes/<service>/variable-policy.json` | `processDefinitionKey`, `start` and `forms.<form-id>`: the variables a client may write; `identity`: variable to `givenName`, `familyName`, `fullName` (3.2) or `email`, set from the account and re-checked on completion; `completedBy` (3.2, optional): form id to (variable to `fullName`, `email` or `userId`), set from the user who completes that form's task and never client-writable; `caseNumber` (3.2, optional): `{prefix, width}`, the engine mints `<prefix><zero-padded counter>` per process at start as business key and variable `caseNumber` (unique and increasing, not gapless), and a client may then send no `businessKey` | `VariablePolicyRegistry`, `VariableWritePolicyFilter`, `IdentityFieldRegistry`, `CompletedByListener`, `CaseNumberProcessEnginePlugin` | `VariablePolicyFilesTest`, `IdentityFieldRegistryTest`, `CaseNumberPolicyTest`, `VariableWritePolicyFilterTest` |
 | `cib7/src/main/resources/processes/<service>/schemas/*.json` | JSON Schema 2020-12 with `x-process` and `x-form`; may `$ref` the [shared value rules](#shared-value-rules) | `FormSchemaRegistry` | `FormSchemaRegistryTest` |
@@ -75,8 +75,8 @@ of it.
 | `backend/src/main/resources/documents.json` | document categories, `platform: 3`: `by: applicant` (a signed-in user may upload) or `by: system` (only the engine files it; name starts `generated-`); the core adds `generated-certificate` | `DocumentCategories` (user endpoints accept only applicant categories, `server-upload` only system ones) | `DocumentCategoriesTest`; `PackConformanceTest` and `src/pack/pack.test.ts` (every category used is declared and labelled) |
 | `keycloak/<realm>-users-0.json` | Keycloak users file (`realm`, `users`), imported after the core realm `keycloak/openregistry-realm.json` from the same directory, only when the realm is created on an empty `keycloak` database; users join core groups only (`/applicant`, `/civil-servant`, `/openregistry-admin`) and get their roles from them | Keycloak (`--import-realm`) | `RealmFilesTest` |
 | `frontend/public/content/catalog.json` | catalog v1: namespaces, services (category, issuer), issuers (tone), `languages` (the same list as `openregistry.languages`), optional `dateFormat` (`dd/mm/yyyy`, `mm/dd/yyyy` or `yyyy-mm-dd`: every date shown and typed in it, values stay ISO `YYYY-MM-DD`). Without a readable catalog the SPA offers `en` only | `src/pack/catalog.ts` (`parseCatalog`, `loadPack`), then `src/i18n/languages.ts` restricts the portal to the list | `src/pack/pack.test.ts` (parses the catalog); `src/pack/catalog.test.ts` (the `languages` rules); the engine's language agreement test |
-| `frontend/public/content/forms/<form-id>.json` | form definition v1 (3.3 adds conditions, rules, `date`/`time`/`checkbox`, typed row columns, layout and print; see the 3.3 entry above; 3.5 adds `markRequired`, notice `placement`, summary `listStyle`, the rows keys `legendHidden`, `singleRowPlain`, `rowNotices`, `lines`, `swap` and the column keys `rangeMessage`, `fillFrom`, `lockFirst`, `followFirst`, `notBeforePrevious`; see the 3.5 entry above; also a `select`'s `source.parent: {field, property, match?}` (cascading; a new parent choice clears the field and its children, the engine checks the combination in the value schema; a cascading select whose parent is empty drops its value) and `source.pickSingle: true` (picks the entry by itself while exactly one is offered and the field is empty; the user may still choose another), a field-level `sourceWhen: [{when, registry}]` on a `select` (reads another registry, keeping the rest of `source`, while its condition holds; a registry change clears the field and its cascading children), a `number` field's `disabledWhen: When` (drawn disabled, keeping its value, while it holds), `defaultWhen: [{when, value}]` on `text`, `textarea`, `number`, `email`, `date`, `time` (a computed default, fixed texts only), whose entries may instead be `{when, from: <field>}` (the field follows that other input field while the user has not typed over it, e.g. `{when: {field: ownerName, empty: false}, from: ownerName}`), top-level `hints: "below"`, `rangeMessage` on `date` and `time` columns, a layout section's `lines: [[field, …], …]` (one to three fields side by side, one column on a phone), notice tones `danger` and `success` with top-level `noticeStyle: "text"`; and `printDocument`: `{header: {lines, title, subtitle?, legal?, note?, logoLeft?, logoCenter?, mark?}, sections: [{title, hint?, rows: [{label?, cells}]}], footer}` (`logoLeft` and `logoCenter` are bare image file names under `content/images/`, lowercase `.png`, `.jpg` or `.svg`, drawn top left and top centre; `mark` is a text key drawn top right) with cells `{value}`, `{choice, lead?, options?}` (only the chosen option as text; every option as a ☐ while none is chosen), `{text}`, `{signature}`, `{stamp}`, `{today}` and `{table, columns, numbered}` (one row per entry), `value` and `choice` take an optional `caption`, `signature`, `stamp` and `today` hold their caption as the value, a `stamp` may take `rows: 2` to span two grid rows of its row's cells (the cells after it wrap beside it), and every cell but `table` takes an optional `span` 1–4 (`table` is always full width); an empty `rows`, `cells` or `columns` is refused: the print action prints it instead of the form, filled with the current values; a summary `item` list may take `itemOptions: {<property>: {<code>: <key>}}` to show coded entry properties as text; and top-level `actionsWhenComplete: true`: the closing actions appear only once the first completing action would accept the form, with a status line (`completeness: {incomplete, complete}`, else core texts) and a Show missing fields button meanwhile; a layout section's `titleWhen: [{when, title}]`; a `rows` field in tabs shows a › button to the next row's tab) | `src/forms/schema/definition.ts` | `src/pack/pack.test.ts` |
-| `frontend/public/content/locales/<lang>/<ns>.json` | i18next JSON; `catalog`, `names` and one namespace per form; one file per language, all with the same keys, none for an undeclared language | `loadPack()`, for each catalog language; the mobile app reads `en` `catalog` (document labels) | `src/pack/pack.test.ts`: reads the languages from `catalog.json`, fails per key with `<lang>/<ns>.json lacks <key>` (plural forms compared by base key), names a missing file, and refuses a folder for an undeclared language (also: every BPMN `name=` translated) |
+| `cib7/src/main/resources/processes/<service>/<form-id>.form` | Camunda Forms (form-js) schema carrying the form model v1 in `openregistry` properties, with the form's texts in every declared language; see [Form files](#form-files) | the engine (deployed with the BPMN, served by `GET /engine-rest/task/{id}/deployed-form`), the backend (`GET /api/cases/{id}/last-form`), `frontend/src/forms/schema/camundaForm.ts` | `src/pack/pack.test.ts` (frontend), `PackConformanceTest` (engine) |
+| `frontend/public/content/locales/<lang>/<ns>.json` | i18next JSON; `catalog`, `names` and `consent` (form texts live in the `.form` file); one file per language, all with the same keys, none for an undeclared language | `loadPack()`, for each catalog language; the mobile app reads `en` `catalog` (document labels) | `src/pack/pack.test.ts`: reads the languages from `catalog.json`, fails per key with `<lang>/<ns>.json lacks <key>` (plural forms compared by base key), names a missing file, and refuses a folder for an undeclared language (also: every BPMN `name=` translated) |
 | `frontend/public/branding/brand.json` | brand v1: `logo.light`, `logo.dark`, `favicon` (bare image file names) | `src/pack/brand.ts`, `DocumentBrand`, the login theme (`keycloak/themes/openregistry/login/template.ftl`) | `src/pack/brand.test.ts` |
 | `frontend/public/branding/tokens.json` | brand v1: [brand tokens](#brand-tokens) per scheme (hex), `fonts.display` / `fonts.body` (family names) | `src/pack/brand.ts`, `DocumentBrand`, the login theme, the mobile app (`mobile/lib/pack.dart`) | `src/pack/brand.test.ts` (with WCAG AA contrast) |
 | `frontend/public/branding/locales/<lang>/brand.json` | `name`, `sub`, `portal`; one per declared language | `loadBrand()`, `DocumentBrand` (per declared language, English as fallback), the login theme, the mobile app (`mobile/lib/pack.dart`) | `src/pack/brand.test.ts`: `brand.json` for exactly the declared languages (the login theme reads them), a folder for an undeclared language refused, the core keys in each (`<lang>/brand.json lacks <key>`) |
@@ -87,6 +87,44 @@ of it.
 The details of each format sit with its reader: the Javadoc or JSDoc of the
 class named above, and for generated files the service-builder skill
 (`.claude/skills/service-builder/SKILL.md`).
+
+## Form files
+
+A user task's form is `processes/<service>/<form-id>.form`, deployed in the
+same engine deployment as the BPMN, so a running case keeps the form of the
+version it started on. The task names it with `camunda:formRef` and
+`camunda:formRefBinding="deployment"`. A client gets an open task's form from
+`GET /engine-rest/task/{id}/deployed-form`, under the grant it has on the
+task, and a case's last completed form from `GET /api/cases/{id}/last-form`.
+
+The file is a Camunda Forms (form-js) schema: `id` (the form id, which the
+engine reads), `type: "default"`, `schemaVersion: 19`, `exporter`,
+`executionPlatform: "Camunda Platform"`, `executionPlatformVersion`,
+`components` and the top-level `openregistry` object. Components use only
+built-in form-js types, because form-js refuses to import a file with any
+other; everything form-js lacks sits in an `openregistry` object on the
+component. The generator writes the defaults the form-js editor would add, so
+opening and saving a form in Camunda Modeler changes nothing; still, the spec
+is the source and a form is never edited in Modeler.
+
+| Form model v1 | In the `.form` file |
+|---|---|
+| field `name`, `label`, `hint`, `default` | component `key` (`path` on a `dynamiclist`), `label` (`dateLabel` / `timeLabel` on `datetime`, `text` on a `display`), `description`, `defaultValue` (a number on `number`) |
+| `text`, `email`, `textarea`, `number`, `select`, `radio`, `checkbox` | `textfield`, `textfield` with `validate.validationType: "email"`, `textarea`, `number`, `select` (with `valuesKey: "<key>Options"`), `radio`, `checkbox` |
+| `date`, `time` | `datetime` with `subtype` |
+| `file` | `filepicker` with `accept`; the rest of `file` in `openregistry.file` |
+| `contacts` | `dynamiclist` (`defaultRepetitions: 0`) holding a `name` and an `email` textfield for viewing; `openregistry.contacts` |
+| `rows` | `dynamiclist` (`defaultRepetitions` = `minRows`) with one component per column; `openregistry.table` without `columns`; a column's own keys in its component's `openregistry` (`type` when not `text`, `labelFromPlaceholder` when it has no label) |
+| `display` | `text`; `openregistry.name` is the variable |
+| `requiredMessage` | `validate.required: true` and `openregistry.requiredMessage` |
+| `number` `min`, `max` | `validate.min`, `validate.max` |
+| radio `options` | `values` (`{value, label, hint?}`) |
+| layout | one `group` per section (`id` `Group_<section>`, `label` its title, its fields as components, `openregistry` with `section` and the section's other keys); fields outside every section follow the groups; top-level `openregistry.layout` is `tabs` or `sections` |
+| every other field key | the component's `openregistry` |
+| `process`, `intro`, `resubmittedWhen`, `banner`, `summary`, `notices`, `actions`, `rules`, `markRequired`, `hints`, `noticeStyle`, `printDocument`, `actionsWhenComplete`, `completeness` | the same keys in the top-level `openregistry`, with `version: 1` |
+| the form's texts | `openregistry.texts.<lang>`, the i18next namespace named after the form id, for exactly the declared languages |
+
+The form model v1 the `openregistry` keys describe: 3.3 adds conditions, rules, `date`/`time`/`checkbox`, typed row columns, layout and print; see the 3.3 entry above; 3.5 adds `markRequired`, notice `placement`, summary `listStyle`, the rows keys `legendHidden`, `singleRowPlain`, `rowNotices`, `lines`, `swap` and the column keys `rangeMessage`, `fillFrom`, `lockFirst`, `followFirst`, `notBeforePrevious`; see the 3.5 entry above; also a `select`'s `source.parent: {field, property, match?}` (cascading; a new parent choice clears the field and its children, the engine checks the combination in the value schema; a cascading select whose parent is empty drops its value) and `source.pickSingle: true` (picks the entry by itself while exactly one is offered and the field is empty; the user may still choose another), a field-level `sourceWhen: [{when, registry}]` on a `select` (reads another registry, keeping the rest of `source`, while its condition holds; a registry change clears the field and its cascading children), a `number` field's `disabledWhen: When` (drawn disabled, keeping its value, while it holds), `defaultWhen: [{when, value}]` on `text`, `textarea`, `number`, `email`, `date`, `time` (a computed default, fixed texts only), whose entries may instead be `{when, from: <field>}` (the field follows that other input field while the user has not typed over it, e.g. `{when: {field: ownerName, empty: false}, from: ownerName}`), top-level `hints: "below"`, `rangeMessage` on `date` and `time` columns, a layout section's `lines: [[field, …], …]` (one to three fields side by side, one column on a phone), notice tones `danger` and `success` with top-level `noticeStyle: "text"`; and `printDocument`: `{header: {lines, title, subtitle?, legal?, note?, logoLeft?, logoCenter?, mark?}, sections: [{title, hint?, rows: [{label?, cells}]}], footer}` (`logoLeft` and `logoCenter` are bare image file names under `content/images/`, lowercase `.png`, `.jpg` or `.svg`, drawn top left and top centre; `mark` is a text key drawn top right) with cells `{value}`, `{choice, lead?, options?}` (only the chosen option as text; every option as a ☐ while none is chosen), `{text}`, `{signature}`, `{stamp}`, `{today}` and `{table, columns, numbered}` (one row per entry), `value` and `choice` take an optional `caption`, `signature`, `stamp` and `today` hold their caption as the value, a `stamp` may take `rows: 2` to span two grid rows of its row's cells (the cells after it wrap beside it), and every cell but `table` takes an optional `span` 1–4 (`table` is always full width); an empty `rows`, `cells` or `columns` is refused: the print action prints it instead of the form, filled with the current values; a summary `item` list may take `itemOptions: {<property>: {<code>: <key>}}` to show coded entry properties as text; and top-level `actionsWhenComplete: true`: the closing actions appear only once the first completing action would accept the form, with a status line (`completeness: {incomplete, complete}`, else core texts) and a Show missing fields button meanwhile; a layout section's `titleWhen: [{when, title}]`; a `rows` field in tabs shows a › button to the next row's tab.
 
 ## What templates and documents see
 
@@ -262,7 +300,7 @@ service's expected behaviour holds on every change:
 | README `### Fee examples` under `## State fee` | `FeeExamplesTest` (backend) | the backend's `FeeSchedule` on `payment/<service>.yaml`, plus the section's recipient and currency |
 | `data/<entity>.md` `## Seed` | `RegistrySeedTest` (backend) | every row read back through the registry endpoint class each operation declares |
 | `forms/<id>.md` `## Submission examples` | `SubmissionExamplesTest` (engine) | the form's value schema, the one the engine checks completions with |
-| `forms/<id>.md` `## Behaviour examples` | `src/pack/behaviour.test.ts` (frontend) | the portal's form renderer on `frontend/public/content/forms/<id>.json`: what an action sends, or the errors it shows; `(initial)` the starting inputs |
+| `forms/<id>.md` `## Behaviour examples` | `src/pack/behaviour.test.ts` (frontend) | the portal's form renderer on `processes/<service>/<id>.form`: what an action sends, or the errors it shows; `(initial)` the starting inputs |
 | README `## Flow scenarios`, one `### Scenario: <name>` each | `FlowScenariosTest` (engine) | the deployed process with the job executor off: start, complete tasks, expected tasks, variables and the step the case waits at; since 3.2 also `runJobs` (run due jobs, connectors answered by a loopback stub or the scenario's `http`), `fireTimer`, `expectCalls` and `as` (start or complete as a user); `http` and `expectCalls` keys are `<METHOD> <path>`, since 3.6 `<METHOD> <path>?<raw query>` for a call with a query (matched exactly), and an `expectCalls` key ending in `*` counts every call whose `<METHOD> <path>` starts with the rest |
 | `service-tasks/<task>.md` `## Example` (and `## Example: <case>`) | `TemplateExamplesTest` (engine) | the payload template with the engine's beans, expectations by JSON pointer; again with a hostile suffix on every string of text, which must still give a JSON object |
 
@@ -287,8 +325,8 @@ and day), `time24` (`HH:MM`, 00:00 to 23:59) and their `isoDateOrEmpty` /
   and the classes released for service BPMN (today
   `com.openregistry.engine.consent.ConsentPartiesListener`, the task listener that
   builds the co-signing parties). No Java delegate or expression of its own,
-  no script task, no inline script, no TSX form outside the escape hatch
-  (`Renderer: tsx`, which needs a core change). `PackConformanceTest` checks
+  no script task, no inline script, no form of its own code: every form is a
+  `.form` file drawn by the portal's renderer. `PackConformanceTest` checks
   the BPMN for this.
 - Name an engine bean: expressions and templates resolve only the names in
   [What templates and documents see](#what-templates-and-documents-see)

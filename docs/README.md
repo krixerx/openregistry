@@ -43,7 +43,7 @@ The docs are split into two layers:
 | Understand the auth chain end-to-end (SPA → JWT → engine identity) | [`architecture.md` § Security posture](architecture.md#security-posture-poc) + [`cib7.md` § Authentication and authorization](cib7.md#authentication-and-authorization) + [`frontend.md` § Authentication](frontend.md#authentication) |
 | Add or change an endpoint, grant, variable, token link, integration or container (mandatory rules) | [`security.md`](security.md) |
 | Write or change any code: the security team's general secure coding rules (mandatory) | [`secure-coding.md`](secure-coding.md) |
-| Reference the form contract between BPMN and React | [`human-role-react-forms-spec.md`](human-role-react-forms-spec.md) |
+| Reference the original platform design (its React form binding is superseded by Camunda forms) | [`human-role-react-forms-spec.md`](human-role-react-forms-spec.md) |
 | Change a specific business service (flow, forms, integrations) | its spec in [`business/services/<service>/`](business/services/), then `/service-builder` |
 | Add a new business service | an accepted OpenSpec change first ([`../CONTRIBUTING.md`](../CONTRIBUTING.md)), then the spec template in `.claude/skills/service-builder/spec-template/`, copied to `docs/business/services/<service>/` |
 | Regenerate a service's flow diagram from its BPMN | [`../scripts/bpmn-to-mermaid.mjs`](../scripts/bpmn-to-mermaid.mjs) |
@@ -70,12 +70,12 @@ Their specs live in `docs/business/services/`.
 - **BPMN files** live in
   `cib7/src/main/resources/processes/<service>/` and are auto-deployed on startup, one
   deployment per folder. See [`cib7.md`](cib7.md#bpmn-files) for the rules
-  and how `formKey` wires a user task to a form.
-- **Form id contract.** A BPMN user task carries `camunda:formKey="react:<id>"`;
-  the React app strips the `react:` prefix and draws the form
-  definition `/content/forms/<id>.json`, or a TSX component from
-  `frontend/src/forms/registry.ts` for the rare `Renderer: tsx` form.
-  Details: [`frontend.md`](frontend.md#forms).
+  and how `camunda:formRef` wires a user task to a form.
+- **Form id contract.** A BPMN user task carries
+  `camunda:formRef="<id>" camunda:formRefBinding="deployment"`, and `<id>.form`
+  is deployed with it; any portal draws it from
+  `/engine-rest/task/{id}/deployed-form`.
+  Details: [`frontend.md`](frontend.md#schema-driven-forms).
 - **Service docs are per service.** Anything specific to
   a single business service (its flow, forms, integrations, variables, roles)
   belongs in `docs/business/services/<service>/`, not in these

@@ -206,6 +206,79 @@ public class EngineClient {
     return assignees;
   }
 
+  /** A completed user task: which task of which process definition it was. */
+  public record CompletedTask(String taskDefinitionKey, String processDefinitionId) {}
+
+  /** The most recently completed user task of a case, or {@code null} when none is completed. */
+  public CompletedTask lastCompletedTask(String processInstanceId) {
+    JsonNode result =
+        rest.get()
+            .uri(
+                "/history/task?processInstanceId={id}&finished=true"
+                    + "&sortBy=endTime&sortOrder=desc&firstResult=0&maxResults=1",
+                processInstanceId)
+            .retrieve()
+            .body(JsonNode.class);
+    List<JsonNode> tasks = toList(result);
+    if (tasks.isEmpty()) {
+      return null;
+    }
+    JsonNode task = tasks.get(0);
+    return new CompletedTask(
+        task.path("taskDefinitionKey").asText(""), task.path("processDefinitionId").asText(""));
+  }
+
+  /** The BPMN XML of one process definition version, or {@code null} when it is unknown. */
+  public String processDefinitionXml(String processDefinitionId) {
+    try {
+      JsonNode xml =
+          rest.get()
+              .uri("/process-definition/{id}/xml", processDefinitionId)
+              .retrieve()
+              .body(JsonNode.class);
+      return xml == null ? null : xml.path("bpmn20Xml").asText(null);
+    } catch (HttpClientErrorException.NotFound e) {
+      return null;
+    }
+  }
+
+  /** The deployment a process definition version came with, or {@code null} when it is unknown. */
+  public String deploymentIdOf(String processDefinitionId) {
+    try {
+      JsonNode definition =
+          rest.get()
+              .uri("/process-definition/{id}", processDefinitionId)
+              .retrieve()
+              .body(JsonNode.class);
+      return definition == null ? null : definition.path("deploymentId").asText(null);
+    } catch (HttpClientErrorException.NotFound e) {
+      return null;
+    }
+  }
+
+  /**
+   * The content of the deployment resource whose name ends in {@code /<fileName>} (or is {@code
+   * fileName}), or {@code null} when the deployment has none. Read as the service account, which
+   * the engine lets read deployments; applicants cannot.
+   */
+  public byte[] deploymentResource(String deploymentId, String fileName) {
+    JsonNode resources =
+        rest.get().uri("/deployment/{id}/resources", deploymentId).retrieve().body(JsonNode.class);
+    for (JsonNode resource : toList(resources)) {
+      String name = resource.path("name").asText("");
+      if (name.equals(fileName) || name.endsWith("/" + fileName)) {
+        return rest.get()
+            .uri(
+                "/deployment/{id}/resources/{resourceId}/data",
+                deploymentId,
+                resource.path("id").asText())
+            .retrieve()
+            .body(byte[].class);
+      }
+    }
+    return null;
+  }
+
   /**
    * Removes a case from the runtime and from history, so it disappears from every list instead of
    * showing up as an ended case. Listeners and I/O mappings are skipped: nothing a draft could have

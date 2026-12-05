@@ -1,0 +1,7 @@
+{
+  "processDefinitionKey": "formRefTest",
+  "start": [],
+  "forms": {
+    "legacy-form": ["note"]
+  }
+}

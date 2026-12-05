@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   interpolation,
@@ -10,12 +8,10 @@ import {
   summaryPresent,
   type FormDefinition,
 } from './definition';
-import { CONTENT } from '../../pack/paths';
-
-const PACK_FORMS = resolve(CONTENT, 'forms');
+import { packFormModel } from '../../pack/packForms';
 
 function packDefinition(id: string): unknown {
-  return JSON.parse(readFileSync(resolve(PACK_FORMS, `${id}.json`), 'utf-8'));
+  return packFormModel(id);
 }
 
 function vehicleReview(): FormDefinition {

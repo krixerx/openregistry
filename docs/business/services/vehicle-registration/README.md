@@ -137,14 +137,14 @@ flowchart LR
 
 ## Forms
 
-| Form id (registry key) | BPMN task | Audience | Spec |
+| Form id | BPMN task | Audience | Spec |
 |---|---|---|---|
 | `owner-vehicle` | `Task_SubmitDetails` | applicant (initiator) | [`forms/owner-vehicle.md`](forms/owner-vehicle.md) |
 | `vehicle-review` | `Task_Review` | `civil-servant` group | [`forms/vehicle-review.md`](forms/vehicle-review.md) |
 | n/a (public page) | n/a — public REST | each co-owner (email link) | [`frontend/src/pages/ConsentPage.tsx`](../../../../frontend/src/pages/ConsentPage.tsx) (`/consent/owner/<token>`) |
 
-Form contract: see [`docs/human-role-react-forms-spec.md`](../../../../docs/human-role-react-forms-spec.md).
-Registry resolution lives in `frontend/src/forms/registry.ts`. The owner
+Each form is a Camunda form (`<form id>.form`) deployed with the process; see
+[Form files](../../../service-files.md#form-files). The owner
 confirmation page is NOT a BPMN form — it's a public, unauthenticated SPA
 route reached from `${frontendBaseUrl}/consent/owner/{token}` email links
 and backed by `/api/public/consent/owner/**`, the backend's generic co-signing

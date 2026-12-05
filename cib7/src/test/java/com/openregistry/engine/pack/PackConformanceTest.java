@@ -35,6 +35,7 @@ import org.w3c.dom.NodeList;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Engine-side checks that hold for every service, whatever it does: the rules for {@code
@@ -49,6 +50,8 @@ class PackConformanceTest {
   private static final String CAMUNDA = "http://camunda.org/schema/1.0/bpmn";
 
   private static final Path PACK = RepoPaths.ENGINE;
+
+  private static final ObjectMapper JSON = new ObjectMapper();
 
   /**
    * Core classes a service's BPMN may name (a {@code camunda:class} or a listener {@code class}).
@@ -74,8 +77,8 @@ class PackConformanceTest {
 
   /**
    * Each {@code processes/<service>/} folder is one engine deployment named after it, holding all
-   * its BPMN and DMN files: {@code decisionRefBinding="deployment"} needs the decisions beside the
-   * process.
+   * its BPMN, DMN and form files: {@code decisionRefBinding="deployment"} and {@code
+   * formRefBinding="deployment"} need the decisions and forms beside the process.
    */
   @Test
   void everyServiceFolderIsOneDeploymentWithAllItsFiles() throws IOException {
@@ -100,7 +103,7 @@ class PackConformanceTest {
       Set<String> expected = new TreeSet<>();
       for (Path file : files(service, "")) {
         String fileName = file.getFileName().toString();
-        if (fileName.endsWith(".bpmn") || fileName.endsWith(".dmn")) {
+        if (fileName.endsWith(".bpmn") || fileName.endsWith(".dmn") || fileName.endsWith(".form")) {
           expected.add("processes/" + name + "/" + fileName);
         }
       }
@@ -112,6 +115,49 @@ class PackConformanceTest {
         0,
         repository.createDeploymentQuery().deploymentName("SpringAutoDeployment").count(),
         "the starter's single-bundle auto-deploy must be off");
+  }
+
+  /**
+   * Every user task names its Camunda form by a deployment-bound {@code camunda:formRef}, never by
+   * a {@code camunda:formKey}, and the form is a {@code .form} of the same folder whose {@code id}
+   * is its file name: the engine deploys a missing or misnamed form without a word
+   * (process-artifacts P1).
+   */
+  @Test
+  void userTasksNameAFormOfTheirOwnFolder() throws Exception {
+    List<String> problems = new ArrayList<>();
+    for (Path bpmn : files(PACK.resolve("processes"), ".bpmn")) {
+      Path folder = bpmn.getParent();
+      DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+      factory.setNamespaceAware(true);
+      NodeList tasks =
+          factory
+              .newDocumentBuilder()
+              .parse(bpmn.toFile())
+              .getElementsByTagNameNS("http://www.omg.org/spec/BPMN/20100524/MODEL", "userTask");
+      for (int i = 0; i < tasks.getLength(); i++) {
+        Element task = (Element) tasks.item(i);
+        String where = bpmn.getFileName() + " " + task.getAttribute("id");
+        if (task.hasAttributeNS(CAMUNDA, "formKey")) {
+          problems.add(where + ": uses camunda:formKey");
+        }
+        String ref = task.getAttributeNS(CAMUNDA, "formRef");
+        if (ref.isEmpty()) {
+          problems.add(where + ": has no camunda:formRef");
+          continue;
+        }
+        if (!"deployment".equals(task.getAttributeNS(CAMUNDA, "formRefBinding"))) {
+          problems.add(where + ": formRefBinding is not deployment");
+        }
+        Path form = folder.resolve(ref + ".form");
+        if (!Files.exists(form)) {
+          problems.add(where + ": no " + ref + ".form beside it");
+        } else if (!ref.equals(JSON.readTree(form.toFile()).path("id").asText())) {
+          problems.add(where + ": " + ref + ".form has another id");
+        }
+      }
+    }
+    assertEquals(List.of(), problems);
   }
 
   /**

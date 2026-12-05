@@ -1,6 +1,6 @@
 <!--
   Registry spec — one file per registry entity the service needs (reference
-  data, lookups the engine makes). The service-builder skill (step 10b) emits:
+  data, lookups the engine makes). The service-builder skill (step 9b) emits:
     backend/src/main/resources/registry/<entity>.yaml        (descriptor)
     backend/src/main/resources/db/registry/V<n>__<entity>.sql (table + seed)
   The backend's registry module serves it; no Java is written per registry.

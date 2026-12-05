@@ -5,7 +5,7 @@ description: Write or change the markdown specification of a service under docs/
 
 # Writing a service specification
 
-The spec is the source of truth. BPMN, DMN, templates, form definitions, policies and MCP manifests
+The spec is the source of truth. BPMN, DMN, templates, Camunda forms, policies and MCP manifests
 are generated from it by `/service-builder`, so a gap in the spec becomes a guess in the service.
 
 ```

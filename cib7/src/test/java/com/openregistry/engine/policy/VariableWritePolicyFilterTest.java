@@ -56,7 +56,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  *
  * <p>{@code policyTest} (src/test/resources/authz) has an applicant form allowing {@code note} and
  * {@code amount}, and a review form allowing {@code decision} and {@code sendBackReason}; {@code
- * noPolicyTest} has no policy at all. Its value schemas (authz/schemas) require a non-blank {@code
+ * noPolicyTest} has no policy at all; {@code formRefTest} has a bare-formKey task its policy names
+ * and a form ref its policy does not. Its value schemas (authz/schemas) require a non-blank {@code
  * note} and an {@code amount} from 1 to 10 on the applicant form and at start; the review form has
  * no schema, so only the name check applies there.
  */
@@ -650,6 +651,36 @@ class VariableWritePolicyFilterTest {
             "{\"variables\":{\"note\":{\"value\":\"hi\",\"type\":\"String\"}}}");
     assertEquals(403, refused.statusCode(), refused.body());
     assertEquals(204, post("bart", "/task/" + taskId + "/complete", "{}").statusCode());
+  }
+
+  @Test
+  void taskWithABareFormKeyGetsNoAllowlistEvenWhenThePolicyNamesIt() throws Exception {
+    String pi = start("bart", "formRefTest", "{}");
+    Task legacy = openTask(pi);
+    assertEquals("FrLegacy", legacy.getTaskDefinitionKey());
+    HttpResponse<String> refused =
+        post(
+            "bart",
+            "/task/" + legacy.getId() + "/complete",
+            "{\"variables\":{\"note\":{\"value\":\"hi\",\"type\":\"String\"}}}");
+    assertEquals(403, refused.statusCode(), refused.body());
+    assertTrue(refused.body().contains("not writable from form 'this task'"), refused.body());
+  }
+
+  @Test
+  void formRefWithoutAPolicyEntryFailsClosed() throws Exception {
+    String pi = start("bart", "formRefTest", "{}");
+    assertEquals(
+        204, post("bart", "/task/" + openTask(pi).getId() + "/complete", "{}").statusCode());
+    Task unlisted = openTask(pi);
+    assertEquals("FrUnlisted", unlisted.getTaskDefinitionKey());
+    HttpResponse<String> refused =
+        post(
+            "bart",
+            "/task/" + unlisted.getId() + "/complete",
+            "{\"variables\":{\"note\":{\"value\":\"hi\",\"type\":\"String\"}}}");
+    assertEquals(403, refused.statusCode(), refused.body());
+    assertTrue(refused.body().contains("not writable from form 'unlisted-form'"), refused.body());
   }
 
   // Case number (platform API 3.2): policyTest's policy has caseNumber {prefix: PT, width: 6}.

@@ -464,7 +464,7 @@ openregistry/
         │   ├── IncidentsPage.tsx       PartB — open incidents + retry
         │   ├── TaskDetailPage.tsx      shared task form host
         │   └── CompletedProcessPage.tsx shared finished-process view
-        └── forms/                      formKey → React component
+        └── forms/                      draws the Camunda form deployed with a task
 ```
 
 ---
@@ -544,7 +544,7 @@ BPMN or a form definition.
   1) Analyst writes spec        2) Service builder generates              3) Check + test      4) Commit
   docs/business/services/  ─▶  cib7/…/processes/<service>/*.bpmn, *.dmn ─▶  module tests (CI) ─▶  git, one
     <service>/                  cib7/…/templates/*.json.ftl                images on a          atomic
-      README.md                 frontend/public/content/forms + locales    test instance        change
+      README.md                 cib7/…/processes/<service>/*.form          test instance        change
       forms/*.md                backend/src/main/resources/ descriptors
       service-tasks/*.md        MCP manifest (build/)
       decisions/*.md (DMN)      README.md ▶ mermaid
@@ -574,7 +574,7 @@ What the spec must cover:
 | File | Defines | Becomes |
 |---|---|---|
 | `README.md` | Flow narrative, mermaid diagram, role/authorization matrix, process variables, state fee, write policy, flow scenarios | BPMN skeleton, fee descriptor, variable policy; the mermaid block is rewritten from the generated BPMN |
-| `forms/<form-id>.md` | One file per user task: form id, audience, fields (name / type / required / validation), actions, send-back behaviour, submission and behaviour examples | A form definition `frontend/public/content/forms/<form-id>.json` with its texts, a value schema, the MCP entry; one `<bpmn:userTask camunda:formKey="react:<form-id>">` |
+| `forms/<form-id>.md` | One file per user task: form id, audience, fields (name / type / required / validation), actions, send-back behaviour, submission and behaviour examples | A Camunda form `cib7/src/main/resources/processes/<service>/<form-id>.form` with its texts, a value schema, the MCP entry; one `<bpmn:userTask camunda:formRef="<form-id>" camunda:formRefBinding="deployment">` |
 | `service-tasks/<task-id>.md` | One file per integration: HTTP method + URL, headers, payload template, response mapping, async semantics, examples | One `<bpmn:serviceTask>` with the `http-connector`; its FreeMarker payload under `cib7/src/main/resources/templates/` |
 | `decisions/<decision-id>.md` (optional) | DMN inputs, outputs, hit policy, rules table, examples | One `.dmn` file in `cib7/src/main/resources/processes/<service>/`; one `<bpmn:businessRuleTask camunda:decisionRef="...">` |
 
@@ -599,8 +599,8 @@ Run `/service-builder` on the service. It reads every
 markdown file, validates them
 against the conventions above, and rewrites the generated files in place:
 `cib7/src/main/resources/processes/<service>/` (BPMN, DMN, variable policy,
-value schemas), `cib7/src/main/resources/templates/`,
-`frontend/public/content/forms/` and `frontend/public/content/locales/`,
+value schemas, Camunda forms), `cib7/src/main/resources/templates/`,
+`frontend/public/content/locales/`,
 `backend/src/main/resources/` (registries, co-signing, fees, document
 categories), the MCP
 manifests under `docs/business/services/<service>/build/`, and the mermaid
@@ -667,21 +667,28 @@ button, fought the portal's own styling, and has no Arabic microcopy.
 
 ## How the form wiring works
 
-Each BPMN user task carries a `camunda:formKey`:
+Each BPMN user task names a Camunda form deployed with it:
 
 ```xml
 <bpmn:userTask id="Task_SubmitDetails" name="Submit personal details"
-               camunda:formKey="react:owner-vehicle" />
+               camunda:formRef="owner-vehicle" camunda:formRefBinding="deployment" />
 ```
 
-The React app reads the task's `formKey` from the REST API, strips the
-`react:` prefix, and draws the form from its JSON definition
-(`/content/forms/<form-id>.json`, from `frontend/public/content/forms/`)
-with the schema renderer (`src/forms/schema/`).
+`owner-vehicle.form` (a form-js schema with `openregistry` extensions and its
+texts in every language) sits beside the BPMN and is deployed with it, so the
+form belongs to the process version. Any portal loads it from
+`GET /engine-rest/task/{id}/deployed-form` and draws it with the schema
+renderer (`frontend/src/forms/schema/`); a finished case's form comes from
+`GET /api/cases/{id}/last-form`.
+
+This versions forms with the flow. Each deployment of a process carries its
+own forms, so a case started on an earlier deployment keeps the forms it
+started with, even after a redeploy changes them, while new cases get the new
+ones.
 
 **To add a form:** write its spec under `docs/business/services/<service>/forms/`
-and run `/service-builder`; it emits the definition, the BPMN user task with
-the `camunda:formKey`, the value schema and the texts. No React code is written.
+and run `/service-builder`; it emits the `.form` file, the BPMN user task with
+the `camunda:formRef`, the value schema and the policy. No React code is written.
 
 ## Service task & the http-connector
 
@@ -927,7 +934,8 @@ All under `/engine-rest` (standard CIB seven / Camunda 7 REST API):
 | `POST /process-definition/key/{key}/start` | Start a process instance |
 | `GET  /task` | List open tasks |
 | `GET  /task?processInstanceId={id}` | Open tasks of one instance |
-| `GET  /task/{id}` | Task details, including `formKey` |
+| `GET  /task/{id}` | Task details, including `camundaFormRef` |
+| `GET  /task/{id}/deployed-form` | The task's Camunda form |
 | `GET  /task/{id}/form-variables` | Process variables for the form |
 | `POST /task/{id}/complete` | Complete the task with typed variables |
 
@@ -941,6 +949,7 @@ Where OpenRegistry differs from `docs/human-role-react-forms-spec.md`:
 |------|----------|-----|
 | `cib:` BPMN namespace (§5.3) | Standard **`camunda:`** namespace | CIB seven 2.2 uses `camunda:` — confirmed against the official `cibseven-get-started-spring-boot` example. The spec's §5.3 is inaccurate. |
 | BFF between React and engine (D11) | React calls **`/engine-rest` directly** with a Bearer JWT | Bearer auth + the resource-server filter chain in front of the engine is the production-acceptable middle ground until a BFF is added. |
+| `camunda:formKey` → React form registry (§6, §8) | `camunda:formRef` → a Camunda form (`.form`) deployed with the process | The form belongs to the process version, and every portal (applicant, back office, MCP) reads the same form from the engine. |
 | Form manifest + publish-time validation (§11) | A generated `variable-policy.json` and JSON schema per form | The service generator writes both from the spec; the engine refuses any variable or value a form may not write. |
 | Single `json` Spin variable (§10) | Plain typed variables (`firstName`, `objectId`, `price`, `decision`, …) | Each variable is checked on its own against the form's schema; no Spin needed. |
 | Separate edit/view form components (§8.2–8.3) | One component per form | The "entry then review" flow already gives one edit form and one read-only review form. |

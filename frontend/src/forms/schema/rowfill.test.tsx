@@ -274,7 +274,7 @@ describe('entry tabs on screen (3.5)', () => {
     await act(async () => {
       root.render(
         <SchemaForm
-          formId="rowfill"
+          definition={parseDefinition(raw(), 'rowfill')}
           data={data}
           onComplete={vi.fn()}
           submitting={false}

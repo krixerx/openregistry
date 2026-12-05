@@ -59,7 +59,7 @@ const VALID_MANIFEST = {
   audience: 'applicant',
   candidateGroups: ['applicant'],
   initialTask: {
-    formKey: 'toy-details',
+    formId: 'toy-details',
     audience: 'applicant',
     name: 'Submit toy details',
   },
@@ -68,7 +68,7 @@ const VALID_MANIFEST = {
   },
   userTasks: [
     {
-      formKey: 'toy-details',
+      formId: 'toy-details',
       name: 'Submit toy details',
       audience: 'applicant',
       fields: { toyName: 'Name of the toy.', fragile: 'Breaks easily.', parts: 'Loose parts.' },
@@ -85,19 +85,19 @@ const BROKEN_MANIFESTS: Record<string, unknown> = {
   'unknown-field': {
     ...VALID_MANIFEST,
     key: 'toyRegistration',
-    userTasks: [{ formKey: 'toy-details', fields: { toyName: 'x', colour: 'Not in the schema.' } }],
+    userTasks: [{ formId: 'toy-details', fields: { toyName: 'x', colour: 'Not in the schema.' } }],
   },
   'offered-and-not': {
     ...VALID_MANIFEST,
     key: 'toyRegistration',
     userTasks: [
-      { formKey: 'toy-details', fields: { toyName: 'x' }, notOffered: ['toyName', 'spaOnly'] },
+      { formId: 'toy-details', fields: { toyName: 'x' }, notOffered: ['toyName', 'spaOnly'] },
     ],
   },
   'required-not-offered': {
     ...VALID_MANIFEST,
     key: 'toyRegistration',
-    userTasks: [{ formKey: 'toy-details', fields: { fragile: 'x' } }],
+    userTasks: [{ formId: 'toy-details', fields: { fragile: 'x' } }],
   },
 };
 
@@ -270,7 +270,7 @@ describe('validateTaskVariables', () => {
     if (result.ok) {
       expect(result.serviceKey).toBe('toyRegistration');
       expect(result.data).toEqual({ toyName: 'Teddy' });
-      expect(result.task.descriptor.formKey).toBe('toy-details');
+      expect(result.task.descriptor.formId).toBe('toy-details');
     }
   });
 
@@ -300,7 +300,7 @@ describe('validateTaskVariables', () => {
     }
   });
 
-  it('flags an unknown formKey', () => {
+  it('flags an unknown formId', () => {
     const result = manifest.validateTaskVariables('no-such-form', {});
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -352,21 +352,21 @@ describe('validateTaskVariables', () => {
       }
     });
 
-    it('flags an unknown formKey even in partial mode', () => {
+    it('flags an unknown formId even in partial mode', () => {
       const result = manifest.validateTaskVariables('no-such-form', {}, { partial: true });
       expect(result.ok).toBe(false);
     });
   });
 });
 
-describe('findServiceByFormKey', () => {
-  it('maps a formKey back to its service and compiled task', () => {
-    const hit = manifest.findServiceByFormKey('toy-details');
+describe('findServiceByFormId', () => {
+  it('maps a formId back to its service and compiled task', () => {
+    const hit = manifest.findServiceByFormId('toy-details');
     expect(hit?.serviceKey).toBe('toyRegistration');
     expect(hit?.task.descriptor.name).toBe('Submit toy details');
   });
 
-  it('returns undefined for an unknown formKey', () => {
-    expect(manifest.findServiceByFormKey('no-such-form')).toBeUndefined();
+  it('returns undefined for an unknown formId', () => {
+    expect(manifest.findServiceByFormId('no-such-form')).toBeUndefined();
   });
 });

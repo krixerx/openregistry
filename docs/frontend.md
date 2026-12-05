@@ -104,13 +104,11 @@ frontend/src/
 │   └── MockBankPage.tsx           — public route "/mock-bank/:sessionId" (demo payment provider)
 └── forms/
     ├── types.ts                   — FormProps contract
-    ├── registry.ts                — formId → React component, only for `Renderer: tsx` forms
-    ├── resolve.ts                 — formId → TSX component or the schema renderer
-    └── schema/                    — form definition v1 (definition.ts), inputs and checks
-                                     (values.ts), fields (fields.tsx), renderer (SchemaForm.tsx)
+    ├── DeployedForm.tsx           — loads a deployed Camunda form, registers its texts, draws it
+    └── schema/                    — Camunda form reader (camundaForm.ts), form model v1
+                                     (definition.ts), inputs and checks (values.ts),
+                                     fields (fields.tsx), renderer (SchemaForm.tsx)
 ```
-
-One folder per form, named after the form id. The form component lives inside.
 
 The `*View.tsx` files (`TaskDetailView`, `ProcessHistoryView`) hold the actual
 load + render logic; their matching `*Page.tsx` files are thin route wrappers
@@ -341,7 +339,8 @@ wrapper around it.
 
 - Loads `getTask(taskId)` and `getTaskVariables(taskId)` in parallel.
 - Unwraps `{value, type}` variables to plain values.
-- Resolves the form via `parseFormId(task.formKey)` → `formRegistry[formId]`.
+- Loads the task's Camunda form from `/engine-rest/task/{id}/deployed-form`
+  (`DeployedForm`), checked against `task.camundaFormRef.key`.
 - Renders the form with `task`, `data`, `onComplete`, `submitting`, `readOnly` props.
 - With `readOnly`, every scalar field (text, number, email, select, date,
   time, radio, checkbox) is one `label – answer` row like the summary rows
@@ -396,17 +395,11 @@ The spec separates edit vs. read-only forms (§8.2). This POC keeps a single
 component per form; "review" forms render their fields read-only and still
 complete with an outcome variable.
 
-### Registry — `src/forms/registry.ts` and `resolve.ts`
-
-`registry.ts` maps a form id to a TSX component only for a spec that says
-`Renderer: tsx`; today it is empty. `resolve.ts` (`formFor`) returns that
-component, or the schema renderer bound to the id, and `parseFormId` turns
-`"react:owner-vehicle"` into `"owner-vehicle"`.
-
 ### Existing forms
 
-The four forms below are JSON definitions in
-`frontend/public/content/forms/`, generated from their specs.
+The four forms below are Camunda forms (`<form-id>.form`) in
+`cib7/src/main/resources/processes/<service>/`, generated from their specs and
+deployed with the process.
 
 | Form id | Reads | Writes |
 |---|---|---|
@@ -537,20 +530,33 @@ would reload the data and drop the form's unsaved input). The server's message, 
 go to the browser console (`console.warn`) and stay on the error as
 `serverMessage`; `noServerMessage.test.ts` fails when a component renders
 `serverMessage` or an error's `message`. The sign-in failure (`AuthProvider`)
-and an invalid form definition (`SchemaForm`) show a translated sentence too and
+and an invalid form definition (`DeployedForm`) show a translated sentence too and
 log the detail. On the consent page a service text
 `consent:<purpose>.errors.<code>` is tried before the core text.
 
 ## Schema-driven forms
 
-Forms are data, not code. A spec with `Renderer: schema` becomes a JSON form
-definition (format v1),
-`frontend/public/content/forms/<form-id>.json`. `forms/resolve.ts` gives
-every form id without a TSX entry in `registry.ts` to
-`forms/schema/SchemaForm.tsx`, which fetches `/content/forms/<form-id>.json`,
-checks it with `parseDefinition` (`forms/schema/definition.ts`) and draws it
-with the usual classes (`form`, `summary`, `field`, `field-input`, `btn`,
-`form-error`), so it looks like the generated TSX forms.
+Forms are data, not code, and belong to the process: each form spec becomes a
+Camunda form (`<form-id>.form`, a form-js schema with `openregistry`
+extensions, see `docs/service-files.md`, "Form files") deployed with the BPMN
+that names it by `camunda:formRef`. Any portal that renders a task gets the
+same form from the engine:
+
+- **Open task:** `forms/DeployedForm.tsx` loads
+  `/engine-rest/task/{id}/deployed-form`, which the engine serves only to a
+  caller with a grant on the task.
+- **Finished or parked case:** `ProcessHistoryView` loads
+  `/api/cases/{id}/last-form`, the form of the case's last completed task from
+  the case's own process version (applicants cannot read deployments).
+
+`forms/schema/camundaForm.ts` reads the `.form` into the form model v1 and
+checks it with `parseDefinition` (`forms/schema/definition.ts`); a form that is
+not the one the task names is refused. The texts under `openregistry.texts`
+become the i18next namespace named after the form id, in every language the
+form carries. `forms/schema/SchemaForm.tsx` draws the model with the usual
+classes (`form`, `summary`, `field`, `field-input`, `btn`, `form-error`). A
+failed call shows "No form definition found."; an invalid form shows a
+translated sentence and logs the detail.
 
 - **Elements:** intro texts (with a resubmission variant and a send-back
   banner), a read-only summary (plain values, a template over several
@@ -602,9 +608,9 @@ with the usual classes (`form`, `summary`, `field`, `field-input`, `btn`,
   answers and back-office lists show it through `packDate` and `formatDate`.
   Values stay ISO `YYYY-MM-DD`. Without `dateFormat`, the native date input
   and the locale's format are used as before.
-- **All four forms are definitions:** `owner-vehicle`, `vehicle-review`,
-  `business-details`, `review-business-registration`. `registry.ts` is empty
-  and stays the escape hatch for a spec that says `Renderer: tsx`.
+- **All four forms are Camunda forms:** `owner-vehicle`, `vehicle-review`,
+  `business-details`, `review-business-registration`. There is no React
+  escape hatch: a form the model cannot express needs a change to the model.
 
 ## REST client (`api/`)
 
@@ -749,8 +755,9 @@ A form belongs to its service, so it is added through the service's spec:
    (the spec template's `forms/example-form.md`) and add the user task to
    the service README's flow.
 2. **Generate** — run `/service-builder`. It writes
-   the BPMN user task with `camunda:formKey="react:<form-id>"`, the form
-   definition `frontend/public/content/forms/<form-id>.json`, its texts in every language,
+   the BPMN user task with `camunda:formRef="<form-id>"
+   camunda:formRefBinding="deployment"`, the Camunda form
+   `cib7/src/main/resources/processes/<service>/<form-id>.form` with its texts in every language,
    the variable policy and value schema, and the MCP manifest entry.
 3. **Check** — the tests tagged `pack` (`mvn -f cib7/pom.xml test -Dgroups=pack`,
    `cd frontend && npm test -- --run src/pack`), which run the spec's
@@ -758,13 +765,10 @@ A form belongs to its service, so it is added through the service's spec:
 4. **Verify** — `docker compose up --build` (or a test instance),
    start a process and walk through the new task.
 
-A form the definition format cannot express is a `Renderer: tsx` form: a
-React component in `frontend/src/forms/<form-id>/` plus an entry in
-`frontend/src/forms/registry.ts`, written by hand.
-
-A `formKey` whose id has neither a definition nor a TSX entry shows "No
-form definition found" on the task page; nothing validates it at deploy
-time, but the checks of the service files require a definition for every form of a policy.
+A form ref without its `.form` file shows "No form definition found" on the
+task page; the engine deploys it without a word, but the checks of the service
+files (`PackConformanceTest`, `pack.test.ts`) refuse a form ref without a `.form`
+of the same folder.
 
 ## Dev server, build, typecheck
 

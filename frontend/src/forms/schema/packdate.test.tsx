@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import SchemaForm from './SchemaForm';
+import { parseDefinition } from './definition';
 import { setDateFormat } from '../../i18n/dateFormat';
 
 const def = {
@@ -50,7 +51,7 @@ describe('dates in the pack format on screen', () => {
     await act(async () => {
       root.render(
         <SchemaForm
-          formId="dated"
+          definition={parseDefinition(def, 'dated')}
           data={{ day: '2026-01-07', seen: '2026-02-03' }}
           onComplete={onComplete}
           submitting={false}

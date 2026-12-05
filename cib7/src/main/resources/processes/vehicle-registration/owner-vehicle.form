@@ -1,0 +1,358 @@
+{
+  "id": "owner-vehicle",
+  "type": "default",
+  "schemaVersion": 19,
+  "exporter": {
+    "name": "openregistry service-builder",
+    "version": "1"
+  },
+  "executionPlatform": "Camunda Platform",
+  "executionPlatformVersion": "7.24.0",
+  "components": [
+    {
+      "id": "Field_firstName",
+      "type": "textfield",
+      "key": "firstName",
+      "label": "fields.firstName.label",
+      "validate": {
+        "required": true
+      },
+      "openregistry": {
+        "identity": true,
+        "requiredMessage": "errors.namesRequired"
+      }
+    },
+    {
+      "id": "Field_lastName",
+      "type": "textfield",
+      "key": "lastName",
+      "label": "fields.lastName.label",
+      "validate": {
+        "required": true
+      },
+      "openregistry": {
+        "identity": true,
+        "requiredMessage": "errors.namesRequired"
+      }
+    },
+    {
+      "id": "Field_age",
+      "type": "number",
+      "key": "age",
+      "label": "fields.age.label",
+      "validate": {
+        "required": true,
+        "min": 1,
+        "max": 130
+      },
+      "openregistry": {
+        "requiredMessage": "errors.ageRange",
+        "rangeMessage": "errors.ageRange"
+      }
+    },
+    {
+      "id": "Field_applicantEmail",
+      "type": "textfield",
+      "key": "applicantEmail",
+      "label": "fields.email.label",
+      "validate": {
+        "validationType": "email"
+      },
+      "openregistry": {
+        "identity": true,
+        "placeholder": "fields.email.placeholder",
+        "emailMessage": "errors.invalidEmail",
+        "requiredWhenListed": {
+          "field": "additionalOwners",
+          "message": "errors.applicantEmailRequiredWithCoOwners"
+        }
+      }
+    },
+    {
+      "id": "Field_pendingIdDocument",
+      "type": "filepicker",
+      "key": "pendingIdDocument",
+      "label": "fields.idDocument.label",
+      "accept": "application/pdf,image/jpeg,image/png",
+      "description": "fields.idDocument.hint",
+      "validate": {
+        "required": true
+      },
+      "openregistry": {
+        "requiredMessage": "errors.idDocumentRequired",
+        "file": {
+          "category": "applicant-id-document",
+          "maxBytes": 10485760,
+          "dropLabel": "fields.idDocument.dropLabel",
+          "existingVariable": "idDocumentAttachmentId",
+          "existingFilename": "fields.idDocument.existingFilename"
+        }
+      }
+    },
+    {
+      "id": "Field_objectId",
+      "type": "select",
+      "key": "objectId",
+      "label": "fields.vehicle.label",
+      "validate": {
+        "required": true
+      },
+      "valuesKey": "objectIdOptions",
+      "openregistry": {
+        "placeholder": "fields.vehicle.placeholder",
+        "requiredMessage": "errors.vehicleRequired",
+        "source": {
+          "registry": "vehicles",
+          "value": "vin",
+          "label": "fields.vehicle.option",
+          "formats": {
+            "value": "currencyWhole"
+          },
+          "error": "errors.registryLoadFailed"
+        }
+      }
+    },
+    {
+      "id": "Field_additionalOwners",
+      "type": "dynamiclist",
+      "path": "additionalOwners",
+      "label": "sections.coOwners.legend",
+      "isRepeating": true,
+      "allowAddRemove": true,
+      "showOutline": true,
+      "defaultRepetitions": 0,
+      "components": [
+        {
+          "id": "Field_additionalOwners_name",
+          "type": "textfield",
+          "key": "name",
+          "label": "fields.coOwnerName.placeholder"
+        },
+        {
+          "id": "Field_additionalOwners_email",
+          "type": "textfield",
+          "key": "email",
+          "label": "fields.coOwnerEmail.placeholder",
+          "validate": {
+            "validationType": "email"
+          }
+        }
+      ],
+      "description": "sections.coOwners.hint",
+      "openregistry": {
+        "contacts": {
+          "legend": "sections.coOwners.legend",
+          "namePlaceholder": "fields.coOwnerName.placeholder",
+          "emailPlaceholder": "fields.coOwnerEmail.placeholder",
+          "add": "actions.addCoOwner",
+          "removeAria": "actions.removeCoOwnerAria",
+          "nameMessage": "errors.coOwnerNameRequired",
+          "emailMessage": "errors.coOwnerEmailInvalid",
+          "duplicateMessage": "errors.duplicateCoOwnerEmail",
+          "notField": {
+            "field": "applicantEmail",
+            "message": "errors.applicantEmailInCoOwners"
+          }
+        }
+      }
+    }
+  ],
+  "openregistry": {
+    "version": 1,
+    "process": "vehicleRegistration",
+    "intro": {
+      "edit": "intro.default",
+      "readOnly": "intro.readOnly",
+      "resubmission": "intro.resubmission"
+    },
+    "resubmittedWhen": "sendBackReason",
+    "banner": {
+      "title": "banner.sentBackTitle",
+      "variable": "sendBackReason"
+    },
+    "actions": [
+      {
+        "id": "submit",
+        "label": "actions.confirm",
+        "resubmitLabel": "actions.resubmit",
+        "style": "primary",
+        "workingLabel": "actions.confirming",
+        "complete": {
+          "firstName": {
+            "field": "firstName",
+            "type": "String"
+          },
+          "lastName": {
+            "field": "lastName",
+            "type": "String"
+          },
+          "age": {
+            "field": "age",
+            "type": "Integer"
+          },
+          "objectId": {
+            "field": "objectId",
+            "type": "String"
+          },
+          "applicantEmail": {
+            "field": "applicantEmail",
+            "type": "String"
+          },
+          "sendBackReason": {
+            "value": "",
+            "type": "String"
+          },
+          "additionalOwners": {
+            "field": "additionalOwners",
+            "type": "Json"
+          },
+          "pendingIdDocument": {
+            "field": "pendingIdDocument",
+            "type": "Json"
+          }
+        }
+      }
+    ],
+    "texts": {
+      "en": {
+        "intro": {
+          "readOnly": "Read-only view of the registration you submitted. Edits are not possible while Transport Authority has the case.",
+          "resubmission": "Update the details below and resubmit the registration. New signing links will be sent to every co-owner.",
+          "default": "Owner form — fill in your details, choose the vehicle you are registering, and list any co-owners that must sign before the case goes to Transport Authority."
+        },
+        "banner": {
+          "sentBackTitle": "Sent back for corrections."
+        },
+        "fields": {
+          "firstName": {
+            "label": "First name"
+          },
+          "lastName": {
+            "label": "Last name"
+          },
+          "age": {
+            "label": "Age"
+          },
+          "email": {
+            "label": "Email (required if you list co-owners)",
+            "placeholder": "you@example.com"
+          },
+          "idDocument": {
+            "label": "Owner ID document (required)",
+            "hint": "ID card, passport, or driving licence. PDF, JPEG, or PNG up to 10 MB. The Transport Authority reviewer will be able to download this file.",
+            "dropLabel": "Drop your ID document here, or click to choose",
+            "existingFilename": "ID document"
+          },
+          "vehicle": {
+            "label": "Vehicle (from registry)",
+            "placeholder": "— choose a vehicle —",
+            "option": "{{make}} {{model}} {{year}} · {{value}}"
+          },
+          "coOwnerName": {
+            "placeholder": "Name"
+          },
+          "coOwnerEmail": {
+            "placeholder": "owner@example.com"
+          }
+        },
+        "sections": {
+          "coOwners": {
+            "legend_one": "Vehicle co-owners ({{count}})",
+            "legend_other": "Vehicle co-owners ({{count}})",
+            "hint": "Each co-owner gets an email with a link to approve or reject the vehicle registration. Once all co-owners sign, any owner can click \"Send to Transport Authority\" to forward the case for review. Leave empty if you are the sole owner."
+          }
+        },
+        "actions": {
+          "addCoOwner": "+ Add co-owner",
+          "removeCoOwnerAria": "Remove co-owner {{index}}",
+          "confirm": "Confirm",
+          "confirming": "Confirming…",
+          "resubmit": "Resubmit"
+        },
+        "errors": {
+          "namesRequired": "First name and last name are required.",
+          "ageRange": "Age must be a whole number between 1 and 130.",
+          "vehicleRequired": "Please choose a vehicle from the registry.",
+          "idDocumentRequired": "Please upload a copy of your ID card or passport.",
+          "invalidEmail": "Please enter a valid email address, or leave the field blank.",
+          "applicantEmailRequiredWithCoOwners": "Your own email is required when adding co-owners — we send you a tracking link.",
+          "coOwnerNameRequired": "Every co-owner needs a name.",
+          "coOwnerEmailInvalid": "Co-owner \"{{name}}\" needs a valid email address.",
+          "duplicateCoOwnerEmail": "Two co-owners share the email \"{{email}}\". Each owner needs a unique address.",
+          "applicantEmailInCoOwners": "Your own email cannot also appear in the co-owner list — the applicant is already counted as an owner.",
+          "registryLoadFailed": "Could not load the vehicle registry: {{message}}"
+        }
+      },
+      "es": {
+        "intro": {
+          "readOnly": "Vista de solo lectura del registro que envió. No se puede editar mientras la Autoridad de Transporte tiene el trámite.",
+          "resubmission": "Actualice los datos a continuación y vuelva a presentar el registro. Cada cotitular recibirá un nuevo enlace de firma.",
+          "default": "Formulario del titular: complete sus datos, seleccione el vehículo que registra e indique los cotitulares que deben firmar antes de que el trámite pase a la Autoridad de Transporte."
+        },
+        "banner": {
+          "sentBackTitle": "Devuelto para correcciones."
+        },
+        "fields": {
+          "firstName": {
+            "label": "Nombre"
+          },
+          "lastName": {
+            "label": "Apellido"
+          },
+          "age": {
+            "label": "Edad"
+          },
+          "email": {
+            "label": "Correo electrónico (obligatorio si indica cotitulares)",
+            "placeholder": "nombre@ejemplo.com"
+          },
+          "idDocument": {
+            "label": "Documento de identidad del titular (obligatorio)",
+            "hint": "Cédula de identidad, pasaporte o licencia de conducir. PDF, JPEG o PNG de hasta 10 MB. La persona revisora de la Autoridad de Transporte podrá descargar este archivo.",
+            "dropLabel": "Arrastre aquí su documento de identidad o haga clic para seleccionarlo",
+            "existingFilename": "Documento de identidad"
+          },
+          "vehicle": {
+            "label": "Vehículo (del registro)",
+            "placeholder": "Seleccione un vehículo",
+            "option": "{{make}} {{model}} {{year}} · {{value}}"
+          },
+          "coOwnerName": {
+            "placeholder": "Nombre"
+          },
+          "coOwnerEmail": {
+            "placeholder": "titular@ejemplo.com"
+          }
+        },
+        "sections": {
+          "coOwners": {
+            "legend_one": "Cotitulares del vehículo ({{count}})",
+            "legend_many": "Cotitulares del vehículo ({{count}})",
+            "legend_other": "Cotitulares del vehículo ({{count}})",
+            "hint": "Cada cotitular recibe un correo electrónico con un enlace para aprobar o rechazar el registro del vehículo. Cuando se hayan registrado todas las firmas, cualquier titular puede hacer clic en “Enviar para su trámite” para remitir el trámite a revisión. Deje esta sección vacía si el vehículo no tiene cotitulares."
+          }
+        },
+        "actions": {
+          "addCoOwner": "+ Agregar cotitular",
+          "removeCoOwnerAria": "Quitar cotitular {{index}}",
+          "confirm": "Confirmar",
+          "confirming": "Confirmando…",
+          "resubmit": "Volver a presentar"
+        },
+        "errors": {
+          "namesRequired": "El nombre y el apellido son obligatorios.",
+          "ageRange": "La edad debe ser un número entero entre 1 y 130.",
+          "vehicleRequired": "Seleccione un vehículo del registro.",
+          "idDocumentRequired": "Cargue una copia de su cédula de identidad o pasaporte.",
+          "invalidEmail": "Ingrese un correo electrónico válido o deje el campo vacío.",
+          "applicantEmailRequiredWithCoOwners": "Su correo electrónico es obligatorio si agrega cotitulares, porque le enviamos un enlace de seguimiento.",
+          "coOwnerNameRequired": "Cada cotitular debe tener un nombre.",
+          "coOwnerEmailInvalid": "Ingrese un correo electrónico válido para “{{name}}”.",
+          "duplicateCoOwnerEmail": "Dos cotitulares tienen el mismo correo electrónico, “{{email}}”. Cada titular necesita una dirección propia.",
+          "applicantEmailInCoOwners": "Su propio correo electrónico no puede figurar en la lista de cotitulares: la persona solicitante ya cuenta como titular.",
+          "registryLoadFailed": "No se pudo cargar el registro de vehículos: {{message}}"
+        }
+      }
+    }
+  }
+}

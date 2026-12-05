@@ -1,9 +1,21 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parseDefinition, type FormDefinition } from '../forms/schema/definition';
+import { readCamundaForm } from '../forms/schema/camundaForm';
 import { parseCatalog } from './catalog';
 import { packLanguages } from './packLanguages';
+import {
+  formRefProblems,
+  formTextProblems,
+  leafKeys,
+  namespaceProblems,
+  packForm,
+  packFormFiles,
+  packFormIds,
+  ruleProblems,
+  textKeys,
+  uploadProblems,
+} from './packForms';
 import { CONTENT, DOCUMENTS_JSON, PROCESSES } from './paths';
 
 const PACK = CONTENT;
@@ -15,12 +27,6 @@ function json(path: string): Record<string, unknown> {
   return JSON.parse(readFileSync(path, 'utf-8'));
 }
 
-/** Every leaf key of a locale file, dotted. */
-function leafKeys(value: unknown, prefix = ''): string[] {
-  if (typeof value !== 'object' || value === null) return [prefix];
-  return Object.entries(value).flatMap(([k, v]) => leafKeys(v, prefix ? `${prefix}.${k}` : k));
-}
-
 function packKeys(lang: string, ns: string): Set<string> {
   return new Set(leafKeys(json(resolve(PACK, 'locales', lang, `${ns}.json`))));
 }
@@ -29,74 +35,13 @@ function coreKeys(lang: string, ns: string): Set<string> {
   return new Set(leafKeys(json(resolve(CORE_LOCALES, lang, `${ns}.json`))));
 }
 
-/** Every text key a form definition uses, as `[namespace or null, key]`. */
-function textKeys(d: FormDefinition): string[] {
-  const keys: (string | undefined)[] = [
-    d.intro.edit,
-    d.intro.readOnly,
-    d.intro.resubmission,
-    d.banner?.title,
-  ];
-  for (const s of d.summary) {
-    keys.push(s.label, s.template?.key, s.item, ...Object.values(s.options ?? {}));
-  }
-  for (const f of d.fields) {
-    keys.push(f.label, f.hint, f.placeholder, f.requiredMessage, f.rangeMessage, f.emailMessage);
-    keys.push(f.requiredWhenListed?.message, f.source?.label, f.source?.error);
-    keys.push(f.file?.dropLabel, f.file?.existingFilename);
-    const c = f.contacts;
-    if (c) {
-      keys.push(c.legend, c.namePlaceholder, c.emailPlaceholder, c.add, c.removeAria);
-      keys.push(c.nameMessage, c.emailMessage, c.duplicateMessage, c.notField?.message);
-    }
-    for (const o of f.options ?? []) keys.push(o.label, o.hint);
-    const t = f.table;
-    if (t) {
-      keys.push(
-        t.legend,
-        t.add,
-        t.removeAria,
-        t.requiredMessage,
-        t.incompleteMessage,
-        t.formatMessage,
-      );
-      keys.push(...t.columns.map((col) => col.placeholder));
-    }
-  }
-  for (const f of d.fields) keys.push(...(f.labelWhen ?? []).map((l) => l.label));
-  const pd = d.printDocument;
-  if (pd) {
-    const h = pd.header;
-    keys.push(...h.lines, h.title, h.subtitle, h.legal, h.note, ...pd.footer);
-    for (const sec of pd.sections) {
-      keys.push(sec.title, sec.hint);
-      for (const row of sec.rows) {
-        keys.push(row.label);
-        for (const c of row.cells) {
-          if (c.kind === 'text') keys.push(c.text);
-          else if (c.kind === 'signature' || c.kind === 'stamp' || c.kind === 'today') {
-            keys.push(c.caption);
-          } else if (c.kind === 'value') keys.push(c.caption);
-          else if (c.kind === 'choice') {
-            keys.push(c.caption, c.lead, ...c.options.map((o) => o.label));
-          } else {
-            for (const col of c.columns) {
-              keys.push(col.caption, ...(col.options ?? []).map((o) => o.label));
-            }
-          }
-        }
-      }
-    }
-  }
-  for (const n of d.notices) keys.push(n.label, n.text);
-  for (const r of d.rules) keys.push(r.message);
-  for (const a of d.actions) keys.push(a.label, a.resubmitLabel, a.workingLabel, a.confirmLabel);
-  return keys.filter((k): k is string => !!k);
-}
-
-/** A key exists when it is a leaf, or exists as plural forms (`_one`, `_other`). */
-function has(keys: Set<string>, key: string): boolean {
-  return keys.has(key) || (keys.has(`${key}_one`) && keys.has(`${key}_other`));
+/** Every service form, read and checked like the portal does. */
+function forms() {
+  return [...packFormFiles().entries()].map(([id, file]) => ({
+    id,
+    service: file.service,
+    ...readCamundaForm(packForm(id), id),
+  }));
 }
 
 describe('the pack', () => {
@@ -134,59 +79,50 @@ describe('the pack', () => {
     expect(problems).toEqual([]);
   });
 
-  it('has every text a form definition uses, in every language', () => {
-    const forms = readdirSync(resolve(PACK, 'forms')).filter((f) => f.endsWith('.json'));
-    for (const file of forms) {
-      const id = file.replace(/\.json$/, '');
-      const d = parseDefinition(json(resolve(PACK, 'forms', file)), id);
-      expect(catalog.namespaces, `${id} namespace in the catalog`).toContain(d.i18n);
-      for (const lang of LANGS) {
-        for (const key of textKeys(d)) {
-          const [ns, local] = key.includes(':') ? key.split(':') : [d.i18n, key];
-          const keys = ns === d.i18n ? packKeys(lang, ns) : coreKeys(lang, ns);
-          expect(has(keys, local), `${id}: ${lang} ${ns}:${local}`).toBe(true);
-        }
-      }
+  it('names every service form by a deployment-bound form ref in its own folder', () => {
+    const problems: string[] = [];
+    for (const service of readdirSync(PROCESSES)) {
+      const files = readdirSync(resolve(PROCESSES, service));
+      const bpmn = files
+        .filter((f) => f.endsWith('.bpmn'))
+        .map((f) => readFileSync(resolve(PROCESSES, service, f), 'utf-8'));
+      const own = new Set(files.filter((f) => f.endsWith('.form')).map((f) => f.slice(0, -5)));
+      problems.push(...formRefProblems(service, bpmn, own));
     }
+    expect(problems).toEqual([]);
+  });
+
+  it('gives every form a text namespace of its own', () => {
+    const core = readdirSync(resolve(CORE_LOCALES, 'en')).map((f) => f.replace(/\.json$/, ''));
+    const reserved = new Set([...core, ...catalog.namespaces]);
+    expect(namespaceProblems(packFormIds(), reserved)).toEqual([]);
+  });
+
+  it('reads every form as a Camunda form named after its file', () => {
+    expect(forms().map((f) => f.definition.form)).toEqual([...packFormFiles().keys()]);
+  });
+
+  it('has every text a form uses in every declared language, and no other', () => {
+    const problems = forms().flatMap(({ id, definition, texts }) =>
+      formTextProblems(id, texts, textKeys(definition), LANGS, coreKeys),
+    );
+    expect(problems).toEqual([]);
   });
 
   it('backs every form rule with an engine if on the same field (no client/engine drift)', () => {
-    const processes = PROCESSES;
     const schemas = new Map<string, Record<string, unknown>>();
-    for (const dir of readdirSync(processes)) {
-      const at = resolve(processes, dir, 'schemas');
-      let files: string[] = [];
-      try {
-        files = readdirSync(at).filter((f) => f.endsWith('.json'));
-      } catch {
-        continue;
-      }
-      for (const file of files) {
+    for (const dir of readdirSync(PROCESSES)) {
+      const at = resolve(PROCESSES, dir, 'schemas');
+      if (!existsSync(at)) continue;
+      for (const file of readdirSync(at).filter((f) => f.endsWith('.json'))) {
         const schema = json(resolve(at, file));
         if (typeof schema['x-form'] === 'string') schemas.set(schema['x-form'], schema);
       }
     }
-    /** The fields an `if` entry's `then` / `else` constrain. */
-    const constrained = (entry: Record<string, unknown>): string[] =>
-      ['then', 'else'].flatMap((branch) => {
-        const b = entry[branch] as { properties?: object; required?: string[] } | undefined;
-        return b ? [...Object.keys(b.properties ?? {}), ...(b.required ?? [])] : [];
-      });
-    const forms = readdirSync(resolve(PACK, 'forms')).filter((f) => f.endsWith('.json'));
-    for (const file of forms) {
-      const id = file.replace(/\.json$/, '');
-      const d = parseDefinition(json(resolve(PACK, 'forms', file)), id);
-      if (d.rules.length === 0) continue;
-      const schema = schemas.get(id);
-      expect(schema, `${id}: an engine value schema`).toBeDefined();
-      const ifs = ((schema!.allOf ?? []) as Record<string, unknown>[]).filter((e) => e.if);
-      for (const rule of d.rules) {
-        expect(
-          ifs.some((e) => constrained(e).includes(rule.field)),
-          `${id}: rule on ${rule.field} (${rule.message}) has an engine if/then`,
-        ).toBe(true);
-      }
-    }
+    const problems = forms().flatMap(({ id, definition }) =>
+      ruleProblems(definition, schemas.get(id)),
+    );
+    expect(problems).toEqual([]);
   });
 
   it('translates every display name the BPMN models give', () => {
@@ -220,13 +156,7 @@ describe('the pack', () => {
   it('files uploads only under declared applicant categories, and names every category', () => {
     const declared = json(DOCUMENTS_JSON).categories as Record<string, { by: string }>;
     const applicant = Object.keys(declared).filter((c) => declared[c].by === 'applicant');
-    const forms = readdirSync(resolve(PACK, 'forms')).filter((f) => f.endsWith('.json'));
-    for (const file of forms) {
-      const d = parseDefinition(json(resolve(PACK, 'forms', file)), file.replace(/\.json$/, ''));
-      for (const f of d.fields) {
-        if (f.file) expect(applicant, `${file}: ${f.name}`).toContain(f.file.category);
-      }
-    }
+    expect(forms().flatMap(({ definition }) => uploadProblems(definition, applicant))).toEqual([]);
     for (const lang of LANGS) {
       const keys = packKeys(lang, 'catalog');
       for (const category of Object.keys(declared)) {

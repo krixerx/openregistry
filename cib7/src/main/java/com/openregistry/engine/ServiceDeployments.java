@@ -51,10 +51,11 @@ import org.springframework.stereotype.Component;
  *       (cascade). One row per service means one service can be removed or rolled back in Cockpit
  *       without touching the others — matching the spec-first premise that the analyst's service
  *       folder is the unit of change.
- *   <li><b>{@code decisionRefBinding="deployment"} works correctly.</b> Business rule tasks bind to
- *       the decision table that shipped in the SAME deployment as the process, so an in-flight case
- *       never silently picks up a newer DMN. That binding requires the service-scoped grouping this
- *       class creates.
+ *   <li><b>{@code decisionRefBinding="deployment"} and {@code formRefBinding="deployment"} work
+ *       correctly.</b> Business rule tasks bind to the decision table, and user tasks to the
+ *       Camunda form ({@code .form}), that shipped in the SAME deployment as the process, so an
+ *       in-flight case never silently picks up a newer DMN or form. That binding requires the
+ *       service-scoped grouping this class creates.
  * </ul>
  *
  * <p>The folder name (= the spec folder name under {@code docs/business/services/}) becomes the
@@ -98,7 +99,10 @@ public class ServiceDeployments {
     Map<String, Map<String, Resource>> services = new TreeMap<>();
     for (Resource resource : resolver.getResources(RESOURCE_PATTERN)) {
       String filename = resource.getFilename();
-      if (filename == null || !(filename.endsWith(".bpmn") || filename.endsWith(".dmn"))) {
+      if (filename == null
+          || !(filename.endsWith(".bpmn")
+              || filename.endsWith(".dmn")
+              || filename.endsWith(".form"))) {
         continue;
       }
       String service = parentFolder(resource);
@@ -207,7 +211,7 @@ public class ServiceDeployments {
           Bpmn.readModelFromStream(in).getModelElementsByType(Process.class).stream()
               .map(Process::getId)
               .forEach(keys::add);
-        } else {
+        } else if (entry.getKey().endsWith(".dmn")) {
           Dmn.readModelFromStream(in).getModelElementsByType(Decision.class).stream()
               .map(Decision::getId)
               .forEach(keys::add);

@@ -23,7 +23,7 @@ to skip. **INFO** is advice. `/review` uses these levels.
 | F3 | BLOCKER P1 | No secrets in frontend source; `env.js` holds only public values | [F3](#f3) |
 | F4 | BLOCKER P2 | Every colour is a token with a light and a dark value; generated forms keep the class contract | [F4](#f4) |
 | F5 | BLOCKER P2 | Logical CSS properties (`inset-inline-start`, `margin-inline-end`), never `left`/`right` | [F5](#f5) |
-| F6 | BLOCKER P2 | Every service text in every language of `catalog.json`; core texts in `en`, `ar` and `es`; service texts in `frontend/public/content/locales`, core texts in `frontend/src/i18n/locales` | [F6](#f6) |
+| F6 | BLOCKER P2 | Every service text in every language of `catalog.json`; core texts in `en`, `ar` and `es`; form texts in the `.form` file, other service texts in `frontend/public/content/locales`, core texts in `frontend/src/i18n/locales` | [F6](#f6) |
 | F7 | BLOCKER P2 | Every awaited API call has error handling that shows the translated text for the error's key in a sentence naming the failed action; the server's message goes to the console, never onto the page | [F7](#f7) |
 | F8 | BLOCKER P2 | State that must outlive a conditionally rendered child is owned by the parent | [F8](#f8) |
 | F9 | BLOCKER P2 | A component reads only route params its route declares | [F9](#f9) |
@@ -172,17 +172,20 @@ only for the `IncidentsPage.tsx` DataGrid, themed per scheme in
 
 ### F6
 
-**BLOCKER P2.** Every service text in every language of `catalog.json`; core texts in `en`, `ar` and `es`; service texts in `frontend/public/content/locales`, core texts in `frontend/src/i18n/locales`.
+**BLOCKER P2.** Every service text in every language of `catalog.json`; core texts in `en`, `ar` and `es`; form texts in the `.form` file, other service texts in `frontend/public/content/locales`, core texts in `frontend/src/i18n/locales`.
 
-**Service texts live in `frontend/public/content/`, core texts in `frontend/src/i18n/`.** A form's texts,
-service summaries, fee and issuer names and the BPMN display names are
+**Form texts live in the form, other service texts in `frontend/public/content/`, core texts in `frontend/src/i18n/`.** A form's texts
+travel inside its `.form` file (`openregistry.texts.<lang>`), and the renderer
+registers them as the i18next namespace named after the form id when it loads
+the form; no form namespace is listed in `catalog.json`. Service summaries, fee
+and issuer names and the BPMN display names are
 `frontend/public/content/locales/<lang>/<namespace>.json`, loaded before the
 first render for every namespace `frontend/public/content/catalog.json`
-lists; a new form namespace must be listed there. Core screens glob
+lists. Core screens glob
 `frontend/src/i18n/locales/<lang>/<namespace>.json`. The core ships `en`, `ar` (RTL) and `es`, so every core namespace needs all three
 files; `src/i18n/coreLocales.test.ts` fails per missing key. The service
 languages are `catalog.json` `languages` (today `en`, `es`; the same list as
 `openregistry.languages` in the cib7 and backend `application.yaml`), and
-every namespace needs a file in each of them; `src/pack/pack.test.ts` fails
+every namespace needs a file in each of them and every form texts in each of them; `src/pack/pack.test.ts` fails
 on a missing key or an untranslated BPMN name. Spanish also needs `_many` plural
 keys; write it with the `spanish-ui-text` skill.

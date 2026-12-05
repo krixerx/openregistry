@@ -1,10 +1,8 @@
 // @vitest-environment happy-dom
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseDefinition, type FormDefinition } from './schema/definition';
 import { initialInputs, withSuffix } from './schema/values';
-import { CONTENT } from '../pack/paths';
+import { packFormModel } from '../pack/packForms';
 
 /**
  * The defensive parsing the former TSX forms did on process variables, now done
@@ -13,10 +11,7 @@ import { CONTENT } from '../pack/paths';
  * mistyped entries must not leak `undefined` into inputs.
  */
 function pack(id: string): FormDefinition {
-  return parseDefinition(
-    JSON.parse(readFileSync(resolve(CONTENT, `forms/${id}.json`), 'utf-8')),
-    id,
-  );
+  return parseDefinition(packFormModel(id), id);
 }
 
 const businessDetails = pack('business-details');

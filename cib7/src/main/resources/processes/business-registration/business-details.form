@@ -1,0 +1,513 @@
+{
+  "id": "business-details",
+  "type": "default",
+  "schemaVersion": 19,
+  "exporter": {
+    "name": "openregistry service-builder",
+    "version": "1"
+  },
+  "executionPlatform": "Camunda Platform",
+  "executionPlatformVersion": "7.24.0",
+  "components": [
+    {
+      "id": "Field_companyName",
+      "type": "textfield",
+      "key": "companyName",
+      "label": "fields.companyName.label",
+      "validate": {
+        "required": true
+      },
+      "openregistry": {
+        "placeholder": "fields.companyName.placeholder",
+        "suffix": "OÜ",
+        "requiredMessage": "errors.companyNameRequired"
+      }
+    },
+    {
+      "id": "Field_boardMembers",
+      "type": "dynamiclist",
+      "path": "boardMembers",
+      "label": "sections.boardMembers.legend",
+      "isRepeating": true,
+      "allowAddRemove": true,
+      "showOutline": true,
+      "defaultRepetitions": 1,
+      "components": [
+        {
+          "id": "Field_boardMembers_firstName",
+          "type": "textfield",
+          "key": "firstName",
+          "label": "fields.boardMember.firstNamePlaceholder",
+          "openregistry": {
+            "placeholder": "fields.boardMember.firstNamePlaceholder",
+            "labelFromPlaceholder": true
+          }
+        },
+        {
+          "id": "Field_boardMembers_lastName",
+          "type": "textfield",
+          "key": "lastName",
+          "label": "fields.boardMember.lastNamePlaceholder",
+          "openregistry": {
+            "placeholder": "fields.boardMember.lastNamePlaceholder",
+            "labelFromPlaceholder": true
+          }
+        },
+        {
+          "id": "Field_boardMembers_personalCode",
+          "type": "textfield",
+          "key": "personalCode",
+          "label": "fields.boardMember.personalCodePlaceholder",
+          "openregistry": {
+            "placeholder": "fields.boardMember.personalCodePlaceholder",
+            "format": "personalCodeEE",
+            "fixedLength": 11,
+            "labelFromPlaceholder": true
+          }
+        }
+      ],
+      "openregistry": {
+        "table": {
+          "legend": "sections.boardMembers.legend",
+          "add": "sections.boardMembers.add",
+          "removeAria": "sections.boardMembers.removeAria",
+          "minRows": 1,
+          "requiredMessage": "errors.boardMemberRequired",
+          "incompleteMessage": "errors.boardMemberIncomplete",
+          "formatMessage": "errors.personalCodeFormat"
+        }
+      }
+    },
+    {
+      "id": "Field_pendingAoaDocument",
+      "type": "filepicker",
+      "key": "pendingAoaDocument",
+      "label": "fields.aoa.label",
+      "accept": "application/pdf,image/jpeg,image/png",
+      "description": "fields.aoa.hint",
+      "validate": {
+        "required": true
+      },
+      "openregistry": {
+        "requiredMessage": "errors.aoaRequired",
+        "file": {
+          "category": "founder-articles-of-association",
+          "maxBytes": 10485760,
+          "dropLabel": "fields.aoa.uploadLabel",
+          "existingVariable": "aoaDocumentAttachmentId",
+          "existingFilename": "fields.aoa.existingFilename"
+        }
+      }
+    },
+    {
+      "id": "Field_shareCapital",
+      "type": "number",
+      "key": "shareCapital",
+      "label": "fields.shareCapital.label",
+      "validate": {
+        "required": true,
+        "min": 2500
+      },
+      "defaultValue": 2500,
+      "openregistry": {
+        "decimal": true,
+        "step": 100,
+        "requiredMessage": "errors.shareCapitalMin",
+        "rangeMessage": "errors.shareCapitalMin"
+      }
+    },
+    {
+      "id": "Field_applicantFirstName",
+      "type": "textfield",
+      "key": "applicantFirstName",
+      "label": "fields.applicantFirstName.label",
+      "validate": {
+        "required": true
+      },
+      "openregistry": {
+        "identity": true,
+        "requiredMessage": "errors.applicantNameRequired"
+      }
+    },
+    {
+      "id": "Field_applicantLastName",
+      "type": "textfield",
+      "key": "applicantLastName",
+      "label": "fields.applicantLastName.label",
+      "validate": {
+        "required": true
+      },
+      "openregistry": {
+        "identity": true,
+        "requiredMessage": "errors.applicantNameRequired"
+      }
+    },
+    {
+      "id": "Field_applicantAge",
+      "type": "number",
+      "key": "applicantAge",
+      "label": "fields.applicantAge.label",
+      "validate": {
+        "required": true,
+        "min": 0,
+        "max": 130
+      },
+      "openregistry": {
+        "requiredMessage": "errors.applicantAgeRange",
+        "rangeMessage": "errors.applicantAgeRange"
+      }
+    },
+    {
+      "id": "Field_applicantResidency",
+      "type": "radio",
+      "key": "applicantResidency",
+      "label": "fields.residency.legend",
+      "description": "fields.residency.hint",
+      "values": [
+        {
+          "value": "citizen",
+          "label": "fields.residency.options.citizen.label",
+          "hint": "fields.residency.options.citizen.hint"
+        },
+        {
+          "value": "e-resident",
+          "label": "fields.residency.options.eResident.label",
+          "hint": "fields.residency.options.eResident.hint"
+        },
+        {
+          "value": "foreign",
+          "label": "fields.residency.options.foreign.label",
+          "hint": "fields.residency.options.foreign.hint"
+        }
+      ],
+      "defaultValue": "citizen"
+    },
+    {
+      "id": "Field_applicantEmail",
+      "type": "textfield",
+      "key": "applicantEmail",
+      "label": "fields.applicantEmail.label",
+      "validate": {
+        "validationType": "email"
+      },
+      "openregistry": {
+        "identity": true,
+        "placeholder": "fields.applicantEmail.placeholder",
+        "emailMessage": "errors.emailInvalid",
+        "requiredWhenListed": {
+          "field": "additionalFounders",
+          "message": "errors.applicantEmailRequiredForFounders"
+        }
+      }
+    },
+    {
+      "id": "Field_additionalFounders",
+      "type": "dynamiclist",
+      "path": "additionalFounders",
+      "label": "sections.coFounders.legend",
+      "isRepeating": true,
+      "allowAddRemove": true,
+      "showOutline": true,
+      "defaultRepetitions": 0,
+      "components": [
+        {
+          "id": "Field_additionalFounders_name",
+          "type": "textfield",
+          "key": "name",
+          "label": "fields.founder.namePlaceholder"
+        },
+        {
+          "id": "Field_additionalFounders_email",
+          "type": "textfield",
+          "key": "email",
+          "label": "fields.founder.emailPlaceholder",
+          "validate": {
+            "validationType": "email"
+          }
+        }
+      ],
+      "description": "sections.coFounders.hint",
+      "openregistry": {
+        "contacts": {
+          "legend": "sections.coFounders.legend",
+          "namePlaceholder": "fields.founder.namePlaceholder",
+          "emailPlaceholder": "fields.founder.emailPlaceholder",
+          "add": "sections.coFounders.add",
+          "removeAria": "sections.coFounders.removeAria",
+          "nameMessage": "errors.founderNameRequired",
+          "emailMessage": "errors.founderEmailInvalid",
+          "duplicateMessage": "errors.duplicateFounderEmail",
+          "notField": {
+            "field": "applicantEmail",
+            "message": "errors.applicantEmailInFounders"
+          }
+        }
+      }
+    }
+  ],
+  "openregistry": {
+    "version": 1,
+    "process": "businessRegistration",
+    "intro": {
+      "edit": "intro.default",
+      "readOnly": "intro.readOnly",
+      "resubmission": "intro.resubmission"
+    },
+    "resubmittedWhen": "sendBackReason",
+    "banner": {
+      "title": "banner.sentBack",
+      "variable": "sendBackReason"
+    },
+    "actions": [
+      {
+        "id": "submit",
+        "label": "common:actions.submit",
+        "resubmitLabel": "actions.resubmit",
+        "style": "primary",
+        "workingLabel": "common:feedback.submitting",
+        "complete": {
+          "companyName": {
+            "field": "companyName",
+            "type": "String"
+          },
+          "boardMembers": {
+            "field": "boardMembers",
+            "type": "Json"
+          },
+          "shareCapital": {
+            "field": "shareCapital",
+            "type": "Double"
+          },
+          "applicantFirstName": {
+            "field": "applicantFirstName",
+            "type": "String"
+          },
+          "applicantLastName": {
+            "field": "applicantLastName",
+            "type": "String"
+          },
+          "applicantAge": {
+            "field": "applicantAge",
+            "type": "Integer"
+          },
+          "applicantResidency": {
+            "field": "applicantResidency",
+            "type": "String"
+          },
+          "applicantEmail": {
+            "field": "applicantEmail",
+            "type": "String"
+          },
+          "sendBackReason": {
+            "value": "",
+            "type": "String"
+          },
+          "additionalFounders": {
+            "field": "additionalFounders",
+            "type": "Json"
+          },
+          "pendingAoaDocument": {
+            "field": "pendingAoaDocument",
+            "type": "Json"
+          }
+        }
+      }
+    ],
+    "texts": {
+      "en": {
+        "banner": {
+          "sentBack": "Sent back for corrections."
+        },
+        "intro": {
+          "readOnly": "A read-only view of the submitted OÜ founding details.",
+          "resubmission": "Update the founding details below and resubmit to the Business Register. New signing links will be sent to every co-founder.",
+          "default": "Register a new Estonian private limited company (OÜ). Fill in the company name, at least one board member, the share capital, your own details, and list any co-founders that must sign the Articles of Association before the case goes to the Business Register."
+        },
+        "fields": {
+          "companyName": {
+            "label": "Company name",
+            "placeholder": "Acme OÜ"
+          },
+          "boardMember": {
+            "firstNamePlaceholder": "First name",
+            "lastNamePlaceholder": "Last name",
+            "personalCodePlaceholder": "Personal code (11 digits)"
+          },
+          "aoa": {
+            "label": "Articles of Association (required)",
+            "hint": "PDF, JPEG, or PNG up to 10 MB. The Business Register reviewer and every co-founder reviewing the registration will be able to download this file.",
+            "uploadLabel": "Drop your Articles of Association here, or click to choose",
+            "existingFilename": "Articles of Association"
+          },
+          "shareCapital": {
+            "label": "Share capital (EUR)"
+          },
+          "applicantFirstName": {
+            "label": "Your first name"
+          },
+          "applicantLastName": {
+            "label": "Your last name"
+          },
+          "applicantAge": {
+            "label": "Your age"
+          },
+          "residency": {
+            "legend": "Your residency status",
+            "hint": "Drives the Business Register's auto-approval policy: foreign founders always go to a reviewer; Estonian citizens and e-residents with the minimum share capital can auto-approve.",
+            "options": {
+              "citizen": {
+                "label": "Estonian citizen",
+                "hint": "Lives and works in Estonia under Estonian citizenship."
+              },
+              "eResident": {
+                "label": "E-resident",
+                "hint": "Holds an Estonian e-Residency digital ID; lives abroad."
+              },
+              "foreign": {
+                "label": "Foreign founder",
+                "hint": "Neither Estonian citizen nor e-resident — always requires Business Register review."
+              }
+            }
+          },
+          "applicantEmail": {
+            "label": "Your email (required if you list co-founders)",
+            "placeholder": "you@example.com"
+          },
+          "founder": {
+            "namePlaceholder": "Name",
+            "emailPlaceholder": "founder@example.com"
+          }
+        },
+        "sections": {
+          "boardMembers": {
+            "legend": "Board members",
+            "add": "+ Add member",
+            "removeAria": "Remove board member {{index}}"
+          },
+          "coFounders": {
+            "legend": "Co-founders ({{count}})",
+            "hint": "Each co-founder gets an email with a link to sign the Articles of Association or reject. Once all co-founders sign, any founder can click \"Submit to register\" to forward the case to the Business Register. Leave empty if you are the sole founder.",
+            "add": "+ Add co-founder",
+            "removeAria": "Remove co-founder {{index}}"
+          }
+        },
+        "errors": {
+          "companyNameRequired": "Company name is required.",
+          "boardMemberRequired": "At least one board member is required.",
+          "boardMemberIncomplete": "Every board member needs first name, last name, and a personal code.",
+          "personalCodeFormat": "Personal code \"{{personalCode}}\" must be 11 digits.",
+          "shareCapitalMin": "Share capital must be a number >= 2500.",
+          "applicantNameRequired": "Your first name and last name are required.",
+          "applicantAgeRange": "Your age must be a whole number between 0 and 130.",
+          "aoaRequired": "Please upload the Articles of Association.",
+          "emailInvalid": "Please enter a valid email address, or leave the field blank.",
+          "applicantEmailRequiredForFounders": "Your own email is required when adding co-founders — we send you a tracking link.",
+          "founderNameRequired": "Every co-founder needs a name.",
+          "founderEmailInvalid": "Co-founder \"{{name}}\" needs a valid email address.",
+          "duplicateFounderEmail": "Two co-founders share the email \"{{email}}\". Each founder needs a unique address.",
+          "applicantEmailInFounders": "Your own email cannot also appear in the co-founder list — the applicant is already counted as a founder."
+        },
+        "actions": {
+          "resubmit": "Resubmit"
+        }
+      },
+      "es": {
+        "banner": {
+          "sentBack": "Devuelto para correcciones."
+        },
+        "intro": {
+          "readOnly": "Vista de solo lectura de los datos de constitución de la OÜ presentados.",
+          "resubmission": "Actualice los datos de constitución a continuación y vuelva a presentarlos al Registro Mercantil. Cada persona cofundadora recibirá un nuevo enlace de firma.",
+          "default": "Registre una nueva sociedad de responsabilidad limitada de Estonia (OÜ). Indique el nombre de la empresa, al menos un miembro de la junta directiva, el capital social y sus propios datos, y agregue a las personas cofundadoras que deben firmar los estatutos sociales antes de que el trámite pase al Registro Mercantil."
+        },
+        "fields": {
+          "companyName": {
+            "label": "Nombre de la empresa",
+            "placeholder": "Acme OÜ"
+          },
+          "boardMember": {
+            "firstNamePlaceholder": "Nombre",
+            "lastNamePlaceholder": "Apellido",
+            "personalCodePlaceholder": "Código personal (11 dígitos)"
+          },
+          "aoa": {
+            "label": "Estatutos sociales (obligatorio)",
+            "hint": "PDF, JPEG o PNG de hasta 10 MB. La persona revisora del Registro Mercantil y cada persona cofundadora que revise el registro podrán descargar este archivo.",
+            "uploadLabel": "Arrastre aquí los estatutos sociales o haga clic para seleccionarlos",
+            "existingFilename": "Estatutos sociales"
+          },
+          "shareCapital": {
+            "label": "Capital social (EUR)"
+          },
+          "applicantFirstName": {
+            "label": "Su nombre"
+          },
+          "applicantLastName": {
+            "label": "Su apellido"
+          },
+          "applicantAge": {
+            "label": "Su edad"
+          },
+          "residency": {
+            "legend": "Su situación de residencia",
+            "hint": "Determina la política de aprobación automática del Registro Mercantil: si la persona fundadora es extranjera, el trámite siempre pasa a revisión; si tiene ciudadanía estonia o residencia electrónica y aporta el capital social mínimo, puede aprobarse automáticamente.",
+            "options": {
+              "citizen": {
+                "label": "Ciudadanía estonia",
+                "hint": "Vive y trabaja en Estonia con ciudadanía estonia."
+              },
+              "eResident": {
+                "label": "Residencia electrónica",
+                "hint": "Tiene la identidad digital de e-Residency de Estonia y vive en el extranjero."
+              },
+              "foreign": {
+                "label": "Persona fundadora extranjera",
+                "hint": "No tiene ciudadanía estonia ni residencia electrónica. El trámite siempre requiere la revisión del Registro Mercantil."
+              }
+            }
+          },
+          "applicantEmail": {
+            "label": "Su correo electrónico (obligatorio si indica personas cofundadoras)",
+            "placeholder": "nombre@ejemplo.com"
+          },
+          "founder": {
+            "namePlaceholder": "Nombre",
+            "emailPlaceholder": "nombre@ejemplo.com"
+          }
+        },
+        "sections": {
+          "boardMembers": {
+            "legend": "Miembros de la junta directiva",
+            "add": "+ Agregar miembro",
+            "removeAria": "Quitar miembro de la junta directiva {{index}}"
+          },
+          "coFounders": {
+            "legend": "Personas cofundadoras ({{count}})",
+            "hint": "Cada persona cofundadora recibe un correo electrónico con un enlace para firmar los estatutos sociales o rechazarlos. Cuando todas hayan firmado, cualquier persona fundadora puede hacer clic en “Enviar al registro” para remitir el trámite al Registro Mercantil. Deje esta sección vacía si es la única persona fundadora.",
+            "add": "+ Agregar persona cofundadora",
+            "removeAria": "Quitar persona cofundadora {{index}}"
+          }
+        },
+        "errors": {
+          "companyNameRequired": "El nombre de la empresa es obligatorio.",
+          "boardMemberRequired": "Debe haber al menos un miembro de la junta directiva.",
+          "boardMemberIncomplete": "Cada miembro de la junta directiva necesita nombre, apellido y código personal.",
+          "personalCodeFormat": "El código personal “{{personalCode}}” debe tener 11 dígitos.",
+          "shareCapitalMin": "El capital social debe ser un número igual o mayor que 2500.",
+          "applicantNameRequired": "Su nombre y su apellido son obligatorios.",
+          "applicantAgeRange": "Su edad debe ser un número entero entre 0 y 130.",
+          "aoaRequired": "Cargue los estatutos sociales.",
+          "emailInvalid": "Ingrese un correo electrónico válido o deje el campo vacío.",
+          "applicantEmailRequiredForFounders": "Su correo electrónico es obligatorio si agrega personas cofundadoras, porque le enviamos un enlace de seguimiento.",
+          "founderNameRequired": "Cada persona cofundadora debe tener un nombre.",
+          "founderEmailInvalid": "Ingrese un correo electrónico válido para “{{name}}”.",
+          "duplicateFounderEmail": "Dos personas cofundadoras tienen el mismo correo electrónico, “{{email}}”. Cada una necesita una dirección propia.",
+          "applicantEmailInFounders": "Su propio correo electrónico no puede figurar en la lista de personas cofundadoras: la persona solicitante ya cuenta como fundadora."
+        },
+        "actions": {
+          "resubmit": "Volver a presentar"
+        }
+      }
+    }
+  }
+}

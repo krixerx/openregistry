@@ -1,14 +1,12 @@
 /**
- * Form definition format v1: what the service builder emits from a
- * `forms/<id>.md` spec with `Renderer: schema`, and what {@link SchemaForm}
- * draws. Part of the platform API: a pack holds these JSON files instead of
- * React code, so a core update cannot break a customer's form.
+ * Form model v1: what {@link SchemaForm} draws, read from a deployed Camunda
+ * form by `camundaForm.ts`. Part of the platform API: a pack holds `.form`
+ * files instead of React code, so a core update cannot break a customer's form.
  *
- * Texts are i18n keys in the definition's own namespace (`i18n`), so `en` and
- * `ar` stay in the locale files. The parser below is strict on purpose: a
- * definition outside this shape is refused as a whole instead of half-drawn.
- * New elements are added as optional keys, so every older definition stays
- * valid (the format stays v1).
+ * Texts are i18n keys in the form's own namespace (`i18n`, the form id). The
+ * parser below is strict on purpose: a form outside this shape is refused as a
+ * whole instead of half-drawn. New elements are added as optional keys, so
+ * every older form stays valid (the model stays v1).
  */
 import {
   columnsOf,
@@ -24,7 +22,7 @@ export type { When } from './conditions';
 
 export interface FormDefinition {
   version: 1;
-  /** Form id = the BPMN formKey without `react:`. */
+  /** Form id = the key of the user task's `camunda:formRef`. */
   form: string;
   /** BPMN process id the form belongs to. */
   process: string;

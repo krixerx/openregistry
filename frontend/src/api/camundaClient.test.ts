@@ -259,7 +259,7 @@ describe('listWorklist', () => {
             processInstanceId: 'pi-active-task',
             processDefinitionId: 'def-1',
             taskDefinitionKey: 'Task_Review',
-            formKey: 'react:vehicle-review',
+            camundaFormRef: { key: 'vehicle-review', binding: 'deployment', version: null },
             assignee: null,
           },
         ]);

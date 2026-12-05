@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import SchemaForm from './SchemaForm';
+import { parseDefinition } from './definition';
 
 const definition = {
   version: 1,
@@ -56,7 +57,7 @@ describe('actionsWhenComplete (COL-59)', () => {
     await act(async () => {
       root.render(
         <SchemaForm
-          formId="complete-first"
+          definition={parseDefinition(def, 'complete-first')}
           data={data}
           onComplete={vi.fn()}
           submitting={false}

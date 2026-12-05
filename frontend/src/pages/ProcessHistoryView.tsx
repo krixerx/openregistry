@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import {
   getHistoricProcessInstance,
   getProcessDefinitionXml,
@@ -10,9 +10,9 @@ import {
   type HistoricTask,
   type HistoricVariableInstance,
 } from '../api/camundaClient';
-import { parseActivityNames, parseProcessName, parseUserTasks } from '../api/bpmn';
-import { parseFormId } from '../forms/registry';
-import { formFor } from '../forms/resolve';
+import { parseActivityNames, parseProcessName } from '../api/bpmn';
+import { getLastForm } from '../api/caseFormApi';
+import DeployedForm from '../forms/DeployedForm';
 import DocumentsCard from '../components/DocumentsCard';
 import ProcessTimeline from '../components/ProcessTimeline';
 import { translateBackendName } from '../i18n/backendNames';
@@ -21,7 +21,7 @@ import { failureText, type Failure } from '../i18n/errorText';
 
 /**
  * Read-only view of a process instance. Loads the historic variables and
- * renders the LAST completed user task's React form with `readOnly` set, so
+ * renders the LAST completed user task's Camunda form with `readOnly` set, so
  * the viewer sees the same fields the case actually carried but can't edit
  * them. Works for both ended cases and in-flight cases (e.g. an applicant
  * watching a case that's parked with the back office).
@@ -53,8 +53,6 @@ interface LoadedState {
   lastTask: HistoricTask;
   /** Historic variables collapsed to plain values keyed by name. */
   data: Record<string, unknown>;
-  /** Form key resolved from the BPMN model for `lastTask.taskDefinitionKey`. */
-  formKey: string | null;
   /** End-event label for ended cases, or "Currently with <step>" for in-flight. */
   outcome: string;
   /** Human-readable name of the process definition (service name). */
@@ -66,7 +64,7 @@ function unwrap(vars: HistoricVariableInstance[]): Record<string, unknown> {
 }
 
 /** Builds a CamundaTask shape from a historic task so the form contract holds. */
-function synthesizeTask(ht: HistoricTask, formKey: string | null): CamundaTask {
+function synthesizeTask(ht: HistoricTask): CamundaTask {
   return {
     id: ht.id,
     name: ht.name,
@@ -74,7 +72,7 @@ function synthesizeTask(ht: HistoricTask, formKey: string | null): CamundaTask {
     processInstanceId: ht.processInstanceId,
     processDefinitionId: ht.processDefinitionId,
     taskDefinitionKey: ht.taskDefinitionKey,
-    formKey,
+    camundaFormRef: null,
     assignee: ht.assignee,
   };
 }
@@ -91,6 +89,8 @@ export default function ProcessHistoryView({
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<Failure | null>(null);
   const error = failureText(t, failure);
+
+  const loadForm = useCallback(() => getLastForm(processInstanceId), [processInstanceId]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -109,8 +109,6 @@ export default function ProcessHistoryView({
         return;
       }
       const lastTask = completedTasks[0]; // sorted desc by endTime
-      const userTasks = parseUserTasks(xml.bpmn20Xml);
-      const formKey = userTasks.find((ut) => ut.id === lastTask.taskDefinitionKey)?.formKey ?? null;
       const activityNames = parseActivityNames(xml.bpmn20Xml);
       const activeTask = tasks.find((t) => !t.endTime);
       const outcome = pi.endTime
@@ -124,7 +122,7 @@ export default function ProcessHistoryView({
         t,
         parseProcessName(xml.bpmn20Xml) ?? pi.processDefinitionKey,
       );
-      setState({ pi, lastTask, data: unwrap(vars), formKey, outcome, serviceName });
+      setState({ pi, lastTask, data: unwrap(vars), outcome, serviceName });
     } catch (e) {
       setFailure({ action: 'loadProcess', cause: e });
     } finally {
@@ -166,9 +164,7 @@ export default function ProcessHistoryView({
   }
 
   const isInFlight = state.pi.endTime === null;
-  const formId = parseFormId(state.formKey);
-  const Form = formId ? formFor(formId) : undefined;
-  const stubTask = synthesizeTask(state.lastTask, state.formKey);
+  const stubTask = synthesizeTask(state.lastTask);
   const stampDate = isInFlight ? (state.lastTask.endTime ?? state.pi.startTime) : state.pi.endTime!;
 
   return (
@@ -191,24 +187,14 @@ export default function ProcessHistoryView({
           </>
         )}
 
-        {Form ? (
-          <Form
-            task={stubTask}
-            data={state.data}
-            onComplete={() => Promise.resolve()}
-            submitting={false}
-            readOnly
-          />
-        ) : (
-          <p className="form-error">
-            <Trans
-              t={t}
-              i18nKey="errors.noFormRegistered"
-              values={{ formKey: state.formKey ?? t('errors.formKeyNone') }}
-              components={{ code: <code /> }}
-            />
-          </p>
-        )}
+        <DeployedForm
+          load={loadForm}
+          task={stubTask}
+          data={state.data}
+          onComplete={() => Promise.resolve()}
+          submitting={false}
+          readOnly
+        />
       </div>
       {!hideDocuments && <DocumentsCard processInstanceId={state.pi.id} />}
     </>

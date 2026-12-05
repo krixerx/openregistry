@@ -2,9 +2,10 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parseDefinition } from '../forms/schema/definition';
+import { readCamundaForm } from '../forms/schema/camundaForm';
 import { completion, initialInputs, type Inputs } from '../forms/schema/values';
-import { CONTENT, SPECS } from './paths';
+import { packForm, packFormFiles } from './packForms';
+import { SPECS } from './paths';
 
 /**
  * Runs every form spec's behaviour examples through the portal's form renderer
@@ -22,7 +23,6 @@ import { CONTENT, SPECS } from './paths';
  * it starts with.
  */
 
-const FORMS = resolve(CONTENT, 'forms');
 const HEADING = 'Behaviour examples';
 
 interface Example {
@@ -90,18 +90,16 @@ function values(variables: Record<string, { value: unknown; type: string }>) {
   );
 }
 
-// Every form the pack defines (frontend/forms/<id>.json) needs its examples.
-const specs = formSpecs().filter(([, , id]) => existsSync(resolve(FORMS, `${id}.json`)));
+// Every form the pack defines (processes/<service>/<id>.form) needs its examples.
+const defined = packFormFiles();
+const specs = formSpecs().filter(([, , id]) => defined.has(id));
 
 describe.skipIf(specs.length === 0)('form behaviour examples', () => {
   it.each(specs)('%s', (_label, path, id) => {
     const found = section(readFileSync(path, 'utf-8'));
     expect(found, `${HEADING} section`).not.toBeNull();
     const { inputs, examples } = found!;
-    const definition = parseDefinition(
-      JSON.parse(readFileSync(resolve(FORMS, `${id}.json`), 'utf-8')),
-      id,
-    );
+    const { definition } = readCamundaForm(packForm(id), id);
     expect(examples.length, 'a behaviour examples table').toBeGreaterThan(0);
     examples.forEach((example, i) => {
       const row = `row ${i + 1} (${example.action})`;

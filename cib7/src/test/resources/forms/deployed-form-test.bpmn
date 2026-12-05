@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- One applicant step whose form is deployed with the process, for DeployedFormTest. -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  id="Definitions_DeployedFormTest"
+                  targetNamespace="http://openregistry.engine/test">
+  <bpmn:process id="deployedFormTest" name="Deployed form test" isExecutable="true"
+                camunda:historyTimeToLive="P1D">
+    <bpmn:startEvent id="Start" camunda:initiator="initiator" />
+    <bpmn:sequenceFlow id="F1" sourceRef="Start" targetRef="Task_Details" />
+    <bpmn:userTask id="Task_Details" name="Details" camunda:assignee="${initiator}"
+                   camunda:formRef="business-details" camunda:formRefBinding="deployment" />
+    <bpmn:sequenceFlow id="F2" sourceRef="Task_Details" targetRef="End" />
+    <bpmn:endEvent id="End" />
+  </bpmn:process>
+</bpmn:definitions>

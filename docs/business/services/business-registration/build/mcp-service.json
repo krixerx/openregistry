@@ -8,7 +8,7 @@
     "applicant"
   ],
   "initialTask": {
-    "formKey": "business-details",
+    "formId": "business-details",
     "audience": "applicant",
     "name": "Submit business details"
   },
@@ -23,7 +23,7 @@
   },
   "userTasks": [
     {
-      "formKey": "business-details",
+      "formId": "business-details",
       "name": "Submit business details",
       "audience": "applicant",
       "description": "The applicant confirms (or corrects) their business registration details. Same field set as start_process input — when start_process pre-fills them, completing this task with the identical values just advances the process. On send-back resubmit the applicant sees the previous reviewer's reason as a banner.",
@@ -44,7 +44,7 @@
       ]
     },
     {
-      "formKey": "review-business-registration",
+      "formId": "review-business-registration",
       "name": "Review business registration",
       "audience": "civil-servant",
       "description": "The civil servant accepts the registration or sends it back to the applicant with a reason. If sent back, the process loops to the applicant's business-details task and the reason is shown as a banner.",

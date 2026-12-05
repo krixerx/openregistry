@@ -206,11 +206,11 @@ describe('a tabbed form on screen', () => {
     vi.unstubAllGlobals();
   });
 
-  async function draw(onComplete = vi.fn()) {
+  async function draw(onComplete = vi.fn(), r = raw()) {
     await act(async () => {
       root.render(
         <SchemaForm
-          formId="tabbed"
+          definition={parseDefinition(r, 'tabbed')}
           data={{ numberOfEntries: 2 }}
           onComplete={onComplete}
           submitting={false}
@@ -274,11 +274,7 @@ describe('a tabbed form on screen', () => {
     (r.layout as { sections: Record<string, unknown>[] }).sections[0].lines = [
       ['office', 'numberOfEntries'],
     ];
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response(JSON.stringify(r), { status: 200 })),
-    );
-    await draw();
+    await draw(undefined, r);
     const line = container.querySelector<HTMLElement>('.form-line')!;
     expect(line.style.gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))');
     expect(line.querySelectorAll('.form-line-cell input')).toHaveLength(2);

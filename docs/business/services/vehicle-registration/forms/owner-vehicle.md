@@ -4,8 +4,6 @@
 **BPMN task:** `Task_SubmitDetails`
 **Audience:** `initiator`
 **Mode:** `entry` (collects new data; supports send-back resubmit too)
-**Renderer:** `schema` (JSON definition drawn by the core form renderer)
-**Texts:** i18n namespace `owner-vehicle`
 
 ## Intro
 

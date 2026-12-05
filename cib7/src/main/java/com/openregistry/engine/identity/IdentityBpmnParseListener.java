@@ -71,14 +71,13 @@ public class IdentityBpmnParseListener extends AbstractBpmnParseListener {
       return;
     }
     TaskDefinition taskDefinition = behavior.getTaskDefinition();
-    String formKey = userTaskElement.attributeNS(BpmnParse.CAMUNDA_BPMN_EXTENSIONS_NS, "formKey");
+    String formId = userTaskElement.attributeNS(BpmnParse.CAMUNDA_BPMN_EXTENSIONS_NS, "formRef");
     Map<String, Map<String, IdentityFieldRegistry.Source>> forms =
         activity.getProcessDefinition() instanceof ProcessDefinitionEntity definition
             ? completedBy.get(definition.getKey())
             : null;
-    if (formKey != null && forms != null) {
-      Map<String, IdentityFieldRegistry.Source> bindings =
-          forms.get(VariablePolicy.formId(formKey));
+    if (formId != null && forms != null) {
+      Map<String, IdentityFieldRegistry.Source> bindings = forms.get(formId);
       if (bindings != null && !bindings.isEmpty()) {
         taskDefinition.addTaskListener(
             TaskListener.EVENTNAME_COMPLETE, new CompletedByListener(bindings));

@@ -25,7 +25,7 @@ public final class RepoPaths {
   /** The backend's resources: {@code registry/}, {@code consent/}, {@code payment/}, ... */
   public static final Path BACKEND = existing("../backend/src/main/resources");
 
-  /** The SPA's service content: {@code catalog.json}, {@code forms/}, {@code locales/}. */
+  /** The SPA's service content: {@code catalog.json} and {@code locales/}. */
   public static final Path FRONTEND_CONTENT = existing("../frontend/public/content");
 
   public static final Path KEYCLOAK_USERS = existing("../keycloak/openregistry-users-0.json");

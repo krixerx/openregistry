@@ -7,17 +7,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../auth/AuthProvider', () => ({ useAuth: () => ({ username: 'bart' }) }));
 vi.mock('../components/DocumentsCard', () => ({ default: () => null }));
 vi.mock('../components/ProcessTimeline', () => ({ default: () => null }));
-vi.mock('../forms/registry', () => ({ parseFormId: () => 'draft-form' }));
-vi.mock('../forms/resolve', async () => {
+vi.mock('../forms/DeployedForm', async () => {
   const { useState } = await import('react');
   function DraftForm() {
     const [value, setValue] = useState('');
     return <input aria-label="draft" value={value} onChange={(e) => setValue(e.target.value)} />;
   }
-  return { formFor: () => DraftForm };
+  return { default: DraftForm };
 });
 vi.mock('../api/camundaClient', () => ({
   getTask: vi.fn(),
+  getDeployedForm: vi.fn(),
   getTaskVariables: vi.fn(),
   getProcessDefinitionXml: vi.fn(),
   completeTask: vi.fn(),
@@ -65,7 +65,7 @@ describe('switching the language on an open task', () => {
       name: 'Review',
       processDefinitionId: 'svc:1:2',
       processInstanceId: 'p1',
-      formKey: 'draft-form',
+      camundaFormRef: { key: 'draft-form', binding: 'deployment', version: null },
       assignee: 'bart',
     } as never);
     await mount();

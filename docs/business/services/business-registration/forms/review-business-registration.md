@@ -4,8 +4,6 @@
 **BPMN task:** `Task_ReviewBusinessRegistration`
 **Audience:** `civil-servant`
 **Mode:** `review` (read-only data display with two action buttons)
-**Renderer:** `schema` (JSON definition drawn by the core form renderer)
-**Texts:** i18n namespace `review-business-registration`
 
 ## Intro
 

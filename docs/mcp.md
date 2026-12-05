@@ -129,7 +129,7 @@ mcp/
     ├── keycloak/
     │   └── admin.ts            # openregistry-backend service-account token + admin REST wrapper (used by send_account_invitation)
     └── services/
-        └── manifest.ts         # walks /app/services-spec, compiles the engine form schemas, indexes by formKey
+        └── manifest.ts         # walks /app/services-spec, compiles the engine form schemas, indexes by form id
 ```
 
 `mcp/Dockerfile` copies `docs/business/services` to `/app/services-spec`
@@ -158,7 +158,7 @@ under `untrustedData` behind a fixed `untrustedDataNote`; see
 | `describe_service(key)` | (no engine call — reads in-memory manifest) | Returns the JSON Schema for `start_process` variables + the LLM training markdown. |
 | `start_process(key, variables, language?)` | `POST /engine-rest/process-definition/key/<k>/start` | Ajv-validates → maps to Camunda `{value, type}` → engine. The optional `language` (two lowercase letters, the language the user writes in) goes as `Accept-Language`; the engine matches it against `openregistry.languages` to set the case language. Any other shape is refused with `INVALID_ARGUMENT`. Without it the call carries Node's default `Accept-Language: *`, which gives the default language. |
 | `list_my_tasks` | `GET /task?assignee=<me>` + `GET /task?candidateUser=<me>&unassigned=true` (merged, deduped) | Returns tasks the user can act on; `action: 'complete' \| 'claim_then_complete'`. |
-| `get_form_schema(taskId)` | `GET /task/<id>` then look up by formKey | Returns the per-task JSON Schema + audience + description. |
+| `get_form_schema(taskId)` | `GET /task/<id>` then look up by its `camundaFormRef.key` | Returns the per-task JSON Schema + audience + description. |
 | `complete_task(taskId, variables)` | (claim if unassigned and the caller is a candidate) + `POST /task/<id>/complete` | Ajv-validates against per-task schema → engine. Claims only after `GET /task/count?taskId=&candidateUser=<me>` confirms candidacy; a task assigned to someone else returns `TASK_ASSIGNED_TO_OTHER`, a non-candidate gets `NOT_A_CANDIDATE`, and a claim the engine refuses returns `CLAIM_FAILED` with the engine status, all without submitting. The tool description tells the agent to show the values (and for review tasks the approve / reject / send-back decision) to the human and get explicit confirmation first. |
 | `save_draft(taskId, variables)` | `POST /task/<id>/localVariables` | Writes a partial, type-checked draft as task-local variables and returns a `portalUrl` where the SPA form opens prefilled. Nothing is submitted; the draft never enters process scope. |
 | `upload_document(category, filename, contentType, base64)` | `POST /api/documents/stage` (backend) | Stages a PDF / JPEG / PNG (≤ 10 MB) and returns `{ pendingKey, filename, contentType }`, which the agent passes verbatim as the task's `requiredDocuments[i].writeTo` variable. |

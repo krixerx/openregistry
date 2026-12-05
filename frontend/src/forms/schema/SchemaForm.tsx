@@ -11,10 +11,8 @@ import {
   holds,
   sectionShown,
   interpolation,
-  InvalidDefinition,
   isResubmission,
   listEntries,
-  parseDefinition,
   present,
   revealedFields,
   shown,
@@ -48,20 +46,10 @@ function datedValues(values: Record<string, string>): Record<string, string> {
   return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, packDate(v)]));
 }
 
-/** Where the service pack's form definitions are served (nginx in the image, Vite in dev). */
-export const DEFINITIONS_PATH = '/content/forms';
-
-type Loaded =
-  | { state: 'loading' }
-  | { state: 'missing' }
-  | { state: 'invalid' }
-  | { state: 'ready'; definition: FormDefinition };
-
 /**
- * Draws any task form from its JSON definition (format v1, `definition.ts`)
- * instead of form-specific React code, so a service pack holds data only.
- * Uses the same class contract as the generated TSX forms (`form`, `field`,
- * `field-input`, `summary`, `btn`, `form-error`), so it looks the same.
+ * Draws a task form from its model (`definition.ts`) instead of
+ * form-specific React code, so a service holds data only. The model comes
+ * from the task's deployed Camunda form (`DeployedForm.tsx`).
  *
  * An action whose fields are revealed by it (for example "Send back…" with a
  * reason) works in two steps: the first press shows the fields and a confirm
@@ -69,45 +57,16 @@ type Loaded =
  * before completing (`values.ts`), and the engine checks the values again.
  */
 export default function SchemaForm({
-  formId,
+  definition,
   task,
   data,
   onComplete,
   submitting,
   readOnly = false,
-}: FormProps & { formId: string }) {
-  const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' });
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch(`${DEFINITIONS_PATH}/${encodeURIComponent(formId)}.json`, {
-      headers: { Accept: 'application/json' },
-    })
-      .then(async (res) => {
-        if (cancelled) return;
-        if (!res.ok) {
-          setLoaded({ state: 'missing' });
-          return;
-        }
-        const definition = parseDefinition(await res.json(), formId);
-        if (!cancelled) setLoaded({ state: 'ready', definition });
-      })
-      .catch((e: unknown) => {
-        if (cancelled) return;
-        if (e instanceof InvalidDefinition) console.warn('Invalid form definition', formId, e);
-        setLoaded(e instanceof InvalidDefinition ? { state: 'invalid' } : { state: 'missing' });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [formId]);
-
-  if (loaded.state !== 'ready') {
-    return <DefinitionStatus formId={formId} loaded={loaded} />;
-  }
+}: FormProps & { definition: FormDefinition }) {
   return (
     <DefinedForm
-      definition={loaded.definition}
+      definition={definition}
       taskId={task?.id}
       data={data}
       onComplete={onComplete}
@@ -115,15 +74,6 @@ export default function SchemaForm({
       readOnly={readOnly}
     />
   );
-}
-
-function DefinitionStatus({ formId, loaded }: { formId: string; loaded: Loaded }) {
-  const { t } = useTranslation('common');
-  if (loaded.state === 'loading') return <p className="muted">{t('schemaForm.loading')}</p>;
-  if (loaded.state === 'invalid') {
-    return <p className="form-error">{t('schemaForm.invalid', { formId })}</p>;
-  }
-  return <p className="form-error">{t('schemaForm.missing', { formId })}</p>;
 }
 
 /** How long the form waits after a change before saving the draft. */

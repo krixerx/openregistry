@@ -110,6 +110,7 @@ class IdentityFieldRegistryTest {
           "{\"review\": {\"decision\": \"fullName\"}}",
           "{\"review\": {\"note\": \"fullName\"}}",
           "{\"other-form\": {\"registrarName\": \"fullName\"}}",
+          "{\"react:review\": {\"registrarName\": \"fullName\"}}",
           "{\"review\": {\"registrarName\": \"givenName\"}}",
           "{\"review\": {\"registrarName\": \"personalCode\"}}",
           "{\"review\": {\"initiator\": \"userId\"}}",
@@ -128,7 +129,7 @@ class IdentityFieldRegistryTest {
           completedBy);
     }
     VariablePolicyRegistry.parse(
-        policy(forms + ", \"completedBy\": {\"react:review\": {\"registrarName\": \"fullName\"}}"),
+        policy(forms + ", \"completedBy\": {\"review\": {\"registrarName\": \"fullName\"}}"),
         "test");
   }
 
