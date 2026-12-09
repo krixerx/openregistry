@@ -61,14 +61,15 @@ content.
 address. Keep it in step when you change an integration by hand.
 
 A new integration gets its own folder (`<nn>-<name>/`, the next free number) with its own package.
-One integration per package keeps a change reviewable on its own.
+One integration per package keeps a change reviewable on its own; `30-person-registry` holds three, because a deployment replaces them together.
 
 Packages never carry connections or secrets; a folder with `connections/` or `secrets/` is wrong.
 
 ## The person integrations
 
-`30-person-registry` holds the three integrations the backend calls for the back-office; the
-engine never calls them (`PackIntegrationTest`), and their models are in `docs/service-files.md`,
+`30-person-registry` holds the three integrations reserved for the backend, for the back-office
+(its client arrives with `assisted-case-start` group 4); the engine never calls them
+(`PackIntegrationTest`), and their models are in `docs/service-files.md`,
 "Person integrations". The contract is the Swagger PostgREST serves at `GET /` with a token
 (`person-registry/README.md`), so a change to an API function is a new Swagger, a re-import and a
 republish. `scripts/build-person-registry.mjs` replays the build against a fresh Patchbay:
@@ -90,7 +91,8 @@ checked when the package was built:
   "person_not_found", ...}`). A missing input field is refused by Patchbay itself, with 400 and
   `"problems"`.
 - **No fixed answer.** Patchbay always calls a system, so it cannot answer `not_supported` for a
-  registry that accepts no writes; that is the backend setting `PERSONS_WRITES=false`.
+  registry that accepts no writes; that is the backend setting `PERSONS_WRITES=false` (planned in
+  `assisted-case-start`, task 4.1).
 - **Authentication** is each integration's `auth: bearer` with its `MAPPER_SECRET_<SLUG>`. A
   connection header (`MAPPER_HEADER_<ID>_<NAME>`) is sent only when the connection declares it,
   and packages carry no connections.

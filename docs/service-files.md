@@ -186,7 +186,7 @@ query, fragment, `..` or escape (`%2e`, `%2f`, `%3f`, `\`) (`PackIntegrationTest
 - `${patchbayBaseUrl}/api/v1/integrations/<slug>`, where `<slug>` is an
   integration a package under `patchbay/packages/` declares (`mail-send`
   and `pdf-render` today), except the [person integrations](#person-integrations-backend-only),
-  which only the backend calls;
+  which are reserved for the backend;
 - `${backendBaseUrl}<path>` for one of the [backend paths](#backend-paths).
 
 A connector sets no credential. The engine adds `X-API-Key` only to calls
@@ -255,7 +255,7 @@ version of its package (`patchbay/packages/`) only.
 
 A new external system is a new Patchbay package in
 `patchbay/packages/<nn>-<name>/` ([format](#formats)), one integration per
-package, built and tested in a local Patchbay console of the release
+package (the person integrations, replaced together, share one), built and tested in a local Patchbay console of the release
 `patchbay/Dockerfile` pins, published there, exported, and unpacked over the
 folder. Every package there is imported at start, and a service may call any
 integration they declare. A package
@@ -273,7 +273,8 @@ prefix is only that; all packages are in this repository
 
 `person-find`, `person-create` and `person-update` (package
 `patchbay/packages/30-person-registry/`) reach the deployment's person
-registry. Only the backend calls them, for the back-office; a process reads
+registry. They are reserved for the backend, for the back-office (its client
+arrives with the `assisted-case-start` change); a process reads
 the person from the variables the backend sets when it starts a case, and the
 engine's checks refuse a connector that calls a `person-*` slug. The model is
 neutral, so a national population registry replaces the registry by
@@ -302,7 +303,7 @@ before the registry is called, with 400 and `"problems"`. A personal code is
 Replacing the registry: a package that maps the same three integrations,
 same slugs and models, to the other registry's API. A registry that accepts
 no writes gets a package with `person-find` only, and the deployment sets
-the backend's `PERSONS_WRITES=false`, so a create or an edit is refused as
+the backend's `PERSONS_WRITES=false` (planned with the backend client), so a create or an edit is refused as
 `not_supported` without a call. Patchbay passes the other
 registry's refusals through unchanged, so the back-office shows one whose
 code is not above as a failed call.

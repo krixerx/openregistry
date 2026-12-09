@@ -482,8 +482,8 @@ the caller's own grant on the task.
 - A service's BPMN calls only `${patchbayBaseUrl}/api/v1/integrations/<slug>`
   for a slug declared in `patchbay/packages/`, and `${backendBaseUrl}` with
   the paths `docs/service-files.md` lists. A URL carries no query, fragment
-  or escape, and never names a `person-*` integration, which only the
-  backend may call (`PackIntegrationTest`).
+  or escape, and never names a `person-*` integration, which are reserved
+  for the backend (`PackIntegrationTest`).
 - Gotenberg renders with JavaScript disabled and a deny list covering every
   internal host.
 
