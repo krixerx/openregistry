@@ -8,11 +8,15 @@ Keeps the record of each person the platform serves (their personal code, name a
 
 ### Requirement: A person record
 
-The registry SHALL hold at most one person per personal code, with given name, family name and a list of contacts. A contact SHALL have a kind (`mobile`, `phone`, `email`), a value, a relation (`self`, `relative`, `representative`, `other`), a name when the relation is not `self`, and a primary flag; at most one contact per kind SHALL be primary.
+The registry SHALL hold at most one person per personal code, a code of exactly 11 letters or digits, with given name, family name and a list of contacts. A contact SHALL have a kind (`mobile`, `phone`, `email`), a value, a relation (`self`, `relative`, `representative`, `other`), a name when the relation is not `self`, and a primary flag; at most one contact per kind SHALL be primary.
 
 #### Scenario: A second person with the same code
 - **WHEN** a person with personal code `39001010001` exists and a civil servant creates another person with that code
 - **THEN** the creation is refused as a duplicate and the existing person is unchanged
+
+#### Scenario: A malformed personal code
+- **WHEN** a civil servant searches for or creates a person with a code of 10 characters, 12 characters or one containing a symbol
+- **THEN** the request is refused with an error on the personal code field and the registry is not queried or changed
 
 #### Scenario: Secondary contacts
 - **WHEN** a civil servant adds a home phone and a representative's mobile with the representative's name to Bart's record

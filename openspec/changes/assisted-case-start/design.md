@@ -75,7 +75,7 @@ Alternatives: always require an account (rejected: desk applicants may never reg
 
 ### 6. Keycloak: verified personal code only
 
-The realm's declarative user profile gains `personalCode`, viewable by `user` and `admin`, editable by `admin` only, not shown at registration. A user-attribute protocol mapper puts it in the access token as `personal_code` for the `openregistry-frontend` and `openregistry-mobile` clients. The username attribute gets a pattern validator `^[a-z0-9._-]+$`. Seeded `bart` gets a personal code; the seeded registry baseline has a matching person. A later eID identity provider sets the attribute through its mapper.
+The realm's declarative user profile gains `personalCode`, viewable by `user` and `admin`, editable by `admin` only, not shown at registration, with the registry's pattern `^[A-Z0-9]{11}$`. A user-attribute protocol mapper puts it in the access token as `personal_code` for the `openregistry-frontend` and `openregistry-mobile` clients. The username attribute gets a pattern validator `^[a-z0-9._-]+$`. Seeded `bart` gets a personal code; the seeded registry baseline has a matching person. A later eID identity provider sets the attribute through its mapper.
 
 ### 7. Identity from the snapshot
 
@@ -106,6 +106,7 @@ Civil-servant routes `/persons` (search, create, edit contacts with kind, relati
 
 Fresh volumes, as for `backend-case-history` (`docker compose down -v`); `01-databases.sh` also creates the persons database on an existing volume through `postgres-setup`. New secrets: `PERSONS_DB_PASSWORD`, `PERSONS_AUTHENTICATOR_PASSWORD`, `PERSON_REGISTRY_JWT_SECRET`, `PERSON_REGISTRY_TOKEN`, in `deploy/.env.example` and `DefaultSecretsGuard`. The deploy backup adds `openregistry_persons`. Rollback is reverting the commit; the extra database is left unused.
 
-## Open Questions
+## Resolved decisions
 
-- The personal code pattern for the demo (digits only, or letters and digits up to 20). Either fits the specs; pick one in the first migration.
+- The backend calling Patchbay over `persons-integration` (decision 3) is accepted, rather than exposing Patchbay to the browser with its own Keycloak sign-in: Patchbay has one inbound key and no per-integration rights, so a public Patchbay would also expose `mail-send` and `pdf-render`.
+- A personal code is exactly 11 characters, upper-case letters `A`-`Z` and digits (`^[A-Z0-9]{11}$`), so an Estonian code fits; input is trimmed and upper-cased before it is checked. No checksum: a country's own rule comes with its national-registry integration.
