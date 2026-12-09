@@ -1,0 +1,62 @@
+{
+  "id" : "person",
+  "name" : "Person (v1)",
+  "fields" : [ {
+    "id" : "p-id",
+    "name" : "id",
+    "type" : "text",
+    "required" : false
+  }, {
+    "id" : "p-code",
+    "name" : "personalCode",
+    "type" : "text",
+    "required" : false
+  }, {
+    "id" : "p-given",
+    "name" : "givenName",
+    "type" : "text",
+    "required" : false
+  }, {
+    "id" : "p-family",
+    "name" : "familyName",
+    "type" : "text",
+    "required" : false
+  }, {
+    "id" : "pc",
+    "name" : "contacts",
+    "type" : "list",
+    "required" : false,
+    "items" : {
+      "id" : "pc-item",
+      "name" : "item",
+      "type" : "object",
+      "required" : false,
+      "fields" : [ {
+        "id" : "pc-kind",
+        "name" : "kind",
+        "type" : "text",
+        "required" : true
+      }, {
+        "id" : "pc-value",
+        "name" : "value",
+        "type" : "text",
+        "required" : true
+      }, {
+        "id" : "pc-relation",
+        "name" : "relation",
+        "type" : "text",
+        "required" : true
+      }, {
+        "id" : "pc-name",
+        "name" : "name",
+        "type" : "text",
+        "required" : false
+      }, {
+        "id" : "pc-primary",
+        "name" : "primary",
+        "type" : "boolean",
+        "required" : false
+      } ]
+    }
+  } ]
+}

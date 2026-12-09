@@ -10,6 +10,7 @@ the system's address and credentials, which come from the environment.
 |---|---|---|---|---|
 | `packages/10-core-mail/` | `mail-send` | `mail-send`, `mail-send-result` | `mailpit` (Mailpit `swagger.json`, tag `v1.31.3`) | `POST /api/v1/send` |
 | `packages/20-core-pdf/` | `pdf-render` | `pdf-render`, `pdf-render-result` | `pdf-renderer` (`pdf-renderer/openapi.json`) | `POST /render` |
+| `packages/30-person-registry/` | `person-find`, `person-create`, `person-update` | `person-find`, `person-create`, `person-update`, `person` | `person-registry` (PostgREST's Swagger of `person-registry/`) | `POST /rpc/find_person`, `/rpc/create_person`, `/rpc/update_person` |
 
 The `mail-send` and `pdf-render` payloads are part of the platform API (`docs/service-files.md`,
 "Integrations a service may call"); renaming or removing a field is a platform major.
@@ -27,6 +28,8 @@ It needs, at least:
 |---|---|
 | `MAPPER_URL_MAILPIT` | Mailpit's base URL, with its webroot if it has one (`http://mailpit:8025/mailpit`) |
 | `MAPPER_URL_PDF_RENDERER` | `http://pdf-renderer:8088` |
+| `MAPPER_URL_PERSON_REGISTRY` | `http://person-registry:3000` |
+| `MAPPER_SECRET_PERSON_FIND`, `_CREATE`, `_UPDATE` | the person registry token (`PERSON_REGISTRY_TOKEN`), the same in all three |
 | `INBOUND_API_KEY` | the key the engine sends as `X-API-Key` (its `PATCHBAY_API_KEY`) |
 | `MAPPER_ADMIN_USER`, `MAPPER_ADMIN_PASSWORD` | the console and admin API login |
 
@@ -61,6 +64,39 @@ A new integration gets its own folder (`<nn>-<name>/`, the next free number) wit
 One integration per package keeps a change reviewable on its own.
 
 Packages never carry connections or secrets; a folder with `connections/` or `secrets/` is wrong.
+
+## The person integrations
+
+`30-person-registry` holds the three integrations the backend calls for the back-office; the
+engine never calls them (`PackIntegrationTest`), and their models are in `docs/service-files.md`,
+"Person integrations". The contract is the Swagger PostgREST serves at `GET /` with a token
+(`person-registry/README.md`), so a change to an API function is a new Swagger, a re-import and a
+republish. `scripts/build-person-registry.mjs` replays the build against a fresh Patchbay:
+
+```bash
+node scripts/build-person-registry.mjs <baseUrl> <user:password> <swagger.json> publish
+```
+
+The Patchbay must reach the registry (`MAPPER_URL_PERSON_REGISTRY`) and have the three
+`MAPPER_SECRET_PERSON_*`, or publishing fails. What the pinned release does with this contract,
+checked when the package was built:
+
+- **RPC calls map.** Each integration is one `POST /rpc/<function>` with a JSON body.
+- **Responses and contact lists map although the contract does not describe them.** PostgREST's
+  Swagger gives every RPC response only `200 OK` and `contacts` only as `jsonb`; Patchbay links by
+  name and does not check a link against the contract, so the console's board does not show these
+  fields, and the build script, not the board, is where they are set.
+- **Refusals pass through** with the registry's status and body (`{"code": "PT404", "message":
+  "person_not_found", ...}`). A missing input field is refused by Patchbay itself, with 400 and
+  `"problems"`.
+- **No fixed answer.** Patchbay always calls a system, so it cannot answer `not_supported` for a
+  registry that accepts no writes; that is the backend setting `PERSONS_WRITES=false`.
+- **Authentication** is each integration's `auth: bearer` with its `MAPPER_SECRET_<SLUG>`. A
+  connection header (`MAPPER_HEADER_<ID>_<NAME>`) is sent only when the connection declares it,
+  and packages carry no connections.
+- **Payloads in the call log.** With `MAPPER_CALL_LOG` on, the console's Calls view keeps the last
+  100 calls with their bodies, personal codes and third parties' contacts included; the stdout line
+  per call has none. It is on in the dev compose file only.
 
 ## Connection variables and the `PACK_` prefix
 

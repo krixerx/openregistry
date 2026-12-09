@@ -1,0 +1,62 @@
+{
+  "id" : "person-create",
+  "name" : "Person create (v1)",
+  "fields" : [ {
+    "id" : "pcr-code",
+    "name" : "personalCode",
+    "type" : "text",
+    "required" : true
+  }, {
+    "id" : "pcr-given",
+    "name" : "givenName",
+    "type" : "text",
+    "required" : true
+  }, {
+    "id" : "pcr-family",
+    "name" : "familyName",
+    "type" : "text",
+    "required" : true
+  }, {
+    "id" : "pcrc",
+    "name" : "contacts",
+    "type" : "list",
+    "required" : true,
+    "items" : {
+      "id" : "pcrc-item",
+      "name" : "item",
+      "type" : "object",
+      "required" : false,
+      "fields" : [ {
+        "id" : "pcrc-kind",
+        "name" : "kind",
+        "type" : "text",
+        "required" : true
+      }, {
+        "id" : "pcrc-value",
+        "name" : "value",
+        "type" : "text",
+        "required" : true
+      }, {
+        "id" : "pcrc-relation",
+        "name" : "relation",
+        "type" : "text",
+        "required" : true
+      }, {
+        "id" : "pcrc-name",
+        "name" : "name",
+        "type" : "text",
+        "required" : false
+      }, {
+        "id" : "pcrc-primary",
+        "name" : "primary",
+        "type" : "boolean",
+        "required" : false
+      } ]
+    }
+  }, {
+    "id" : "pcr-acting",
+    "name" : "actingUser",
+    "type" : "text",
+    "required" : true
+  } ]
+}

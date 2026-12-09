@@ -84,8 +84,9 @@ findings:
   json-file rotation.
 - Patchbay's call log is on in the local `docker-compose.yml`
   (`MAPPER_CALL_LOG`). It keeps the last 100 payloads per integration in
-  memory, which here means names, email addresses, capability links and
-  whole PDFs, readable by anyone with the console login. The deploy kit
+  memory, which here means names, email addresses, capability links,
+  whole PDFs, and the person integrations' personal codes and third
+  parties' contacts, readable by anyone with the console login. The deploy kit
   turns it off by default (`PATCHBAY_CALL_LOG`); a real deployment keeps it
   off.
 
@@ -481,7 +482,8 @@ the caller's own grant on the task.
 - A service's BPMN calls only `${patchbayBaseUrl}/api/v1/integrations/<slug>`
   for a slug declared in `patchbay/packages/`, and `${backendBaseUrl}` with
   the paths `docs/service-files.md` lists. A URL carries no query, fragment
-  or escape (`PackIntegrationTest`).
+  or escape, and never names a `person-*` integration, which only the
+  backend may call (`PackIntegrationTest`).
 - Gotenberg renders with JavaScript disabled and a deny list covering every
   internal host.
 

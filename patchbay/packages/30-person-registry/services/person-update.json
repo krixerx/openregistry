@@ -1,0 +1,82 @@
+{
+  "id" : "person-update",
+  "name" : "person-update",
+  "request" : {
+    "links" : [ {
+      "from" : "pu-id",
+      "to" : "body.person_id"
+    }, {
+      "from" : "pu-given",
+      "to" : "body.given_name"
+    }, {
+      "from" : "pu-family",
+      "to" : "body.family_name"
+    }, {
+      "from" : "puc",
+      "to" : "body.contacts[]"
+    }, {
+      "from" : "puc-kind",
+      "to" : "body.contacts[].kind"
+    }, {
+      "from" : "puc-value",
+      "to" : "body.contacts[].value"
+    }, {
+      "from" : "puc-relation",
+      "to" : "body.contacts[].relation"
+    }, {
+      "from" : "puc-name",
+      "to" : "body.contacts[].name"
+    }, {
+      "from" : "puc-primary",
+      "to" : "body.contacts[].primary"
+    }, {
+      "from" : "pu-acting",
+      "to" : "body.acting_user"
+    } ]
+  },
+  "response" : {
+    "links" : [ {
+      "from" : "id",
+      "to" : "p-id"
+    }, {
+      "from" : "personal_code",
+      "to" : "p-code"
+    }, {
+      "from" : "given_name",
+      "to" : "p-given"
+    }, {
+      "from" : "family_name",
+      "to" : "p-family"
+    }, {
+      "from" : "contacts[]",
+      "to" : "pc"
+    }, {
+      "from" : "contacts[].kind",
+      "to" : "pc-kind"
+    }, {
+      "from" : "contacts[].value",
+      "to" : "pc-value"
+    }, {
+      "from" : "contacts[].relation",
+      "to" : "pc-relation"
+    }, {
+      "from" : "contacts[].name",
+      "to" : "pc-name"
+    }, {
+      "from" : "contacts[].primary",
+      "to" : "pc-primary"
+    } ]
+  },
+  "input" : "person-update",
+  "output" : "person",
+  "contract" : "person-registry",
+  "operationId" : "POST /rpc/update_person",
+  "target" : {
+    "method" : "POST",
+    "path" : "/rpc/update_person",
+    "connection" : "person-registry"
+  },
+  "auth" : {
+    "type" : "bearer"
+  }
+}

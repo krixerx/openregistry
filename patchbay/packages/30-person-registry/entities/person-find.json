@@ -1,0 +1,10 @@
+{
+  "id" : "person-find",
+  "name" : "Person find (v1)",
+  "fields" : [ {
+    "id" : "pf-code",
+    "name" : "personalCode",
+    "type" : "text",
+    "required" : true
+  } ]
+}

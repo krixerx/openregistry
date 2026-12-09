@@ -1,0 +1,129 @@
+{
+  "version" : "1.0.0",
+  "publishedAt" : "2026-12-09T17:00:50.577130921Z",
+  "service" : {
+    "id" : "person-find",
+    "version" : "1.0.0",
+    "input" : "person-find",
+    "output" : "person",
+    "target" : {
+      "method" : "POST",
+      "path" : "/rpc/find_person",
+      "connection" : "person-registry"
+    },
+    "auth" : {
+      "type" : "bearer"
+    },
+    "request" : {
+      "links" : [ {
+        "from" : "pf-code",
+        "to" : "body.personal_code"
+      } ]
+    },
+    "response" : {
+      "links" : [ {
+        "from" : "id",
+        "to" : "p-id"
+      }, {
+        "from" : "personal_code",
+        "to" : "p-code"
+      }, {
+        "from" : "given_name",
+        "to" : "p-given"
+      }, {
+        "from" : "family_name",
+        "to" : "p-family"
+      }, {
+        "from" : "contacts[]",
+        "to" : "pc"
+      }, {
+        "from" : "contacts[].kind",
+        "to" : "pc-kind"
+      }, {
+        "from" : "contacts[].value",
+        "to" : "pc-value"
+      }, {
+        "from" : "contacts[].relation",
+        "to" : "pc-relation"
+      }, {
+        "from" : "contacts[].name",
+        "to" : "pc-name"
+      }, {
+        "from" : "contacts[].primary",
+        "to" : "pc-primary"
+      } ]
+    }
+  },
+  "input" : {
+    "id" : "person-find",
+    "name" : "Person find (v1)",
+    "fields" : [ {
+      "id" : "pf-code",
+      "name" : "personalCode",
+      "type" : "text",
+      "required" : true
+    } ]
+  },
+  "output" : {
+    "id" : "person",
+    "name" : "Person (v1)",
+    "fields" : [ {
+      "id" : "p-id",
+      "name" : "id",
+      "type" : "text",
+      "required" : false
+    }, {
+      "id" : "p-code",
+      "name" : "personalCode",
+      "type" : "text",
+      "required" : false
+    }, {
+      "id" : "p-given",
+      "name" : "givenName",
+      "type" : "text",
+      "required" : false
+    }, {
+      "id" : "p-family",
+      "name" : "familyName",
+      "type" : "text",
+      "required" : false
+    }, {
+      "id" : "pc",
+      "name" : "contacts",
+      "type" : "list",
+      "required" : false,
+      "items" : {
+        "id" : "pc-item",
+        "name" : "item",
+        "type" : "object",
+        "required" : false,
+        "fields" : [ {
+          "id" : "pc-kind",
+          "name" : "kind",
+          "type" : "text",
+          "required" : true
+        }, {
+          "id" : "pc-value",
+          "name" : "value",
+          "type" : "text",
+          "required" : true
+        }, {
+          "id" : "pc-relation",
+          "name" : "relation",
+          "type" : "text",
+          "required" : true
+        }, {
+          "id" : "pc-name",
+          "name" : "name",
+          "type" : "text",
+          "required" : false
+        }, {
+          "id" : "pc-primary",
+          "name" : "primary",
+          "type" : "boolean",
+          "required" : false
+        } ]
+      }
+    } ]
+  }
+}

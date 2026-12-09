@@ -1,0 +1,62 @@
+{
+  "id" : "person-update",
+  "name" : "Person update (v1)",
+  "fields" : [ {
+    "id" : "pu-id",
+    "name" : "id",
+    "type" : "text",
+    "required" : true
+  }, {
+    "id" : "pu-given",
+    "name" : "givenName",
+    "type" : "text",
+    "required" : true
+  }, {
+    "id" : "pu-family",
+    "name" : "familyName",
+    "type" : "text",
+    "required" : true
+  }, {
+    "id" : "puc",
+    "name" : "contacts",
+    "type" : "list",
+    "required" : true,
+    "items" : {
+      "id" : "puc-item",
+      "name" : "item",
+      "type" : "object",
+      "required" : false,
+      "fields" : [ {
+        "id" : "puc-kind",
+        "name" : "kind",
+        "type" : "text",
+        "required" : true
+      }, {
+        "id" : "puc-value",
+        "name" : "value",
+        "type" : "text",
+        "required" : true
+      }, {
+        "id" : "puc-relation",
+        "name" : "relation",
+        "type" : "text",
+        "required" : true
+      }, {
+        "id" : "puc-name",
+        "name" : "name",
+        "type" : "text",
+        "required" : false
+      }, {
+        "id" : "puc-primary",
+        "name" : "primary",
+        "type" : "boolean",
+        "required" : false
+      } ]
+    }
+  }, {
+    "id" : "pu-acting",
+    "name" : "actingUser",
+    "type" : "text",
+    "required" : true
+  } ]
+}

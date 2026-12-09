@@ -48,15 +48,15 @@ Every creation and change of a person or contact SHALL be recorded with the time
 
 ### Requirement: The platform reaches the registry only through its integration
 
-The engine and the backend SHALL reach the person registry only through the Patchbay person integration, using a neutral person model. Replacing the integration with one that calls another registry SHALL NOT require a change to the engine, the backend or the SPA. A registry that refuses a write SHALL be reported to the civil servant as a refused change.
+The backend SHALL reach the person registry only through the Patchbay person integration, using a neutral person model, and the engine SHALL NOT call it. Replacing the integration with one that calls another registry SHALL NOT require a change to the code of the engine, the backend or the SPA. A deployment whose registry accepts no writes SHALL say so in the backend's configuration, and a create or an edit SHALL then be reported to the civil servant as a refused change.
 
 #### Scenario: The registry is replaced
 - **WHEN** a deployment imports a person integration package that reads a national registry instead of the platform's registry
 - **THEN** the back-office finds persons from the national registry with the same screens and the same calls
 
 #### Scenario: The registry refuses a write
-- **WHEN** the person integration answers that it does not accept contact changes
-- **THEN** the back-office shows the change as refused and the person is unchanged
+- **WHEN** the deployment's configuration says its registry accepts no writes and a civil servant saves a change to a person
+- **THEN** the back-office shows the change as refused, the person is unchanged and the registry is not called
 
 ### Requirement: The registry is never public
 

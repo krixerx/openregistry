@@ -1,0 +1,21 @@
+{
+  "format" : "patchbay-package",
+  "formatVersion" : 1,
+  "exportedAt" : "2026-12-09T17:01:09.612838132Z",
+  "integrations" : [ {
+    "id" : "person-find",
+    "name" : "person-find",
+    "activeVersion" : "1.0.0",
+    "versions" : [ "1.0.0" ]
+  }, {
+    "id" : "person-create",
+    "name" : "person-create",
+    "activeVersion" : "1.0.0",
+    "versions" : [ "1.0.0" ]
+  }, {
+    "id" : "person-update",
+    "name" : "person-update",
+    "activeVersion" : "1.0.0",
+    "versions" : [ "1.0.0" ]
+  } ]
+}

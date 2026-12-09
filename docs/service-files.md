@@ -185,7 +185,8 @@ query, fragment, `..` or escape (`%2e`, `%2f`, `%3f`, `\`) (`PackIntegrationTest
 
 - `${patchbayBaseUrl}/api/v1/integrations/<slug>`, where `<slug>` is an
   integration a package under `patchbay/packages/` declares (`mail-send`
-  and `pdf-render` today);
+  and `pdf-render` today), except the [person integrations](#person-integrations-backend-only),
+  which only the backend calls;
 - `${backendBaseUrl}<path>` for one of the [backend paths](#backend-paths).
 
 A connector sets no credential. The engine adds `X-API-Key` only to calls
@@ -267,6 +268,44 @@ variables are not in the deploy kit but in each host's `patchbay-pack.env`,
 which the deploy refuses when an address names a compose service. The
 prefix is only that; all packages are in this repository
 (`patchbay/README.md`).
+
+### Person integrations (backend only)
+
+`person-find`, `person-create` and `person-update` (package
+`patchbay/packages/30-person-registry/`) reach the deployment's person
+registry. Only the backend calls them, for the back-office; a process reads
+the person from the variables the backend sets when it starts a case, and the
+engine's checks refuse a connector that calls a `person-*` slug. The model is
+neutral, so a national population registry replaces the registry by
+replacing this package.
+
+| Integration | Input | Answer |
+|---|---|---|
+| `person-find` | `personalCode` | the person |
+| `person-create` | `personalCode`, `givenName`, `familyName`, `contacts`, `actingUser` | the person |
+| `person-update` | `id`, `givenName`, `familyName`, `contacts`, `actingUser` | the person |
+
+The person is `id`, `personalCode`, `givenName`, `familyName` and
+`contacts`, a list of objects with `kind` (`mobile`, `phone`, `email`),
+`value`, `relation` (`self`, `relative`, `representative`, `other`), `name`
+(the other person's name; `null` for `self`) and `primary` (at most one per
+kind). Every input field is required except a contact's `name` and `primary`;
+`contacts` on `person-update` is the whole new list. `actingUser` is the civil
+servant's username, which the registry records with every change. A refused
+call keeps the registry's status and a body whose `message` is a fixed code:
+`person_not_found` (404), `person_exists` (409), `invalid_personal_code`,
+`invalid_name`, `invalid_contacts`, `invalid_contact`, `two_primary_contacts`,
+`acting_user_required` (400). A missing input field is refused by Patchbay
+before the registry is called, with 400 and `"problems"`. A personal code is
+11 letters or digits, trimmed and upper-cased by the registry.
+
+Replacing the registry: a package that maps the same three integrations,
+same slugs and models, to the other registry's API. A registry that accepts
+no writes gets a package with `person-find` only, and the deployment sets
+the backend's `PERSONS_WRITES=false`, so a create or an edit is refused as
+`not_supported` without a call. Patchbay passes the other
+registry's refusals through unchanged, so the back-office shows one whose
+code is not above as a failed call.
 
 ### Backend paths
 

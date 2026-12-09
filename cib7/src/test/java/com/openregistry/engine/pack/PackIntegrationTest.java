@@ -60,6 +60,15 @@ class PackIntegrationTest {
   /** The integrations of Patchbay's packages (patchbay/packages/). */
   private static final Set<String> CORE_SLUGS = Set.of("mail-send", "pdf-render");
 
+  /**
+   * The person registry's integrations, called by the backend only: a process reads the person from
+   * the variables the backend sets at an assisted start, never from the registry.
+   */
+  private static final Set<String> BACKEND_SLUGS =
+      Set.of("person-find", "person-create", "person-update");
+
+  private static final String BACKEND_SLUG_PREFIX = "person-";
+
   private static final Pattern SLUG = Pattern.compile("[a-z][a-z0-9-]*");
 
   private static final Set<String> FIXED_PATHS =
@@ -113,6 +122,10 @@ class PackIntegrationTest {
       String slug = url.substring(INTEGRATIONS.length());
       if (!SLUG.matcher(slug).matches()) {
         return Optional.of("integration slug '" + slug + "' must be one plain segment");
+      }
+      if (slug.startsWith(BACKEND_SLUG_PREFIX)) {
+        return Optional.of(
+            "integration '" + slug + "' is the backend's person integration, not a process's");
       }
       if (!CORE_SLUGS.contains(slug) && !packSlugs.contains(slug)) {
         return Optional.of(
@@ -366,6 +379,10 @@ class PackIntegrationTest {
     refused.put(INTEGRATIONS + "mailsend", "is not declared by a package in patchbay/packages");
     // A pack slug is declared by a package of this pack, not by any pack.
     refused.put(INTEGRATIONS + "pack-other", "is not declared by a package in patchbay/packages");
+    // The person integrations are declared, but only the backend calls them.
+    refused.put(INTEGRATIONS + "person-find", "the backend's person integration");
+    refused.put(INTEGRATIONS + "person-update", "the backend's person integration");
+    refused.put(INTEGRATIONS + "person-other", "the backend's person integration");
     // Dot segments, queries, fragments and their escaped forms.
     refused.put(INTEGRATIONS + "mail-send?target=evil", "plain path");
     refused.put(INTEGRATIONS + "mail-send#x", "plain path");
@@ -437,9 +454,11 @@ class PackIntegrationTest {
   }
 
   @Test
-  void theCoreSlugsAreTheCorePackagesIntegrations() throws IOException {
-    Set<String> actual = declaredSlugs(PATCHBAY_PACKAGES);
-    assertEquals(CORE_SLUGS, actual);
+  void thePackagesDeclareTheCoreAndThePersonIntegrations() throws IOException {
+    Set<String> expected = new TreeSet<>(CORE_SLUGS);
+    expected.addAll(BACKEND_SLUGS);
+    assertEquals(expected, declaredSlugs(PATCHBAY_PACKAGES));
+    assertTrue(BACKEND_SLUGS.stream().allMatch(slug -> slug.startsWith(BACKEND_SLUG_PREFIX)));
   }
 
   // ---------------------------------------------------------------------------------------------

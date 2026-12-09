@@ -167,7 +167,11 @@ services:
       MAPPER_CALL_LOG: ${PATCHBAY_CALL_LOG:-off}
       # A persons_api token signed with PERSON_REGISTRY_JWT_SECRET
       # (deploy/person-registry-token.sh --no-expiry).
-      MAPPER_HEADER_PERSON_REGISTRY_AUTHORIZATION: Bearer ${PERSON_REGISTRY_TOKEN:?set PERSON_REGISTRY_TOKEN in .env}
+      # Each person integration sends it as its bearer secret (auth: bearer);
+      # Patchbay reads a connection header only for a header the connection declares.
+      MAPPER_SECRET_PERSON_FIND: ${PERSON_REGISTRY_TOKEN:?set PERSON_REGISTRY_TOKEN in .env}
+      MAPPER_SECRET_PERSON_CREATE: ${PERSON_REGISTRY_TOKEN:?set PERSON_REGISTRY_TOKEN in .env}
+      MAPPER_SECRET_PERSON_UPDATE: ${PERSON_REGISTRY_TOKEN:?set PERSON_REGISTRY_TOKEN in .env}
     restart: unless-stopped
 
   person-registry:

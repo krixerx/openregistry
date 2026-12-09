@@ -1,0 +1,55 @@
+{
+  "id" : "person-find",
+  "name" : "person-find",
+  "request" : {
+    "links" : [ {
+      "from" : "pf-code",
+      "to" : "body.personal_code"
+    } ]
+  },
+  "response" : {
+    "links" : [ {
+      "from" : "id",
+      "to" : "p-id"
+    }, {
+      "from" : "personal_code",
+      "to" : "p-code"
+    }, {
+      "from" : "given_name",
+      "to" : "p-given"
+    }, {
+      "from" : "family_name",
+      "to" : "p-family"
+    }, {
+      "from" : "contacts[]",
+      "to" : "pc"
+    }, {
+      "from" : "contacts[].kind",
+      "to" : "pc-kind"
+    }, {
+      "from" : "contacts[].value",
+      "to" : "pc-value"
+    }, {
+      "from" : "contacts[].relation",
+      "to" : "pc-relation"
+    }, {
+      "from" : "contacts[].name",
+      "to" : "pc-name"
+    }, {
+      "from" : "contacts[].primary",
+      "to" : "pc-primary"
+    } ]
+  },
+  "input" : "person-find",
+  "output" : "person",
+  "contract" : "person-registry",
+  "operationId" : "POST /rpc/find_person",
+  "target" : {
+    "method" : "POST",
+    "path" : "/rpc/find_person",
+    "connection" : "person-registry"
+  },
+  "auth" : {
+    "type" : "bearer"
+  }
+}

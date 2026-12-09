@@ -82,7 +82,11 @@ services:
       MAPPER_URL_PERSON_REGISTRY: http://person-registry:3000
       # A persons_api token signed with PERSON_REGISTRY_JWT_SECRET
       # (deploy/person-registry-token.sh --no-expiry); the default matches the dev secret.
-      MAPPER_HEADER_PERSON_REGISTRY_AUTHORIZATION: Bearer ${PERSON_REGISTRY_TOKEN:-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoicGVyc29uc19hcGkifQ.9CccnO0cYJ-oJve2H8owBdNo_soNtG3rWdJAApnq4xs}
+      # Each person integration sends it as its bearer secret (auth: bearer);
+      # Patchbay reads a connection header only for a header the connection declares.
+      MAPPER_SECRET_PERSON_FIND: ${PERSON_REGISTRY_TOKEN:-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoicGVyc29uc19hcGkifQ.9CccnO0cYJ-oJve2H8owBdNo_soNtG3rWdJAApnq4xs}
+      MAPPER_SECRET_PERSON_CREATE: ${PERSON_REGISTRY_TOKEN:-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoicGVyc29uc19hcGkifQ.9CccnO0cYJ-oJve2H8owBdNo_soNtG3rWdJAApnq4xs}
+      MAPPER_SECRET_PERSON_UPDATE: ${PERSON_REGISTRY_TOKEN:-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoicGVyc29uc19hcGkifQ.9CccnO0cYJ-oJve2H8owBdNo_soNtG3rWdJAApnq4xs}
       # The key the engine sends as X-API-Key; must equal its PATCHBAY_API_KEY.
       INBOUND_API_KEY: ${PATCHBAY_API_KEY:-patchbay-api-key-change-me}
       # Console and admin API login (HTTP Basic).

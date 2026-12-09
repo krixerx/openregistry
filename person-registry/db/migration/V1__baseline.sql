@@ -52,7 +52,7 @@ CREATE TABLE registry.change_log (
   before      jsonb,
   after       jsonb       NOT NULL,
   CONSTRAINT change_log_acting_user CHECK (char_length(btrim(acting_user)) BETWEEN 1 AND 100),
-  CONSTRAINT change_log_action CHECK (action IN ('create_person', 'update_names', 'put_contacts'))
+  CONSTRAINT change_log_action CHECK (action IN ('create_person', 'update_person'))
 );
 
 CREATE INDEX change_log_person ON registry.change_log (person_id, changed_at);
@@ -167,47 +167,31 @@ BEGIN
 END
 $$;
 
-CREATE FUNCTION api.update_names(person_id uuid, given_name text, family_name text, acting_user text)
+CREATE FUNCTION api.update_person(
+    person_id uuid, given_name text, family_name text, contacts jsonb, acting_user text)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
-  actor text := registry.require_acting_user(update_names.acting_user);
-  prior jsonb := registry.person_json(update_names.person_id);
+  actor text := registry.require_acting_user(update_person.acting_user);
+  prior jsonb := registry.person_json(update_person.person_id);
 BEGIN
   IF prior IS NULL THEN
     RAISE SQLSTATE 'PT404' USING MESSAGE = 'person_not_found';
   END IF;
   BEGIN
     UPDATE registry.person p
-    SET given_name = btrim(update_names.given_name),
-        family_name = btrim(update_names.family_name),
+    SET given_name = btrim(update_person.given_name),
+        family_name = btrim(update_person.family_name),
         updated_at = now()
-    WHERE p.id = update_names.person_id;
+    WHERE p.id = update_person.person_id;
   EXCEPTION WHEN check_violation OR not_null_violation THEN
     RAISE SQLSTATE 'PT400' USING MESSAGE = 'invalid_name', DETAIL = SQLERRM;
   END;
+  PERFORM registry.replace_contacts(update_person.person_id, update_person.contacts);
   INSERT INTO registry.change_log (person_id, acting_user, action, before, after)
-  VALUES (update_names.person_id, actor, 'update_names', prior,
-          registry.person_json(update_names.person_id));
-  RETURN registry.person_json(update_names.person_id);
-END
-$$;
-
-CREATE FUNCTION api.put_contacts(person_id uuid, contacts jsonb, acting_user text) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
-DECLARE
-  actor text := registry.require_acting_user(put_contacts.acting_user);
-  prior jsonb := registry.person_json(put_contacts.person_id);
-BEGIN
-  IF prior IS NULL THEN
-    RAISE SQLSTATE 'PT404' USING MESSAGE = 'person_not_found';
-  END IF;
-  PERFORM registry.replace_contacts(put_contacts.person_id, put_contacts.contacts);
-  UPDATE registry.person p SET updated_at = now() WHERE p.id = put_contacts.person_id;
-  INSERT INTO registry.change_log (person_id, acting_user, action, before, after)
-  VALUES (put_contacts.person_id, actor, 'put_contacts', prior,
-          registry.person_json(put_contacts.person_id));
-  RETURN registry.person_json(put_contacts.person_id);
+  VALUES (update_person.person_id, actor, 'update_person', prior,
+          registry.person_json(update_person.person_id));
+  RETURN registry.person_json(update_person.person_id);
 END
 $$;
 
@@ -229,18 +213,13 @@ acting_user: the civil servant making the change, recorded in the change log.
 Returns the person as find_person does. 409 person_exists when the code is taken;
 400 invalid_personal_code, invalid_name, invalid_contacts, invalid_contact or two_primary_contacts.$$;
 
-COMMENT ON FUNCTION api.update_names(uuid, text, text, text) IS
-$$Correct a person's names
+COMMENT ON FUNCTION api.update_person(uuid, text, text, jsonb, text) IS
+$$Correct a person's names and replace their contacts
 person_id: the id find_person returned. given_name, family_name: 1 to 100 characters.
+contacts: the whole new list, as for create_person; contacts left out are removed.
 acting_user: the civil servant making the change, recorded in the change log.
-Returns the person as find_person does. 404 person_not_found; 400 invalid_name.$$;
-
-COMMENT ON FUNCTION api.put_contacts(uuid, jsonb, text) IS
-$$Replace a person's contacts
-person_id: the id find_person returned. contacts: the whole new list, as for create_person;
-contacts left out are removed. acting_user: the civil servant making the change, recorded in the
-change log. Returns the person as find_person does. 404 person_not_found;
-400 invalid_contacts, invalid_contact or two_primary_contacts.$$;
+Returns the person as find_person does. 404 person_not_found;
+400 invalid_name, invalid_contacts, invalid_contact or two_primary_contacts.$$;
 
 -- Functions are executable by PUBLIC by default; only persons_api may call the API, and nobody
 -- but the owner may call the helpers.
@@ -250,8 +229,7 @@ GRANT USAGE ON SCHEMA api TO persons_api;
 GRANT EXECUTE ON FUNCTION
     api.find_person(text),
     api.create_person(text, text, text, jsonb, text),
-    api.update_names(uuid, text, text, text),
-    api.put_contacts(uuid, jsonb, text)
+    api.update_person(uuid, text, text, jsonb, text)
   TO persons_api;
 
 -- Demo data, like the seeded Keycloak users: the person matching the seeded applicant `bart`.

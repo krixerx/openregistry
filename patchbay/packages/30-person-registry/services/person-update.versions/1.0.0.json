@@ -1,0 +1,208 @@
+{
+  "version" : "1.0.0",
+  "publishedAt" : "2026-12-09T17:00:51.221611112Z",
+  "service" : {
+    "id" : "person-update",
+    "version" : "1.0.0",
+    "input" : "person-update",
+    "output" : "person",
+    "target" : {
+      "method" : "POST",
+      "path" : "/rpc/update_person",
+      "connection" : "person-registry"
+    },
+    "auth" : {
+      "type" : "bearer"
+    },
+    "request" : {
+      "links" : [ {
+        "from" : "pu-id",
+        "to" : "body.person_id"
+      }, {
+        "from" : "pu-given",
+        "to" : "body.given_name"
+      }, {
+        "from" : "pu-family",
+        "to" : "body.family_name"
+      }, {
+        "from" : "puc",
+        "to" : "body.contacts[]"
+      }, {
+        "from" : "puc-kind",
+        "to" : "body.contacts[].kind"
+      }, {
+        "from" : "puc-value",
+        "to" : "body.contacts[].value"
+      }, {
+        "from" : "puc-relation",
+        "to" : "body.contacts[].relation"
+      }, {
+        "from" : "puc-name",
+        "to" : "body.contacts[].name"
+      }, {
+        "from" : "puc-primary",
+        "to" : "body.contacts[].primary"
+      }, {
+        "from" : "pu-acting",
+        "to" : "body.acting_user"
+      } ]
+    },
+    "response" : {
+      "links" : [ {
+        "from" : "id",
+        "to" : "p-id"
+      }, {
+        "from" : "personal_code",
+        "to" : "p-code"
+      }, {
+        "from" : "given_name",
+        "to" : "p-given"
+      }, {
+        "from" : "family_name",
+        "to" : "p-family"
+      }, {
+        "from" : "contacts[]",
+        "to" : "pc"
+      }, {
+        "from" : "contacts[].kind",
+        "to" : "pc-kind"
+      }, {
+        "from" : "contacts[].value",
+        "to" : "pc-value"
+      }, {
+        "from" : "contacts[].relation",
+        "to" : "pc-relation"
+      }, {
+        "from" : "contacts[].name",
+        "to" : "pc-name"
+      }, {
+        "from" : "contacts[].primary",
+        "to" : "pc-primary"
+      } ]
+    }
+  },
+  "input" : {
+    "id" : "person-update",
+    "name" : "Person update (v1)",
+    "fields" : [ {
+      "id" : "pu-id",
+      "name" : "id",
+      "type" : "text",
+      "required" : true
+    }, {
+      "id" : "pu-given",
+      "name" : "givenName",
+      "type" : "text",
+      "required" : true
+    }, {
+      "id" : "pu-family",
+      "name" : "familyName",
+      "type" : "text",
+      "required" : true
+    }, {
+      "id" : "puc",
+      "name" : "contacts",
+      "type" : "list",
+      "required" : true,
+      "items" : {
+        "id" : "puc-item",
+        "name" : "item",
+        "type" : "object",
+        "required" : false,
+        "fields" : [ {
+          "id" : "puc-kind",
+          "name" : "kind",
+          "type" : "text",
+          "required" : true
+        }, {
+          "id" : "puc-value",
+          "name" : "value",
+          "type" : "text",
+          "required" : true
+        }, {
+          "id" : "puc-relation",
+          "name" : "relation",
+          "type" : "text",
+          "required" : true
+        }, {
+          "id" : "puc-name",
+          "name" : "name",
+          "type" : "text",
+          "required" : false
+        }, {
+          "id" : "puc-primary",
+          "name" : "primary",
+          "type" : "boolean",
+          "required" : false
+        } ]
+      }
+    }, {
+      "id" : "pu-acting",
+      "name" : "actingUser",
+      "type" : "text",
+      "required" : true
+    } ]
+  },
+  "output" : {
+    "id" : "person",
+    "name" : "Person (v1)",
+    "fields" : [ {
+      "id" : "p-id",
+      "name" : "id",
+      "type" : "text",
+      "required" : false
+    }, {
+      "id" : "p-code",
+      "name" : "personalCode",
+      "type" : "text",
+      "required" : false
+    }, {
+      "id" : "p-given",
+      "name" : "givenName",
+      "type" : "text",
+      "required" : false
+    }, {
+      "id" : "p-family",
+      "name" : "familyName",
+      "type" : "text",
+      "required" : false
+    }, {
+      "id" : "pc",
+      "name" : "contacts",
+      "type" : "list",
+      "required" : false,
+      "items" : {
+        "id" : "pc-item",
+        "name" : "item",
+        "type" : "object",
+        "required" : false,
+        "fields" : [ {
+          "id" : "pc-kind",
+          "name" : "kind",
+          "type" : "text",
+          "required" : true
+        }, {
+          "id" : "pc-value",
+          "name" : "value",
+          "type" : "text",
+          "required" : true
+        }, {
+          "id" : "pc-relation",
+          "name" : "relation",
+          "type" : "text",
+          "required" : true
+        }, {
+          "id" : "pc-name",
+          "name" : "name",
+          "type" : "text",
+          "required" : false
+        }, {
+          "id" : "pc-primary",
+          "name" : "primary",
+          "type" : "boolean",
+          "required" : false
+        } ]
+      }
+    } ]
+  }
+}

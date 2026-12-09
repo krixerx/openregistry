@@ -18,15 +18,16 @@ Schema `registry`, private: no API role can read it.
 
 ## The API
 
-Schema `api`, the only one PostgREST serves. Four functions, each called as
-`POST /rpc/<function>` with a JSON body whose keys are the parameter names:
+Schema `api`, the only one PostgREST serves. Three functions, one per Patchbay integration, each
+called as `POST /rpc/<function>` with a JSON body whose keys are the parameter names
+(`find_person`, which changes nothing, also answers `GET` with a query; Patchbay uses `POST`, so the
+code stays out of URLs):
 
 | Function | Does |
 |---|---|
 | `find_person(personal_code)` | the person with their contacts |
 | `create_person(personal_code, given_name, family_name, contacts, acting_user)` | a new person with their contacts |
-| `update_names(person_id, given_name, family_name, acting_user)` | corrects the names |
-| `put_contacts(person_id, contacts, acting_user)` | replaces the whole contact list |
+| `update_person(person_id, given_name, family_name, contacts, acting_user)` | corrects the names and replaces the whole contact list |
 
 Each returns the person as `find_person` does. A refused call answers with a status and a JSON
 body whose `message` is a fixed code: `person_not_found` (404), `person_exists` (409),
@@ -44,7 +45,7 @@ import and a republish.
 
 `postgres/init/01-databases.sh` creates the database `openregistry_persons` and three roles:
 `persons` owns it and runs the migrations; `persons_authenticator` is PostgREST's login and can
-do nothing but switch to `persons_api`; `persons_api` may only execute the four functions.
+do nothing but switch to `persons_api`; `persons_api` may only execute the three functions.
 PostgREST has no anonymous role, so every request needs a token naming `persons_api`, signed with
 `PERSON_REGISTRY_JWT_SECRET`. `deploy/person-registry-token.sh` mints one: valid for an hour for
 an administrator, or without expiry (`--no-expiry`) for `PERSON_REGISTRY_TOKEN`, which Patchbay

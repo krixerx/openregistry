@@ -1,0 +1,137 @@
+{
+  "id" : "person-registry",
+  "name" : "person-registry",
+  "sourceFile" : "person-registry.openapi.json",
+  "importedAt" : "2026-12-09T17:00:50.395020661Z",
+  "servers" : [ "http://0.0.0.0:3000/" ],
+  "operations" : [ {
+    "id" : "GET /",
+    "method" : "GET",
+    "path" : "/",
+    "summary" : "OpenAPI description (this document)",
+    "parameters" : [ ],
+    "responseStatus" : "200"
+  }, {
+    "id" : "GET /rpc/find_person",
+    "method" : "GET",
+    "path" : "/rpc/find_person",
+    "summary" : "Find a person by personal code\r",
+    "parameters" : [ {
+      "name" : "personal_code",
+      "in" : "query",
+      "required" : true,
+      "type" : "text"
+    } ],
+    "responseStatus" : "200"
+  }, {
+    "id" : "POST /rpc/find_person",
+    "method" : "POST",
+    "path" : "/rpc/find_person",
+    "summary" : "Find a person by personal code\r",
+    "parameters" : [ {
+      "name" : "Prefer",
+      "in" : "header",
+      "required" : false,
+      "type" : "text"
+    } ],
+    "requestBody" : {
+      "name" : "body",
+      "type" : "object",
+      "required" : true,
+      "fields" : [ {
+        "name" : "personal_code",
+        "type" : "text",
+        "required" : true,
+        "format" : "text"
+      } ]
+    },
+    "responseStatus" : "200"
+  }, {
+    "id" : "POST /rpc/update_person",
+    "method" : "POST",
+    "path" : "/rpc/update_person",
+    "summary" : "Correct a person's names and replace their contacts\r",
+    "parameters" : [ {
+      "name" : "Prefer",
+      "in" : "header",
+      "required" : false,
+      "type" : "text"
+    } ],
+    "requestBody" : {
+      "name" : "body",
+      "type" : "object",
+      "required" : true,
+      "fields" : [ {
+        "name" : "acting_user",
+        "type" : "text",
+        "required" : true,
+        "format" : "text"
+      }, {
+        "name" : "contacts",
+        "type" : "object",
+        "required" : true,
+        "fields" : [ ]
+      }, {
+        "name" : "family_name",
+        "type" : "text",
+        "required" : true,
+        "format" : "text"
+      }, {
+        "name" : "given_name",
+        "type" : "text",
+        "required" : true,
+        "format" : "text"
+      }, {
+        "name" : "person_id",
+        "type" : "text",
+        "required" : true,
+        "format" : "uuid"
+      } ]
+    },
+    "responseStatus" : "200"
+  }, {
+    "id" : "POST /rpc/create_person",
+    "method" : "POST",
+    "path" : "/rpc/create_person",
+    "summary" : "Create a person with their contacts\r",
+    "parameters" : [ {
+      "name" : "Prefer",
+      "in" : "header",
+      "required" : false,
+      "type" : "text"
+    } ],
+    "requestBody" : {
+      "name" : "body",
+      "type" : "object",
+      "required" : true,
+      "fields" : [ {
+        "name" : "acting_user",
+        "type" : "text",
+        "required" : true,
+        "format" : "text"
+      }, {
+        "name" : "contacts",
+        "type" : "object",
+        "required" : true,
+        "fields" : [ ]
+      }, {
+        "name" : "family_name",
+        "type" : "text",
+        "required" : true,
+        "format" : "text"
+      }, {
+        "name" : "given_name",
+        "type" : "text",
+        "required" : true,
+        "format" : "text"
+      }, {
+        "name" : "personal_code",
+        "type" : "text",
+        "required" : true,
+        "format" : "text"
+      } ]
+    },
+    "responseStatus" : "200"
+  } ],
+  "warnings" : [ "Swagger 2.0 file converted to OpenAPI 3" ]
+}

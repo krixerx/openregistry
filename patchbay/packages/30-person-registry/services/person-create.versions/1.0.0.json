@@ -1,0 +1,208 @@
+{
+  "version" : "1.0.0",
+  "publishedAt" : "2026-12-09T17:00:51.091837292Z",
+  "service" : {
+    "id" : "person-create",
+    "version" : "1.0.0",
+    "input" : "person-create",
+    "output" : "person",
+    "target" : {
+      "method" : "POST",
+      "path" : "/rpc/create_person",
+      "connection" : "person-registry"
+    },
+    "auth" : {
+      "type" : "bearer"
+    },
+    "request" : {
+      "links" : [ {
+        "from" : "pcr-code",
+        "to" : "body.personal_code"
+      }, {
+        "from" : "pcr-given",
+        "to" : "body.given_name"
+      }, {
+        "from" : "pcr-family",
+        "to" : "body.family_name"
+      }, {
+        "from" : "pcrc",
+        "to" : "body.contacts[]"
+      }, {
+        "from" : "pcrc-kind",
+        "to" : "body.contacts[].kind"
+      }, {
+        "from" : "pcrc-value",
+        "to" : "body.contacts[].value"
+      }, {
+        "from" : "pcrc-relation",
+        "to" : "body.contacts[].relation"
+      }, {
+        "from" : "pcrc-name",
+        "to" : "body.contacts[].name"
+      }, {
+        "from" : "pcrc-primary",
+        "to" : "body.contacts[].primary"
+      }, {
+        "from" : "pcr-acting",
+        "to" : "body.acting_user"
+      } ]
+    },
+    "response" : {
+      "links" : [ {
+        "from" : "id",
+        "to" : "p-id"
+      }, {
+        "from" : "personal_code",
+        "to" : "p-code"
+      }, {
+        "from" : "given_name",
+        "to" : "p-given"
+      }, {
+        "from" : "family_name",
+        "to" : "p-family"
+      }, {
+        "from" : "contacts[]",
+        "to" : "pc"
+      }, {
+        "from" : "contacts[].kind",
+        "to" : "pc-kind"
+      }, {
+        "from" : "contacts[].value",
+        "to" : "pc-value"
+      }, {
+        "from" : "contacts[].relation",
+        "to" : "pc-relation"
+      }, {
+        "from" : "contacts[].name",
+        "to" : "pc-name"
+      }, {
+        "from" : "contacts[].primary",
+        "to" : "pc-primary"
+      } ]
+    }
+  },
+  "input" : {
+    "id" : "person-create",
+    "name" : "Person create (v1)",
+    "fields" : [ {
+      "id" : "pcr-code",
+      "name" : "personalCode",
+      "type" : "text",
+      "required" : true
+    }, {
+      "id" : "pcr-given",
+      "name" : "givenName",
+      "type" : "text",
+      "required" : true
+    }, {
+      "id" : "pcr-family",
+      "name" : "familyName",
+      "type" : "text",
+      "required" : true
+    }, {
+      "id" : "pcrc",
+      "name" : "contacts",
+      "type" : "list",
+      "required" : true,
+      "items" : {
+        "id" : "pcrc-item",
+        "name" : "item",
+        "type" : "object",
+        "required" : false,
+        "fields" : [ {
+          "id" : "pcrc-kind",
+          "name" : "kind",
+          "type" : "text",
+          "required" : true
+        }, {
+          "id" : "pcrc-value",
+          "name" : "value",
+          "type" : "text",
+          "required" : true
+        }, {
+          "id" : "pcrc-relation",
+          "name" : "relation",
+          "type" : "text",
+          "required" : true
+        }, {
+          "id" : "pcrc-name",
+          "name" : "name",
+          "type" : "text",
+          "required" : false
+        }, {
+          "id" : "pcrc-primary",
+          "name" : "primary",
+          "type" : "boolean",
+          "required" : false
+        } ]
+      }
+    }, {
+      "id" : "pcr-acting",
+      "name" : "actingUser",
+      "type" : "text",
+      "required" : true
+    } ]
+  },
+  "output" : {
+    "id" : "person",
+    "name" : "Person (v1)",
+    "fields" : [ {
+      "id" : "p-id",
+      "name" : "id",
+      "type" : "text",
+      "required" : false
+    }, {
+      "id" : "p-code",
+      "name" : "personalCode",
+      "type" : "text",
+      "required" : false
+    }, {
+      "id" : "p-given",
+      "name" : "givenName",
+      "type" : "text",
+      "required" : false
+    }, {
+      "id" : "p-family",
+      "name" : "familyName",
+      "type" : "text",
+      "required" : false
+    }, {
+      "id" : "pc",
+      "name" : "contacts",
+      "type" : "list",
+      "required" : false,
+      "items" : {
+        "id" : "pc-item",
+        "name" : "item",
+        "type" : "object",
+        "required" : false,
+        "fields" : [ {
+          "id" : "pc-kind",
+          "name" : "kind",
+          "type" : "text",
+          "required" : true
+        }, {
+          "id" : "pc-value",
+          "name" : "value",
+          "type" : "text",
+          "required" : true
+        }, {
+          "id" : "pc-relation",
+          "name" : "relation",
+          "type" : "text",
+          "required" : true
+        }, {
+          "id" : "pc-name",
+          "name" : "name",
+          "type" : "text",
+          "required" : false
+        }, {
+          "id" : "pc-primary",
+          "name" : "primary",
+          "type" : "boolean",
+          "required" : false
+        } ]
+      }
+    } ]
+  }
+}

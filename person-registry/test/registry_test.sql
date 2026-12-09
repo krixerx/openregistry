@@ -66,10 +66,26 @@ DECLARE
 BEGIN
   ASSERT created ->> 'personal_code' = 'AB1234567CD', 'code stored upper-cased';
   ASSERT created -> 'contacts' -> 1 ->> 'name' = 'Marge Simpson', 'secondary contact kept';
-  PERFORM api.update_names(id, 'Lisa Marie', 'Simpson', 'homer');
-  PERFORM api.put_contacts(id,
-    '[{"kind":"mobile","value":"+372 5000 0003","relation":"self","primary":true}]', 'apu');
+  PERFORM api.update_person(id, 'Lisa Marie', 'Simpson', created -> 'contacts', 'homer');
   PERFORM set_config('test.lisa', id::text, false);
+END $$;
+
+SELECT pg_temp.expect_error(
+  $$SELECT api.update_person(current_setting('test.lisa')::uuid, 'Changed', 'Simpson',
+    '[{"kind":"email","value":"a@example.com","relation":"self","primary":true},
+      {"kind":"email","value":"b@example.com","relation":"self","primary":true}]', 'apu')$$,
+  'PT400', 'two_primary_contacts');
+SELECT pg_temp.expect_error(
+  $$SELECT api.update_person(gen_random_uuid(), 'Lisa', 'Simpson', '[]', 'apu')$$,
+  'PT404', 'person_not_found');
+
+DO $$
+DECLARE
+  lisa uuid := current_setting('test.lisa')::uuid;
+BEGIN
+  ASSERT api.find_person('AB1234567CD') ->> 'given_name' = 'Lisa Marie', 'a refused update changed nothing';
+  PERFORM api.update_person(lisa, 'Lisa Marie', 'Simpson',
+    '[{"kind":"mobile","value":"+372 5000 0003","relation":"self","primary":true}]', 'apu');
 END $$;
 
 SELECT pg_temp.expect_error($$SELECT count(*) FROM registry.person$$, '42501', NULL);
@@ -85,7 +101,7 @@ DECLARE
 BEGIN
   ASSERT (SELECT count(*) FROM registry.person WHERE personal_code = 'AB1234567CD') = 1, 'one Lisa';
   ASSERT (SELECT array_agg(action ORDER BY id) FROM registry.change_log WHERE person_id = lisa)
-         = ARRAY['create_person', 'update_names', 'put_contacts'], 'three logged writes';
+         = ARRAY['create_person', 'update_person', 'update_person'], 'three logged writes';
   SELECT * INTO last FROM registry.change_log WHERE person_id = lisa ORDER BY id DESC LIMIT 1;
   ASSERT last.acting_user = 'apu', 'acting user recorded';
   ASSERT last.before -> 'contacts' -> 1 ->> 'name' = 'Marge Simpson', 'removed contact kept in the log';

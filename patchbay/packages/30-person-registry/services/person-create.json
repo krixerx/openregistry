@@ -1,0 +1,82 @@
+{
+  "id" : "person-create",
+  "name" : "person-create",
+  "request" : {
+    "links" : [ {
+      "from" : "pcr-code",
+      "to" : "body.personal_code"
+    }, {
+      "from" : "pcr-given",
+      "to" : "body.given_name"
+    }, {
+      "from" : "pcr-family",
+      "to" : "body.family_name"
+    }, {
+      "from" : "pcrc",
+      "to" : "body.contacts[]"
+    }, {
+      "from" : "pcrc-kind",
+      "to" : "body.contacts[].kind"
+    }, {
+      "from" : "pcrc-value",
+      "to" : "body.contacts[].value"
+    }, {
+      "from" : "pcrc-relation",
+      "to" : "body.contacts[].relation"
+    }, {
+      "from" : "pcrc-name",
+      "to" : "body.contacts[].name"
+    }, {
+      "from" : "pcrc-primary",
+      "to" : "body.contacts[].primary"
+    }, {
+      "from" : "pcr-acting",
+      "to" : "body.acting_user"
+    } ]
+  },
+  "response" : {
+    "links" : [ {
+      "from" : "id",
+      "to" : "p-id"
+    }, {
+      "from" : "personal_code",
+      "to" : "p-code"
+    }, {
+      "from" : "given_name",
+      "to" : "p-given"
+    }, {
+      "from" : "family_name",
+      "to" : "p-family"
+    }, {
+      "from" : "contacts[]",
+      "to" : "pc"
+    }, {
+      "from" : "contacts[].kind",
+      "to" : "pc-kind"
+    }, {
+      "from" : "contacts[].value",
+      "to" : "pc-value"
+    }, {
+      "from" : "contacts[].relation",
+      "to" : "pc-relation"
+    }, {
+      "from" : "contacts[].name",
+      "to" : "pc-name"
+    }, {
+      "from" : "contacts[].primary",
+      "to" : "pc-primary"
+    } ]
+  },
+  "input" : "person-create",
+  "output" : "person",
+  "contract" : "person-registry",
+  "operationId" : "POST /rpc/create_person",
+  "target" : {
+    "method" : "POST",
+    "path" : "/rpc/create_person",
+    "connection" : "person-registry"
+  },
+  "auth" : {
+    "type" : "bearer"
+  }
+}
