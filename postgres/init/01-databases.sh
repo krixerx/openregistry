@@ -1,8 +1,11 @@
 #!/bin/sh
 # Creates one database and one login role per service (cib7, backend,
-# keycloak), so no service can read another's tables (docs/security.md:
+# keycloak, persons), so no service can read another's tables (docs/security.md:
 # internal services share only what they must). Each role owns its database;
-# Flyway (cib7, backend) or Keycloak itself creates the tables in it.
+# Flyway (cib7, backend, person-registry-migrate) or Keycloak itself creates the
+# tables in it. The person registry has two more roles: PostgREST logs in as
+# persons_authenticator, which can do nothing but switch to persons_api, the
+# role its tokens name and the only one allowed to call the registry's API.
 #
 # Runs twice over, and is safe to: once when the postgres container
 # initialises an empty data volume (docker-entrypoint-initdb.d, over the
@@ -26,7 +29,9 @@ set -eu
 psql -v ON_ERROR_STOP=1 --username "${POSTGRES_USER:-postgres}" --dbname postgres \
   -v engine_pw="$ENGINE_DB_PASSWORD" \
   -v backend_pw="$BACKEND_DB_PASSWORD" \
-  -v keycloak_pw="$KEYCLOAK_DB_PASSWORD" <<'SQL'
+  -v keycloak_pw="$KEYCLOAK_DB_PASSWORD" \
+  -v persons_pw="$PERSONS_DB_PASSWORD" \
+  -v persons_authenticator_pw="$PERSONS_AUTHENTICATOR_PASSWORD" <<'SQL'
 SELECT format('CREATE ROLE cib7 LOGIN PASSWORD %L', :'engine_pw')
   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'cib7') \gexec
 SELECT 'CREATE DATABASE openregistry_cib7 OWNER cib7'
@@ -44,4 +49,16 @@ SELECT format('CREATE ROLE keycloak LOGIN PASSWORD %L', :'keycloak_pw')
 SELECT 'CREATE DATABASE openregistry_keycloak OWNER keycloak'
   WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'openregistry_keycloak') \gexec
 REVOKE ALL ON DATABASE openregistry_keycloak FROM PUBLIC;
+
+SELECT format('CREATE ROLE persons LOGIN PASSWORD %L', :'persons_pw')
+  WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'persons') \gexec
+SELECT 'CREATE ROLE persons_api NOLOGIN'
+  WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'persons_api') \gexec
+SELECT format('CREATE ROLE persons_authenticator LOGIN NOINHERIT PASSWORD %L', :'persons_authenticator_pw')
+  WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'persons_authenticator') \gexec
+GRANT persons_api TO persons_authenticator;
+SELECT 'CREATE DATABASE openregistry_persons OWNER persons'
+  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'openregistry_persons') \gexec
+REVOKE ALL ON DATABASE openregistry_persons FROM PUBLIC;
+GRANT CONNECT ON DATABASE openregistry_persons TO persons_authenticator;
 SQL

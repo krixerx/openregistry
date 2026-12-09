@@ -52,7 +52,9 @@ stand-ins for systems a real deployment swaps out.
    │                     │     ▼
    │                     │  patchbay — integration service (Patchbay, packages from git)
    │                     │     ├──▶ mail-send:  Mailpit /api/v1/send   (email + attachments)
-   │                     │     └──▶ pdf-render: pdf-renderer /render ──▶ Gotenberg
+   │                     │     ├──▶ pdf-render: pdf-renderer /render ──▶ Gotenberg
+   │                     │     └──▶ person registry: PostgREST /rpc/<function> (persons_api token)
+   │                     │            └──▶ Postgres openregistry_persons (model in person-registry/)
    │                     │
    │                     └─ ${backendBaseUrl}/api/...   (vehicle lookup, document
    │                           move-pending/server-upload,
@@ -176,7 +178,7 @@ The runtime pieces:
 | REST API and webapp security | `cibseven-bpm-spring-boot-starter-security` (OAuth2 resource server and client) | `cib7/pom.xml`, `application.yaml`; `keycloak/EngineRestSecurityConfig.java` closes the engine's anonymous whitelist | Validates Bearer JWTs on `/engine-rest` and pushes the user into `IdentityService` per request; Authorization Code login for `/camunda` |
 | Engine authorization bootstrap | `com/openregistry/engine/AuthorizationBootstrap.java` | local | The only group-level engine grants: applicants list and start services, civil servants read every case and retry jobs. Per-case access comes from `authorization/InitiatorAuthorizationListener.java` and the engine's default task authorizations (admins are handled by the plugin's `administratorGroupName`) |
 | Identity provider | Keycloak 26 | `keycloak/openregistry-realm.json` + compose services `keycloak` and `keycloak-config` | OIDC; state in the `keycloak` database; realm `openregistry`, applied from the realm file on every `up`, seeded once with two users: `bart` / `bart` (applicant — PartA) and `homer` / `homer` (civil servant + admin — PartB) |
-| Database | PostgreSQL 17 | `postgres` compose service, `postgres` Spring profile, Flyway | Engine (database `openregistry_cib7`), backend (database `openregistry_backend`) and Keycloak (database `openregistry_keycloak`) state on the `postgres-data` volume, created by `postgres-setup`; in-memory H2 in the Java modules' tests |
+| Database | PostgreSQL 17 | `postgres` compose service, `postgres` Spring profile, Flyway | Engine (database `openregistry_cib7`), backend (database `openregistry_backend`), Keycloak (database `openregistry_keycloak`) and person registry (database `openregistry_persons`) state on the `postgres-data` volume, created by `postgres-setup`; in-memory H2 in the Java modules' tests |
 | Email sink | Mailpit | compose service | Captures every notification + attachment the process sends; UI at `:8025` |
 | PDF generator | Gotenberg 8 (headless Chromium) | compose service | Internal only — converts HTML → PDF over multipart REST |
 | PDF adapter | `pdf-renderer/` (Node + Express, 20 LOC) | local module, compose service | JSON-in / JSON-out facade over Gotenberg so the http-connector stays plain HTTP + JSON |
@@ -185,7 +187,7 @@ The runtime pieces:
 | Aggregated MCP index | `docs/business/services/build/services.json` (generated) | `/service-builder` skill | Top-level catalog of MCP-callable services |
 | Centralised logging | Graylog 7.1 + OpenSearch 2.19 + MongoDB 7 | `docker-compose.yml` (`graylog`, `opensearch`, `graylog-mongodb`, `graylog-init`) | GELF sink for every service we write. Each message carries `service`, `level` + `level_name`, and `user_id` where a Keycloak user is attributable. Web UI bound to `127.0.0.1:9900` only (SSH tunnel); GELF inputs unpublished. Inputs are provisioned by the one-shot `graylog-init` curl sidecar. See [`logging.md`](logging.md) |
 | Log shippers | `logback-gelf` (cib7, backend) · hand-rolled GELF UDP module (mcp, pdf-renderer) | `*/logback-spring.xml`, `mcp/src/logging/gelf.ts`, `pdf-renderer/gelf.js` | Two mechanisms because the runtimes differ; one field contract. JVM services carry `user_id` from the SLF4J MDC, populated by `MdcUserFilter` after Spring Security's chain. Patchbay logs to stdout only (json-file rotation) |
-| Container orchestration | Docker Compose | `docker-compose.yml` | Application services: `traefik`, `keycloak`, `keycloak-config` (one-shot), `postgres`, `postgres-setup` (one-shot), `cib7`, `backend`, `frontend`, `mobile`, `mailpit` (+ `mailpit-ui` in the `dev` profile), `gotenberg`, `pdf-renderer`, `rustfs`, `mcp`, `patchbay`. Observability: `graylog`, `opensearch`, `graylog-mongodb`, `graylog-init` |
+| Container orchestration | Docker Compose | `docker-compose.yml` | Application services: `traefik`, `keycloak`, `keycloak-config` (one-shot), `postgres`, `postgres-setup` (one-shot), `cib7`, `backend`, `frontend`, `mobile`, `mailpit` (+ `mailpit-ui` in the `dev` profile), `gotenberg`, `pdf-renderer`, `rustfs`, `mcp`, `patchbay`, `person-registry-migrate` (one-shot), `person-registry`. Observability: `graylog`, `opensearch`, `graylog-mongodb`, `graylog-init` |
 
 Detailed file-level wiring lives in [`frontend.md`](frontend.md) and
 [`cib7.md`](cib7.md).
@@ -315,6 +317,7 @@ so it reaches the compose Patchbay through that loopback binding.
 | Graylog GELF inputs (`12201` UDP) | shippers are sibling containers | docker networks only (one `gelf-<shipper>` network each, see [Networks](#networks)), no host port |
 | Backend `/api/internal/**` | engine-only endpoints, called by the engine with `X-Internal-Token` | the `app` network, token checked in constant time; nginx and Traefik answer 404 |
 | Patchbay console and admin API | HTTP Basic, no lockout; the Test button calls any host Patchbay reaches | published on `127.0.0.1:8090` only (`PATCHBAY_HTTP_PORT`) — `ssh -N -L 8090:127.0.0.1:8090 <user>@<host>` |
+| Person registry API (PostgREST) | every person's personal code, names and contacts | Patchbay over `persons`; administrators on `127.0.0.1:9910` only (`PERSON_REGISTRY_PORT`): `ssh -N -L 9910:127.0.0.1:9910 <user>@<host>`, with a one-hour token from `deploy/person-registry-token.sh`; no request without a token |
 | Patchbay integration API, Gotenberg, pdf-renderer, Mailpit API | integration plumbing | only from the services that call each (Patchbay: the engine and the backend), see [Networks](#networks) |
 | Mailpit web UI | unauthenticated inbox | opt-in `dev` compose profile |
 | Mailpit at `/mailpit` (deploy bundle, `tls` profile) | shared demo inbox: any logged-in user reads every mail | `mailpit-auth` (oauth2-proxy, Keycloak client `openregistry-mailpit`); `DELETE` and the send API unrouted; a demo exemption in `docs/security.md` |
@@ -421,6 +424,21 @@ so it reaches the compose Patchbay through that loopback binding.
   kit. Its health check is the readiness endpoint, which the engine waits
   for. Logs to stdout with json-file rotation:
   `docker compose logs -f patchbay`.
+- **person-registry-migrate**: one-shot, built from `person-registry/Dockerfile`
+  (the pinned Flyway image plus `person-registry/db/migration`; CI publishes it
+  as `openregistry-person-registry`). Applies the person registry's data model
+  to `openregistry_persons` as its owner `persons` after `postgres-setup`, then
+  exits.
+- **person-registry**: the official PostgREST image, pinned by version and
+  digest, read-only root, uid 1000. Serves only the functions of the `api`
+  schema (`PGRST_DB_SCHEMAS=api`), logging in as `persons_authenticator` and
+  switching to `persons_api`, the role every token must name; there is no
+  anonymous role, so a request without a valid token gets 401. `GET /` with a
+  token returns its Swagger 2.0 description. Called by Patchbay over `persons`;
+  port 3000 is published on `127.0.0.1:${PERSON_REGISTRY_PORT:-9910}` only.
+  Starts after `person-registry-migrate`. Logs to stdout with json-file
+  rotation. The model, the API and the tests are described in
+  [`person-registry/README.md`](../person-registry/README.md).
 - **mcp** — built from `mcp/Dockerfile` with the repository root as
   context: it copies `docs/business/services` (the specs and MCP manifests),
   `cib7/src/main/resources/processes` (the form schemas) and the engine's
@@ -464,6 +482,8 @@ networks have explicit names (`openregistry-<name>`), so
 | `app` | cib7, backend, mcp, keycloak, keycloak-config | backend → cib7, mcp → cib7 / backend, all three → `keycloak:8080` (JWKS, tokens, admin API); keycloak-config → Keycloak's admin API |
 | `db` (internal) | postgres, cib7, backend, postgres-setup | the engine's and the backend's databases; postgres-setup creating missing ones |
 | `idp-db` (internal) | postgres, keycloak | Keycloak's database; no route off the host |
+| `persons-db` (internal) | postgres, person-registry, person-registry-migrate | the person registry's database; no route off the host, and nothing on `db` reaches PostgREST |
+| `persons` | patchbay, person-registry | Patchbay's person integrations calling PostgREST; not internal, because Docker publishes no port of a container whose networks are all internal |
 | `idp-mail` (internal) | keycloak, mailpit | Keycloak's account mail (password reset) to Mailpit's SMTP while no relay is set; no route off the host |
 | `storage` | backend, rustfs | the backend's S3 client |
 | `integration` | cib7, patchbay | the engine calling Patchbay integrations |
@@ -525,19 +545,22 @@ URL), `KEYCLOAK_URL` (engine + backend, internal URL), and
 
 ## Data persistence
 
-- **One Postgres container, three databases.** `postgres` (17, alpine) holds
-  `cib7` for the engine, `backend` for the business service and `keycloak`
-  for Keycloak (every account, its credentials and groups, and the realm's
-  configuration), each owned by its own login role that cannot connect to
-  the others' databases. `postgres/init/01-databases.sh` creates any missing
+- **One Postgres container, four databases.** `postgres` (17, alpine) holds
+  `openregistry_cib7` for the engine, `openregistry_backend` for the business
+  service, `openregistry_keycloak` for Keycloak (every account, its credentials
+  and groups, and the realm's configuration) and `openregistry_persons` for the
+  person registry, each owned by its own login role that cannot connect to
+  the others' databases. The persons database has two more roles:
+  `persons_authenticator`, PostgREST's login, which can do nothing but switch
+  to `persons_api`, which may only execute the `api` functions. `postgres/init/01-databases.sh` creates any missing
   role and database: on the first start of an empty `postgres-data` volume,
   and again on every `up` through `postgres-setup`. It never alters an
   existing role, so a changed password needs `ALTER ROLE`. The passwords
   come from `.env` (`ENGINE_DB_PASSWORD`, `BACKEND_DB_PASSWORD`,
-  `KEYCLOAK_DB_PASSWORD`, `POSTGRES_PASSWORD`). The container sits only on
-  the internal `db` network, shared with `cib7`, `backend` and
-  `postgres-setup`, and on the internal `idp-db` network, shared with
-  `keycloak`.
+  `KEYCLOAK_DB_PASSWORD`, `PERSONS_DB_PASSWORD`, `PERSONS_AUTHENTICATOR_PASSWORD`,
+  `POSTGRES_PASSWORD`). The container sits only on internal networks: `db`,
+  shared with `cib7`, `backend` and `postgres-setup`; `idp-db`, shared with
+  `keycloak`; and `persons-db`, shared with the person registry.
 - **Spring profile `postgres`** (set by docker-compose next to `graylog`)
   switches each service from Boot's in-memory H2 to its database. Without it,
   as in tests and `mvn spring-boot:run`, both modules run in-memory H2 through

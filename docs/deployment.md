@@ -159,11 +159,13 @@ Minimum fields: `PUBLIC_KEYCLOAK_URL`, `PUBLIC_FRONTEND_URL`,
 `KEYCLOAK_BUSINESS_CLIENT_SECRET`, `RUSTFS_ACCESS_KEY`,
 `RUSTFS_SECRET_KEY`, `INTERNAL_TASK_TOKEN`, `PATCHBAY_API_KEY`,
 `PATCHBAY_ADMIN_PASSWORD`, `LINK_SIGNING_SECRET`,
-`PAYMENT_PROVIDER_SECRET`. The overlay has no
+`PAYMENT_PROVIDER_SECRET`, `PERSON_REGISTRY_JWT_SECRET` (at least 32
+characters) and `PERSON_REGISTRY_TOKEN`, which is not random but minted from
+that secret with `deploy/person-registry-token.sh --no-expiry`. The overlay has no
 defaults for the secrets, so an unset one reaches the service as an empty
 string; generate each with `openssl rand -hex 32`. The database passwords
 (`POSTGRES_PASSWORD`, `ENGINE_DB_PASSWORD`, `BACKEND_DB_PASSWORD`,
-`KEYCLOAK_DB_PASSWORD`) come from the base file, whose defaults are the
+`KEYCLOAK_DB_PASSWORD`, `PERSONS_DB_PASSWORD`, `PERSONS_AUTHENTICATOR_PASSWORD`) come from the base file, whose defaults are the
 published `-change-me` values, so set them too. Each role's password is set
 only when the role is created; changing one later needs `ALTER ROLE` in
 Postgres as well as the new value in `.env`. The overlay sets
@@ -247,7 +249,7 @@ make a Traefik compromise a root compromise of the host.
 
 First boot takes a few minutes: Maven downloads engine deps, Vite
 builds the SPA (with your Keycloak URL baked in), `postgres-setup` creates
-the three databases, Keycloak creates the realm and the seeded users in the
+the four databases, Keycloak creates the realm and the seeded users in the
 empty `keycloak` database, `keycloak-config` applies the realm file, and the
 engine, the backend and MCP start once that has succeeded.
 
@@ -320,18 +322,21 @@ refused, so users and MCP clients sign in again. Accounts are not affected.
 
 ## Day-2 operations
 
-**Back up and restore the databases.** All three live in the `postgres`
-container: `cib7` (cases), `backend` (document metadata, payments, case
-cards) and `keycloak` (every account, its password hash and groups). Back
+**Back up and restore the databases.** All four live in the `postgres`
+container: `openregistry_cib7` (cases), `openregistry_backend` (document
+metadata, payments, case cards), `openregistry_keycloak` (every account, its
+password hash and groups) and `openregistry_persons` (the person registry). Back
 them up together, so document rows never point at process instances the
 engine no longer has and cases never name an account that is gone. The
 `keycloak` dump holds every password hash, so keep it readable by you only.
-The deploy kit's `deploy.sh` takes these three dumps before every deploy
-([`deploy/README.md`](../deploy/README.md)); from source, take them by hand:
+The `openregistry_persons` dump holds the person registry's personal data, so
+treat it the same way. The deploy kit's `deploy.sh` takes these four dumps
+before every deploy ([`deploy/README.md`](../deploy/README.md)); from source,
+take them by hand:
 
 ```bash
 (umask 077
- for db in cib7 backend keycloak; do
+ for db in openregistry_cib7 openregistry_backend openregistry_keycloak openregistry_persons; do
    docker exec openregistry-postgres pg_dump -U postgres -Fc "$db" > "$db.dump"
  done)
 ```
@@ -520,6 +525,23 @@ request fails, `GRAYLOG_HTTP_EXTERNAL_URI` does not match the URL in your
 address bar. Full detail, including the field contract and troubleshooting,
 is in [`logging.md`](logging.md).
 
+**Person registry.** The person registry's API (PostgREST,
+[`person-registry/README.md`](../person-registry/README.md)) is published on
+the host's loopback only (`127.0.0.1:${PERSON_REGISTRY_PORT:-9910}`) and has
+no route through Traefik. It answers only requests with a token naming
+`persons_api`; mint a one-hour one on the host and call it over a tunnel:
+
+```bash
+ssh -N -L 9910:127.0.0.1:9910 <user>@<host>
+token=$(deploy/person-registry-token.sh)     # on the host
+# GET / with the token returns the API's Swagger; POST /rpc/find_person finds a person
+```
+
+Rotating the signing secret: set a new `PERSON_REGISTRY_JWT_SECRET`, mint
+`PERSON_REGISTRY_TOKEN` from it with `--no-expiry`, put both in `.env` and run
+`docker compose up -d`, which recreates PostgREST and Patchbay with the pair.
+Every older token, the administrators' included, stops working.
+
 **Patchbay console.** Patchbay's console and admin API are published on the host's loopback only
 (`127.0.0.1:${PATCHBAY_HTTP_PORT:-8090}`) and never through Traefik. Reach
 them over an SSH tunnel and log in with `PATCHBAY_ADMIN_USER` /
@@ -627,7 +649,7 @@ you have to make before exposing the stack to real users.
 
 | Gap | What's actually there | What production needs |
 |---|---|---|
-| **Databases** | One Postgres 17 container on a named volume holds the engine's, the backend's and Keycloak's databases, with no replication and no TLS between the services and the database (it is reachable only on the internal `db` and `idp-db` networks). Backups are `pg_dump` files on the same host: taken by `deploy.sh` before every kit deploy, by hand from source (Day-2 operations). | A managed Postgres or a replicated pair with scheduled, tested, off-host backups; TLS to the database once it leaves the host. |
+| **Databases** | One Postgres 17 container on a named volume holds the engine's, the backend's, Keycloak's and the person registry's databases, with no replication and no TLS between the services and the database (it is reachable only on the internal `db`, `idp-db` and `persons-db` networks). Backups are `pg_dump` files on the same host: taken by `deploy.sh` before every kit deploy, by hand from source (Day-2 operations). | A managed Postgres or a replicated pair with scheduled, tested, off-host backups; TLS to the database once it leaves the host. |
 | **Keycloak mode and registration** | `start-dev` on Postgres: accounts persist, but there is no build step, hostname checks are relaxed and Keycloak serves plain HTTP. Anyone can register, with no email verification. Password-reset mail goes through the `KEYCLOAK_SMTP_*` relay (a personal Gmail account on the VM). | `start --optimized` with HTTPS and strict hostname settings; email verification or another check on registration; a transactional mail provider on the organisation's own domain. |
 | **Mailpit as mail backend** | The BPMN's email service tasks POST to Mailpit's `/api/v1/send` JSON endpoint — a Mailpit-specific wire format, not standard SMTP. | Either keep Mailpit and forward its SMTP relay to a real mail server (cleanest), or rewrite the connector calls in `cib7/src/main/resources/processes/*/*.bpmn` + `templates/*.ftl` to talk to your mail provider's API. |
 | **Webapps client secrets in YAML defaults** | `application.yaml` has `${KEYCLOAK_*_CLIENT_SECRET:openregistry-*-secret}` defaults that match the dev realm export. Forgetting to set the env var falls back to the dev secret silently. | Remove the defaults, fail-fast on missing env vars, manage secrets via Docker secrets or your platform's secret store. |

@@ -138,7 +138,7 @@ docker compose up -d        # recreates only the affected containers
 | `FRONTEND_HTTP_PORT` | `3000` | Host port (or `ip:port` binding) for the plain-HTTP front door. |
 | `MOBILE_HTTP_PORT` | `3001` | Same, for the mobile app's direct door (it is also served at `/mobile` through the front door and Traefik). |
 | `KEYCLOAK_ADMIN` / `KEYCLOAK_ADMIN_PASSWORD` | `admin` / `admin` | Keycloak's master admin. Created only when Keycloak's database has none, so a later change here changes nothing in Keycloak; `keycloak-config` and `deploy.sh` log in with these values, so change the password in Keycloak and here together. |
-| `POSTGRES_PASSWORD`, `ENGINE_DB_PASSWORD`, `BACKEND_DB_PASSWORD`, `KEYCLOAK_DB_PASSWORD` | dev values | The Postgres superuser and the `cib7`, `backend` and `keycloak` login roles. Each role's password is set only when the role is created; a later change also needs `ALTER ROLE` in Postgres. |
+| `POSTGRES_PASSWORD`, `ENGINE_DB_PASSWORD`, `BACKEND_DB_PASSWORD`, `KEYCLOAK_DB_PASSWORD`, `PERSONS_DB_PASSWORD`, `PERSONS_AUTHENTICATOR_PASSWORD` | dev values | The Postgres superuser and the `cib7`, `backend`, `keycloak`, `persons` and `persons_authenticator` (PostgREST's) login roles. Each role's password is set only when the role is created; a later change also needs `ALTER ROLE` in Postgres. |
 | `KEYCLOAK_BACKEND_CLIENT_SECRET` | dev value | OAuth client secret. Written into the realm on every `up` by `keycloak-config`, so this file is its only home. |
 | `KEYCLOAK_WEBAPPS_CLIENT_SECRET` | dev value | Same, for the Cockpit/Tasklist SSO client. |
 | `KEYCLOAK_BUSINESS_CLIENT_SECRET` | dev value | Same, for the backend's service account. |
@@ -152,6 +152,9 @@ docker compose up -d        # recreates only the affected containers
 | `PATCHBAY_ADMIN_USER` / `PATCHBAY_ADMIN_PASSWORD` | `admin` / dev value | Patchbay console and admin API login (HTTP Basic, no lockout). `deploy.sh` wants at least 20 characters on a public host. |
 | `PATCHBAY_CALL_LOG` | `off` | `on` keeps the last payloads per integration in memory for the console's Calls view: names, addresses, capability links, whole PDFs. Only while debugging. |
 | `PATCHBAY_HTTP_PORT` | `127.0.0.1:8090` | The console's `ip:port` binding. Keep it on loopback (see [Patchbay console](#patchbay-console)). |
+| `PERSON_REGISTRY_JWT_SECRET` | dev value | Signs every token the person registry (PostgREST) accepts; at least 32 characters. Rotating it invalidates every token. |
+| `PERSON_REGISTRY_TOKEN` | dev token | The token Patchbay sends to the person registry: `./person-registry-token.sh --no-expiry`, minted from `PERSON_REGISTRY_JWT_SECRET`, so mint it again after rotating that. |
+| `PERSON_REGISTRY_PORT` | `127.0.0.1:9910` | The person registry API's `ip:port` binding, for administrators over an SSH tunnel with a one-hour token from `./person-registry-token.sh`. Keep it on loopback. |
 | `GRAYLOG_PASSWORD_SECRET` | dev value | Encrypts secrets Graylog stores in MongoDB. At least 16 characters; must NOT change once there is data. |
 | `GRAYLOG_ROOT_PASSWORD` | `admin` | Graylog web UI password for `admin`, in plaintext. Used by the `graylog-init` sidecar, which calls the REST API. |
 | `GRAYLOG_ROOT_PASSWORD_SHA2` | sha256 of `admin` | The same password as a SHA-256 hash, which is the only form Graylog itself takes. |
@@ -457,7 +460,7 @@ neither replaces the other.
 
 `deploy.sh` runs the whole upgrade on the host in one command: refreshes
 the bundle from git (when it is a clone), counts the realm's accounts,
-dumps the three databases and backs up the document volume, pulls images,
+dumps the four databases and backs up the document volume, pulls images,
 restarts what changed, smoke-tests the public endpoints and fails if the
 realm lost accounts:
 
@@ -563,7 +566,7 @@ appear.
 `deploy.sh` backs up the databases and the documents before every deploy:
 `pg-<db>-<stamp>.dump` for each database and `rustfs-backup-<stamp>.tgz`,
 in this folder. They accumulate; prune them, and keep the
-`pg-openregistry_keycloak-*.dump` files private, since they hold every password hash.
+`pg-openregistry_keycloak-*.dump` and `pg-openregistry_persons-*.dump` files private, since they hold every password hash and every person's personal code and contacts.
 Restoring is in *Back up and restore the databases* in
 `docs/deployment.md`. `docker compose down -v` deletes everything.
 

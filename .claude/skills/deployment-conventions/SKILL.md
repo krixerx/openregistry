@@ -37,6 +37,7 @@ to skip. **INFO** is advice. `/review` uses these levels.
 | D14 | WARNING | A workflow forwards every secret it needs and fails when one is missing | [D14](#d14) |
 | D15 | BLOCKER P2 | A test or build that starts reading a path outside its module adds that path to its leg in `.github/ci/paths.json` in the same change | `docs/ci-cd.md`, "CI path filters" |
 | D16 | BLOCKER P2 | A realm client whose token calls the Admin REST API has the `kc-admin-api` client scope | [D16](#d16) |
+| D17 | BLOCKER P2 | A container that publishes a port has at least one network that is not `internal`; its database sits on a network of its own | [D17](#d17) |
 
 ## Details
 
@@ -147,6 +148,17 @@ placeholder in the realm file — the client secrets, the clients'
 `${PUBLIC_FRONTEND_URL}` redirect URIs and the realm's `${PUBLIC_KEYCLOAK_URL}`
 `frontendUrl` alike.
 
+**A Keycloak message key in the realm file is written `$${key}`.** The user
+profile's display names (`${username}`, `${cib7PersonalCode}`) look like
+placeholders: `keycloak-config` fails the run with `Cannot resolve variable
+'username'`. Written `$${username}`, the sync stores `${username}`; Keycloak's
+own import keeps `$${username}` literally, so on a fresh realm the labels are
+wrong only until `keycloak-config` has run, seconds later on the same `up`
+(measured on 26.8). `RealmFilesTest` skips `$${...}` when it checks that
+every placeholder is passed. The user profile itself goes in the realm file as
+the `declarative-user-profile` component: Keycloak's import refuses the
+`userProfile` key that keycloak-config-cli also understands.
+
 ### D9
 
 **BLOCKER P2.** `frontendUrl` and `KC_HOSTNAME` are placeholders; a realm or `.env` change takes effect on the next `up`, not on `restart`.
@@ -198,3 +210,14 @@ built-in `kc-admin-api` client scope adds. `openregistry-backend` mints the toke
 identity plugin and for `mcp`'s admin lookups, so it lists the scope in `defaultClientScopes`. Without it the
 token endpoint still answers, every admin call returns 401, and the engine fails at startup with
 `IdentityProviderException: Unable to query users`. The tests mock Keycloak and do not show it.
+
+### D17
+
+**BLOCKER P2.** A container that publishes a port is on at least one network that is not `internal`.
+
+Docker publishes no port of a container whose networks are all `internal`: the container starts, the
+`ports:` entry shows in `docker compose config`, and the host port refuses every connection. The person
+registry's PostgREST needs its admin port on loopback, so its Patchbay network `persons` is not internal,
+while its database network `persons-db` is. Give a new service's database its own internal network, as
+`idp-db` and `persons-db` do, rather than joining `db`: a service on `db` could otherwise reach every
+other service there.

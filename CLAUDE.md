@@ -6,7 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 OpenRegistry (POC): a CIB seven 3.0 process engine that runs
 BPMN e-government services, a React SPA that renders each human task, a business
-backend, an integration service (Patchbay), a Flutter applicant app and an MCP sidecar. Auth is
+backend, an integration service (Patchbay), a person registry (PostgREST), a Flutter applicant app
+and an MCP sidecar. Auth is
 Keycloak OIDC throughout; the same deployment is also driveable over MCP.
 
 One repository, no packs: every service (`vehicleRegistration` and
@@ -105,7 +106,8 @@ browser ──OIDC PKCE──▶ Keycloak (:8180, realm openregistry)
 
 cib7 engine ─┬─ X-API-Key ──▶ patchbay/ (Patchbay: mail-send, pdf-render)
              │                  ├─▶ mailpit  (notification emails)
-             │                  └─▶ pdf-renderer/ ──▶ gotenberg (HTML → PDF)
+             │                  ├─▶ pdf-renderer/ ──▶ gotenberg (HTML → PDF)
+             │                  └─▶ person-registry/ (PostgREST, /rpc/<function>, persons_api token)
              └─ X-Internal-Token on /api/internal/ ──▶ backend (registry, documents)
 
 cib7 · backend · mcp · pdf-renderer ──GELF 12201──▶ graylog (+ opensearch, mongodb)
@@ -158,8 +160,8 @@ The SPA always calls same-origin paths (`/engine-rest/...`, `/api/...`), so ther
 is no CORS config on either Java service. The only cross-origin browser call is
 document upload/download straight to RustFS with presigned URLs.
 
-Both Java modules and Keycloak keep their state in **Postgres** (one `postgres`
-container, a login role each (`cib7`, `backend`, `keycloak`) owning a database
+Both Java modules, Keycloak and the person registry keep their state in **Postgres** (one `postgres`
+container, a login role each (`cib7`, `backend`, `keycloak`, `persons`) owning a database
 with the `openregistry_` prefix (`openregistry_cib7` and so on),
 created if missing by `postgres/init/01-databases.sh` on a fresh volume and by
 the `postgres-setup` one-shot on every `up`; volume `postgres-data`). Flyway
@@ -167,7 +169,10 @@ owns the two Java schemas, Keycloak its own: the engine's `ACT_*` tables
 through `V1__Baseline`, which runs the CIB seven jar's own create
 scripts, and the backend's through `db/migration/V*__*.sql`, with Hibernate
 only validating. Tests and `mvn spring-boot:run` use in-memory H2 through the
-same migrations. `docker compose down -v` wipes the data.
+same migrations. The person registry is SQL only: its model and API functions are
+`person-registry/db/migration`, applied by a Flyway one-shot and served by PostgREST on
+loopback `:9910` for administrators (token from `deploy/person-registry-token.sh`); its checks
+are `sh person-registry/test/run-tests.sh`. `docker compose down -v` wipes the data.
 
 ## Images and deployment
 

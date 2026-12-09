@@ -165,7 +165,16 @@ services:
       # in memory (names, addresses, capability links, whole PDFs), readable
       # by anyone with the console password.
       MAPPER_CALL_LOG: ${PATCHBAY_CALL_LOG:-off}
+      # A persons_api token signed with PERSON_REGISTRY_JWT_SECRET
+      # (deploy/person-registry-token.sh --no-expiry).
+      MAPPER_HEADER_PERSON_REGISTRY_AUTHORIZATION: Bearer ${PERSON_REGISTRY_TOKEN:?set PERSON_REGISTRY_TOKEN in .env}
     restart: unless-stopped
+
+  person-registry:
+    # No route in any phase: Patchbay calls it, administrators use the base
+    # file's loopback binding over an SSH tunnel.
+    environment:
+      PGRST_JWT_SECRET: ${PERSON_REGISTRY_JWT_SECRET:?set PERSON_REGISTRY_JWT_SECRET in .env}
 
   gotenberg:
     restart: unless-stopped

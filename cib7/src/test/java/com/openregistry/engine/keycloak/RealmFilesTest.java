@@ -51,7 +51,9 @@ class RealmFilesTest {
           "lastName",
           "email",
           "credentials",
-          "groups");
+          "groups",
+          "attributes");
+  private static final Pattern PERSONAL_CODE = Pattern.compile("^[A-Z0-9]{11}$");
   private static final Pattern USERNAME = Pattern.compile("^[a-z0-9][a-z0-9._-]{0,62}$");
   private static final String SERVICE_ACCOUNT = "service-account-";
   private static final List<Path> COMPOSE_FILES =
@@ -59,7 +61,7 @@ class RealmFilesTest {
   private static final Path PROD_OVERLAY = Path.of("../docker-compose.prod.yml");
   // Compose's own merge tags in an overlay; a safe YAML parser rejects unknown tags.
   private static final Pattern COMPOSE_MERGE_TAG = Pattern.compile(" !(override|reset)\\b");
-  private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([^}]*)}");
+  private static final Pattern PLACEHOLDER = Pattern.compile("(?<!\\$)\\$\\{([^}]*)}");
   private static final Pattern SMTP_PLACEHOLDER = Pattern.compile("\\$\\{KEYCLOAK_SMTP_[A-Z_]+}");
   static final Pattern KEYCLOAK_IMAGE =
       Pattern.compile("quay\\.io/keycloak/keycloak:(\\d+)\\.\\d+\\.\\d+(-\\d+)?");
@@ -113,6 +115,17 @@ class RealmFilesTest {
       for (JsonNode credential : user.path("credentials")) {
         assertEquals("password", credential.path("type").asText(), name + ": credential type");
       }
+      user.path("attributes")
+          .properties()
+          .forEach(
+              attribute -> {
+                assertEquals(
+                    "personalCode", attribute.getKey(), name + ": only a personal code is seeded");
+                assertEquals(1, attribute.getValue().size(), name + ": one personal code");
+                assertTrue(
+                    PERSONAL_CODE.matcher(attribute.getValue().get(0).asText()).matches(),
+                    name + ": personal code " + attribute.getValue());
+              });
     }
   }
 

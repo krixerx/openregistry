@@ -7,12 +7,20 @@ import { describe, test } from 'node:test';
 import { composeSources, drift, loadConfig, select } from './select.mjs';
 
 const config = loadConfig();
-const NONE = { theme_sync: false, java: [], frontend: false, mcp: false, persistence: [] };
+const NONE = {
+  theme_sync: false,
+  java: [],
+  frontend: false,
+  mcp: false,
+  person_registry: false,
+  persistence: [],
+};
 const ALL = {
   theme_sync: true,
   java: ['cib7', 'backend'],
   frontend: true,
   mcp: true,
+  person_registry: true,
   persistence: ['docker-compose.yml', 'deploy/docker-compose.yml'],
 };
 
@@ -119,6 +127,21 @@ describe('selection', () => {
     assert.deepEqual(pr('e2e/persistence/check.sh').outputs, {
       ...NONE,
       persistence: ['docker-compose.yml', 'deploy/docker-compose.yml'],
+    });
+  });
+
+  test('a person registry migration runs the person registry checks only', () => {
+    assert.deepEqual(pr('person-registry/db/migration/V1__baseline.sql').outputs, {
+      ...NONE,
+      person_registry: true,
+    });
+  });
+
+  test('the database init script runs the person registry checks and the root persistence leg', () => {
+    assert.deepEqual(pr('postgres/init/01-databases.sh').outputs, {
+      ...NONE,
+      person_registry: true,
+      persistence: ['docker-compose.yml'],
     });
   });
 

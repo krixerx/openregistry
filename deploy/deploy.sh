@@ -38,8 +38,9 @@
 #      ssh itself, from the commit being deployed, so there is nothing to pull.
 #   2. Counts the realm's accounts in the running Keycloak (bootstrap admin
 #      from .env; a failed login stops the deploy here), then backs up the
-#      persistent data into this directory: pg_dump -Fc of the openregistry_cib7, openregistry_backend
-#      and openregistry_keycloak databases (cases, documents' metadata, every account) and
+#      persistent data into this directory: pg_dump -Fc of the openregistry_cib7, openregistry_backend,
+#      openregistry_keycloak and openregistry_persons databases (cases, documents' metadata, every
+#      account, the person registry) and
 #      a tar of the rustfs volume (the documents). Skip the backup with
 #      --no-backup; the count always runs.
 #   3. docker compose pull + up -d (asks first unless --yes). Containers whose
@@ -270,14 +271,15 @@ host_checks() {
   esac
   # Read the candidates out of the compose file the host will run, so a new
   # secret is covered without anyone remembering to list it here: every
-  # ${VAR:-default} whose default says change-me, plus every *_SECRET.
+  # ${VAR:-default} whose default says change-me, plus every *_SECRET and
+  # *_TOKEN (a token signed with a dev-default secret has no change-me in it).
   local m var def seen=" " value unset="" defaulted=""
   while IFS= read -r m; do
     var=${m#\$\{}; var=${var%%:-*}
     def=${m#*:-}; def=${def%\}}
     case "$def" in
       *change-me*) ;;
-      *) case "$var" in *_SECRET) ;; *) continue ;; esac ;;
+      *) case "$var" in *_SECRET|*_TOKEN) ;; *) continue ;; esac ;;
     esac
     case "$seen" in *" $var "*) continue ;; esac
     seen="$seen$var "
@@ -513,13 +515,14 @@ kc_dump=""
 if [ "$DO_BACKUP" = 1 ]; then
   stamp=$(date +%Y%m%d-%H%M%S)
   if [ -n "$(docker compose "${PROFILES[@]}" ps -q postgres 2>/dev/null || true)" ]; then
-    for db in openregistry_cib7 openregistry_backend openregistry_keycloak; do
+    for db in openregistry_cib7 openregistry_backend openregistry_keycloak openregistry_persons; do
       if [ "$(docker compose "${PROFILES[@]}" exec -T postgres psql -U postgres -d postgres -tAc \
             "SELECT 1 FROM pg_database WHERE datname = '$db'")" != 1 ]; then
         echo "no $db database yet: nothing to dump"; continue
       fi
       say "dumping database $db -> pg-$db-$stamp.dump"
-      # The keycloak dump holds every password hash: readable by this user only.
+      # The keycloak dump holds every password hash and the persons dump personal
+      # data: readable by this user only.
       (umask 077 && docker compose "${PROFILES[@]}" exec -T postgres pg_dump -U postgres -Fc "$db" > "pg-$db-$stamp.dump.part")
       mv "pg-$db-$stamp.dump.part" "pg-$db-$stamp.dump"
       if [ "$db" = openregistry_keycloak ]; then kc_dump="$PWD/pg-$db-$stamp.dump"; fi

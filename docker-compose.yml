@@ -73,11 +73,16 @@ services:
     # systems. No network with Keycloak, Postgres, RustFS or Graylog: the
     # console's Test button and an integration can call any host Patchbay
     # reaches (docs/security.md rule 9).
-    networks: [integration, mail, pdf]
+    # persons: the person registry (PostgREST).
+    networks: [integration, mail, pdf, persons]
     environment:
       # Connection base URLs; the ids follow the contract names in the packages.
       MAPPER_URL_MAILPIT: http://mailpit:8025
       MAPPER_URL_PDF_RENDERER: http://pdf-renderer:8088
+      MAPPER_URL_PERSON_REGISTRY: http://person-registry:3000
+      # A persons_api token signed with PERSON_REGISTRY_JWT_SECRET
+      # (deploy/person-registry-token.sh --no-expiry); the default matches the dev secret.
+      MAPPER_HEADER_PERSON_REGISTRY_AUTHORIZATION: Bearer ${PERSON_REGISTRY_TOKEN:-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoicGVyc29uc19hcGkifQ.9CccnO0cYJ-oJve2H8owBdNo_soNtG3rWdJAApnq4xs}
       # The key the engine sends as X-API-Key; must equal its PATCHBAY_API_KEY.
       INBOUND_API_KEY: ${PATCHBAY_API_KEY:-patchbay-api-key-change-me}
       # Console and admin API login (HTTP Basic).
@@ -490,20 +495,23 @@ services:
     restart: "no"
 
   postgres:
-    # Persistent database for the engine (database cib7), the backend
-    # (database backend) and Keycloak (database keycloak), one login role
-    # each (postgres/init/01-databases.sh, run on the first start of an empty
-    # volume and by postgres-setup on every up). Flyway owns the engine's and
-    # the backend's tables, Keycloak its own. Reachable only on the internal
-    # `db` and `idp-db` networks: nothing off the host can open a connection.
+    # Persistent databases for the engine, the backend, Keycloak and the
+    # person registry (openregistry_cib7, _backend, _keycloak, _persons), one
+    # login role each (postgres/init/01-databases.sh, run on the first start
+    # of an empty volume and by postgres-setup on every up). Flyway owns the
+    # engine's, the backend's and the person registry's tables, Keycloak its
+    # own. Reachable only on the internal `db`, `idp-db` and `persons-db`
+    # networks: nothing off the host can open a connection.
     image: postgres:17.11-alpine3.24
     container_name: openregistry-postgres
-    networks: [db, idp-db]
+    networks: [db, idp-db, persons-db]
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres-change-me}
       ENGINE_DB_PASSWORD: ${ENGINE_DB_PASSWORD:-cib7-db-change-me}
       BACKEND_DB_PASSWORD: ${BACKEND_DB_PASSWORD:-backend-db-change-me}
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak-db-change-me}
+      PERSONS_DB_PASSWORD: ${PERSONS_DB_PASSWORD:-persons-db-change-me}
+      PERSONS_AUTHENTICATOR_PASSWORD: ${PERSONS_AUTHENTICATOR_PASSWORD:-persons-authenticator-change-me}
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
@@ -533,12 +541,60 @@ services:
       ENGINE_DB_PASSWORD: ${ENGINE_DB_PASSWORD:-cib7-db-change-me}
       BACKEND_DB_PASSWORD: ${BACKEND_DB_PASSWORD:-backend-db-change-me}
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak-db-change-me}
+      PERSONS_DB_PASSWORD: ${PERSONS_DB_PASSWORD:-persons-db-change-me}
+      PERSONS_AUTHENTICATOR_PASSWORD: ${PERSONS_AUTHENTICATOR_PASSWORD:-persons-authenticator-change-me}
     volumes:
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
     depends_on:
       postgres:
         condition: service_healthy
     restart: "no"
+
+  person-registry-migrate:
+    # One-shot: applies the person registry's data model (person-registry/db/migration)
+    # to openregistry_persons as its owner, then exits. PostgREST starts after it.
+    build:
+      context: ./person-registry
+    container_name: openregistry-person-registry-migrate
+    networks: [persons-db]
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/openregistry_persons
+      FLYWAY_USER: persons
+      FLYWAY_PASSWORD: ${PERSONS_DB_PASSWORD:-persons-db-change-me}
+    depends_on:
+      postgres-setup:
+        condition: service_completed_successfully
+    restart: "no"
+
+  person-registry:
+    # The person registry's API: PostgREST serving the functions of the `api` schema
+    # (person-registry/README.md). No ingress route and no anonymous role: only
+    # Patchbay's person integration calls it, with a persons_api token. Administrators
+    # reach it through an SSH tunnel to the loopback port, with a token from
+    # deploy/person-registry-token.sh; GET / with one returns its Swagger.
+    image: postgrest/postgrest:v16.7@sha256:0afce71736e4864fddcfe3c77b8cea5861e62252dba3639dc449ebfea6c643b4
+    container_name: openregistry-person-registry
+    # persons: called by Patchbay. persons-db: its database. Nothing else.
+    networks: [persons, persons-db]
+    read_only: true
+    environment:
+      PGRST_DB_URI: postgres://persons_authenticator@postgres:5432/openregistry_persons
+      # libpq reads the password from here, so it needs no URL escaping in the URI.
+      PGPASSWORD: ${PERSONS_AUTHENTICATOR_PASSWORD:-persons-authenticator-change-me}
+      PGRST_DB_SCHEMAS: api
+      PGRST_JWT_SECRET: ${PERSON_REGISTRY_JWT_SECRET:-person-registry-jwt-secret-change-me-0123456789}
+      PGRST_SERVER_PORT: "3000"
+    ports:
+      - "127.0.0.1:${PERSON_REGISTRY_PORT:-9910}:3000"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    depends_on:
+      person-registry-migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
 
 
   backend:
@@ -984,6 +1040,11 @@ networks:
   idp-db:       # keycloak -> postgres; internal: no route off the host
     name: openregistry-idp-db
     internal: true
+  persons-db:   # person-registry, person-registry-migrate -> postgres; internal: no route off the host
+    name: openregistry-persons-db
+    internal: true
+  persons:      # patchbay -> person-registry; not internal, or the admin port could not be published
+    name: openregistry-persons
   idp-mail:     # keycloak -> mailpit (account mail when no relay is set); internal: no route off the host
     name: openregistry-idp-mail
     internal: true

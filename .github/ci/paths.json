@@ -50,6 +50,10 @@
         "cib7/src/main/resources/schemas/core-v1.json"
       ]
     },
+    "person-registry": {
+      "output": "person_registry",
+      "paths": ["person-registry/", "postgres/init/"]
+    },
     "keycloak-persistence": {
       "output": "persistence",
       "legs": {

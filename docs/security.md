@@ -37,6 +37,15 @@ findings:
   address the account holds), and Keycloak's `start-dev` mode. The realm is persistent (the
   `keycloak` database), so self-registered accounts accumulate until an
   administrator removes them. Brute-force protection is on.
+- An account's personal code (`personalCode` in the realm's user profile,
+  the `personal_code` claim in the access tokens of `openregistry-frontend`
+  and `openregistry-mobile`) is set only by an administrator; the holder can
+  see it but not change it, and registration does not ask for it. So a
+  self-registered account has no code, and its holder is not linked to cases
+  started for them at the desk until an administrator sets one. Only the
+  seeded `bart` has a code (`39001010001`). A real deployment sets it from an
+  eID identity provider instead. Usernames may hold only lower-case letters,
+  digits, `.`, `_` and `-`, so no account can take a `person:<id>` owner id.
 - Ownership of cases and documents is the username (the engine's user id and
   the backend's `preferred_username`), not the token's `sub`. An account an
   administrator deletes frees its username, and whoever registers that
@@ -48,7 +57,7 @@ findings:
   start.
 - Self-signed TLS certificates.
 - Postgres without TLS between the services and the database; it is reachable
-  only on the internal `db` and `idp-db` networks. The database passwords,
+  only on the internal `db`, `idp-db` and `persons-db` networks. The database passwords,
   `KEYCLOAK_DB_PASSWORD` included, have dev defaults like the other secrets
   (the backend's `DefaultSecretsGuard` covers its own; `deploy.sh` refuses
   every `-change-me` default on a public deployment).
@@ -430,6 +439,17 @@ the caller's own grant on the task.
 - Keycloak reaches Postgres only over `idp-db`, which it shares with nothing
   but `postgres`; it is not on `db`, where the engine and the backend reach
   their databases.
+- The person registry's PostgREST reaches Postgres only over `persons-db`,
+  which it shares with nothing but `postgres` and its migration one-shot, and
+  is called only by Patchbay, over `persons`. It serves only the `api`
+  schema's functions, has no anonymous role (a request without a token is a
+  401) and logs in as a role that can do nothing but switch to `persons_api`,
+  which may only execute those functions; the tables are not reachable
+  through it. Every token names `persons_api` and is signed with
+  `PERSON_REGISTRY_JWT_SECRET`: Patchbay's has no expiry
+  (`PERSON_REGISTRY_TOKEN`, rotated by rotating the secret), an
+  administrator's expires after an hour (`deploy/person-registry-token.sh`).
+  Its port is published on `127.0.0.1` only, for an SSH tunnel.
 - Keycloak reaches Mailpit's SMTP only over `idp-mail` (Keycloak and Mailpit,
   internal), not over `mail`, so it shares no network with Patchbay. It meets
   `mailpit-auth` only on `ingress-idp`, which that proxy needs for its OIDC
@@ -511,7 +531,8 @@ the caller's own grant on the task.
   the host's `.env`; revoking it in the Google account stops account mail and
   nothing else.
 - The `openregistry_keycloak` database dumps (`pg-openregistry_keycloak-*.dump`) and a cut-over's
-  `keycloak-devfile-*/` copy hold every account's password hash. `deploy.sh`
+  `keycloak-devfile-*/` copy hold every account's password hash, and the
+  `openregistry_persons` dumps every person's personal code and contacts. `deploy.sh`
   writes them readable by the deploying user only, and they stay on the host.
 - Secrets are compared in constant time and never logged.
 

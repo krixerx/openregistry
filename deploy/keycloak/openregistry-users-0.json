@@ -53,7 +53,12 @@
       ],
       "groups": [
         "/applicant"
-      ]
+      ],
+      "attributes": {
+        "personalCode": [
+          "39001010001"
+        ]
+      }
     }
   ]
 }

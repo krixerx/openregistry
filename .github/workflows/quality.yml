@@ -35,6 +35,7 @@ jobs:
       frontend: ${{ steps.select.outputs.frontend }}
       mcp: ${{ steps.select.outputs.mcp }}
       persistence: ${{ steps.select.outputs.persistence }}
+      person_registry: ${{ steps.select.outputs.person_registry }}
     steps:
       # A pull request diffs its merge commit against the base tip (HEAD^1); a
       # push needs the history back to the last published commit.
@@ -189,11 +190,22 @@ jobs:
             exit 1
           }
 
+  # Migrates a throwaway Postgres with the person-registry image and runs the
+  # registry's SQL checks (person-registry/test/run-tests.sh).
+  person-registry:
+    needs: changes
+    if: needs.changes.outputs.person_registry != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: sh person-registry/test/run-tests.sh
+
   # The one result to read and, once available, to require: green only when
   # changes succeeded and every other job passed or was skipped by selection.
   ci-ok:
     if: always()
-    needs: [changes, keycloak-theme-sync, java, frontend, mcp, keycloak-persistence]
+    needs: [changes, keycloak-theme-sync, java, frontend, mcp, person-registry, keycloak-persistence]
     runs-on: ubuntu-latest
     steps:
       - env:

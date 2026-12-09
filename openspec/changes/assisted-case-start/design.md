@@ -37,7 +37,7 @@ Alternatives: tables in the backend's database behind JPA (rejected: the model w
 
 ### 2. Networks and access
 
-PostgREST is on a new network `persons` with Patchbay only, and on `db` to reach Postgres. The backend reaches Patchbay over another new network, `persons-integration` (decision 3), with `PATCHBAY_URL` and `PATCHBAY_API_KEY` in its environment. It has no ingress route. Its port is published on `127.0.0.1:${PERSON_REGISTRY_PORT:-9910}` for administrators through an SSH tunnel; they use a token minted with the JWT secret by a small script in `deploy/` (`person-registry-token.sh`, `persons_api` role, one-hour expiry). PostgREST logs to stdout, like Patchbay.
+PostgREST is on a new network `persons` with Patchbay only, and reaches Postgres over its own internal network `persons-db` (as Keycloak does over `idp-db`), so nothing on `db` can call it. `persons` cannot be internal, or Docker would not publish the admin port. The backend reaches Patchbay over another new network, `persons-integration` (decision 3), with `PATCHBAY_URL` and `PATCHBAY_API_KEY` in its environment. It has no ingress route. Its port is published on `127.0.0.1:${PERSON_REGISTRY_PORT:-9910}` for administrators through an SSH tunnel; they use a token minted with the JWT secret by a small script in `deploy/` (`person-registry-token.sh`, `persons_api` role, one-hour expiry). PostgREST logs to stdout, like Patchbay.
 
 ### 3. Patchbay person integration, called by the backend
 
@@ -96,7 +96,7 @@ Civil-servant routes `/persons` (search, create, edit contacts with kind, relati
 - [The acting user is asserted by the backend] → PostgREST trusts it because only Patchbay reaches PostgREST and only the backend calls the person integrations. The engine holds the same Patchbay key and could call `person-*` too; `PackIntegrationTest` refuses a BPMN that names a `person-*` slug.
 - [Patchbay keeps request bodies in its console or logs] → Checked in task 2.1; if it does, the persons data reaches Patchbay's call log, which is loopback-only and lost on restart (`/config` is a tmpfs), and `security.md` says so.
 - [The backend and Patchbay now share a network] → See decision 3; Patchbay still holds no internal token.
-- [Adding a candidate group at runtime might not create the group authorization] → Checked first in task 2.4; the fallback creates the per-task group grant through the authorization manager, as `InitiatorAuthorizationListener` already does for users.
+- [Adding a candidate group at runtime might not create the group authorization] → Checked first in task 5.4; the fallback creates the per-task group grant through the authorization manager, as `InitiatorAuthorizationListener` already does for users.
 - [Completing a task assigned to someone else] → The engine checks UPDATE, not the assignee; verified in the same test.
 - [Linking reassigns tasks the operator may be filling in] → The operator's open form stays usable through the candidate group; whoever submits first completes it.
 - [Staged uploads by the operator] → `CaseAccessService` accepts a civil servant's staged upload on an assisted case's applicant task; a negative test covers a self-started case.
@@ -104,7 +104,7 @@ Civil-servant routes `/persons` (search, create, edit contacts with kind, relati
 
 ## Migration Plan
 
-Fresh volumes, as for `backend-case-history` (`docker compose down -v`); `01-databases.sh` also creates the persons database on an existing volume through `postgres-setup`. New secrets: `PERSONS_DB_PASSWORD`, `PERSONS_AUTHENTICATOR_PASSWORD`, `PERSON_REGISTRY_JWT_SECRET`, `PERSON_REGISTRY_TOKEN`, in `deploy/.env.example` and `DefaultSecretsGuard`. The deploy backup adds `openregistry_persons`. Rollback is reverting the commit; the extra database is left unused.
+Fresh volumes, as for `backend-case-history` (`docker compose down -v`); `01-databases.sh` also creates the persons database on an existing volume through `postgres-setup`. New secrets: `PERSONS_DB_PASSWORD`, `PERSONS_AUTHENTICATOR_PASSWORD`, `PERSON_REGISTRY_JWT_SECRET`, `PERSON_REGISTRY_TOKEN`, in `deploy/.env.example`; `deploy.sh` refuses their dev defaults on a public host. The deploy backup adds `openregistry_persons`. Rollback is reverting the commit; the extra database is left unused.
 
 ## Resolved decisions
 
