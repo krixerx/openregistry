@@ -25,3 +25,7 @@ networks:
     name: !reset null
   ingress-idp:
     name: !reset null
+  idp-mail:
+    name: !reset null
+  persons-db:
+    name: !reset null
