@@ -347,7 +347,7 @@ services:
   keycloak:
     # quay.io/keycloak/keycloak:26.x is the version line the cibseven-keycloak
     # plugin 2.1.0 was last tested against (see the plugin README).
-    image: quay.io/keycloak/keycloak:26.8.2-3
+    image: quay.io/keycloak/keycloak:26.8.2-4
     container_name: openregistry-keycloak
     command: ["start-dev", "--import-realm"]
     # cib7, backend and mcp reach it as keycloak:8080 for JWKS, tokens and the
