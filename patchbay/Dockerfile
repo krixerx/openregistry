@@ -6,7 +6,7 @@
 # console Export) and are zipped here, so the import order is the folder
 # names. See README.md and design D7 to D9 of replace-esb-with-patchbay.
 
-FROM alpine:3.24.4 AS packages
+FROM alpine:3.25.0 AS packages
 RUN apk add --no-cache zip
 COPY packages/ /src/
 # zip -X leaves out extra file attributes; -D leaves out directory entries.

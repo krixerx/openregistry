@@ -6,7 +6,7 @@
 # which the pom adds to the jar as branding/. The tests are skipped here.
 
 # --- build stage ---------------------------------------------------------
-FROM maven:3.10.2-eclipse-temurin-25 AS build
+FROM maven:3-eclipse-temurin-27 AS build
 WORKDIR /build/cib7
 COPY frontend/public/branding/ /build/frontend/public/branding/
 COPY cib7/ .

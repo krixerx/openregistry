@@ -6,7 +6,7 @@
 # here.
 
 # --- build stage ---------------------------------------------------------
-FROM maven:3.10.2-eclipse-temurin-25 AS build
+FROM maven:3-eclipse-temurin-27 AS build
 WORKDIR /build/backend
 COPY backend/ .
 RUN mvn -B -DskipTests clean package
