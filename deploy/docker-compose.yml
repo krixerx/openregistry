@@ -835,7 +835,7 @@ services:
   # --------------------------------------------------------------------------
   graylog-mongodb:
     # Graylog's own configuration store (users, streams, inputs, dashboards).
-    image: mongo:7.0.43
+    image: mongo:9.0.8
     container_name: openregistry-graylog-mongodb
     restart: unless-stopped
     networks: [logstore]
