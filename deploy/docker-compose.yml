@@ -870,7 +870,7 @@ services:
       - graylog-opensearch-data:/usr/share/opensearch/data
 
   graylog:
-    image: ${GRAYLOG_IMAGE:-graylog/graylog:7.2.2-2}
+    image: ${GRAYLOG_IMAGE:-graylog/graylog:7.2.3-1}
     container_name: openregistry-graylog
     restart: unless-stopped
     # logstore: its own stores. The rest are one gelf-<shipper> network per
