@@ -140,7 +140,7 @@ services:
     # on every `up`, and ./keycloak/openregistry-users-0.json (the seeded users),
     # which Keycloak imports with the realm only when the database is empty.
     # Recreating this container changes no account.
-    image: quay.io/keycloak/keycloak:26.8.2-3
+    image: quay.io/keycloak/keycloak:26.8.2-4
     container_name: openregistry-keycloak
     restart: unless-stopped
     # app: cib7, backend and mcp fetch JWKS/tokens at keycloak:8080. The `iss`
