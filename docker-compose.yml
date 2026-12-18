@@ -28,7 +28,7 @@ services:
     # host. Hand-testing the inbox:
     #     docker compose --profile dev up -d mailpit-ui
     # or open it inside the network from another container.
-    image: axllent/mailpit:v1.34.1
+    image: axllent/mailpit:v1.35.1
     container_name: openregistry-mailpit
     networks: [mail, idp-mail]
     expose:
@@ -347,7 +347,7 @@ services:
   keycloak:
     # quay.io/keycloak/keycloak:26.x is the version line the cibseven-keycloak
     # plugin 2.1.0 was last tested against (see the plugin README).
-    image: quay.io/keycloak/keycloak:26.8.2-3
+    image: quay.io/keycloak/keycloak:26.8.3-0
     container_name: openregistry-keycloak
     command: ["start-dev", "--import-realm"]
     # cib7, backend and mcp reach it as keycloak:8080 for JWKS, tokens and the
@@ -576,7 +576,7 @@ services:
     # Patchbay's person integration calls it, with a persons_api token. Administrators
     # reach it through an SSH tunnel to the loopback port, with a token from
     # deploy/person-registry-token.sh; GET / with one returns its Swagger.
-    image: postgrest/postgrest:v16.7@sha256:0afce71736e4864fddcfe3c77b8cea5861e62252dba3639dc449ebfea6c643b4
+    image: postgrest/postgrest:v16.8@sha256:ffef8afee67c1496cf617f21720073295ea5cf8809e8b9b9c1adbb58853f68fe
     container_name: openregistry-person-registry
     # persons: called by Patchbay. persons-db: its database. Nothing else.
     networks: [persons, persons-db]
@@ -973,7 +973,7 @@ services:
     # Pinned to the 7.1 line. Override GRAYLOG_IMAGE if you need to move it —
     # the only contract this stack depends on is the GELF UDP input on
     # 12201 and the REST API on 9000.
-    image: ${GRAYLOG_IMAGE:-graylog/graylog:7.2.2-2}
+    image: ${GRAYLOG_IMAGE:-graylog/graylog:7.2.3-1}
     container_name: openregistry-graylog
     # logstore: its own MongoDB + OpenSearch. The others are the networks its
     # one gelf-<shipper> network per shipper (cib7, backend, pdf-renderer,
@@ -1020,7 +1020,7 @@ services:
     # existing inputs by title before creating anything, so it is safe on
     # every `docker compose up`. Watch it with:
     #     docker compose logs graylog-init
-    image: curlimages/curl:8.23.0
+    image: curlimages/curl:8.24.0
     container_name: openregistry-graylog-init
     networks: [logstore]
     entrypoint: ["/bin/sh"]
