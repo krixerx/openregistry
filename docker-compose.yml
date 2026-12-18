@@ -175,7 +175,7 @@ services:
     # Headless Chromium wrapped in a REST API. Used by pdf-renderer to convert
     # the approval-email HTML to a PDF for the email attachment. Internal-only
     # — no host port mapping needed; only pdf-renderer talks to it.
-    image: gotenberg/gotenberg:8.37.0
+    image: gotenberg/gotenberg:9.12.0
     container_name: openregistry-gotenberg
     # `render` is internal (no route out of the host) and shared with
     # pdf-renderer only: whatever a template makes Chromium fetch, the only
