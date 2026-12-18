@@ -1,6 +1,6 @@
 # Node 24 has native fetch + FormData + Blob, so server.js needs nothing
 # beyond express. Alpine keeps the final image under 60 MB.
-FROM node:24.21.0-alpine
+FROM node:24.23.0-alpine
 
 # Pull Alpine security fixes newer than the base tag (musl CVE-2026-107891 and
 # zlib CVE-2026-85091 blocked publishing, 2026-11-23). PACKAGES_REFRESH (the
