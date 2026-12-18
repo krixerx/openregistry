@@ -506,7 +506,7 @@ services:
     # engine's, the backend's and the person registry's tables, Keycloak its
     # own. Reachable only on the internal `db`, `idp-db` and `persons-db`
     # networks: nothing off the host can open a connection.
-    image: postgres:17.11-alpine3.24
+    image: postgres:18.6-alpine3.24
     container_name: openregistry-postgres
     networks: [db, idp-db, persons-db]
     environment:
@@ -534,7 +534,7 @@ services:
     # on every `up`, so a volume made before a database was added (keycloak)
     # gets it without a wipe. Create-if-missing only; exits 0 when there is
     # nothing to do. Watch it with:  docker compose logs postgres-setup
-    image: postgres:17.11-alpine3.24
+    image: postgres:18.6-alpine3.24
     container_name: openregistry-postgres-setup
     user: postgres
     networks: [db]
