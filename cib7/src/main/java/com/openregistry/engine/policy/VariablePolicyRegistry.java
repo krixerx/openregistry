@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.openregistry.engine.ReservedBeansPlugin;
 import com.openregistry.engine.language.CaseLanguage;
 import com.openregistry.engine.links.CapabilityLinks;
+import com.openregistry.engine.owner.CaseOwner;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Iterator;
@@ -46,8 +47,8 @@ public class VariablePolicyRegistry {
    * Names no policy may list whatever the spec says: the reserved configuration beans, the
    * initiator the engine sets from the authenticated user, the case language it sets at start, and
    * the state the core itself writes for every pack: the co-signing round and party a capability
-   * link is bound to (docs/security.md rule 3) and the payment facts the backend sets only on a
-   * signed provider callback (rule 4).
+   * link is bound to (docs/security.md rule 3), the payment facts the backend sets only on a signed
+   * provider callback (rule 4), and the case owner of an assisted start.
    */
   static final Set<String> NEVER_WRITABLE;
 
@@ -63,6 +64,8 @@ public class VariablePolicyRegistry {
     names.add("paidAmount");
     // Minted by the engine at start for a policy with a caseNumber section (platform API 3.2).
     names.add(VariablePolicy.CASE_NUMBER_VARIABLE);
+    // Set only by the backend's assisted start, as an administrator.
+    names.addAll(CaseOwner.VARIABLES);
     NEVER_WRITABLE = Set.copyOf(names);
   }
 

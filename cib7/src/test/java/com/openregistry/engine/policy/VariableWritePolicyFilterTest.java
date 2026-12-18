@@ -17,6 +17,7 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.openregistry.engine.keycloak.KeycloakIdentityProvider;
+import com.openregistry.engine.owner.CaseOwner;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -326,6 +327,27 @@ class VariableWritePolicyFilterTest {
             "/process-definition/key/policyTest/start",
             "{\"variables\":{\"note\":{\"value\":\"hi\",\"type\":\"String\"}}}");
     assertEquals(200, accepted.statusCode(), accepted.body());
+  }
+
+  @Test
+  void noApplicantOrCivilServantStartCanSetTheAssistedStartVariables() throws Exception {
+    for (String service : List.of("policyTest", "vehicleRegistration", "businessRegistration")) {
+      long before = instances(service);
+      for (String user : List.of("bart", "homer")) {
+        for (String variable : CaseOwner.VARIABLES) {
+          HttpResponse<String> refused =
+              post(
+                  user,
+                  "/process-definition/key/" + service + "/start",
+                  "{\"variables\":{\""
+                      + variable
+                      + "\":{\"value\":\"person:x\",\"type\":\"String\"}}}");
+          assertEquals(403, refused.statusCode(), user + " " + service + " " + refused.body());
+          assertTrue(refused.body().contains("'" + variable + "'"), user + " " + refused.body());
+        }
+      }
+      assertEquals(before, instances(service));
+    }
   }
 
   @Test

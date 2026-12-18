@@ -1,5 +1,6 @@
 package com.openregistry.engine.authorization;
 
+import com.openregistry.engine.owner.CaseOwner;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import org.cibseven.bpm.engine.authorization.Authorization;
@@ -28,7 +29,8 @@ import org.cibseven.bpm.engine.impl.persistence.entity.ExecutionEntity;
  * case. Instead, two hooks create per-resource user grants:
  *
  * <ul>
- *   <li><b>Process start</b>: the authenticated user gets {@code PROCESS_INSTANCE:<id> READ} and
+ *   <li><b>Process start</b>: the case owner ({@link CaseOwner}: the person an assisted case was
+ *       started for, else the authenticated user) gets {@code PROCESS_INSTANCE:<id> READ} and
  *       {@code HISTORIC_PROCESS_INSTANCE:<id> READ}. With {@code enableHistoricInstancePermissions}
  *       on, the latter is what the engine checks for the instance's historic activities, tasks,
  *       variables and details, so the case-progress timeline works for the owner only.
@@ -49,8 +51,8 @@ public class InitiatorAuthorizationListener implements ExecutionListener, TaskLi
   @Override
   public void notify(DelegateExecution execution) {
     CommandContext ctx = Context.getCommandContext();
-    String userId = ctx == null ? null : ctx.getAuthenticatedUserId();
-    if (userId == null) {
+    String userId = CaseOwner.of(execution);
+    if (ctx == null || userId == null) {
       return;
     }
     String processInstanceId = execution.getProcessInstanceId();

@@ -1,5 +1,6 @@
 package com.openregistry.engine.identity;
 
+import com.openregistry.engine.owner.CaseOwner;
 import java.util.Map;
 import org.cibseven.bpm.engine.IdentityService;
 import org.cibseven.bpm.engine.delegate.DelegateExecution;
@@ -10,15 +11,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Process-start execution listener. When a signed-in applicant starts a service, it looks their
- * profile up in Keycloak (via the engine's {@link IdentityService}, backed by the cibseven-keycloak
- * provider) and writes the service's identity variables (name, email) so the applicant never has to
- * type what we already know. The SPA renders these read-only and they are re-validated on task
- * completion by {@link IdentityValidationListener}.
+ * Process-start execution listener. When a case starts, it looks the case owner's profile up in
+ * Keycloak (via the engine's {@link IdentityService}, backed by the cibseven-keycloak provider) and
+ * writes the service's identity variables (name, email) so the applicant never has to type what we
+ * already know. The SPA renders these read-only and they are re-validated on task completion by
+ * {@link IdentityValidationListener}.
  *
- * <p>No-ops silently when there is no authenticated user (e.g. a process started by a system job
- * rather than a REST call) or the user cannot be resolved — the applicant form then falls back to
- * manual entry, exactly as before.
+ * <p>No-ops silently when no account owns the case (a process started by a system job, or an
+ * assisted case for a person without a linked account) or the user cannot be resolved — the
+ * applicant form then falls back to manual entry, exactly as before.
  */
 public class IdentityPopulationListener implements ExecutionListener {
 
@@ -33,9 +34,9 @@ public class IdentityPopulationListener implements ExecutionListener {
     }
 
     IdentityService identityService = Context.getProcessEngineConfiguration().getIdentityService();
-    String userId = Identities.currentUserId(identityService);
-    if (userId == null) {
-      LOG.debug("No authenticated user at start of {} — skipping identity prefill", key);
+    String userId = CaseOwner.of(execution);
+    if (userId == null || CaseOwner.isPerson(userId)) {
+      LOG.debug("No account owns the start of {} — skipping identity prefill", key);
       return;
     }
 
