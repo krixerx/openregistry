@@ -84,7 +84,7 @@ services:
     # Headless Chromium REST API — renders the approval-email HTML to PDF.
     # Only pdf-renderer talks to it: `render` is an internal network shared
     # with pdf-renderer alone, with no route off the host.
-    image: gotenberg/gotenberg:8.37.0
+    image: gotenberg/gotenberg:9.12.0
     container_name: openregistry-gotenberg
     restart: unless-stopped
     networks: [render]
