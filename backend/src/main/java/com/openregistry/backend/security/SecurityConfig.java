@@ -27,13 +27,14 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
  *       directly, with the shared {@code X-Internal-Token}. No JWT because the caller is the
  *       engine, not a logged-in user. The ingress never routes this prefix.
  *   <li><b>JWT</b> (@Order(2)) — {@code /api/documents/**}, {@code /api/cases/**}, {@code
- *       /api/review/**} and {@code /api/statistics/**}, called by the SPA, the mobile app and MCP
- *       with the user's Keycloak Bearer. Validation (signature via the internal JWKS URL, issuer
- *       string-compare against the public URL, {@code openregistry-rest-api} audience) is
- *       configured entirely through {@code spring.security.oauth2.resourceserver.jwt.*}. Statistics
- *       additionally need the {@code statistics-viewer} realm role, and the reviewers' case list
- *       the {@code civil-servant} or {@code openregistry-admin} one, mapped from the token by
- *       {@link RealmRoleAuthorities}.
+ *       /api/review/**}, {@code /api/statistics/**} and {@code /api/backoffice/**}, called by the
+ *       SPA, the mobile app and MCP with the user's Keycloak Bearer. Validation (signature via the
+ *       internal JWKS URL, issuer string-compare against the public URL, {@code
+ *       openregistry-rest-api} audience) is configured entirely through {@code
+ *       spring.security.oauth2.resourceserver.jwt.*}. Statistics additionally need the {@code
+ *       statistics-viewer} realm role, and the reviewers' case list the {@code civil-servant} or
+ *       {@code openregistry-admin} one, and the back-office the {@code civil-servant} one, mapped
+ *       from the token by {@link RealmRoleAuthorities}.
  *   <li><b>Deny</b> (@Order(3)) — everything else. A new controller outside the three prefixes is
  *       rejected until someone decides which class it belongs to, instead of being silently open.
  *       Error dispatches are let through so a 400/404 from a matched chain keeps its status.
@@ -44,6 +45,9 @@ public class SecurityConfig {
 
   /** Realm role that opens the statistics page; mapped onto the civil-servant group. */
   public static final String STATISTICS_VIEWER = "statistics-viewer";
+
+  /** Realm role that opens the back-office person screens and the assisted start. */
+  public static final String CIVIL_SERVANT = "civil-servant";
 
   @Value("${app.internal-task-token}")
   private String internalTaskToken;
@@ -79,13 +83,19 @@ public class SecurityConfig {
     AccessDeniedHandler forbidden =
         SecurityRefusals.accessDenied(new BearerTokenAccessDeniedHandler());
     return http.securityMatcher(
-            "/api/documents/**", "/api/cases/**", "/api/review/**", "/api/statistics/**")
+            "/api/documents/**",
+            "/api/cases/**",
+            "/api/review/**",
+            "/api/statistics/**",
+            "/api/backoffice/**")
         .csrf(csrf -> csrf.disable())
         .authorizeHttpRequests(
             authorize ->
                 authorize
                     .requestMatchers("/api/statistics/**")
                     .hasRole(STATISTICS_VIEWER)
+                    .requestMatchers("/api/backoffice/**")
+                    .hasRole(CIVIL_SERVANT)
                     .requestMatchers("/api/review/**")
                     .hasAnyRole(CaseAccessService.REVIEWER_ROLES.toArray(String[]::new))
                     .anyRequest()

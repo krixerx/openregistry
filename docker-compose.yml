@@ -74,7 +74,7 @@ services:
     # console's Test button and an integration can call any host Patchbay
     # reaches (docs/security.md rule 9).
     # persons: the person registry (PostgREST).
-    networks: [integration, mail, pdf, persons]
+    networks: [integration, mail, pdf, persons, persons-integration]
     environment:
       # Connection base URLs; the ids follow the contract names in the packages.
       MAPPER_URL_MAILPIT: http://mailpit:8025
@@ -615,7 +615,7 @@ services:
     # edge: from the ingress. app: engine + keycloak, and called by mcp.
     # storage: RustFS. gelf-backend: its own line to Graylog. The engine calls
     # /api/internal and /api/public over app.
-    networks: [edge, app, storage, gelf-backend, db]
+    networks: [edge, app, storage, gelf-backend, db, persons-integration]
     expose:
       - "8085"
     labels:
@@ -651,6 +651,12 @@ services:
       KEYCLOAK_BUSINESS_CLIENT_SECRET: ${KEYCLOAK_BUSINESS_CLIENT_SECRET:-openregistry-business-secret}
       # Engine REST base — the only channel to the engine.
       ENGINE_URL: http://cib7:8080
+      # Patchbay, for its person-* integrations only (PersonDirectory); the
+      # key is the engine's PATCHBAY_API_KEY, Patchbay's INBOUND_API_KEY.
+      PATCHBAY_URL: http://patchbay:8080
+      PATCHBAY_API_KEY: ${PATCHBAY_API_KEY:-patchbay-api-key-change-me}
+      # false when the person registry behind Patchbay accepts no writes.
+      PERSONS_WRITES: ${PERSONS_WRITES:-true}
       # RustFS / S3 settings. Two URLs, same split-brain pattern as Keycloak:
       #   S3_ENDPOINT        — internal docker network, used by the
       #                        backend's S3Client + bucket bootstrap.
@@ -1058,6 +1064,9 @@ networks:
     name: openregistry-app
   storage:      # backend -> rustfs
     name: openregistry-storage
+  persons-integration:  # backend -> patchbay, for the person-* integrations only; internal: no route off the host
+    name: openregistry-persons-integration
+    internal: true
   integration:  # cib7 -> patchbay
     name: openregistry-integration
   mail:         # patchbay -> mailpit (+ mailpit-ui)

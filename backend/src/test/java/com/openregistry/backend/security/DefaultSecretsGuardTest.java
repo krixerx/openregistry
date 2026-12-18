@@ -22,6 +22,17 @@ class DefaultSecretsGuardTest {
   }
 
   @Test
+  void devDefaultPatchbayKeyIsRefusedWhenRealSecretsAreRequired() {
+    MockEnvironment env =
+        new MockEnvironment()
+            .withProperty("app.require-real-secrets", "true")
+            .withProperty("app.patchbay.api-key", "patchbay-api-key-change-me");
+    IllegalStateException refused =
+        assertThrows(IllegalStateException.class, new DefaultSecretsGuard(env)::afterPropertiesSet);
+    assertTrue(refused.getMessage().contains("app.patchbay.api-key"), refused.getMessage());
+  }
+
+  @Test
   void realDatabasePasswordPasses() {
     MockEnvironment env =
         new MockEnvironment()

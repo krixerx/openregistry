@@ -7,6 +7,8 @@ description: Rules for writing, changing or reviewing the Patchbay integration s
 
 The engine reaches an external system only through a Patchbay integration, at
 `${patchbayBaseUrl}/api/v1/integrations/<slug>`, and the backend only at `${backendBaseUrl}`.
+The backend calls Patchbay too, for the `person-*` integrations only (`PersonDirectory`, over
+`persons-integration`), which no BPMN may call; `docs/security.md` §9 states the exception.
 Patchbay maps the platform's neutral payload to the external API and holds that system's address and
 credentials, which come from the environment. `patchbay/README.md` carries the longer reasoning and
 the steps for changing a package; `docs/service-files.md` ("Integrations a service may call") the

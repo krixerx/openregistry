@@ -109,7 +109,9 @@ The runtime pieces:
   `/api/cases/drafts`, and every case for reviewers at `/api/review/cases`),
   `/api/cases/{id}/last-form` (the Camunda form of a case's last completed
   user step, for the read-only case view; an open task's form comes from
-  `/engine-rest/task/{id}/deployed-form`), statistics, and the engine-only
+  `/engine-rest/task/{id}/deployed-form`), statistics, the back-office person
+  screens (`/api/backoffice/persons`: civil-servant search, create and
+  correct, through Patchbay's `person-*` integrations), and the engine-only
   `/api/internal/**` endpoints (document filing, case history events). Talks to the engine only over `/engine-rest`, authenticated
   with the `openregistry-business` Keycloak service account (client_credentials; the
   service account sits in `/openregistry-admin` so engine authorization passes).
@@ -487,6 +489,7 @@ networks have explicit names (`openregistry-<name>`), so
 | `idp-mail` (internal) | keycloak, mailpit | Keycloak's account mail (password reset) to Mailpit's SMTP while no relay is set; no route off the host |
 | `storage` | backend, rustfs | the backend's S3 client |
 | `integration` | cib7, patchbay | the engine calling Patchbay integrations |
+| `persons-integration` (internal) | backend, patchbay | the backend calling the `person-*` integrations only; no route off the host |
 | `mail` | patchbay, mailpit, mailpit-ui (and mailpit-auth in `deploy/`) | outbound email |
 | `pdf` | patchbay, pdf-renderer | PDF rendering requests |
 | `render` (internal) | pdf-renderer, gotenberg | HTML → PDF; no route off the host |
@@ -501,7 +504,9 @@ shipper to every other one. Patchbay shares no network with Keycloak,
 Postgres, RustFS or Graylog: the console's Test button and an integration
 can call any host Patchbay reaches, and Graylog's API listens on all of
 Graylog's networks. It shares `integration` with the engine, whose endpoints
-there need a JWT or the webapp login (`docs/security.md` rule 9).
+there need a JWT or the webapp login, and `persons-integration` with the
+backend, whose `/api/internal/` needs a token Patchbay does not hold
+(`docs/security.md` rule 9).
 Two consequences to keep in mind:
 adding a call between two services means putting both on a common network
 here, and the sixteen or so bridge networks take a visible share of Docker's
@@ -709,8 +714,8 @@ End-to-end Keycloak authentication, authorization, and a single seeded user:
   endpoint only the engine calls and accepts only the shared
   `X-Internal-Token` header, which the engine sends on that prefix only
   (the ingress never routes it);
-  `/api/documents/**`, `/api/cases/**`, `/api/review/**` and
-  `/api/statistics/**` are a JWT resource server
+  `/api/documents/**`, `/api/cases/**`, `/api/review/**`,
+  `/api/statistics/**` and `/api/backoffice/**` (civil-servant role) are a JWT resource server
   validating the same issuer + `openregistry-rest-api` audience as the engine. A
   final deny-all chain refuses any other path. Storage keys a client hands
   in are accepted only under its own `pending/<user>/` prefix or the case's

@@ -63,6 +63,15 @@ app:
   # /api/internal/ only (OutboundCredentialsInterceptor), so it must equal the
   # engine's INTERNAL_TASK_TOKEN; SecurityConfig's internal chain compares it.
   internal-task-token: ${INTERNAL_TASK_TOKEN:internal-task-token-change-me}
+  # Patchbay, reached only for its person-* integrations (PersonDirectory),
+  # with the same X-API-Key the engine sends (Patchbay's INBOUND_API_KEY).
+  patchbay:
+    url: ${PATCHBAY_URL:http://localhost:8090}
+    api-key: ${PATCHBAY_API_KEY:patchbay-api-key-change-me}
+  persons:
+    # false when the deployment's person registry accepts no writes: a create
+    # or an edit then answers 501 not_supported without calling Patchbay.
+    writes: ${PERSONS_WRITES:true}
   # Verifies the capability links the engine signs into emails (co-owner
   # confirmation, founder signature, payment); must equal the engine's
   # LINK_SIGNING_SECRET. See CapabilityLinkVerifier and docs/security.md rule 3.

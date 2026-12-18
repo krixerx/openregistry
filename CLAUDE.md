@@ -109,6 +109,7 @@ cib7 engine ─┬─ X-API-Key ──▶ patchbay/ (Patchbay: mail-send, pdf-re
              │                  ├─▶ pdf-renderer/ ──▶ gotenberg (HTML → PDF)
              │                  └─▶ person-registry/ (PostgREST, /rpc/<function>, persons_api token)
              └─ X-Internal-Token on /api/internal/ ──▶ backend (registry, documents)
+backend ── X-API-Key, person-* only ──▶ patchbay ──▶ person-registry/
 
 cib7 · backend · mcp · pdf-renderer ──GELF 12201──▶ graylog (+ opensearch, mongodb)
 patchbay ──stdout──▶ docker compose logs patchbay
@@ -132,7 +133,8 @@ Module responsibilities are strict and worth preserving:
   serves the declared registries (`src/main/resources/registry/`) (`/api/{public,internal}/registry/<entity>`),
   document metadata plus RustFS S3 presigned URLs. It reaches the engine only
   through `/engine-rest` as the `openregistry-business` service account, and calls
-  no Patchbay integration.
+  Patchbay only for the `person-*` integrations (`PersonDirectory`, over
+  `persons-integration`; the exception is in `docs/security.md` §9).
 - **The engine reaches external systems only through Patchbay integrations,
   and the backend only at its own address; it calls nothing else.** Mailpit
   and the pdf-renderer count as external. `OutboundConfiguration` exposes

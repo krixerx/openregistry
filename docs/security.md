@@ -298,12 +298,13 @@ Every `/api/**` path belongs to exactly one class, chosen by its prefix:
 | everything else | the SPA, the mobile app, MCP | Keycloak JWT with the `openregistry-rest-api` audience |
 
 Inside the JWT class, `/api/statistics/**` additionally requires the
-`statistics-viewer` realm role and `/api/review/**` the `civil-servant` or
-`openregistry-admin` one (403 otherwise), both read from
-`realm_access.roles` by `RealmRoleAuthorities`. Other JWT endpoints decide
-access per object (rule 6) rather than by role. The JWT chain matches
-`/api/documents/**`, `/api/cases/**`, `/api/review/**` and
-`/api/statistics/**`; the case paths read the backend's case history:
+`statistics-viewer` realm role, `/api/review/**` the `civil-servant` or
+`openregistry-admin` one, and `/api/backoffice/**` the `civil-servant` one
+(403 otherwise), all read from `realm_access.roles` by
+`RealmRoleAuthorities`. Other JWT endpoints decide access per object (rule 6)
+rather than by role. The JWT chain matches `/api/documents/**`,
+`/api/cases/**`, `/api/review/**`, `/api/statistics/**` and
+`/api/backoffice/**`; the case paths read the backend's case history:
 
 | Path | Who gets what |
 |---|---|
@@ -314,6 +315,23 @@ access per object (rule 6) rather than by role. The JWT chain matches
 | `GET /api/cases/{id}/last-form`, `GET /api/cases/{id}/payment-link` | as before, after `CaseAccessService` |
 | `GET /api/review/cases` | every case, for the reviewer roles only |
 
+The back-office person paths call the person registry through Patchbay
+(`PersonDirectory`, rule 9) for `civil-servant` only (`BackofficePersonsControllerTest`):
+
+| Path | What it does |
+|---|---|
+| `POST /api/backoffice/persons/search` | the person with the body's personal code, or 404 `person_not_found`; the code travels in the body so it stays out of access logs, and a malformed one is refused (400 `invalid_personal_code`) before the registry is asked |
+| `POST /api/backoffice/persons` | creates a person (201), 409 `person_exists` for a known code |
+| `PUT /api/backoffice/persons/{id}` | corrects the names and replaces the whole contact list, so a body without `contacts` is refused (400 `invalid_contacts`) |
+
+The acting user the registry records is always the caller's
+`preferred_username`, never a body field. Only a refusal whose status and
+`message` match one of the registry's published codes is passed on; any other
+answer (Patchbay's own 404 for a missing integration, a wrong key, a timeout)
+is 503 `person_registry_unavailable`, and neither the answer nor the log
+carries the remote body. With `PERSONS_WRITES=false` a create or an edit
+answers 501 `not_supported` without calling Patchbay.
+
 The engine is the only caller of `/api/internal/**`. Its
 `OutboundCredentialsInterceptor` adds `X-Internal-Token` (`INTERNAL_TASK_TOKEN`)
 only when a connector's target, parsed and normalised, has the origin of
@@ -321,9 +339,9 @@ only when a connector's target, parsed and normalised, has the origin of
 other request, a header the BPMN set included
 (`OutboundCredentialsInterceptorTest`). The backend compares it in constant time
 and answers 401 to a missing, empty or wrong token
-(`InternalTokenAuthenticationFilterTest`). Patchbay never holds the token and
-shares no network with the backend (rule 9); the token stops any
-container on the networks the backend shares (`edge`, `app`).
+(`InternalTokenAuthenticationFilterTest`). Patchbay never holds the token
+(rule 9); the token stops any container on the networks the backend shares
+(`edge`, `app`, and `persons-integration` with Patchbay).
 
 The internal paths, all under `SecurityConfig`'s internal chain:
 
@@ -434,7 +452,9 @@ the caller's own grant on the task.
 - Containers that have no reason to talk share no network. The engine
   reaches external systems only through Patchbay (network `integration`,
   engine and Patchbay only), and the backend directly over `app`, which
-  they already shared. The backend does not call Patchbay. Patchbay reaches
+  they already shared. The backend calls Patchbay for the `person-*`
+  integrations only, over `persons-integration` (backend and Patchbay only,
+  internal); see the exception below. Patchbay reaches
   Mailpit (`mail`) and the PDF renderer (`pdf`); only the PDF renderer reaches
   Gotenberg. The map is in `docs/architecture.md` § Networks.
 - Keycloak reaches Postgres only over `idp-db`, which it shares with nothing
@@ -462,11 +482,21 @@ the caller's own grant on the task.
   reaches, so what it cannot reach is the bound. Graylog therefore gets each
   GELF shipper on its own network (`gelf-cib7`, `gelf-backend`, `gelf-pdf`,
   `gelf-mcp`) and sits on none of Patchbay's.
-- Patchbay shares no network with the backend, and `deploy.sh` refuses a
-  `patchbay-pack.env` URL whose host is a compose service or container, so
-  no per-instance connection points at the backend or the engine.
+- The backend's person calls are a deliberate exception to "the backend
+  does not call Patchbay": a civil servant finds and corrects a person before
+  any case exists, so the engine cannot make the call, and going through
+  Patchbay lets a national registry replace the platform's without a backend
+  change. What the old rule protected stays protected: Patchbay holds no
+  `X-Internal-Token`, so it cannot call the backend's `/api/internal/` over
+  `persons-integration`; `deploy.sh` still refuses a `patchbay-pack.env` URL
+  whose host is a compose service or container, so no per-instance connection
+  points at the backend or the engine; and the backend's `PersonDirectory`
+  adds `X-API-Key` only to Patchbay's `/api/v1/integrations/person-<name>`
+  with the configured origin, removes it from every other request and follows
+  no redirect (`PersonDirectoryTest`).
 - Patchbay requires `X-API-Key` on every integration call (`INBOUND_API_KEY`,
-  compared in constant time by Patchbay). The engine adds it from
+  compared in constant time by Patchbay). The backend sends the same key for
+  its person calls. The engine adds it from
   `PATCHBAY_API_KEY` only to calls under Patchbay's `/api/v1/integrations/`
   and removes it everywhere else (`OutboundCredentialsInterceptor`,
   `OutboundCredentialsInterceptorTest`). Connector calls follow no redirect

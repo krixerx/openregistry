@@ -322,7 +322,7 @@ services:
     # systems. No network with Keycloak, Postgres, RustFS or Graylog: the
     # console's Test button and an integration can call any host Patchbay
     # reaches. persons: the person registry (PostgREST).
-    networks: [integration, mail, pdf, persons]
+    networks: [integration, mail, pdf, persons, persons-integration]
     # Connection variables configured per instance (MAPPER_URL_PACK_*,
     # MAPPER_HEADER_PACK_*, MAPPER_SECRET_PACK_*), host-local and never in git;
     # deploy.sh checks the keys and refuses a URL to a core service. The kit
@@ -550,7 +550,7 @@ services:
     restart: unless-stopped
     # edge: nginx/Traefik. app: engine + keycloak, called by the engine and
     # mcp. storage: RustFS. gelf-backend: its own line to Graylog.
-    networks: [edge, app, storage, gelf-backend, db]
+    networks: [edge, app, storage, gelf-backend, db, persons-integration]
     expose:
       - "8085"
     environment:
@@ -561,6 +561,12 @@ services:
       KEYCLOAK_BUSINESS_CLIENT_ID: openregistry-business
       KEYCLOAK_BUSINESS_CLIENT_SECRET: ${KEYCLOAK_BUSINESS_CLIENT_SECRET:-openregistry-business-secret}
       ENGINE_URL: http://cib7:8080
+      # Patchbay, for its person-* integrations only (PersonDirectory); the
+      # key is the engine's PATCHBAY_API_KEY, Patchbay's INBOUND_API_KEY.
+      PATCHBAY_URL: http://patchbay:8080
+      PATCHBAY_API_KEY: ${PATCHBAY_API_KEY:-patchbay-api-key-change-me}
+      # false when the person registry behind Patchbay accepts no writes.
+      PERSONS_WRITES: ${PERSONS_WRITES:-true}
       # Internal endpoint for the backend's own S3 client; public endpoint
       # is what gets baked into presigned URLs the browser uses directly.
       S3_ENDPOINT: http://rustfs:9000
@@ -949,6 +955,9 @@ networks:
     name: openregistry-app
   storage:      # backend -> rustfs
     name: openregistry-storage
+  persons-integration:  # backend -> patchbay, for the person-* integrations only; internal: no route off the host
+    name: openregistry-persons-integration
+    internal: true
   integration:  # cib7 -> patchbay
     name: openregistry-integration
   mail:         # patchbay, mailpit-auth -> mailpit (+ mailpit-ui)

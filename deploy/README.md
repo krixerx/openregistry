@@ -148,12 +148,13 @@ docker compose up -d        # recreates only the affected containers
 | `RUSTFS_ACCESS_KEY` / `RUSTFS_SECRET_KEY` | dev values | Object-storage root credentials. |
 | `INTERNAL_TASK_TOKEN` | dev value | Shared secret for the backend's `/api/internal/**` calls; the engine sends it as `X-Internal-Token` on those paths only, the backend verifies it. |
 | `APP_REQUIRE_REAL_SECRETS` | `true` | The engine refuses to start while `PATCHBAY_API_KEY` or `INTERNAL_TASK_TOKEN` is its dev default. `false` only for a single-machine evaluation. |
-| `PATCHBAY_API_KEY` | dev value | The key the engine sends as `X-API-Key` to Patchbay's integrations; Patchbay's `INBOUND_API_KEY`. |
+| `PATCHBAY_API_KEY` | dev value | The key the engine and the backend send as `X-API-Key` to Patchbay's integrations; Patchbay's `INBOUND_API_KEY`. |
 | `PATCHBAY_ADMIN_USER` / `PATCHBAY_ADMIN_PASSWORD` | `admin` / dev value | Patchbay console and admin API login (HTTP Basic, no lockout). `deploy.sh` wants at least 20 characters on a public host. |
 | `PATCHBAY_CALL_LOG` | `off` | `on` keeps the last payloads per integration in memory for the console's Calls view: names, addresses, capability links, whole PDFs. Only while debugging. |
 | `PATCHBAY_HTTP_PORT` | `127.0.0.1:8090` | The console's `ip:port` binding. Keep it on loopback (see [Patchbay console](#patchbay-console)). |
 | `PERSON_REGISTRY_JWT_SECRET` | dev value | Signs every token the person registry (PostgREST) accepts; at least 32 characters. Rotating it invalidates every token. |
 | `PERSON_REGISTRY_TOKEN` | dev token | The token Patchbay sends to the person registry: `./person-registry-token.sh --no-expiry`, minted from `PERSON_REGISTRY_JWT_SECRET`, so mint it again after rotating that. |
+| `PERSONS_WRITES` | `true` | `false` when the person registry behind Patchbay accepts no writes: the back-office then refuses a create or an edit with 501 `not_supported` without calling Patchbay. |
 | `PERSON_REGISTRY_PORT` | `127.0.0.1:9910` | The person registry API's `ip:port` binding, for administrators over an SSH tunnel with a one-hour token from `./person-registry-token.sh`. Keep it on loopback. |
 | `GRAYLOG_PASSWORD_SECRET` | dev value | Encrypts secrets Graylog stores in MongoDB. At least 16 characters; must NOT change once there is data. |
 | `GRAYLOG_ROOT_PASSWORD` | `admin` | Graylog web UI password for `admin`, in plaintext. Used by the `graylog-init` sidecar, which calls the REST API. |
