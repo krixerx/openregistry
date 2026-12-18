@@ -46,7 +46,7 @@ services:
     # /api/v1/send — all process mail (approvals, send-backs, owner
     # confirmations) lands here, nothing leaves the machine. Web UI is
     # opt-in via the `mail` profile (see mailpit-ui below).
-    image: axllent/mailpit:v1.34.1
+    image: axllent/mailpit:v1.35.1
     container_name: openregistry-mailpit
     restart: unless-stopped
     networks: [mail, idp-mail]
@@ -140,7 +140,7 @@ services:
     # on every `up`, and ./keycloak/openregistry-users-0.json (the seeded users),
     # which Keycloak imports with the realm only when the database is empty.
     # Recreating this container changes no account.
-    image: quay.io/keycloak/keycloak:26.8.2-3
+    image: quay.io/keycloak/keycloak:26.8.3-0
     container_name: openregistry-keycloak
     restart: unless-stopped
     # app: cib7, backend and mcp fetch JWKS/tokens at keycloak:8080. The `iss`
@@ -516,7 +516,7 @@ services:
     # integration calls it, with a persons_api token. Administrators reach it
     # over an SSH tunnel to the loopback port (README.md), with a token from
     # ./person-registry-token.sh.
-    image: postgrest/postgrest:v16.7@sha256:0afce71736e4864fddcfe3c77b8cea5861e62252dba3639dc449ebfea6c643b4
+    image: postgrest/postgrest:v16.8@sha256:ffef8afee67c1496cf617f21720073295ea5cf8809e8b9b9c1adbb58853f68fe
     container_name: openregistry-person-registry
     restart: unless-stopped
     # persons: called by Patchbay. persons-db: its database. Nothing else.
@@ -870,7 +870,7 @@ services:
       - graylog-opensearch-data:/usr/share/opensearch/data
 
   graylog:
-    image: ${GRAYLOG_IMAGE:-graylog/graylog:7.2.2-2}
+    image: ${GRAYLOG_IMAGE:-graylog/graylog:7.2.3-1}
     container_name: openregistry-graylog
     restart: unless-stopped
     # logstore: its own stores. The rest are one gelf-<shipper> network per
@@ -908,7 +908,7 @@ services:
     # on 12201 and every shipper would write into a closed port. Idempotent —
     # it matches on input title. Watch it with:
     #     docker compose logs graylog-init
-    image: curlimages/curl:8.23.0
+    image: curlimages/curl:8.24.0
     container_name: openregistry-graylog-init
     restart: on-failure
     networks: [logstore]
