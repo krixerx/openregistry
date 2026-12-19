@@ -41,7 +41,7 @@
 ## 8. Docs and integration
 
 - [x] 8.1 Update `docs/cib7.md` (form refs, `.form` deployment, policy keyed by form ref), `CLAUDE.md` (generated-file list, gotchas) and `docs/human-role-react-forms-spec.md` (mark superseded or update); also `README.md`, `docs/architecture.md`, `docs/service-files.md`, `docs/README.md`, `.claude/skills/mobile-conventions` and `mobile/README.md` where they name form files; verify `grep -rn "react:\|content/forms" --exclude-dir=node_modules --exclude-dir=openspec .` returns nothing outdated.
-- [ ] 8.2 Run `docker compose down -v && docker compose up --build`, complete both services end to end as `bart` and `homer` in English and Spanish, open a finished case's history, and run the Playwright suite against the local stack; verify every journey passes and Cockpit shows no incident.
+- [x] 8.2 Run `docker compose down -v && docker compose up --build`, complete both services end to end as `bart` and `homer` in English and Spanish, open a finished case's history, and run the Playwright suite against the local stack; verify every journey passes and Cockpit shows no incident.
 
 ## Workflow follow-up
 
