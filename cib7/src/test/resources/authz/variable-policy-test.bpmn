@@ -41,4 +41,12 @@
     <bpmn:sequenceFlow id="FrF3" sourceRef="FrUnlisted" targetRef="FrEnd" />
     <bpmn:endEvent id="FrEnd" />
   </bpmn:process>
+  <bpmn:process id="startRequiredTest" name="Start required test" isExecutable="true"
+                camunda:historyTimeToLive="P1D">
+    <bpmn:startEvent id="SrStart" camunda:initiator="initiator" />
+    <bpmn:sequenceFlow id="SrF1" sourceRef="SrStart" targetRef="SrTask" />
+    <bpmn:userTask id="SrTask" name="Step" camunda:assignee="${initiator}" />
+    <bpmn:sequenceFlow id="SrF2" sourceRef="SrTask" targetRef="SrEnd" />
+    <bpmn:endEvent id="SrEnd" />
+  </bpmn:process>
 </bpmn:definitions>

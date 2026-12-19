@@ -1,0 +1,5 @@
+{
+  "processDefinitionKey": "startRequiredTest",
+  "start": ["note"],
+  "forms": {}
+}

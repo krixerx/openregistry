@@ -58,9 +58,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  * <p>{@code policyTest} (src/test/resources/authz) has an applicant form allowing {@code note} and
  * {@code amount}, and a review form allowing {@code decision} and {@code sendBackReason}; {@code
  * noPolicyTest} has no policy at all; {@code formRefTest} has a bare-formKey task its policy names
- * and a form ref its policy does not. Its value schemas (authz/schemas) require a non-blank {@code
- * note} and an {@code amount} from 1 to 10 on the applicant form and at start, and require a {@code
- * decision} on the review form.
+ * and a form ref its policy does not; {@code startRequiredTest} requires a {@code note} at start.
+ * The value schemas (authz/schemas) constrain {@code note} to non-blank and {@code amount} to 1 to
+ * 10 on the applicant form ({@code note} only at start), and require a {@code decision} on the
+ * review form.
  */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -330,7 +331,37 @@ class VariableWritePolicyFilterTest {
           processEngine.getTaskService().createTaskQuery().taskId(review.getId()).singleResult(),
           "review stays open after " + call[0] + " " + call[1]);
     }
-    assertNull(processEngine.getRuntimeService().getVariable(pi, "decision"));
+    HttpResponse<String> accepted =
+        post(
+            "homer",
+            "/task/" + review.getId() + "/complete",
+            "{\"variables\":{\"decision\":{\"value\":\"approve\",\"type\":\"String\"}}}");
+    assertEquals(204, accepted.statusCode(), accepted.body());
+  }
+
+  @Test
+  void startWithoutARequiredValueIsRefusedAndStartsNothing() throws Exception {
+    for (String body : List.of("{}", "", "{\"variables\":{}}")) {
+      HttpResponse<String> refused =
+          post("bart", "/process-definition/key/startRequiredTest/start", body);
+      assertEquals(400, refused.statusCode(), body + ": " + refused.body());
+      assertTrue(
+          refused.body().contains("invalid value when starting 'startRequiredTest'"),
+          refused.body());
+    }
+    assertEquals(
+        0,
+        processEngine
+            .getRuntimeService()
+            .createProcessInstanceQuery()
+            .processDefinitionKey("startRequiredTest")
+            .count());
+    HttpResponse<String> accepted =
+        post(
+            "bart",
+            "/process-definition/key/startRequiredTest/start",
+            "{\"variables\":{\"note\":{\"value\":\"hi\",\"type\":\"String\"}}}");
+    assertEquals(200, accepted.statusCode(), accepted.body());
   }
 
   @Test

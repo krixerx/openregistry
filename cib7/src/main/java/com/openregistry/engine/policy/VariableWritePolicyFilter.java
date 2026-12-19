@@ -48,8 +48,9 @@ import org.springframework.web.util.UriUtils;
  *       {@code resolve}) against the allowlist of the task's form ref, and of process starts
  *       against the definition's start allowlist ({@link VariablePolicyRegistry});
  *   <li>then checks the values of those variables against the form's or the start's value schema
- *       when the service pack has one ({@link FormSchemaRegistry}), answering 400 with the failed
- *       rules; drafts are not checked, because they may be incomplete;
+ *       when the service pack has one ({@link FormSchemaRegistry}), also when none are written (as
+ *       an empty object, so {@code required} holds), answering 400 with the failed rules; drafts
+ *       are not checked, because they may be incomplete;
  *   <li>lets {@code POST /task/{id}/localVariables} through under the same form allowlist, because
  *       the MCP {@code save_draft} tool stores drafts there;
  *   <li>closes every other endpoint that writes variables (instance and execution variables,
@@ -181,8 +182,7 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
       deny(response, HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
       return;
     }
-    // A completion that writes nothing is still checked: its form's required values must come
-    // along.
+    // An empty completion is still checked, so required values cannot be skipped.
     if (!draft || !written.isEmpty()) {
       Optional<Task> task = task(taskId);
       // Only a form ref names a form: a task with a bare formKey gets no allowlist.

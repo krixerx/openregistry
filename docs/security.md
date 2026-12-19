@@ -195,8 +195,8 @@ credential) is listed in `docs/service-files.md`, "What a service cannot do".
   with the failed rules, so "age 1 to 130" no longer holds only in the
   browser. A completion or start that writes nothing is checked too, as an
   empty set of values, so a form's required fields cannot be skipped by
-  sending `{}` (`VariableWritePolicyFilterTest`). Drafts are not value-checked; a form without a schema keeps the
-  name check only.
+  sending `{}` (`VariableWritePolicyFilterTest`). Drafts are not
+  value-checked; a form without a schema keeps the name check only.
 - System-owned variables (DMN outputs, connector results, payment and consent
   state, anything a gateway depends on that no human decides) are never in an
   allowlist. They are set by the engine, a DMN, a connector response or the
