@@ -1177,7 +1177,15 @@ task to correct and resubmit. The send-back reason surfaces via
   Process instance `running`, "<first task>" open → applicant hasn't confirmed yet.
   Process instance `running`, no tasks open → in transit through a service task.
   Process instance `running`, "<review task>" open → with civil servant.
-  Process instance `completed` → either auto-approved or accepted by civil servant.>
+  Process instance `completed` → either auto-approved or accepted by civil servant.
+  Name only tools that exist (`mcp/src/server.ts`): `list_my_processes` for
+  the state, `query_user_history('decision')` for a reviewer's outcome (a
+  value whose `sourceProcessInstanceId` is this case means a civil servant
+  accepted it; none means the DMN approved it). Never send the agent to
+  engine history or to a variable the case history does not carry, such as
+  a DMN's result variable: the case history holds only the variable-policy
+  fields plus `decision`, `sendBackReason`, `caseNumber`, `paymentReceived`
+  and `caseLanguage`.>
 
 ## Common applicant questions
 

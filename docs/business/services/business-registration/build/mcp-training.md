@@ -111,8 +111,11 @@ language:
   with civil servant. Typical 1-2 business days in production; in this
   POC the reviewer (Homer) usually acts immediately.
 - Process instance `completed` → either auto-approved or accepted by
-  civil servant. Check history for the final `autoDecision` and `decision`
-  variables to tell which path it took.
+  civil servant. To tell which path it took, call
+  query_user_history('decision'): a value whose `sourceProcessInstanceId`
+  is this case means the civil servant accepted it; none means the
+  auto-approval rule approved it. The auto-approval result itself is not
+  readable.
 
 ## Common applicant questions
 

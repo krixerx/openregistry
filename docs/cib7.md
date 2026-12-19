@@ -284,8 +284,9 @@ With `enableHistoricInstancePermissions`, the engine's history queries
 (`/history/process-instance`, `/activity-instance`, `/task`,
 `/variable-instance`, `/detail`, `/incident`, `/job-log`) accept
 `HISTORIC_PROCESS_INSTANCE READ` as an alternative to `PROCESS_DEFINITION
-READ_HISTORY`, which is what lets an applicant read their own timeline and
-nobody else's.
+READ_HISTORY`. No client reads engine history any more (the SPA, mobile and
+MCP read the backend's case history), so this grant now only scopes engine
+history queries made with an applicant's own token.
 
 ### `owner/` (the case owner of an assisted start)
 
@@ -494,7 +495,10 @@ around the clock. A running case has no removal time and keeps its history.
 Cockpit therefore shows running cases and those ended in the last day; the
 record of every case is the backend's case history (below), and nothing in
 the backend, the SPA, mobile or MCP reads engine history. `HistoryCleanupTest`
-runs a cleanup against an ended and a running case.
+runs a cleanup against an ended and a running case. A TTL is fixed when a
+definition is deployed and a removal time when a case ends, so cases of an
+older definition version, or ended before a TTL change, keep the values they
+were given.
 
 ## Per-service deployments (`ServiceDeployments.java`)
 

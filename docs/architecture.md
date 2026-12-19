@@ -730,9 +730,11 @@ End-to-end Keycloak authentication, authorization, and a single seeded user:
   calls for one (see
   [`human-role-react-forms-spec.md` §D11](human-role-react-forms-spec.md)).
   With Bearer-token auth + the resource-server filter chain in front of the
-  engine, every call is authenticated and audited via the engine's history
-  tables, which is the production-acceptable middle ground until a BFF is
-  added.
+  engine, every call is authenticated. The audit record is the backend's case
+  history (who completed each step) and the services' logs in Graylog; the
+  engine's own history and operation log cover only running cases and those
+  ended in the last day. That is the production-acceptable middle ground until
+  a BFF is added.
 - **No HTTPS.** Compose serves plain HTTP on `:3000`, `:8080`, and `:8180` —
   fine for local dev, not for the network. Production deploys need TLS in
   front of Keycloak and the SPA/backend.

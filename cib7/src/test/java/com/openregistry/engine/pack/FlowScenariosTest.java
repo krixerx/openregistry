@@ -22,6 +22,8 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.cibseven.bpm.engine.IdentityService;
 import org.cibseven.bpm.engine.ProcessEngine;
@@ -36,6 +38,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -119,6 +122,8 @@ class FlowScenariosTest {
   @MockitoBean private KeycloakIdentityProvider keycloakIdentityProvider;
 
   @Autowired private ProcessEngine engine;
+
+  @Autowired private JdbcTemplate jdbc;
 
   @Test
   void everyServiceMovesAsItsSpecsScenariosSay() throws IOException {
@@ -344,6 +349,55 @@ class FlowScenariosTest {
         return;
       }
     }
+    problems.addAll(outboxProblems(at, pi.getId()));
+  }
+
+  /**
+   * The case's events wait in the outbox (delivery is off in tests): numbered 1, 2, 3 with no gap,
+   * starting with {@code case-started}, and ending with {@code case-ended} once the case has ended.
+   */
+  private List<String> outboxProblems(String at, String processInstanceId) {
+    List<Map<String, Object>> rows =
+        jdbc.queryForList(
+            "select seq, payload from or_case_event_outbox where process_instance_id = ?"
+                + " order by seq",
+            processInstanceId);
+    List<String> found = new ArrayList<>();
+    for (int i = 0; i < rows.size(); i++) {
+      long seq = ((Number) rows.get(i).get("seq")).longValue();
+      if (seq != i + 1) {
+        found.add(at + ": case event " + (i + 1) + " has sequence " + seq);
+        return found;
+      }
+    }
+    if (rows.isEmpty() || !type(rows.get(0)).equals("case-started")) {
+      found.add(at + ": the case's first event is not case-started");
+      return found;
+    }
+    boolean running =
+        engine
+                .getRuntimeService()
+                .createProcessInstanceQuery()
+                .processInstanceId(processInstanceId)
+                .count()
+            > 0;
+    String last = type(rows.get(rows.size() - 1));
+    if (running == last.equals("case-ended")) {
+      found.add(
+          at
+              + ": the case is "
+              + (running ? "running" : "ended")
+              + " but its last event is "
+              + last);
+    }
+    return found;
+  }
+
+  private static final Pattern EVENT_TYPE = Pattern.compile("\"type\"\\s*:\\s*\"([^\"]+)\"");
+
+  private static String type(Map<String, Object> row) {
+    Matcher m = EVENT_TYPE.matcher(String.valueOf(row.get("payload")));
+    return m.find() ? m.group(1) : "";
   }
 
   /**

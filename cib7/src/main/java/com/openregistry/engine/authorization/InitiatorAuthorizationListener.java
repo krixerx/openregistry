@@ -33,7 +33,8 @@ import org.cibseven.bpm.engine.impl.persistence.entity.ExecutionEntity;
  *       started for, else the authenticated user) gets {@code PROCESS_INSTANCE:<id> READ} and
  *       {@code HISTORIC_PROCESS_INSTANCE:<id> READ}. With {@code enableHistoricInstancePermissions}
  *       on, the latter is what the engine checks for the instance's historic activities, tasks,
- *       variables and details, so the case-progress timeline works for the owner only.
+ *       variables and details. Clients read the backend's case history instead, so it only scopes
+ *       engine history queries made with the owner's token.
  *   <li><b>User task creation</b>: every user holding a {@code PROCESS_INSTANCE} grant on the
  *       task's instance gets {@code TASK:<id> READ}, so "My processes" can tell that a case is
  *       under review. Read only: claiming and completing still need the engine's default assignee /

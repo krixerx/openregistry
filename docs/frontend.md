@@ -171,7 +171,7 @@ route sets. The TaskDetail and CompletedProcess pages are shared.
 | Path | Component | Purpose |
 |---|---|---|
 | `/tasks/:taskId` | `TaskDetailPage` → `TaskDetailView` | Renders the React form for one task; completing it returns the user to their list (`/` for civil servants, `/my-processes` for applicants). Deep-link route; the civil-servant worklist embeds the same `TaskDetailView` in its right pane. |
-| `/processes/:processInstanceId` | `CompletedProcessPage` → `ProcessHistoryView` | Read-only view of a process instance (ended OR in-flight) — last completed user task's form pre-filled with historic variables. Deep-link route; the civil-servant worklist embeds the same `ProcessHistoryView` in its right pane when the selected case has no active user task. |
+| `/processes/:processInstanceId` | `CompletedProcessPage` → `ProcessHistoryView` | Read-only view of a process instance (ended OR in-flight) — last completed user task's form pre-filled from the case's last form (`GET /api/cases/{id}/last-form`). Deep-link route; the civil-servant worklist embeds the same `ProcessHistoryView` in its right pane when the selected case has no active user task. |
 
 A catch-all `*` route redirects to `/` so the role-appropriate landing page
 always wins after a logout/login. There is no per-route role check beyond
@@ -356,7 +356,7 @@ other roles are redirected to `/`; the backend enforces the `civil-servant` role
 ### `StatisticsPage` (`src/pages/StatisticsPage.tsx`) — `statistics-viewer`
 
 - Calls `GET /api/statistics` (`api/statisticsApi.ts`), never `/engine-rest`:
-  the backend aggregates the engine history. It fetches the chosen period and
+  the backend aggregates its case history and the engine's open incidents. It fetches the chosen period and
   the one of equal length before it (`previousRange`), so every indicator
   shows its change. Refreshes every 5 minutes.
 - Layout: a navy hero band (`--banner-*` tokens) with

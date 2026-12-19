@@ -4,7 +4,10 @@
 **Status:** Draft. The form binding (§6, §8, §11) is superseded: a user task
 names a Camunda form deployed with the process (`camunda:formRef`, see
 [`frontend.md`](frontend.md#schema-driven-forms)), not a React component by
-`camunda:formKey`. The rest stands as the design OpenRegistry builds on.
+`camunda:formKey`. So is the history read path (§10.3): engine history is kept
+one day after a case ends, and a completed case's form is read from the
+backend's case history (`GET /api/cases/{id}/last-form`). The rest stands as
+the design OpenRegistry builds on.
 **Last updated:** 2026-05-22
 **Engine:** CIB seven (Camunda 7 fork), dynamic BPMN generation
 
