@@ -273,9 +273,9 @@ prefix is only that; all packages are in this repository
 
 `person-find`, `person-create` and `person-update` (package
 `patchbay/packages/30-person-registry/`) reach the deployment's person
-registry. They are reserved for the backend, for the back-office (its client
-arrives with the `assisted-case-start` change); a process reads
-the person from the variables the backend sets when it starts a case, and the
+registry. They are reserved for the backend's back-office; a process reads
+the person from the variables the backend sets when it starts a case for them
+(below), and the
 engine's checks refuse a connector that calls a `person-*` slug. The model is
 neutral, so a national population registry replaces the registry by
 replacing this package.
@@ -303,10 +303,30 @@ before the registry is called, with 400 and `"problems"`. A personal code is
 Replacing the registry: a package that maps the same three integrations,
 same slugs and models, to the other registry's API. A registry that accepts
 no writes gets a package with `person-find` only, and the deployment sets
-the backend's `PERSONS_WRITES=false` (planned with the backend client), so a create or an edit is refused as
+the backend's `PERSONS_WRITES=false`, so a create or an edit is refused as
 `not_supported` without a call. Patchbay passes the other
 registry's refusals through unchanged, so the back-office shows one whose
 code is not above as a failed call.
+
+### Assisted start variables
+
+A case a civil servant starts for a person carries four platform variables,
+set only by the backend's service account and never writable from a form
+(`VariablePolicyRegistry.NEVER_WRITABLE`), so a spec must not declare them:
+
+| Variable | Value |
+|---|---|
+| `onBehalfOf` | the owner: an account, or `person:<registry id>` until the person has one; `initiator` is set from it |
+| `assistedBy` | the civil servant who started the case |
+| `applicantCode` | the person's personal code |
+| `personSnapshot` | Json: the person as the registry gave it at the start (`personId`, `givenName`, `familyName`, `contacts`) |
+
+A service needs nothing extra for this. Its identity fields (the spec's
+`identity` bindings) are filled from `personSnapshot` instead of the owner's
+account and checked against it on completion, its applicant tasks are open to
+`civil-servant` while the owner stays the assignee, and the case history shows
+the owner. A process may read the variables, for instance to address mail to
+the snapshot's primary email.
 
 ### Backend paths
 

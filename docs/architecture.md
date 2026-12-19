@@ -111,7 +111,10 @@ The runtime pieces:
   user step, for the read-only case view; an open task's form comes from
   `/engine-rest/task/{id}/deployed-form`), statistics, the back-office person
   screens (`/api/backoffice/persons`: civil-servant search, create and
-  correct, through Patchbay's `person-*` integrations), and the engine-only
+  correct, through Patchbay's `person-*` integrations), the assisted start
+  (`/api/backoffice/cases`, a case started for a person who stays its owner,
+  moved to their account when they first sign in with their personal code),
+  and the engine-only
   `/api/internal/**` endpoints (document filing, case history events). Talks to the engine only over `/engine-rest`, authenticated
   with the `openregistry-business` Keycloak service account (client_credentials; the
   service account sits in `/openregistry-admin` so engine authorization passes).

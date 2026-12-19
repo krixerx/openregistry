@@ -153,6 +153,17 @@ credential) is listed in `docs/service-files.md`, "What a service cannot do".
   assignee and candidates.
 - Civil servants may read every case (it is their job), but may only work
   tasks routed to a group they belong to.
+- The one exception is an assisted case (one a civil servant started for a
+  person at the desk, `POST /api/backoffice/cases`). Its owner is
+  `onBehalfOf`, not the account that started it: `initiator`, the
+  per-instance grants and the applicant tasks follow the owner, who is an
+  account or, before the person has one, `person:<registry id>`. Its applicant
+  tasks get the candidate group `civil-servant` (`AssistedTaskListener`), so a
+  civil servant can fill and complete them for the owner, and an assignment
+  listener refuses any assignee but `initiator`, because that group's default
+  task permission would otherwise let a civil servant take the task. Over
+  REST that refusal is a 500, because the engine wraps listener errors
+  (`CaseOwnerTest`).
 - Service accounts get the least privilege their caller needs; `openregistry-admin`
   membership is for humans running the engine, not for integrations.
 - `AuthorizationBootstrap` is the only place grants are created at startup.
@@ -189,8 +200,10 @@ credential) is listed in `docs/service-files.md`, "What a service cannot do".
   allowlist. They are set by the engine, a DMN, a connector response or the
   backend's service account. The names the engine itself writes for every service
   (the co-signing round and party, `paymentReceived`, `paymentReference`,
-  `paidAmount`, and `caseLanguage`, which the engine sets at start from the
-  start request's `Accept-Language` and `openregistry.languages`) are in `VariablePolicyRegistry.NEVER_WRITABLE` with the
+  `paidAmount`, `caseLanguage`, which the engine sets at start from the
+  start request's `Accept-Language` and `openregistry.languages`, and the
+  assisted-start variables `onBehalfOf`, `assistedBy`, `applicantCode` and
+  `personSnapshot`, which only the backend's service account sets) are in `VariablePolicyRegistry.NEVER_WRITABLE` with the
   reserved beans and `initiator`: the engine refuses to start with a policy
   that lists one. A service's own system state (DMN and connector results, the
   co-signing variables its consent descriptors name) is checked by
@@ -332,6 +345,28 @@ is 503 `person_registry_unavailable`, and neither the answer nor the log
 carries the remote body. With `PERSONS_WRITES=false` a create or an edit
 answers 501 `not_supported` without calling Patchbay.
 
+`POST /api/backoffice/cases` starts a service for a person
+(`BackofficeCasesControllerTest`). The body names only `serviceKey` and
+`personalCode`; the person is read again from the registry, so no name,
+contact or owner from the browser reaches the case, and a person without a
+primary email and a primary phone is refused (400 `missing_contacts`, naming
+what is missing). The case starts as the `openregistry-business` service
+account with `onBehalfOf` (the account linked to the code, else
+`person:<id>`), `assistedBy` (the caller's username), `applicantCode` and
+`personSnapshot` (the person as read). An unknown or suspended service is 400
+`unknown_service`.
+
+A person's assisted cases move to their account on the first request whose
+token carries their `personal_code` claim (`AccountLinkFilter`, after Spring
+Security). `account_link` records the code with that account; the first
+account wins, and a second account with the same code links nothing and logs
+an error without the code. The move sets `initiator`, grants the account read
+access to the instance and its history, reassigns the open applicant tasks and
+sets the case history's owner, once, under a claim in `account_link`, so
+parallel requests do not repeat it and a failed run is retried later
+(`AccountLinkingTest`). The claim is trusted because only an administrator, or
+in a real deployment an eID provider, sets it (Demo exemptions).
+
 The engine is the only caller of `/api/internal/**`. Its
 `OutboundCredentialsInterceptor` adds `X-Internal-Token` (`INTERNAL_TASK_TOKEN`)
 only when a connector's target, parsed and normalised, has the origin of
@@ -355,7 +390,10 @@ The internal paths, all under `SecurityConfig`'s internal chain:
 The case event ingest takes only what the engine let through its filter: the
 case's start and end, its human steps, and the variables its service's
 `variable-policy.json` lets a form write plus a fixed list of system facts
-(`decision`, `sendBackReason`, `caseNumber`, `paymentReceived`, `caseLanguage`);
+(`decision`, `sendBackReason`, `caseNumber`, `paymentReceived`, `caseLanguage`,
+and an assisted start's `onBehalfOf`, `assistedBy`, `applicantCode` and
+`personSnapshot`, from which it takes the case owner, the operator and the
+personal code);
 no token, capability link or consent variable. Every refusal or failure is an error
 status (400 malformed, 409 sequence gap, 5xx storage), so the engine keeps the
 events and sends them again; a 200 means stored. A missing or wrong token

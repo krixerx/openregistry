@@ -59,6 +59,7 @@ cib7/
     │   ├── AuthorizationBootstrap.java    — the group-level engine grants (applicant, civil-servant)
     │   ├── authorization/                 — InitiatorAuthorizationListener + plugin: per-case grants for the initiator
     │   ├── language/                      — CaseLanguageListener: sets caseLanguage at process start
+    │   ├── owner/                         — CaseOwner, CaseOwnerPlugin, AssistedTaskListener: the owner and civil-servant access of an assisted case
     │   ├── policy/                        — VariableWritePolicyFilter + VariablePolicyRegistry + FormSchemaRegistry: per-form variable allowlist and value rules
     │   └── keycloak/                      — Spring Security + Keycloak identity-provider wiring
     │       └── webapp/                    — OAuth2 login + ContainerBasedAuthenticationProvider for Cockpit/Tasklist/Admin
@@ -285,6 +286,31 @@ With `enableHistoricInstancePermissions`, the engine's history queries
 `HISTORIC_PROCESS_INSTANCE READ` as an alternative to `PROCESS_DEFINITION
 READ_HISTORY`, which is what lets an applicant read their own timeline and
 nobody else's.
+
+### `owner/` (the case owner of an assisted start)
+
+A civil servant starts a service for a person through the backend
+(`POST /api/backoffice/cases`), which starts it as its service account with
+`onBehalfOf`, `assistedBy`, `applicantCode` and `personSnapshot`
+(`docs/service-files.md`, "Assisted start variables").
+
+- `CaseOwner` names the owner: `onBehalfOf` when set, else the authenticated
+  user. A `person:<id>` owner is a person without an account yet; the engine
+  takes it as an assignee and a grant's user id.
+- `CaseOwnerPlugin` sets `initiator` to `onBehalfOf` at start, before the
+  per-case grants, and `InitiatorAuthorizationListener` grants the owner, not
+  the service account.
+- `identity/SnapshotIdentity` gives `IdentityPopulationListener` and
+  `IdentityValidationListener` the person from `personSnapshot`, so an
+  assisted case's name and email never come from a Keycloak profile. An
+  unreadable snapshot leaves them empty and logs a warning with the case id.
+- `AssistedTaskListener`, on every `${initiator}` task: on create it adds the
+  candidate group `civil-servant`; on assignment it refuses any assignee but
+  `initiator`. Wired by `IdentityBpmnParseListener`.
+
+When the person later signs in with their personal code, the backend moves the
+case to their account through `/engine-rest`: `initiator`, read grants and the
+open applicant tasks (`docs/security.md` §5).
 
 ### `ReservedBeansPlugin.java`
 
@@ -694,8 +720,9 @@ StartEvent_1 (camunda:initiator="initiator")
 ```
 
 Key process variables:
-- `initiator` — login of the applicant who started the case (written by the
-  start event so the applicant task can be reassigned on every loop).
+- `initiator` — login of the case owner: the applicant who started it, or in
+  an assisted case `onBehalfOf` (written at start so the applicant task can be
+  reassigned on every loop).
 - `firstName`, `lastName`, `age`, `objectId` (VIN), `applicantEmail`,
   `additionalOwners` (Json `[{name, email}]`), `pendingIdDocument` (Json) —
   written by the applicant task.
