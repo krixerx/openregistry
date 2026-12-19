@@ -180,7 +180,7 @@ are `sh person-registry/test/run-tests.sh`. `docker compose down -v` wipes the d
 
 **Images.** Every push to `main` publishes `openregistry-<module>`
 (`frontend`, `mobile`, `engine`, `backend`, `mcp`, `pdf-renderer`,
-`patchbay`), tagged with the commit's short SHA (`docker-publish.yml`). An
+`patchbay`, `person-registry`), tagged with the commit's short SHA (`docker-publish.yml`). An
 image whose scan failed is not pushed, so a commit with a red publish run
 cannot be deployed.
 

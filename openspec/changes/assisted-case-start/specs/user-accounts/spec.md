@@ -6,9 +6,9 @@
 
 An account SHALL be able to carry one personal code, set only by an administrator or by a trusted identity provider at sign-in. The account holder SHALL NOT set or change it, and self-registration SHALL NOT ask for it. The personal code SHALL reach the platform in the user's token. Seeded applicant accounts SHALL carry a personal code.
 
-#### Scenario: The holder opens their account
-- **WHEN** Bart opens his account page
-- **THEN** he sees his personal code and cannot change it
+#### Scenario: The holder cannot change the code
+- **WHEN** Bart signs in with an account an administrator gave his personal code
+- **THEN** his token carries the code, no page lets him change it, and the cases started for him at the desk reach his "My cases"
 
 #### Scenario: Self-registration
 - **WHEN** a visitor registers a new account

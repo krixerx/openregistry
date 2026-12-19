@@ -26,7 +26,8 @@ public final class CaseViews {
       Instant createdAt,
       Instant assignedAt,
       Instant endedAt,
-      String outcome) {
+      String outcome,
+      String completedBy) {
 
     static CaseStepView of(CaseHistoryStep s) {
       return new CaseStepView(
@@ -42,7 +43,8 @@ public final class CaseViews {
           s.getCreatedAt(),
           s.getAssignedAt(),
           s.getEndedAt(),
-          s.getOutcome());
+          s.getOutcome(),
+          s.getCompletedBy());
     }
   }
 

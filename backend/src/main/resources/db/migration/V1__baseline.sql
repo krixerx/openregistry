@@ -92,6 +92,7 @@ create table case_history_step (
   assigned_at timestamp(6) with time zone,
   ended_at timestamp(6) with time zone,
   outcome varchar(255),
+  completed_by varchar(255),
   primary key (id),
   constraint uq_case_history_step_step_id unique (step_id),
   constraint uq_case_history_step_position unique (process_instance_id, position),

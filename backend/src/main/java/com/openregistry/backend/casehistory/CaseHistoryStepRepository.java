@@ -31,8 +31,8 @@ public interface CaseHistoryStepRepository extends JpaRepository<CaseHistoryStep
   boolean hasCompletedUserStep(@Param("id") String processInstanceId);
 
   @Query(
-      "select s.assignee from CaseHistoryStep s where s.processInstanceId = :id"
-          + " and s.kind = 'user' and s.status = 'completed' and s.assignee is not null")
+      "select s.completedBy from CaseHistoryStep s where s.processInstanceId = :id"
+          + " and s.kind = 'user' and s.status = 'completed' and s.completedBy is not null")
   Set<String> completedUserStepAssignees(@Param("id") String processInstanceId);
 
   @Query(

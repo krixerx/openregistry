@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -38,12 +39,18 @@ public class CaseHistoryIngest {
   private final CaseHistoryStepRepository steps;
   private final EntityManager entityManager;
   private final ObjectMapper json;
+  private final ApplicationEventPublisher publisher;
+
+  /** Published when a batch records an assisted start; handled after the batch commits. */
+  public record AssistedCaseRecorded(String processInstanceId) {}
 
   public CaseHistoryIngest(
       CaseHistoryRepository cases,
       CaseHistoryStepRepository steps,
       EntityManager entityManager,
-      ObjectMapper json) {
+      ObjectMapper json,
+      ApplicationEventPublisher publisher) {
+    this.publisher = publisher;
     this.cases = cases;
     this.steps = steps;
     this.entityManager = entityManager;
@@ -110,6 +117,7 @@ public class CaseHistoryIngest {
           record.setCaseLanguage(clip(scalar(value)));
         } else if ("onBehalfOf".equals(event.name()) && scalar(value) != null) {
           record.setStartedBy(clip(scalar(value)));
+          publisher.publishEvent(new AssistedCaseRecorded(id));
         } else if ("assistedBy".equals(event.name())) {
           record.setAssistedBy(clip(scalar(value)));
         } else if ("applicantCode".equals(event.name())) {
@@ -142,7 +150,10 @@ public class CaseHistoryIngest {
               .ifPresent(
                   s ->
                       s.complete(
-                          clip(event.assignee()), clip(event.outcome()), event.occurredAt()));
+                          clip(event.assignee()),
+                          clip(event.completedBy()),
+                          clip(event.outcome()),
+                          event.occurredAt()));
       case CaseEventBatch.STEP_CANCELLED ->
           step(id, stepId, event).ifPresent(s -> s.cancel(event.occurredAt()));
       case CaseEventBatch.CASE_ENDED ->

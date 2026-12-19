@@ -64,6 +64,17 @@ public final class CaseFixtures {
       return event("step-completed", e -> e.step(stepId).assignee(who).outcome(outcome));
     }
 
+    /** A step completed by someone other than its assignee, as a civil servant for an owner. */
+    public Case completeAs(String stepId, String assignee, String completedBy, String outcome) {
+      return event(
+          "step-completed",
+          e -> {
+            e.step(stepId).assignee(assignee).outcome(outcome);
+            e.completedBy = completedBy;
+            return e;
+          });
+    }
+
     public Case cancel(String stepId) {
       return event("step-cancelled", e -> e.step(stepId));
     }
@@ -107,7 +118,8 @@ public final class CaseFixtures {
               f.outcome,
               f.status,
               f.endActivityId,
-              null));
+              null,
+              f.completedBy));
       return this;
     }
 
@@ -125,6 +137,7 @@ public final class CaseFixtures {
       String outcome;
       String status;
       String endActivityId;
+      String completedBy;
 
       Fields service(String key, String starter) {
         serviceKey = key;

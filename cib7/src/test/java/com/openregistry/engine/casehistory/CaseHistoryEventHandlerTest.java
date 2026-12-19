@@ -335,6 +335,28 @@ class CaseHistoryEventHandlerTest {
   }
 
   @Test
+  void aStepCompletedByAnotherUserReportsTheAssigneeAndWhoCompletedIt() {
+    String person = "person:42a69c2e-9756-4dda-92f1-801308eec169";
+    String caseId =
+        startAs(
+                "operator",
+                "vehicleRegistration",
+                Map.of("onBehalfOf", person, "assistedBy", "homer"))
+            .getId();
+    IdentityService identity = engine.getIdentityService();
+    identity.setAuthentication("homer", List.of("civil-servant"));
+    try {
+      tasks().complete(openTask(caseId).getId());
+    } finally {
+      identity.clearAuthentication();
+    }
+
+    JsonNode completed = only(events(caseId), "step-completed");
+    assertThat(completed.path("assignee").asString()).isEqualTo(person);
+    assertThat(completed.path("completedBy").asString()).isEqualTo("homer");
+  }
+
+  @Test
   void aVariableOutsideTheAllowlistProducesNoRow() {
     String caseId = startAs("bart", KEY, Map.of()).getId();
     int before = events(caseId).size();

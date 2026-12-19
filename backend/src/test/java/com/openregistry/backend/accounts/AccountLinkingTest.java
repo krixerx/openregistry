@@ -3,7 +3,12 @@ package com.openregistry.backend.accounts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -19,10 +24,14 @@ import com.openregistry.backend.casehistory.CaseHistory;
 import com.openregistry.backend.casehistory.CaseHistoryIngest;
 import com.openregistry.backend.casehistory.CaseHistoryRepository;
 import com.openregistry.backend.engine.EngineClient;
+import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +39,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -51,6 +61,8 @@ class AccountLinkingTest {
   @Autowired CaseHistoryIngest ingest;
   @Autowired CaseHistoryRepository cases;
   @Autowired ObjectMapper json;
+  @Autowired AccountLinker linker;
+  @Autowired JdbcTemplate jdbc;
   @MockitoBean EngineClient engine;
   @MockitoBean S3Client s3Client;
   @MockitoBean S3Presigner s3Presigner;
@@ -155,8 +167,9 @@ class AccountLinkingTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items.length()").value(0));
 
-    assertThat(cases.findById(later).orElseThrow().getStartedBy()).isEqualTo(person);
-    verify(engine, never()).grantRead(anyString(), anyInt(), anyString());
+    assertThat(cases.findById(later).orElseThrow().getStartedBy()).isEqualTo(bart);
+    verify(engine, never()).grantRead(eq("lisa-" + bart), anyInt(), anyString());
+    verify(engine, never()).setStringVariable(anyString(), anyString(), eq("lisa-" + bart));
     assertThat(logs.list)
         .anySatisfy(
             event -> {
@@ -166,6 +179,88 @@ class AccountLinkingTest {
                   .contains(bart)
                   .doesNotContain(code);
             });
+  }
+
+  @Test
+  void aCaseRecordedAfterTheMoveGoesToTheAccountAtOnce() throws Exception {
+    mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
+
+    String late = assistedCase("task-" + UUID.randomUUID());
+
+    assertThat(cases.findById(late).orElseThrow().getStartedBy()).isEqualTo(bart);
+    verify(engine).setStringVariable(late, "initiator", bart);
+    mvc.perform(get("/api/cases").with(user(bart, code)))
+        .andExpect(jsonPath("$.items[0].processInstanceId").value(late));
+  }
+
+  @Test
+  void aFailedMoveOfANewlyRecordedCaseIsDoneOnTheNextRequest() throws Exception {
+    mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
+    doThrow(new IllegalStateException("engine down"))
+        .doNothing()
+        .when(engine)
+        .setStringVariable(anyString(), eq("initiator"), eq(bart));
+
+    String late = assistedCase("task-" + UUID.randomUUID());
+    assertThat(cases.findById(late).orElseThrow().getStartedBy()).isEqualTo(person);
+
+    mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
+    assertThat(cases.findById(late).orElseThrow().getStartedBy()).isEqualTo(bart);
+  }
+
+  @Test
+  void aRunThatFailsHalfwayIsFinishedByALaterRequest() throws Exception {
+    String first = assistedCase("task-" + UUID.randomUUID());
+    String second = assistedCase("task-" + UUID.randomUUID());
+    doNothing()
+        .doThrow(new IllegalStateException("engine down"))
+        .doNothing()
+        .when(engine)
+        .setStringVariable(anyString(), eq("initiator"), eq(bart));
+
+    mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
+    assertThat(
+            List.of(
+                cases.findById(first).orElseThrow().getStartedBy(),
+                cases.findById(second).orElseThrow().getStartedBy()))
+        .containsExactlyInAnyOrder(bart, person);
+
+    mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
+    verify(engine, times(2)).setStringVariable(anyString(), eq("initiator"), eq(bart));
+    jdbc.update(
+        "update account_link set linking_started_at = ? where personal_code = ?",
+        Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))),
+        code);
+
+    mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
+    assertThat(cases.findById(first).orElseThrow().getStartedBy()).isEqualTo(bart);
+    assertThat(cases.findById(second).orElseThrow().getStartedBy()).isEqualTo(bart);
+    verify(engine, times(3)).setStringVariable(anyString(), eq("initiator"), eq(bart));
+  }
+
+  @Test
+  void twoFirstRequestsAtOnceMoveTheCaseOnce() throws Exception {
+    String pi = assistedCase("task-" + UUID.randomUUID());
+    CountDownLatch inMove = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    doAnswer(
+            invocation -> {
+              inMove.countDown();
+              release.await(5, TimeUnit.SECONDS);
+              return null;
+            })
+        .when(engine)
+        .setStringVariable(pi, "initiator", bart);
+
+    Thread first = new Thread(() -> linker.signedIn(code, bart));
+    first.start();
+    assertThat(inMove.await(5, TimeUnit.SECONDS)).isTrue();
+    linker.signedIn(code, bart);
+    release.countDown();
+    first.join(5_000);
+
+    verify(engine, times(1)).setStringVariable(pi, "initiator", bart);
+    assertThat(cases.findById(pi).orElseThrow().getStartedBy()).isEqualTo(bart);
   }
 
   @Test

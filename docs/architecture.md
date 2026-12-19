@@ -723,8 +723,9 @@ End-to-end Keycloak authentication, authorization, and a single seeded user:
   final deny-all chain refuses any other path. Storage keys a client hands
   in are accepted only under its own `pending/<user>/` prefix or the case's
   `process/<piId>/` prefix, and the engine's `move-pending` only moves keys
-  under the pending prefix of the case initiator or of a user who completed
-  one of the case's tasks.
+  under the pending prefix of the case initiator, of the civil servant who
+  started an assisted case, or of a user who completed one of the case's
+  tasks.
 - **`/engine-rest` is still directly exposed.** This POC has no BFF — the spec
   calls for one (see
   [`human-role-react-forms-spec.md` §D11](human-role-react-forms-spec.md)).

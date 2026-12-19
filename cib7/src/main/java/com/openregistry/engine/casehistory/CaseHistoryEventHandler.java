@@ -139,6 +139,7 @@ class CaseHistoryEventHandler implements HistoryEventHandler {
         ObjectNode facts = facts("step-completed");
         facts.put("stepId", taskId);
         facts.put("assignee", event.getAssignee());
+        facts.put("completedBy", Context.getCommandContext().getAuthenticatedUserId());
         facts.put("outcome", state().decisions.get(caseId));
         append(caseId, event.getEndTime(), facts);
       } else {

@@ -43,7 +43,7 @@ An assisted case SHALL keep a copy of the person's name and contacts taken at st
 An assisted case SHALL belong to the person it was started for. When an account carries that person's verified personal code, the case SHALL be in that account's case list with its progress, documents, forms and payment, exactly as if the account had started it. The operator who started it SHALL be recorded and SHALL NOT become its owner.
 
 #### Scenario: The person has an account
-- **WHEN** `bart`'s account carries his verified personal code and `homer` starts a case for Bart
+- **WHEN** `bart`'s account carries his verified personal code, Bart has signed in with it, and `homer` starts a case for Bart
 - **THEN** the case is in Bart's "My cases" and not in Homer's
 
 #### Scenario: The operator is recorded

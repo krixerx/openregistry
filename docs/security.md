@@ -363,9 +363,23 @@ account wins, and a second account with the same code links nothing and logs
 an error without the code. The move sets `initiator`, grants the account read
 access to the instance and its history, reassigns the open applicant tasks and
 sets the case history's owner, once, under a claim in `account_link`, so
-parallel requests do not repeat it and a failed run is retried later
+parallel requests do not repeat it; a failed run is retried by a request a
+minute later. A case the case history records only after the move (its start
+was still in the engine's outbox) is moved as soon as it is recorded
 (`AccountLinkingTest`). The claim is trusted because only an administrator, or
 in a real deployment an eID provider, sets it (Demo exemptions).
+
+A link is never corrected by itself: it outlives the account attribute. When an
+administrator moves a personal code to another account, or deletes an account
+that held one, they remove the link in the backend's database as well, and the
+next sign-in with the code links again:
+
+```sql
+delete from account_link where personal_code = '<code>';
+```
+
+Cases already moved stay with the old account; moving them is a manual change
+in the engine (`initiator`, grants, task assignee) and in `case_history`.
 
 The engine is the only caller of `/api/internal/**`. Its
 `OutboundCredentialsInterceptor` adds `X-Internal-Token` (`INTERNAL_TASK_TOKEN`)

@@ -40,7 +40,13 @@ type Failure = Omit<EngineEnvelope, 'data'> & { ok: false };
 export const MAX_CASES_READ = 20;
 export const MAX_VALUE_LENGTH = 300;
 export const MAX_VARIABLES = 50;
-const EXCLUDED_NAMES = new Set(['initiator']);
+const EXCLUDED_NAMES = new Set([
+  'initiator',
+  'onBehalfOf',
+  'assistedBy',
+  'applicantCode',
+  'personSnapshot',
+]);
 
 /** The caller's cases, newest first, at most `size` of them (the backend caps it at 200). */
 export async function listMyCases(

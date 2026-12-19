@@ -265,7 +265,7 @@ class CaseHistoryControllerTest {
                     + "{\"kind\":\"phone\",\"value\":\"+372 5555 0003\","
                     + "\"relation\":\"relative\",\"name\":\"Marge\",\"primary\":false}]}")
             .openUser("submit-1", "Task_Submit", "owner-vehicle", null, person)
-            .complete("submit-1", person, null)
+            .completeAs("submit-1", person, "homer", null)
             .data("sendBackReason", "\"Insurance missing\"")
             .openUser("submit-2", "Task_Submit", "owner-vehicle", null, person)
             .apply();
@@ -285,6 +285,8 @@ class CaseHistoryControllerTest {
     mvc.perform(get("/api/cases/" + assisted + "/history").with(civilServant()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.assistedBy").value("homer"))
+        .andExpect(jsonPath("$.steps[0].assignee").value(person))
+        .andExpect(jsonPath("$.steps[0].completedBy").value("homer"))
         .andExpect(jsonPath("$.ownerContacts[0].value").value("+372 5555 0002"));
   }
 

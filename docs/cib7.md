@@ -548,7 +548,7 @@ maps them:
 | process end of the top-level instance | `case-ended`: `completed` with the end event when the state is `COMPLETED`, otherwise `cancelled` with the delete reason |
 | task create | `step-opened`, kind `user`, with the form ref and first candidate group read from the deployed BPMN model |
 | task update that follows an assignee identity link in the same command | `step-assigned` (assignee `null` after an unclaim) |
-| task complete with reason `completed` | `step-completed`, outcome = the last `decision` written in the same command |
+| task complete with reason `completed` | `step-completed`, outcome = the last `decision` written in the same command, `completedBy` = the authenticated user (a civil servant filling an owner's task differs from the assignee) |
 | task complete or delete with any other reason | `step-cancelled` |
 | `receiveTask` activity start / end | `step-opened` kind `wait` / `step-completed`, or `step-cancelled` when the activity was cancelled |
 | process-scope variable create or update of an allowed name | `data-changed` with the value as JSON |

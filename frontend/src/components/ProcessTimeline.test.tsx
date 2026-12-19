@@ -173,6 +173,19 @@ describe('ProcessTimeline', () => {
     expect(container.textContent).not.toContain('person:x');
   });
 
+  it('names the civil servant who completed a step for its owner', async () => {
+    await render(
+      history({
+        status: 'completed',
+        outcome: 'EndEvent_Approved',
+        endedAt: '2026-10-03T09:00:00Z',
+        steps: [step({ stepId: 's1', assignee: 'person:x', completedBy: 'homer' })],
+      }),
+    );
+    expect(container.textContent).toContain('homer');
+    expect(container.textContent).not.toContain('person:x');
+  });
+
   it('shows an approved review and no upcoming steps for an ended case', async () => {
     await render(
       history({

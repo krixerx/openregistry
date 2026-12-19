@@ -85,7 +85,7 @@ function buildRows(steps: CaseStep[]): TimelineRow[] {
       last.open = last.open || open;
       last.canceled = last.canceled && step.status === 'cancelled';
       last.endTime = step.endedAt ?? last.endTime;
-      last.assignee = step.assignee ?? last.assignee;
+      last.assignee = step.completedBy ?? step.assignee ?? last.assignee;
       continue;
     }
     rows.push({
@@ -96,7 +96,7 @@ function buildRows(steps: CaseStep[]): TimelineRow[] {
       count: 1,
       open,
       canceled: step.status === 'cancelled',
-      assignee: step.assignee,
+      assignee: step.completedBy ?? step.assignee,
       startTime: step.createdAt,
       endTime: step.endedAt,
       decision: step.outcome,

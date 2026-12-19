@@ -56,7 +56,55 @@ public record CaseEventBatch(String processInstanceId, List<CaseEvent> events) {
       String outcome,
       String status,
       String endActivityId,
-      String reason) {}
+      String reason,
+      String completedBy) {
+
+    /** An event without {@code completedBy}, which only a completed step carries. */
+    public CaseEvent(
+        String eventId,
+        Long seq,
+        Instant occurredAt,
+        String type,
+        String serviceKey,
+        String processDefinitionId,
+        String startedBy,
+        String businessKey,
+        String name,
+        JsonNode value,
+        String stepId,
+        String kind,
+        String taskKey,
+        String formRef,
+        String candidateGroup,
+        String assignee,
+        String outcome,
+        String status,
+        String endActivityId,
+        String reason) {
+      this(
+          eventId,
+          seq,
+          occurredAt,
+          type,
+          serviceKey,
+          processDefinitionId,
+          startedBy,
+          businessKey,
+          name,
+          value,
+          stepId,
+          kind,
+          taskKey,
+          formRef,
+          candidateGroup,
+          assignee,
+          outcome,
+          status,
+          endActivityId,
+          reason,
+          null);
+    }
+  }
 
   /** Why the batch is malformed, or empty when every event can be applied as it stands. */
   public Optional<String> problem() {

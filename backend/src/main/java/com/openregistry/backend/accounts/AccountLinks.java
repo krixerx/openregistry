@@ -20,6 +20,9 @@ public class AccountLinks {
   /** A claim older than this is taken to belong to a request that died while linking. */
   static final Duration CLAIM_TIMEOUT = Duration.ofMinutes(5);
 
+  /** How long a failed run waits before a later request may try again. */
+  static final Duration RETRY_AFTER = Duration.ofMinutes(1);
+
   private final JdbcTemplate jdbc;
 
   public AccountLinks(JdbcTemplate jdbc) {
@@ -83,10 +86,25 @@ public class AccountLinks {
         personalCode);
   }
 
-  void release(String personalCode) {
+  /**
+   * Gives up a failed claim, but only the caller's own: a run that outlived {@link #CLAIM_TIMEOUT}
+   * may have been reclaimed. The claim is dated back so the next one is possible after {@link
+   * #RETRY_AFTER}, not on the very next request.
+   */
+  void release(String personalCode, Instant claimedAt) {
     jdbc.update(
-        "update account_link set linking_started_at = null where personal_code = ?"
-            + " and linked_at is null",
+        "update account_link set linking_started_at = ? where personal_code = ?"
+            + " and linking_started_at = ? and linked_at is null",
+        Timestamp.from(claimedAt.minus(CLAIM_TIMEOUT).plus(RETRY_AFTER)),
+        personalCode,
+        Timestamp.from(claimedAt));
+  }
+
+  /** Marks the link as not done, so the account's next request moves the person's cases again. */
+  void reopen(String personalCode) {
+    jdbc.update(
+        "update account_link set linked_at = null, linking_started_at = null"
+            + " where personal_code = ?",
         personalCode);
   }
 }

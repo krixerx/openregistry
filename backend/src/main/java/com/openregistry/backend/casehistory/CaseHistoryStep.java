@@ -57,6 +57,11 @@ public class CaseHistoryStep {
 
   private String outcome;
 
+  /**
+   * Who completed the step; differs from the assignee when a civil servant fills an owner's task.
+   */
+  private String completedBy;
+
   protected CaseHistoryStep() {
     // JPA
   }
@@ -91,10 +96,11 @@ public class CaseHistoryStep {
     this.assignedAt = assignee == null ? null : at;
   }
 
-  void complete(String assignee, String outcome, Instant at) {
+  void complete(String assignee, String completedBy, String outcome, Instant at) {
     if (assignee != null && !assignee.equals(this.assignee)) {
       assign(assignee, at);
     }
+    this.completedBy = completedBy == null ? this.assignee : completedBy;
     this.status = COMPLETED;
     this.outcome = outcome;
     this.endedAt = at;
@@ -163,5 +169,9 @@ public class CaseHistoryStep {
 
   public String getOutcome() {
     return outcome;
+  }
+
+  public String getCompletedBy() {
+    return completedBy;
   }
 }

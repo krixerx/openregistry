@@ -1,9 +1,11 @@
 package com.openregistry.backend.accounts;
 
 import com.openregistry.backend.casehistory.CaseHistory;
+import com.openregistry.backend.casehistory.CaseHistoryIngest;
 import com.openregistry.backend.casehistory.CaseHistoryRepository;
 import com.openregistry.backend.engine.EngineClient;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -11,6 +13,9 @@ import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.HttpClientErrorException;
 
@@ -60,7 +65,7 @@ public class AccountLinker {
     if (settled.contains(key)) {
       return;
     }
-    Instant now = Instant.now();
+    Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
     links.insert(personalCode, username, now);
     Optional<String> owner = links.usernameOf(personalCode);
     if (owner.isEmpty()) {
@@ -90,10 +95,50 @@ public class AccountLinker {
         log.info("Moved {} assisted case(s) to account {}", moved, username);
       }
     } catch (RuntimeException e) {
-      links.release(personalCode);
+      links.release(personalCode, now);
       log.error(
-          "Moving the assisted cases to account {} failed ({}); retried on a later request",
+          "Moving the assisted cases to account {} failed ({}); retried on a request after {}",
           username,
+          e.getClass().getSimpleName(),
+          AccountLinks.RETRY_AFTER);
+    }
+  }
+
+  @TransactionalEventListener
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void onAssistedCaseRecorded(CaseHistoryIngest.AssistedCaseRecorded recorded) {
+    caseRecorded(recorded.processInstanceId());
+  }
+
+  /**
+   * Called once the case history holds a new assisted case. A case started for a person whose code
+   * is already linked, but recorded only after their cases were moved, is moved here; if that
+   * fails, the link is reopened so the account's next request moves it.
+   */
+  public void caseRecorded(String processInstanceId) {
+    CaseHistory record = cases.findById(processInstanceId).orElse(null);
+    if (record == null
+        || record.getApplicantCode() == null
+        || record.getStartedBy() == null
+        || !record.getStartedBy().startsWith("person:")) {
+      return;
+    }
+    String code = record.getApplicantCode();
+    Optional<String> owner = links.usernameOf(code);
+    if (owner.isEmpty()) {
+      return;
+    }
+    try {
+      if (moveCase(processInstanceId, owner.get())) {
+        log.info("Moved a newly recorded assisted case to account {}", owner.get());
+      }
+    } catch (RuntimeException e) {
+      links.reopen(code);
+      settled.remove(code + '\n' + owner.get());
+      log.error(
+          "Moving a newly recorded assisted case to account {} failed ({}); retried on its next"
+              + " request",
+          owner.get(),
           e.getClass().getSimpleName());
     }
   }
@@ -101,20 +146,29 @@ public class AccountLinker {
   private int moveCases(String personalCode, String username) {
     int moved = 0;
     for (String id : cases.unlinkedIdsOf(personalCode)) {
-      CaseHistory record = cases.findById(id).orElse(null);
-      if (record == null || !record.getStartedBy().startsWith("person:")) {
-        continue;
+      if (moveCase(id, username)) {
+        moved++;
       }
-      String person = record.getStartedBy();
-      if (CaseHistory.RUNNING.equals(record.getStatus())) {
-        moveRunningCase(id, person, username);
-      }
-      engine.grantRead(username, EngineClient.HISTORIC_PROCESS_INSTANCE, id);
-      transactions.executeWithoutResult(
-          status -> cases.lockById(id).ifPresent(locked -> locked.linkTo(username)));
-      moved++;
     }
     return moved;
+  }
+
+  /** Moves one case from its {@code person:} owner to the account; false if it has none. */
+  private boolean moveCase(String id, String username) {
+    CaseHistory record = cases.findById(id).orElse(null);
+    if (record == null
+        || record.getStartedBy() == null
+        || !record.getStartedBy().startsWith("person:")) {
+      return false;
+    }
+    String person = record.getStartedBy();
+    if (CaseHistory.RUNNING.equals(record.getStatus())) {
+      moveRunningCase(id, person, username);
+    }
+    engine.grantRead(username, EngineClient.HISTORIC_PROCESS_INSTANCE, id);
+    transactions.executeWithoutResult(
+        status -> cases.lockById(id).ifPresent(locked -> locked.linkTo(username)));
+    return true;
   }
 
   private void moveRunningCase(String id, String person, String username) {

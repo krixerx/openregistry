@@ -48,7 +48,15 @@ describe('case history reads', () => {
     beforeEach(() => {
       fetchMock = backendOnly(
         {
-          'pi-new': { phone: '555', vin: 'NEW', initiator: 'bart', pendingLink: 'x' },
+          'pi-new': {
+            phone: '555',
+            vin: 'NEW',
+            initiator: 'bart',
+            pendingLink: 'x',
+            onBehalfOf: 'bart',
+            assistedBy: 'homer',
+            applicantCode: '39001010001',
+          },
           'pi-old': {
             phone: '111',
             civilId: '39001010000',

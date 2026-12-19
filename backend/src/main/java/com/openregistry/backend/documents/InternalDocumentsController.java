@@ -108,11 +108,11 @@ public class InternalDocumentsController {
   }
 
   /**
-   * Whose staged upload this is, if it may be filed on the case: the case initiator's, or that of a
-   * user who completed one of the case's tasks (a civil servant attaching a document in a review
-   * step), or in an assisted case that of the civil servant who started it and fills the owner's
-   * forms, which the step records do not show because the owner stays the assignee; all from the
-   * case history record. Null for any other prefix, an unknown case, or a malformed key.
+   * Whose staged upload this is, if it may be filed on the case: the case initiator's, that of the
+   * civil servant who started an assisted case, or that of a user who completed one of the case's
+   * tasks (a reviewer, or a civil servant filling an owner's form); all from the case history
+   * record. The operator is known from the start, so their upload never waits for the completed
+   * step to reach the record. Null for any other prefix, an unknown case, or a malformed key.
    */
   private String pendingKeyOwner(String pendingKey, String processInstanceId) {
     String initiator = caseAccess.starterOf(processInstanceId);

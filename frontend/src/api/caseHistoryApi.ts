@@ -21,6 +21,8 @@ export interface CaseStep {
   endedAt: string | null;
   /** The `decision` the step ended with (`approve`, `sendback`), when it had one. */
   outcome: string | null;
+  /** Who completed the step: a civil servant when they filled an owner's form. */
+  completedBy?: string | null;
 }
 
 export interface CaseSummary {
