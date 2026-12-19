@@ -59,8 +59,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  * {@code amount}, and a review form allowing {@code decision} and {@code sendBackReason}; {@code
  * noPolicyTest} has no policy at all; {@code formRefTest} has a bare-formKey task its policy names
  * and a form ref its policy does not. Its value schemas (authz/schemas) require a non-blank {@code
- * note} and an {@code amount} from 1 to 10 on the applicant form and at start; the review form has
- * no schema, so only the name check applies there.
+ * note} and an {@code amount} from 1 to 10 on the applicant form and at start, and require a {@code
+ * decision} on the review form.
  */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -309,6 +309,37 @@ class VariableWritePolicyFilterTest {
             "/task/" + review.getId() + "/complete",
             "{\"variables\":{\"decision\":{\"value\":\"approve\",\"type\":\"String\"}}}");
     assertEquals(204, accepted.statusCode(), accepted.body());
+  }
+
+  @Test
+  void reviewCompletedWithNoValuesIsRefusedAndStaysOpen() throws Exception {
+    String pi = start("bart", "policyTest", "{}");
+    assertEquals(
+        204, post("bart", "/task/" + openTask(pi).getId() + "/complete", "{}").statusCode());
+    Task review = openTask(pi);
+    for (String[] call :
+        List.of(
+            new String[] {"/complete", "{}"},
+            new String[] {"/complete", ""},
+            new String[] {"/complete", "{\"variables\":{}}"},
+            new String[] {"/submit-form", "{}"})) {
+      HttpResponse<String> refused = post("homer", "/task/" + review.getId() + call[0], call[1]);
+      assertEquals(400, refused.statusCode(), call[0] + " " + call[1] + ": " + refused.body());
+      assertTrue(refused.body().contains("invalid value for form 'policy-review'"), refused.body());
+      assertNotNull(
+          processEngine.getTaskService().createTaskQuery().taskId(review.getId()).singleResult(),
+          "review stays open after " + call[0] + " " + call[1]);
+    }
+    assertNull(processEngine.getRuntimeService().getVariable(pi, "decision"));
+  }
+
+  @Test
+  void anAdministratorMayStillCompleteAReviewWithNoValues() throws Exception {
+    String pi = start("bart", "policyTest", "{}");
+    assertEquals(
+        204, post("bart", "/task/" + openTask(pi).getId() + "/complete", "{}").statusCode());
+    assertEquals(
+        204, post("admin", "/task/" + openTask(pi).getId() + "/complete", "{}").statusCode());
   }
 
   @Test

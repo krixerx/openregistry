@@ -418,8 +418,9 @@ client writes only the variables its form declares.
   against `start` (start instructions and `skipCustomListeners` /
   `skipIoMappings` are refused); `POST /task/{id}/localVariables`, which the
   MCP `save_draft` tool uses, against the task's form.
-- **Value schemas.** After the name check, completions and starts are checked
-  against `processes/<service>/schemas/<form-id>.json` (and
+- **Value schemas.** After the name check, completions and starts are checked,
+  also when they write nothing (as an empty set of values, so `required`
+  holds), against `processes/<service>/schemas/<form-id>.json` (and
   `start.json`), JSON Schema 2020-12 documents that name their process and
   form in `x-process` / `x-form` and are generated from the spec's Fields
   table (SKILL.md step 9a). `FormSchemaRegistry` loads them

@@ -181,7 +181,9 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
       deny(response, HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
       return;
     }
-    if (!written.isEmpty()) {
+    // A completion that writes nothing is still checked: its form's required values must come
+    // along.
+    if (!draft || !written.isEmpty()) {
       Optional<Task> task = task(taskId);
       // Only a form ref names a form: a task with a bare formKey gets no allowlist.
       String formId = task.map(Task::getCamundaFormRef).map(CamundaFormRef::getKey).orElse(null);
@@ -257,31 +259,29 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
       deny(response, HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
       return;
     }
-    if (!written.isEmpty()) {
-      Optional<Set<String>> allowed =
-          Optional.ofNullable(processDefinitionKey)
-              .flatMap(registry::forProcess)
-              .map(VariablePolicy::start);
-      Optional<String> refused = firstNotIn(written, allowed);
-      if (refused.isPresent()) {
-        String name = processDefinitionKey == null ? "this process" : processDefinitionKey;
-        deny(
-            response,
-            HttpServletResponse.SC_FORBIDDEN,
-            "variable '" + refused.get() + "' is not writable when starting '" + name + "'");
-        return;
-      }
-      Optional<String> invalid =
-          Optional.ofNullable(processDefinitionKey)
-              .flatMap(schemas::forStart)
-              .flatMap(schema -> firstViolation(schema, values));
-      if (invalid.isPresent()) {
-        deny(
-            response,
-            HttpServletResponse.SC_BAD_REQUEST,
-            "invalid value when starting '" + processDefinitionKey + "': " + invalid.get());
-        return;
-      }
+    Optional<Set<String>> allowed =
+        Optional.ofNullable(processDefinitionKey)
+            .flatMap(registry::forProcess)
+            .map(VariablePolicy::start);
+    Optional<String> refused = firstNotIn(written, allowed);
+    if (refused.isPresent()) {
+      String name = processDefinitionKey == null ? "this process" : processDefinitionKey;
+      deny(
+          response,
+          HttpServletResponse.SC_FORBIDDEN,
+          "variable '" + refused.get() + "' is not writable when starting '" + name + "'");
+      return;
+    }
+    Optional<String> invalid =
+        Optional.ofNullable(processDefinitionKey)
+            .flatMap(schemas::forStart)
+            .flatMap(schema -> firstViolation(schema, values));
+    if (invalid.isPresent()) {
+      deny(
+          response,
+          HttpServletResponse.SC_BAD_REQUEST,
+          "invalid value when starting '" + processDefinitionKey + "': " + invalid.get());
+      return;
     }
     chain.doFilter(new CachedBodyRequest(request, body), response);
   }
