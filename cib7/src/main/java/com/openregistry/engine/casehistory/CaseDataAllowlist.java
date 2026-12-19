@@ -1,12 +1,15 @@
 package com.openregistry.engine.casehistory;
 
 import com.openregistry.engine.language.CaseLanguage;
+import com.openregistry.engine.owner.CaseOwner;
 import com.openregistry.engine.policy.VariablePolicy;
 import com.openregistry.engine.policy.VariablePolicyRegistry;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /**
@@ -17,14 +20,21 @@ import org.springframework.stereotype.Component;
 @Component
 public class CaseDataAllowlist {
 
-  /** The system-owned facts the case views read; set server-side, never by a client. */
+  /**
+   * The system-owned facts the case views read; set server-side, never by a client. The assisted
+   * start's owner, operator, personal code and contact snapshot are among them because the history
+   * handler reads no variables itself: the backend takes the owner from {@code onBehalfOf}.
+   */
   public static final Set<String> SYSTEM_FACTS =
-      Set.of(
-          "decision",
-          "sendBackReason",
-          VariablePolicy.CASE_NUMBER_VARIABLE,
-          "paymentReceived",
-          CaseLanguage.VARIABLE);
+      Stream.concat(
+              Stream.of(
+                  "decision",
+                  "sendBackReason",
+                  VariablePolicy.CASE_NUMBER_VARIABLE,
+                  "paymentReceived",
+                  CaseLanguage.VARIABLE),
+              CaseOwner.VARIABLES.stream())
+          .collect(Collectors.toUnmodifiableSet());
 
   private final Map<String, Set<String>> byProcess;
 

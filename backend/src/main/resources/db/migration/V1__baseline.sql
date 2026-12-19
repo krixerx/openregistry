@@ -48,6 +48,8 @@ create table case_history (
   process_definition_id varchar(255),
   started_by varchar(255),
   case_language varchar(255),
+  assisted_by varchar(255),
+  applicant_code varchar(255),
   status varchar(16) not null,
   outcome varchar(255),
   started_at timestamp(6) with time zone,
@@ -60,6 +62,19 @@ create table case_history (
 
 create index idx_case_history_started_by on case_history (started_by, started_at desc);
 create index idx_case_history_service on case_history (service_key, started_at);
+create index idx_case_history_applicant_code on case_history (applicant_code);
+
+-- A personal code's account, written only from a verified personal_code token claim. linked_at
+-- stays null until the person's assisted cases have been moved to the account; linking_started_at
+-- is the claim on that work, so two parallel requests never run it twice.
+create table account_link (
+  personal_code varchar(11) not null,
+  username varchar(255) not null,
+  created_at timestamp(6) with time zone not null,
+  linking_started_at timestamp(6) with time zone,
+  linked_at timestamp(6) with time zone,
+  primary key (personal_code)
+);
 
 create table case_history_step (
   id varchar(36) not null,

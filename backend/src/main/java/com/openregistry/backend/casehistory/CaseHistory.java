@@ -31,6 +31,10 @@ public class CaseHistory {
 
   private String caseLanguage;
 
+  private String assistedBy;
+
+  private String applicantCode;
+
   @Column(nullable = false, length = 16)
   private String status;
 
@@ -87,6 +91,26 @@ public class CaseHistory {
     this.caseLanguage = caseLanguage;
   }
 
+  /** Moves a case owned by a person without an account to the account they signed in with. */
+  public void linkTo(String username) {
+    if (startedBy != null && startedBy.startsWith("person:")) {
+      this.startedBy = username;
+    }
+  }
+
+  /** The owner of an assisted case replaces the account that started it. */
+  void setStartedBy(String startedBy) {
+    this.startedBy = startedBy;
+  }
+
+  void setAssistedBy(String assistedBy) {
+    this.assistedBy = assistedBy;
+  }
+
+  void setApplicantCode(String applicantCode) {
+    this.applicantCode = applicantCode;
+  }
+
   void advance(long seq, Instant at) {
     this.lastSeq = seq;
     if (at.isAfter(updatedAt)) {
@@ -107,6 +131,8 @@ public class CaseHistory {
     this.startedAt = null;
     this.caseNumber = null;
     this.caseLanguage = null;
+    this.assistedBy = null;
+    this.applicantCode = null;
     this.outcome = null;
     this.data = null;
     this.endedAt = at;
@@ -135,6 +161,14 @@ public class CaseHistory {
 
   public String getStartedBy() {
     return startedBy;
+  }
+
+  public String getAssistedBy() {
+    return assistedBy;
+  }
+
+  public String getApplicantCode() {
+    return applicantCode;
   }
 
   public String getCaseLanguage() {

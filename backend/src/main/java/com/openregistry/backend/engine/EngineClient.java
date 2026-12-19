@@ -315,6 +315,93 @@ public class EngineClient {
         .toBodilessEntity();
   }
 
+  // --- assisted start -------------------------------------------------------
+
+  /**
+   * Starts the latest version of {@code definitionKey} as the service account with String and Json
+   * variables; {@code acceptLanguage}, when set, decides the case language as for a user's start.
+   */
+  public String startProcess(
+      String definitionKey,
+      Map<String, String> strings,
+      Map<String, JsonNode> jsons,
+      String acceptLanguage) {
+    Map<String, Object> variables = new LinkedHashMap<>();
+    strings.forEach((name, value) -> variables.put(name, Map.of("value", value, "type", "String")));
+    jsons.forEach(
+        (name, value) -> variables.put(name, Map.of("value", value.toString(), "type", "Json")));
+    JsonNode started =
+        rest.post()
+            .uri("/process-definition/key/{key}/start", definitionKey)
+            .headers(
+                headers -> {
+                  if (acceptLanguage != null && !acceptLanguage.isBlank()) {
+                    headers.set("Accept-Language", acceptLanguage);
+                  }
+                })
+            .body(Map.of("variables", variables))
+            .retrieve()
+            .body(JsonNode.class);
+    return started == null ? null : started.path("id").asString();
+  }
+
+  // --- case owner linking ------------------------------------------------
+
+  /** Engine resource type of a running process instance ({@code Resources.PROCESS_INSTANCE}). */
+  public static final int PROCESS_INSTANCE = 8;
+
+  /** Engine resource type of a case's history ({@code Resources.HISTORIC_PROCESS_INSTANCE}). */
+  public static final int HISTORIC_PROCESS_INSTANCE = 20;
+
+  /** Gives {@code userId} READ on one resource, unless a grant for it already exists. */
+  public void grantRead(String userId, int resourceType, String resourceId) {
+    JsonNode existing =
+        rest.get()
+            .uri(
+                b ->
+                    b.path("/authorization/count")
+                        .queryParam("type", 1)
+                        .queryParam("userIdIn", userId)
+                        .queryParam("resourceType", resourceType)
+                        .queryParam("resourceId", resourceId)
+                        .build())
+            .retrieve()
+            .body(JsonNode.class);
+    if (existing != null && existing.path("count").asLong() > 0) {
+      return;
+    }
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("type", 1);
+    body.put("permissions", List.of("READ"));
+    body.put("userId", userId);
+    body.put("resourceType", resourceType);
+    body.put("resourceId", resourceId);
+    rest.post().uri("/authorization/create").body(body).retrieve().toBodilessEntity();
+  }
+
+  /** Ids of the instance's open tasks assigned to {@code assignee}. */
+  public List<String> openTaskIds(String processInstanceId, String assignee) {
+    JsonNode tasks =
+        rest.post()
+            .uri("/task")
+            .body(Map.of("processInstanceId", processInstanceId, "assignee", assignee))
+            .retrieve()
+            .body(JsonNode.class);
+    List<String> ids = new ArrayList<>();
+    if (tasks != null) {
+      tasks.forEach(task -> ids.add(task.path("id").asString()));
+    }
+    return ids;
+  }
+
+  public void setTaskAssignee(String taskId, String userId) {
+    rest.post()
+        .uri("/task/{id}/assignee", taskId)
+        .body(Map.of("userId", userId))
+        .retrieve()
+        .toBodilessEntity();
+  }
+
   // --- message correlation ------------------------------------------------
 
   /**

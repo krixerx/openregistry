@@ -15,6 +15,7 @@ import org.cibseven.bpm.engine.TaskService;
 import org.cibseven.bpm.engine.identity.User;
 import org.cibseven.bpm.engine.runtime.ProcessInstance;
 import org.cibseven.bpm.engine.task.Task;
+import org.cibseven.spin.plugin.variable.SpinValues;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -302,6 +303,35 @@ class CaseHistoryEventHandlerTest {
     List<JsonNode> after = events(caseId);
     assertGapless(after);
     assertThat(data(after).get("decision").asString()).isEqualTo("approve");
+  }
+
+  @Test
+  void anAssistedStartCarriesTheOwnerOperatorCodeAndSnapshot() {
+    String snapshot =
+        "{\"givenName\":\"Bart\",\"familyName\":\"Simpson\",\"contacts\":[{\"kind\":"
+            + "\"email\",\"value\":\"bart@example.com\",\"primary\":true}]}";
+    String caseId =
+        startAs(
+                "operator",
+                "vehicleRegistration",
+                Map.of(
+                    "onBehalfOf", "person:42a69c2e-9756-4dda-92f1-801308eec169",
+                    "assistedBy", "homer",
+                    "applicantCode", "39001010001",
+                    "personSnapshot", SpinValues.jsonValue(snapshot).create()))
+            .getId();
+
+    List<JsonNode> events = events(caseId);
+    assertGapless(events);
+    Map<String, JsonNode> data = data(events);
+    assertThat(data.get("onBehalfOf").asString())
+        .isEqualTo("person:42a69c2e-9756-4dda-92f1-801308eec169");
+    assertThat(data.get("assistedBy").asString()).isEqualTo("homer");
+    assertThat(data.get("applicantCode").asString()).isEqualTo("39001010001");
+    assertThat(data.get("personSnapshot").path("contacts").get(0).path("value").asString())
+        .isEqualTo("bart@example.com");
+    assertThat(only(events, "step-opened").path("assignee").asString())
+        .isEqualTo("person:42a69c2e-9756-4dda-92f1-801308eec169");
   }
 
   @Test

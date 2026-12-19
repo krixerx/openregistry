@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.openregistry.engine.RepoPaths;
 import com.openregistry.engine.ReservedBeansPlugin;
 import com.openregistry.engine.language.CaseLanguage;
+import com.openregistry.engine.owner.CaseOwner;
 import com.openregistry.engine.policy.VariablePolicy;
 import com.openregistry.engine.policy.VariablePolicyRegistry;
 import java.io.IOException;
@@ -59,14 +60,19 @@ class CaseDataAllowlistTest {
               p.forms().values().forEach(inPolicies::addAll);
             });
     String specs = specText();
-    Set<String> engineSet = Set.of(VariablePolicy.CASE_NUMBER_VARIABLE, CaseLanguage.VARIABLE);
+    Set<String> engineSet = new HashSet<>(CaseOwner.VARIABLES);
+    engineSet.add(VariablePolicy.CASE_NUMBER_VARIABLE);
+    engineSet.add(CaseLanguage.VARIABLE);
 
     for (String fact : CaseDataAllowlist.SYSTEM_FACTS) {
       assertThat(
               inPolicies.contains(fact)
                   || engineSet.contains(fact)
                   || specs.contains("`" + fact + "`"))
-          .as("system fact %s is written by a policy, the engine or a service spec", fact)
+          .as(
+              "system fact %s is written by a policy, the engine, the assisted start or a service"
+                  + " spec",
+              fact)
           .isTrue();
     }
   }

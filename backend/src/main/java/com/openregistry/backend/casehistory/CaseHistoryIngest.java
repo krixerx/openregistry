@@ -108,6 +108,12 @@ public class CaseHistoryIngest {
           record.setCaseNumber(clip(scalar(value)));
         } else if ("caseLanguage".equals(event.name())) {
           record.setCaseLanguage(clip(scalar(value)));
+        } else if ("onBehalfOf".equals(event.name()) && scalar(value) != null) {
+          record.setStartedBy(clip(scalar(value)));
+        } else if ("assistedBy".equals(event.name())) {
+          record.setAssistedBy(clip(scalar(value)));
+        } else if ("applicantCode".equals(event.name())) {
+          record.setApplicantCode(clip(scalar(value)));
         }
       }
       case CaseEventBatch.STEP_OPENED -> {

@@ -26,6 +26,12 @@ public interface CaseHistoryRepository
           + " order by c.startedAt desc, c.processInstanceId")
   Page<CaseHistory> startedBy(@Param("user") String username, Pageable page);
 
+  /** The assisted cases of a personal code still owned by the person, not yet by an account. */
+  @Query(
+      "select c.processInstanceId from CaseHistory c where c.applicantCode = :code"
+          + " and c.startedBy like 'person:%' and c.status <> 'deleted'")
+  List<String> unlinkedIdsOf(@Param("code") String personalCode);
+
   @Query("select count(c) from CaseHistory c where c.startedBy = :user and c.status <> 'deleted'")
   long countStartedBy(@Param("user") String username);
 
