@@ -47,7 +47,7 @@ Depends on `backend-case-history` being applied: groups 4 and 5 read and change 
 
 ## 7. End to end
 
-- [ ] 7.1 Add a Playwright journey in `e2e/`: `homer` creates a person, adds a mobile and a relative's phone, starts a vehicle registration and submits the first form; the review sends it back; the worklist shows it in corrections with both contacts. A second journey: `homer` starts a case for Bart, Bart signs in, sees it in "My cases" and submits the correction. Verify `cd e2e && npm test` passes against a local stack.
+- [x] 7.1 Add a Playwright journey in `e2e/`: `homer` creates a person, adds a mobile and a relative's phone, starts a vehicle registration and submits the first form; the review sends it back; the worklist shows it in corrections with both contacts. A second journey: `homer` starts a case for Bart, Bart signs in, sees it in "My cases" and submits the correction. Verify `cd e2e && npm test` passes against a local stack.
 
 ## Workflow follow-up
 

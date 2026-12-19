@@ -46,6 +46,23 @@ E2E_BASE_URL=http://localhost:3000 E2E_ALLOW_WRITES=1 npm test
 
 The certificate check needs `pdftotext` (poppler or xpdf) on the `PATH`.
 
+## Assisted-case journeys
+
+`tests/assisted-case.spec.ts` has two tests, both under the same rule as the Spanish journey
+(`E2E_ALLOW_WRITES=1`, localhost base URL, `vehicleRegistration` not hidden). In the first, `homer`
+adds a person with a unique personal code on `/persons` (own mobile and primary email, plus a
+relative's phone with the relative's name), starts a vehicle registration for them on `/start`,
+submits the first form (the name and email come read-only from the registry), sends the case back
+from the review step, and checks that the worklist shows it in corrections with the "Assisted" mark
+and both phones. In the second, `homer` starts a case for Bart (`39001010001`), Bart finds it under
+"My cases", submits the first form, and after `homer` sends it back, resubmits the correction. Each
+run leaves a person and cases behind, and Bart's cases accumulate, so the second test opens the first
+vehicle registration card in his list.
+
+```bash
+E2E_BASE_URL=http://localhost:3000 E2E_ALLOW_WRITES=1 npx playwright test tests/assisted-case.spec.ts
+```
+
 ## Registration journey
 
 `tests/registration.spec.ts` registers a real account (a unique username each run), signs out and in
