@@ -89,7 +89,7 @@ public class AccountLinker {
     }
     try {
       int moved = moveCases(personalCode, username);
-      links.done(personalCode, Instant.now());
+      links.done(personalCode, now, Instant.now());
       settled.add(key);
       if (moved > 0) {
         log.info("Moved {} assisted case(s) to account {}", moved, username);

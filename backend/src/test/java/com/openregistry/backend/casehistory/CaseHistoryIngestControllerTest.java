@@ -79,7 +79,7 @@ class CaseHistoryIngestControllerTest {
                       "type":"step-assigned","stepId":"%1$s","assignee":"homer"},
                       {"eventId":"e5","seq":5,"occurredAt":"2026-12-05T10:18:00Z",
                       "type":"step-completed","stepId":"%1$s","assignee":"homer",
-                      "outcome":"sendback"},
+                      "completedBy":"marge","outcome":"sendback"},
                       {"eventId":"e6","seq":6,"occurredAt":"2026-12-05T10:19:00Z",
                       "type":"step-opened","stepId":"%2$s","kind":"wait",
                       "taskKey":"Receive_Payment","name":"Wait for payment",
@@ -118,6 +118,7 @@ class CaseHistoryIngestControllerTest {
     assertThat(submit.getAssignee()).isEqualTo("homer");
     assertThat(submit.getAssignedAt()).isEqualTo(Instant.parse("2026-12-05T10:17:00Z"));
     assertThat(submit.getOutcome()).isEqualTo("sendback");
+    assertThat(submit.getCompletedBy()).isEqualTo("marge");
     CaseHistoryStep payment = list.get(1);
     assertThat(payment.getKind()).isEqualTo("wait");
     assertThat(payment.getFormRef()).isNull();

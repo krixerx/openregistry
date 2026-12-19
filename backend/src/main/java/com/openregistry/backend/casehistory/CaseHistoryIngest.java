@@ -122,6 +122,7 @@ public class CaseHistoryIngest {
           record.setAssistedBy(clip(scalar(value)));
         } else if ("applicantCode".equals(event.name())) {
           record.setApplicantCode(clip(scalar(value)));
+          publisher.publishEvent(new AssistedCaseRecorded(id));
         }
       }
       case CaseEventBatch.STEP_OPENED -> {

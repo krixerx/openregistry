@@ -79,11 +79,13 @@ public class AccountLinks {
     return linked != null && linked > 0;
   }
 
-  void done(String personalCode, Instant now) {
+  /** Marks the link done, unless the caller's claim was reopened or taken in the meantime. */
+  void done(String personalCode, Instant claimedAt, Instant now) {
     jdbc.update(
-        "update account_link set linked_at = ? where personal_code = ?",
+        "update account_link set linked_at = ? where personal_code = ? and linking_started_at = ?",
         Timestamp.from(now),
-        personalCode);
+        personalCode,
+        Timestamp.from(claimedAt));
   }
 
   /**

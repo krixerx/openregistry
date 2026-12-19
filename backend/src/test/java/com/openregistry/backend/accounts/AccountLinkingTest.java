@@ -194,9 +194,26 @@ class AccountLinkingTest {
   }
 
   @Test
+  void aCaseWhoseCodeArrivesInALaterBatchIsStillMoved() throws Exception {
+    mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
+    CaseFixtures.Case late =
+        fixtures
+            .start("pi-" + UUID.randomUUID(), "vehicleRegistration", "service-account", T0)
+            .data("onBehalfOf", "\"" + person + "\"")
+            .data("assistedBy", "\"homer\"");
+    String pi = late.apply();
+    assertThat(cases.findById(pi).orElseThrow().getStartedBy()).isEqualTo(person);
+
+    late.data("applicantCode", "\"" + code + "\"").apply();
+
+    assertThat(cases.findById(pi).orElseThrow().getStartedBy()).isEqualTo(bart);
+  }
+
+  @Test
   void aFailedMoveOfANewlyRecordedCaseIsDoneOnTheNextRequest() throws Exception {
     mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
     doThrow(new IllegalStateException("engine down"))
+        .doThrow(new IllegalStateException("engine down"))
         .doNothing()
         .when(engine)
         .setStringVariable(anyString(), eq("initiator"), eq(bart));
