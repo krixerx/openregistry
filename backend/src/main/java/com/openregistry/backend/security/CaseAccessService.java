@@ -98,6 +98,18 @@ public class CaseAccessService {
   }
 
   /**
+   * The civil servant who started an assisted case for its owner, from the case history record;
+   * {@code null} for a self-started, deleted or unrecorded case.
+   */
+  public String assistedByOf(String processInstanceId) {
+    return records
+        .find(processInstanceId)
+        .filter(record -> !record.isDeleted())
+        .map(CaseHistory::getAssistedBy)
+        .orElse(null);
+  }
+
+  /**
    * Usernames that completed one of the case's user steps; a civil servant who acted on a case may
    * have staged an upload for it.
    */

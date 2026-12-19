@@ -65,6 +65,20 @@ class CaseAccessServiceTest {
   }
 
   @Test
+  void theOperatorOfAnAssistedCaseIsReadFromTheRecordAndNotFromADeletedOne() {
+    CaseHistory record = mock(CaseHistory.class);
+    when(record.getAssistedBy()).thenReturn("homer");
+    when(records.find(PI)).thenReturn(Optional.of(record));
+    assertThat(service.assistedByOf(PI)).isEqualTo("homer");
+
+    givenTombstone();
+    assertThat(service.assistedByOf(PI)).isNull();
+
+    givenRecord("bart");
+    assertThat(service.assistedByOf(PI)).isNull();
+  }
+
+  @Test
   void starterOfAnEndedCaseIsAllowedWithoutTheEngine() {
     authenticateAs("alice", List.of("applicant"));
     givenRecord("alice");

@@ -53,6 +53,10 @@ class InternalDocumentsControllerWebTest {
   private static final String INITIATOR = "lisa";
   private static final String UUID_RE = "[0-9a-f-]{36}";
 
+  private static final String REFUSAL =
+      "pendingKey must live under the pending/ prefix of the case initiator, the civil servant who"
+          + " started it for its owner, or a user who completed one of its tasks.";
+
   @TestConfiguration
   @EnableConfigurationProperties(S3Properties.class)
   static class Props {}
@@ -119,11 +123,7 @@ class InternalDocumentsControllerWebTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(moveBody("process/pi-1/u/sneaky.png")))
         .andExpect(status().isBadRequest())
-        .andExpect(
-            jsonPath("$.message")
-                .value(
-                    "pendingKey must live under the pending/ prefix of the case initiator or of a"
-                        + " user who completed one of its tasks."));
+        .andExpect(jsonPath("$.message").value(REFUSAL));
     verify(s3, never()).copyObject(any(CopyObjectRequest.class));
   }
 
@@ -224,6 +224,39 @@ class InternalDocumentsControllerWebTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(moveBody("pending/marge/some-uuid/id.png")))
         .andExpect(status().isBadRequest());
+
+    verify(s3, never()).copyObject(any(CopyObjectRequest.class));
+    verify(documents, never()).save(any());
+  }
+
+  @Test
+  void movePendingAcceptsTheUploadOfTheCivilServantWhoStartedAnAssistedCase() throws Exception {
+    givenObjectExists();
+    when(caseAccess.assistedByOf(PI)).thenReturn("homer");
+
+    mvc.perform(
+            post("/api/internal/documents/move-pending")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(moveBody("pending/homer/some-uuid/id.png")))
+        .andExpect(status().isOk());
+
+    ArgumentCaptor<Document> saved = ArgumentCaptor.forClass(Document.class);
+    verify(documents).save(saved.capture());
+    assertThat(saved.getValue().getUploaderUserId()).isEqualTo("homer");
+  }
+
+  @Test
+  void movePendingRefusesACivilServantsUploadOnACaseTheApplicantStartedThemselves()
+      throws Exception {
+    givenObjectExists();
+    when(caseAccess.assistedByOf(PI)).thenReturn(null);
+
+    mvc.perform(
+            post("/api/internal/documents/move-pending")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(moveBody("pending/homer/some-uuid/id.png")))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.message").value(REFUSAL));
 
     verify(s3, never()).copyObject(any(CopyObjectRequest.class));
     verify(documents, never()).save(any());

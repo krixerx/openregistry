@@ -70,8 +70,8 @@ public class InternalDocumentsController {
     String uploader = pendingKeyOwner(req.pendingKey(), req.processInstanceId());
     if (uploader == null) {
       return badRequest(
-          "pendingKey must live under the pending/ prefix of the case initiator or of a user who"
-              + " completed one of its tasks.");
+          "pendingKey must live under the pending/ prefix of the case initiator, the civil servant"
+              + " who started it for its owner, or a user who completed one of its tasks.");
     }
     if (!objectExists(s3, props.getBucket(), req.pendingKey())) {
       return badRequest("Pending object not found — already migrated or never uploaded?");
@@ -110,8 +110,9 @@ public class InternalDocumentsController {
   /**
    * Whose staged upload this is, if it may be filed on the case: the case initiator's, or that of a
    * user who completed one of the case's tasks (a civil servant attaching a document in a review
-   * step), both from the case history record. Null for any other prefix, an unknown case, or a
-   * malformed key.
+   * step), or in an assisted case that of the civil servant who started it and fills the owner's
+   * forms, which the step records do not show because the owner stays the assignee; all from the
+   * case history record. Null for any other prefix, an unknown case, or a malformed key.
    */
   private String pendingKeyOwner(String pendingKey, String processInstanceId) {
     String initiator = caseAccess.starterOf(processInstanceId);
@@ -120,6 +121,10 @@ public class InternalDocumentsController {
     }
     if (isPendingKeyOf(pendingKey, initiator)) {
       return initiator;
+    }
+    String operator = caseAccess.assistedByOf(processInstanceId);
+    if (operator != null && isPendingKeyOf(pendingKey, operator)) {
+      return operator;
     }
     for (String assignee : caseAccess.completedStepAssignees(processInstanceId)) {
       if (isPendingKeyOf(pendingKey, assignee)) {
