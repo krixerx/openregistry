@@ -1,0 +1,14 @@
+{
+  "heading": "Iniciar un trámite para una persona",
+  "service": "Servicio",
+  "pickService": "Elija un servicio",
+  "personalCode": "Código personal",
+  "search": "Buscar persona",
+  "missing": "La persona no tiene {{what}} principal.",
+  "missingKind": {
+    "email": "correo electrónico",
+    "phone": "número de teléfono"
+  },
+  "fixContacts": "Editar los contactos",
+  "start": "Iniciar trámite"
+}

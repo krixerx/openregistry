@@ -95,6 +95,8 @@ frontend/src/
 │   ├── MyFilesPage.tsx            — PartA route "/my-files" (documents across all own cases)
 │   ├── TasksPage.tsx              — PartB route "/" (two-pane worklist)
 │   ├── IncidentsPage.tsx          — PartB route "/incidents" (cross-service overview)
+│   ├── PersonsPage.tsx            — PartB route "/persons" (person registry: search, add, edit contacts)
+│   ├── StartCasePage.tsx          — PartB route "/start" (start a case for a person)
 │   ├── StatisticsPage.tsx         — route "/statistics" for the statistics-viewer role
 │   ├── statisticsRange.ts         — date-range presets and duration formatting for it
 │   ├── TaskDetailPage.tsx         — shared route "/tasks/:taskId" (thin route wrapper)
@@ -159,6 +161,8 @@ route sets. The TaskDetail and CompletedProcess pages are shared.
 | Path | Component | Purpose |
 |---|---|---|
 | `/` | `TasksPage` | Two-pane worklist: filterable case list on the left, embedded form / history / incident block on the right |
+| `/start` | `StartCasePage` | Civil servants only. Service picker, person search by personal code, the person's contacts, and a Start button; opens the first task of the new case. |
+| `/persons` | `PersonsPage` | Civil servants only. Search a person by personal code, add one the registry lacks, edit names and contacts. `?code=` runs the search on arrival. |
 | `/incidents` | `IncidentsPage` | Open engine incidents across all services; retry (the worklist also shows incidents inline; this page is the cross-service overview) |
 | `/statistics` | `StatisticsPage` | Case indicators against the previous period, case flow, per-service comparison, back-office team figures and open failures. Follows the `statistics-viewer` realm role (`canViewStatistics`), not `isCivilServant`; all PartB users have it through their group. See [`statistics.md`](statistics.md). |
 
@@ -273,6 +277,13 @@ full width; the open form keeps its state, and the choice is remembered in
   case. Cases without an open user task show the wait step's name inline,
   e.g. "⏳ Wait for state fee payment" — no Cockpit needed to see where a case
   is parked.
+- **Assisted cases.** `CaseSummary` and `WorklistRow` carry `assistedBy` (the civil servant who
+  started the case for the person) and `ownerContacts` (the person's contacts at the start); both
+  are null for a self-started case. An assisted row gets an "Assisted" tag, and an assisted case in
+  `corrections` shows its snapshot contacts (kind, value, relation, name) above the open task.
+  The task opens for the civil servant like any other, through the `civil-servant` candidate
+  group. An unlinked assisted case is owned by `person:<id>`; `applicantLabel()` never shows
+  that id and the case reads by the applicant's name.
 - **Filters** (all multi-select, empty = show all):
   - **Service** — process definition key
   - **Task** — current user-task `taskDefinitionKey`
@@ -308,6 +319,31 @@ full width; the open form keeps its state, and the choice is remembered in
   complete refetch from serving the browser's stale cached response.
 - List header shows a **↻** refresh button + "Refreshing…" status during a
   background fetch (`aria-live="polite"`).
+
+### `PersonsPage` and `StartCasePage` — PartB
+
+Both routes are declared only in the civil-servant branch of `App.tsx` and linked from its nav, so
+other roles are redirected to `/`; the backend enforces the `civil-servant` role on
+`/api/backoffice/**` regardless. `api/personsApi.ts` is their client (`BackofficeError`).
+
+- **`/persons`**: the personal code is posted to `POST /api/backoffice/persons/search` (never put in a
+  URL). A hit shows an edit form (given name, family name, contact rows with kind, value,
+  relation, the other person's name for a non-own relation, and a primary checkbox) that
+  `PUT`s the whole contact list; a miss (`person_not_found`) shows an add form that `POST`s.
+  Refusals (`person_exists`, `two_primary_contacts`, `invalid_*`, `not_supported`,
+  `person_registry_unavailable`) render as `form-error` text from the `errors` namespace
+  by code; an unknown code falls back to its HTTP status text. Texts: `persons`, `start-case` and
+  `errors` in `en`, `ar` and `es`.
+- **`/start`**: pick a service (`GET /api/public/services`), find the person, read their contacts.
+  `missingContacts()` checks for a primary email and a primary mobile or phone; when one is
+  missing the page says which, links to `/persons?code=<code>` and keeps Start disabled. Start posts
+  `{serviceKey, personalCode}` to `POST /api/backoffice/cases` (with the SPA's `Accept-Language`),
+  then looks up the new case's open task with `/engine-rest/task?processInstanceId=` (the start event
+  creates the task at once, so the retries, up to about three seconds, are only a safeguard) and
+  opens `/tasks/<id>`; with no task, or a failed lookup, it opens the worklist on the case. After
+  the start succeeds the page never shows the start failure again and keeps Start disabled, so a
+  second case cannot be started from it. A backend `missing_contacts`
+  refusal shows as text with the same link.
 
 ### `IncidentsPage` (`src/pages/IncidentsPage.tsx`) — PartB
 

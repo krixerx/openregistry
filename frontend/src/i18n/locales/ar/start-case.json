@@ -1,0 +1,14 @@
+{
+  "heading": "بدء معاملة لشخص",
+  "service": "الخدمة",
+  "pickService": "اختر خدمة",
+  "personalCode": "الرمز الشخصي",
+  "search": "بحث عن الشخص",
+  "missing": "ليس لدى الشخص {{what}} أساسي.",
+  "missingKind": {
+    "email": "بريد إلكتروني",
+    "phone": "رقم هاتف"
+  },
+  "fixContacts": "تعديل بيانات الاتصال",
+  "start": "بدء المعاملة"
+}

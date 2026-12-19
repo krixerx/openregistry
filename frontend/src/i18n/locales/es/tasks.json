@@ -15,7 +15,8 @@
       "minutes": "{{value}} min",
       "hours": "{{value}} h",
       "days": "{{value}} d"
-    }
+    },
+    "assisted": "Asistido"
   },
   "filters": {
     "service": "Servicio",
@@ -47,5 +48,8 @@
     "processScope": "(ámbito del proceso)",
     "retrying": "Reintentando…",
     "noRetry": "No se puede reintentar este tipo de incidente."
+  },
+  "assisted": {
+    "contactsTitle": "Contactos de {{name}}"
   }
 }

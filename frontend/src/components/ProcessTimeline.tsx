@@ -10,6 +10,7 @@ import { getProcessDefinitionXml } from '../api/camundaClient';
 import { getCaseHistory, type CaseStep } from '../api/caseHistoryApi';
 import { nextSteps, parseFlowGraph, type FlowNode } from '../api/bpmn';
 import { useAuth } from '../auth/AuthProvider';
+import { isUnlinkedOwner } from '../pages/worklistCase';
 
 /**
  * "Case progress" card — the answer to "where is my case right now and how
@@ -250,7 +251,7 @@ function Stepper({ state }: { state: LoadedState }) {
           ? t('timeline.since', { time: stepTime(row.startTime) })
           : row.canceled
             ? t('timeline.skipped')
-            : row.kind === 'human' && row.assignee
+            : row.kind === 'human' && row.assignee && !isUnlinkedOwner(row.assignee)
               ? `${row.assignee} · ${when}`
               : when;
         return (

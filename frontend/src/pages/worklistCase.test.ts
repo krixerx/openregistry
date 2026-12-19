@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { TFunction } from 'i18next';
 import type { WorklistRow } from '../api/worklist';
 import {
+  applicantLabel,
   caseReference,
   caseSettled,
   matchesWorklistQuery,
@@ -28,6 +29,8 @@ function row(overrides: Partial<WorklistRow> = {}): WorklistRow {
     incidents: [],
     isDraft: false,
     awaitingPayment: false,
+    assistedBy: null,
+    ownerContacts: null,
     ...overrides,
   };
 }
@@ -62,6 +65,20 @@ describe('caseSettled', () => {
     expect(caseSettled(row({ endTime: '2026-11-21T10:00:00Z' }))).toBe(true);
     expect(caseSettled(row({ waitingOn: { activityId: 'W', name: 'Wait' } }))).toBe(true);
     expect(caseSettled(undefined)).toBe(true);
+  });
+});
+
+describe('applicantLabel', () => {
+  it('prefers the name from the case data', () => {
+    expect(applicantLabel({ applicantName: 'Bart Simpson', startUserId: 'bart' })).toBe(
+      'Bart Simpson',
+    );
+  });
+  it('falls back to the username of a self-started case', () => {
+    expect(applicantLabel({ applicantName: '', startUserId: 'bart' })).toBe('bart');
+  });
+  it('never shows the platform id of an unlinked assisted case', () => {
+    expect(applicantLabel({ applicantName: '', startUserId: 'person:0b1f' })).toBe('');
   });
 });
 

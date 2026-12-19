@@ -29,6 +29,8 @@ function row(overrides: Partial<WorklistRow> = {}): WorklistRow {
     incidents: [],
     isDraft: false,
     awaitingPayment: false,
+    assistedBy: null,
+    ownerContacts: null,
     ...overrides,
   };
 }
@@ -61,6 +63,23 @@ vi.mock('./ProcessHistoryView', () => ({
 }));
 
 const { default: TasksPage } = await import('./TasksPage');
+
+const contacts = [
+  {
+    kind: 'email' as const,
+    value: 'maria@example.org',
+    relation: 'self' as const,
+    name: null,
+    primary: true,
+  },
+  {
+    kind: 'phone' as const,
+    value: '+3725550000',
+    relation: 'relative' as const,
+    name: 'Pedro',
+    primary: true,
+  },
+];
 
 describe('TasksPage case panel', () => {
   let container: HTMLDivElement;
@@ -150,5 +169,49 @@ describe('TasksPage case panel', () => {
     expect(rowOf('ER000009').querySelector('.worklist-draft-tag')).not.toBeNull();
     expect(rowOf('ER000009').querySelector('.status-tag')).toBeNull();
     expect(rowOf('ER000001').querySelector('.status-tag')).not.toBeNull();
+  });
+
+  it('marks an assisted case in corrections and shows the snapshot contacts next to the open task', async () => {
+    listWorklist.mockResolvedValue([
+      row({
+        status: 'corrections',
+        currentTask: validation,
+        applicantName: '',
+        startUserId: 'person:0b1f',
+        assistedBy: 'homer',
+        ownerContacts: contacts,
+      }),
+    ]);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={[`/?case=${row().processInstanceId}`]}>
+          <TasksPage />
+        </MemoryRouter>,
+      );
+    });
+    expect(container.querySelector('.worklist-assisted-tag')?.textContent).toBe('Assisted');
+    expect(container.querySelector('.assisted-contacts h2')?.textContent).toBe(
+      'Contacts of (no name)',
+    );
+    expect(container.querySelector('.assisted-contacts')?.textContent).toContain(
+      'maria@example.org',
+    );
+    expect(container.querySelector('.assisted-contacts')?.textContent).toContain('Pedro');
+    expect(q('task-id')?.textContent).toBe('task-1');
+    expect(container.textContent).not.toContain('person:0b1f');
+  });
+
+  it('shows a self-started case in corrections without a mark or contacts', async () => {
+    listWorklist.mockResolvedValue([row({ status: 'corrections', currentTask: validation })]);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={[`/?case=${row().processInstanceId}`]}>
+          <TasksPage />
+        </MemoryRouter>,
+      );
+    });
+    expect(container.querySelector('.worklist-assisted-tag')).toBeNull();
+    expect(container.querySelector('.assisted-contacts')).toBeNull();
+    expect(q('task-id')?.textContent).toBe('task-1');
   });
 });

@@ -15,7 +15,8 @@
       "minutes": "{{value}}m",
       "hours": "{{value}}h",
       "days": "{{value}}d"
-    }
+    },
+    "assisted": "Assisted"
   },
   "filters": {
     "service": "Service",
@@ -45,5 +46,8 @@
     "processScope": "(process scope)",
     "retrying": "Retrying…",
     "noRetry": "No retry available for this incident type."
+  },
+  "assisted": {
+    "contactsTitle": "Contacts of {{name}}"
   }
 }

@@ -15,6 +15,22 @@ export function caseReference(t: TFunction, row: CaseIdentity): string {
   return t('tasks:list.caseRef', { id: row.processInstanceId.slice(0, 8) });
 }
 
+/** True for the platform id (`person:<id>`) that owns an assisted case until the person's account is linked. */
+export function isUnlinkedOwner(id: string | null | undefined): boolean {
+  return !!id && id.startsWith('person:');
+}
+
+/**
+ * The name a civil servant reads for a case's applicant: the name from the
+ * case data, else the owner's username. An unlinked assisted case is owned by
+ * `person:<id>`, which is never shown.
+ */
+export function applicantLabel(row: Pick<WorklistRow, 'applicantName' | 'startUserId'>): string {
+  if (row.applicantName) return row.applicantName;
+  const owner = row.startUserId;
+  return owner && !isUnlinkedOwner(owner) ? owner : '';
+}
+
 /**
  * Worklist search: matches the applicant name or the case number, both
  * case-insensitively. An empty query matches every row.

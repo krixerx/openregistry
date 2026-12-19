@@ -1,0 +1,14 @@
+{
+  "heading": "Start a case for a person",
+  "service": "Service",
+  "pickService": "Choose a service",
+  "personalCode": "Personal code",
+  "search": "Find person",
+  "missing": "The person has no primary {{what}}.",
+  "missingKind": {
+    "email": "email",
+    "phone": "phone number"
+  },
+  "fixContacts": "Edit the contacts",
+  "start": "Start case"
+}

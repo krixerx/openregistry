@@ -63,6 +63,21 @@
     "loadPayment": "No se pudo cargar el pago: {{reason}}",
     "startCheckout": "No se pudo iniciar el pago: {{reason}}",
     "loadConsent": "No se pudo cargar la página de firma: {{reason}}",
-    "answerConsent": "No se pudo registrar su respuesta: {{reason}}"
-  }
+    "answerConsent": "No se pudo registrar su respuesta: {{reason}}",
+    "searchPerson": "No se pudo buscar a la persona: {{reason}}",
+    "savePerson": "No se pudo guardar a la persona: {{reason}}",
+    "startAssistedCase": "No se pudo iniciar el trámite: {{reason}}"
+  },
+  "person_not_found": "No hay ninguna persona con este código personal.",
+  "invalid_personal_code": "El código personal debe tener 11 letras o dígitos.",
+  "person_exists": "Ya existe una persona con este código personal.",
+  "invalid_name": "El nombre y el apellido son obligatorios.",
+  "invalid_contacts": "La lista de contactos no es válida.",
+  "invalid_contact": "Un contacto no es válido. Revise su tipo, su valor y su relación.",
+  "two_primary_contacts": "Solo un contacto de cada tipo puede ser el principal.",
+  "not_supported": "Este registro no admite cambios.",
+  "person_registry_unavailable": "El registro de personas no está disponible. Intente de nuevo más tarde.",
+  "missing_contacts": "La persona necesita un correo electrónico principal y un número de teléfono principal.",
+  "unknown_service": "Este servicio no existe.",
+  "acting_user_required": "No se pudo atribuir el cambio a un usuario. Inicie sesión de nuevo."
 }

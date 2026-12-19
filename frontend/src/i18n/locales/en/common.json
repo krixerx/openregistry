@@ -9,7 +9,9 @@
       "statistics": "Statistics",
       "myProcesses": "My cases",
       "myFiles": "My files",
-      "label": "Main"
+      "label": "Main",
+      "startCase": "Start a case",
+      "persons": "Persons"
     },
     "auth": {
       "logIn": "Log in",

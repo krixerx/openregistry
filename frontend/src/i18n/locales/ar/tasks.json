@@ -15,7 +15,8 @@
       "minutes": "{{value}} د",
       "hours": "{{value}} س",
       "days": "{{value}} ي"
-    }
+    },
+    "assisted": "بمساعدة"
   },
   "filters": {
     "service": "الخدمة",
@@ -53,5 +54,8 @@
     "processScope": "(على مستوى المعاملة)",
     "retrying": "جارٍ إعادة المحاولة…",
     "noRetry": "لا تتوفر إعادة المحاولة لهذا النوع من الأعطال."
+  },
+  "assisted": {
+    "contactsTitle": "بيانات الاتصال الخاصة بـ {{name}}"
   }
 }

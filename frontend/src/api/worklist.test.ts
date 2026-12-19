@@ -41,6 +41,8 @@ function running(overrides: Partial<CaseSummary> = {}): CaseSummary {
     openStep: step(),
     sendBackReason: null,
     applicantName: null,
+    assistedBy: null,
+    ownerContacts: null,
     ...overrides,
   };
 }
@@ -95,6 +97,18 @@ describe('statusFor', () => {
 
   it('stays incident when sent back and stuck', () => {
     expect(statusFor(running({ sendBackReason: 'Fix the VIN' }), true)).toBe('incident');
+  });
+});
+
+describe('statusFor an assisted case', () => {
+  it('is corrections when the owner holds the sent-back step', () => {
+    const c = running({
+      startedBy: 'person:p-1',
+      assistedBy: 'homer',
+      sendBackReason: 'Photo is unreadable',
+      openStep: step({ assignee: 'person:p-1' }),
+    });
+    expect(statusFor(c, false)).toBe('corrections');
   });
 });
 

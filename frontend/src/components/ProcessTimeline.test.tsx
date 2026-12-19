@@ -76,6 +76,8 @@ function history(overrides: Partial<CaseHistory>): CaseHistory {
     openStep: null,
     sendBackReason: null,
     applicantName: null,
+    assistedBy: null,
+    ownerContacts: null,
     caseLanguage: 'en',
     data: {},
     steps: [],
@@ -157,6 +159,18 @@ describe('ProcessTimeline', () => {
     expect(items[1].querySelector('.tl-chip.sentback')?.textContent).toBe('Sent back');
     expect(items[2].querySelector('.tl-chip.waiting')).not.toBeNull();
     expect(container.querySelector('.pay-alert')).toBeNull();
+  });
+
+  it('shows no name for a step owned by an unlinked person id', async () => {
+    await render(
+      history({
+        status: 'completed',
+        outcome: 'EndEvent_Approved',
+        endedAt: '2026-10-03T09:00:00Z',
+        steps: [step({ stepId: 's1', assignee: 'person:x' })],
+      }),
+    );
+    expect(container.textContent).not.toContain('person:x');
   });
 
   it('shows an approved review and no upcoming steps for an ended case', async () => {

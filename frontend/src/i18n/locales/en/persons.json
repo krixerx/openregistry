@@ -1,0 +1,34 @@
+{
+  "heading": "Persons",
+  "personalCode": "Personal code",
+  "search": "Search",
+  "saved": "Saved.",
+  "notFound": "No person with code {{code}}. You can add one.",
+  "createHeading": "Add a person",
+  "create": "Add person",
+  "givenName": "Given name",
+  "familyName": "Family name",
+  "kind": {
+    "mobile": "Mobile",
+    "phone": "Phone",
+    "email": "Email"
+  },
+  "relation": {
+    "self": "Own",
+    "relative": "Relative",
+    "representative": "Representative",
+    "other": "Other"
+  },
+  "contacts": {
+    "title": "Contacts",
+    "none": "No contacts.",
+    "row": "Contact {{n}}",
+    "kind": "Type",
+    "value": "Value",
+    "relation": "Whose",
+    "name": "Name of the other person",
+    "primary": "Primary",
+    "add": "Add contact",
+    "remove": "Remove"
+  }
+}

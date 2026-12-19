@@ -40,10 +40,10 @@ Depends on `backend-case-history` being applied: groups 4 and 5 read and change 
 
 ## 6. Back-office UI
 
-- [ ] 6.1 Add `/persons` (design 9): search by personal code, create, edit names and contacts with kind, relation, name and primary, and show refused changes (`not_supported`) as `form-error` text. Texts in `en`, `ar` and `es` (F6). Verify with component tests for search hit and miss, create, a duplicate, a second primary, and a refused change.
-- [ ] 6.2 Add `/start`: service picker, person search, contacts summary with a link to `/persons` when the primary email or phone is missing, start button opening the first task. Verify with component tests for the missing-contact refusal and a successful start, and `cd frontend && npm run typecheck && npm run lint`.
-- [ ] 6.3 Mark assisted cases in the worklist and show the snapshot's contacts for assisted cases in `corrections`; let the correction task open for the civil servant. Verify with `TasksPage` and `worklistCase` tests for an assisted case in corrections and a self-started one.
-- [ ] 6.4 Document the pages and worklist changes in `docs/frontend.md`. Verify `cd frontend && npm run format:check && npm test -- --run && npm run build` passes.
+- [x] 6.1 Add `/persons` (design 9): search by personal code, create, edit names and contacts with kind, relation, name and primary, and show refused changes (`not_supported`) as `form-error` text. Texts in `en`, `ar` and `es` (F6). Verify with component tests for search hit and miss, create, a duplicate, a second primary, and a refused change.
+- [x] 6.2 Add `/start`: service picker, person search, contacts summary with a link to `/persons` when the primary email or phone is missing, start button opening the first task. Verify with component tests for the missing-contact refusal and a successful start, and `cd frontend && npm run typecheck && npm run lint`.
+- [x] 6.3 Mark assisted cases in the worklist and show the snapshot's contacts for assisted cases in `corrections`; let the correction task open for the civil servant. Verify with `TasksPage` and `worklistCase` tests for an assisted case in corrections and a self-started one.
+- [x] 6.4 Document the pages and worklist changes in `docs/frontend.md`. Verify `cd frontend && npm run format:check && npm test -- --run && npm run build` passes.
 
 ## 7. End to end
 

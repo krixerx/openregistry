@@ -1,5 +1,6 @@
 import { keycloak, ensureFreshToken } from '../auth/keycloak';
 import { ApiError, call } from './apiError';
+import type { Contact } from './personsApi';
 
 /** A refusal from the case history endpoints, or no answer from them. */
 export class CaseHistoryError extends ApiError {}
@@ -37,6 +38,10 @@ export interface CaseSummary {
   openStep: CaseStep | null;
   sendBackReason: string | null;
   applicantName: string | null;
+  /** The civil servant who started the case for the person; null for a self-started case. */
+  assistedBy: string | null;
+  /** The person's contacts at the start; only for assisted cases. */
+  ownerContacts: Contact[] | null;
 }
 
 export interface CaseHistory extends CaseSummary {

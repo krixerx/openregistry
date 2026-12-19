@@ -63,6 +63,21 @@
     "loadPayment": "تعذّر تحميل الدفع: {{reason}}",
     "startCheckout": "تعذّر بدء الدفع: {{reason}}",
     "loadConsent": "تعذّر تحميل صفحة التوقيع: {{reason}}",
-    "answerConsent": "تعذّر تسجيل ردّك: {{reason}}"
-  }
+    "answerConsent": "تعذّر تسجيل ردّك: {{reason}}",
+    "searchPerson": "تعذّر البحث عن الشخص: {{reason}}",
+    "savePerson": "تعذّر حفظ بيانات الشخص: {{reason}}",
+    "startAssistedCase": "تعذّر بدء المعاملة: {{reason}}"
+  },
+  "person_not_found": "لا يوجد شخص بهذا الرمز الشخصي.",
+  "invalid_personal_code": "يجب أن يتكوّن الرمز الشخصي من 11 حرفًا أو رقمًا.",
+  "person_exists": "يوجد شخص بهذا الرمز الشخصي مسبقًا.",
+  "invalid_name": "الاسم الأول واسم العائلة مطلوبان.",
+  "invalid_contacts": "قائمة بيانات الاتصال غير صحيحة.",
+  "invalid_contact": "إحدى بيانات الاتصال غير صحيحة. يُرجى التحقق من نوعها وقيمتها وصلتها.",
+  "two_primary_contacts": "يمكن أن تكون بيانات اتصال واحدة فقط من كل نوع هي الأساسية.",
+  "not_supported": "لا يقبل هذا السجل التعديلات.",
+  "person_registry_unavailable": "سجل الأشخاص غير متاح. يُرجى المحاولة لاحقًا.",
+  "missing_contacts": "يحتاج الشخص إلى بريد إلكتروني أساسي ورقم هاتف أساسي.",
+  "unknown_service": "هذه الخدمة غير موجودة.",
+  "acting_user_required": "تعذّر نسب التغيير إلى مستخدم. يُرجى تسجيل الدخول مرة أخرى."
 }

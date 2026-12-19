@@ -63,6 +63,21 @@
     "loadPayment": "Could not load the payment: {{reason}}",
     "startCheckout": "Could not start the payment: {{reason}}",
     "loadConsent": "Could not load the signing page: {{reason}}",
-    "answerConsent": "Could not record your answer: {{reason}}"
-  }
+    "answerConsent": "Could not record your answer: {{reason}}",
+    "searchPerson": "Could not search for the person: {{reason}}",
+    "savePerson": "Could not save the person: {{reason}}",
+    "startAssistedCase": "Could not start the case: {{reason}}"
+  },
+  "person_not_found": "No person has this personal code.",
+  "invalid_personal_code": "The personal code must have 11 letters or digits.",
+  "person_exists": "A person with this personal code already exists.",
+  "invalid_name": "The given name and the family name are required.",
+  "invalid_contacts": "The list of contacts is not valid.",
+  "invalid_contact": "A contact is not valid. Check its type, value and relation.",
+  "two_primary_contacts": "Only one contact of each type can be the primary one.",
+  "not_supported": "This registry does not accept changes.",
+  "person_registry_unavailable": "The person registry is not available. Try again later.",
+  "missing_contacts": "The person needs a primary email and a primary phone number.",
+  "unknown_service": "This service does not exist.",
+  "acting_user_required": "The change could not be attributed to a user. Sign in again."
 }

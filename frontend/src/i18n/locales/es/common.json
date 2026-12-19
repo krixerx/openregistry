@@ -9,7 +9,9 @@
       "statistics": "Estadísticas",
       "myProcesses": "Mis trámites",
       "myFiles": "Mis archivos",
-      "label": "Principal"
+      "label": "Principal",
+      "startCase": "Iniciar trámite",
+      "persons": "Personas"
     },
     "auth": {
       "logIn": "Iniciar sesión",

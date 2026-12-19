@@ -6,6 +6,7 @@ import {
   type Incident,
 } from './camundaClient';
 import { listReviewCases, type CaseSummary } from './caseHistoryApi';
+import type { Contact } from './personsApi';
 
 /** A row in the civil-servant worklist: a case from the case history with the engine's live facts joined on. */
 export interface WorklistRow {
@@ -17,7 +18,7 @@ export interface WorklistRow {
   businessKey: string | null;
   /** "First Last" from the case data, or empty if neither is set. */
   applicantName: string;
-  /** Keycloak username of the applicant who started the case. */
+  /** Keycloak username of the case owner; `person:<id>` for an assisted case not yet linked to an account. */
   startUserId: string | null;
   startTime: string;
   endTime: string | null;
@@ -45,6 +46,10 @@ export interface WorklistRow {
   isDraft: boolean;
   /** Parked on the fee-payment wait; nothing for the back office until the callback. */
   awaitingPayment: boolean;
+  /** The civil servant who started the case for the person; null for a self-started case. */
+  assistedBy: string | null;
+  /** The person's contacts at the start; null for a self-started case. */
+  ownerContacts: Contact[] | null;
 }
 
 /** Payment waits are named "Wait…Payment" (`Task_WaitForPayment` in both shipped services). */
@@ -140,6 +145,8 @@ export async function listWorklist(maxResults = 100): Promise<WorklistRow[]> {
       incidents: caseIncidents,
       isDraft: running && step?.kind === 'user' && step.position === 0,
       awaitingPayment: !!waitingOn && PAYMENT_WAIT_ID.test(waitingOn.activityId),
+      assistedBy: c.assistedBy ?? null,
+      ownerContacts: c.ownerContacts ?? null,
     };
   });
 }

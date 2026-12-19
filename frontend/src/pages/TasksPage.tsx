@@ -22,7 +22,13 @@ import { translateBackendName } from '../i18n/backendNames';
 import { failureText, type Failure } from '../i18n/errorText';
 import TaskDetailView from './TaskDetailView';
 import ProcessHistoryView from './ProcessHistoryView';
-import { caseReference, matchesWorklistQuery, refetchUntilSettled } from './worklistCase';
+import ContactList from '../components/ContactList';
+import {
+  applicantLabel,
+  caseReference,
+  matchesWorklistQuery,
+  refetchUntilSettled,
+} from './worklistCase';
 
 const COLLAPSED_KEY = 'ereg-worklist-collapsed';
 
@@ -303,9 +309,7 @@ export default function TasksPage() {
 
       {selected && selected.incidents.length > 0 && (
         <IncidentBlock
-          applicantName={
-            selected.applicantName || selected.startUserId || t('incidents.caseFallback')
-          }
+          applicantName={applicantLabel(selected) || t('incidents.caseFallback')}
           serviceName={selected.serviceName}
           caseRef={caseReference(t, selected)}
           incidents={selected.incidents}
@@ -331,6 +335,10 @@ export default function TasksPage() {
             </button>
           }
         />
+      )}
+
+      {selected && selected.assistedBy && selected.status === 'corrections' && (
+        <AssistedContacts row={selected} />
       )}
 
       {selected && selected.currentTask && (
@@ -566,12 +574,10 @@ export default function TasksPage() {
                   )}`}
                   aria-hidden="true"
                 >
-                  {initials(r.applicantName || r.startUserId || '?')}
+                  {initials(applicantLabel(r) || '?')}
                 </span>
                 <span className="worklist-meta">
-                  <span className="worklist-name">
-                    {r.applicantName || r.startUserId || t('list.noName')}
-                  </span>
+                  <span className="worklist-name">{applicantLabel(r) || t('list.noName')}</span>
                   <span className="worklist-service">
                     {translateBackendName(t, r.serviceName)}
                     {r.currentTask && (
@@ -595,6 +601,9 @@ export default function TasksPage() {
                   </span>
                 </span>
                 <span className="worklist-right">
+                  {r.assistedBy && (
+                    <span className="worklist-assisted-tag">{t('list.assisted')}</span>
+                  )}
                   {r.isDraft && <span className="worklist-draft-tag">{t('list.draft')}</span>}
                   {/* A draft is not pending anything yet: Draft is its only status (an incident still shows). */}
                   {!(r.isDraft && r.status === 'pending') && (
@@ -693,6 +702,19 @@ function ChevronIcon() {
 
 function SearchIcon() {
   return <Search size={15} aria-hidden="true" />;
+}
+
+/** Whom to call about a sent-back assisted case: the contacts the person had when the case started. */
+function AssistedContacts({ row }: { row: WorklistRow }) {
+  const { t } = useTranslation('tasks');
+  return (
+    <div className="card assisted-contacts">
+      <h2 className="card-subtitle">
+        {t('assisted.contactsTitle', { name: applicantLabel(row) || t('list.noName') })}
+      </h2>
+      <ContactList contacts={row.ownerContacts ?? []} />
+    </div>
+  );
 }
 
 interface IncidentBlockProps {

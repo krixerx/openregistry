@@ -1,0 +1,34 @@
+{
+  "heading": "Personas",
+  "personalCode": "Código personal",
+  "search": "Buscar",
+  "saved": "Se guardaron los cambios.",
+  "notFound": "No hay ninguna persona con el código {{code}}. Puede agregarla.",
+  "createHeading": "Agregar una persona",
+  "create": "Agregar persona",
+  "givenName": "Nombre",
+  "familyName": "Apellido",
+  "kind": {
+    "mobile": "Celular",
+    "phone": "Teléfono",
+    "email": "Correo electrónico"
+  },
+  "relation": {
+    "self": "Propio",
+    "relative": "Familiar",
+    "representative": "Representante",
+    "other": "Otro"
+  },
+  "contacts": {
+    "title": "Contactos",
+    "none": "No hay contactos.",
+    "row": "Contacto {{n}}",
+    "kind": "Tipo",
+    "value": "Valor",
+    "relation": "De quién",
+    "name": "Nombre de la otra persona",
+    "primary": "Principal",
+    "add": "Agregar contacto",
+    "remove": "Quitar"
+  }
+}

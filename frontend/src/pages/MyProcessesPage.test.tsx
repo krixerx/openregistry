@@ -44,6 +44,8 @@ function summary(overrides: Partial<CaseSummary>): CaseSummary {
     openStep: null,
     sendBackReason: null,
     applicantName: null,
+    assistedBy: null,
+    ownerContacts: null,
     ...overrides,
   };
 }

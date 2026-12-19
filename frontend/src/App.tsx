@@ -14,6 +14,8 @@ import IncidentsPage from './pages/IncidentsPage';
 import MyProcessesPage from './pages/MyProcessesPage';
 import MyFilesPage from './pages/MyFilesPage';
 import StatisticsPage from './pages/StatisticsPage';
+import PersonsPage from './pages/PersonsPage';
+import StartCasePage from './pages/StartCasePage';
 import { useAuth } from './auth/AuthProvider';
 import { countMyCases } from './api/caseHistoryApi';
 
@@ -84,6 +86,8 @@ export default function App() {
       <NavLink to="/" end>
         {t('app.nav.tasks')}
       </NavLink>
+      <NavLink to="/start">{t('app.nav.startCase')}</NavLink>
+      <NavLink to="/persons">{t('app.nav.persons')}</NavLink>
       <NavLink to="/incidents">{t('app.nav.incidents')}</NavLink>
       {statisticsLink}
     </>
@@ -166,6 +170,8 @@ export default function App() {
             <>
               <Route path="/" element={<TasksPage />} />
               <Route path="/incidents" element={<IncidentsPage />} />
+              <Route path="/start" element={<StartCasePage />} />
+              <Route path="/persons" element={<PersonsPage />} />
             </>
           ) : (
             <>
