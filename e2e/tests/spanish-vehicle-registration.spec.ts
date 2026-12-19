@@ -164,9 +164,14 @@ test.describe('Spanish portal', () => {
       await homer.addInitScript(() => localStorage.setItem('openregistry.lang', 'es'));
       await logIn(homer, 'homer');
       const row = homer.getByRole('button', { name: new RegExp(`CASE-${caseId.slice(0, 8)}`) });
-      await expect(row).toBeVisible({ timeout: 60_000 });
-      await row.click();
-      await homer.getByRole('button', { name: 'Aceptar' }).click();
+      const approve = homer.getByRole('button', { name: 'Aceptar' });
+      // The case is listed once submitted; its review task opens after the auto-approval step.
+      await expect(async () => {
+        await homer.reload();
+        await row.click({ timeout: 5_000 });
+        await expect(approve).toBeVisible({ timeout: 5_000 });
+      }).toPass({ timeout: 90_000 });
+      await approve.click();
       await ctx.close();
     });
 

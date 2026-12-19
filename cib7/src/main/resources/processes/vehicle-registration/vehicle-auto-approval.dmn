@@ -32,9 +32,9 @@
       Everything else      → review  (default — safe side)
 
     historyTimeToLive is required by CIB seven 2.1 (enforceTTL is on by default).
-    P30D mirrors the BPMN's process-level TTL so history rows expire together.
+    P1D mirrors the BPMN's process-level TTL so history rows expire together.
   -->
-  <decision id="vehicle-auto-approval" name="Vehicle registration auto-approval" camunda:historyTimeToLive="P30D">
+  <decision id="vehicle-auto-approval" name="Vehicle registration auto-approval" camunda:historyTimeToLive="P1D">
     <decisionTable id="DecisionTable_AutoApproval" hitPolicy="FIRST">
       <input id="Input_Age" label="Owner age" camunda:inputVariable="age">
         <inputExpression id="InputExpression_Age" typeRef="integer">

@@ -47,21 +47,21 @@
 
 ## 7. Mobile and MCP read the backend
 
-- [ ] 7.1 Switch `mobile/lib/api.dart`'s case list to `GET /api/cases`. Verify with `flutter test` and a manual login on `/mobile` that lists `bart`'s cases.
+- [x] 7.1 Switch `mobile/lib/api.dart`'s case list to `GET /api/cases`. Verify with `flutter test` and a manual login on `/mobile` that lists `bart`'s cases.
 - [x] 7.2 Switch the MCP profile tool in `mcp/src/server.ts` to the backend: own cases, then each case's `data`, keeping the scalar, length and count limits. Verify with the MCP gate (`npm run format:check && npm run lint && npm run typecheck && npm test -- --run`) and a test where the engine has no history.
 - [x] 7.3 Update `docs/mcp.md` and regenerate `mcp-training.md` if it names the history source. Verify `mcp/src` has no `/engine-rest/history/` call.
 
 ## 8. Engine history retention
 
-- [ ] 8.1 Change the `service-builder` skill's TTL default, template and rule table to `P1D`, and the TTL lines in the service specs and the spec template. Regenerate both services with `/service-builder`. Verify every BPMN and DMN under `cib7/src/main/resources/processes` says `P1D`.
-- [ ] 8.2 Add a pack check that fails a BPMN process or DMN decision with a TTL other than `P1D`. Verify `mvn -f cib7/pom.xml test -Dgroups=pack` passes, and fails on a fixture with `P30D`.
-- [ ] 8.3 Confirm the cleanup property keys and values against the 3.0.0 jar, then set the cleanup strategy, the removal-time strategy and an all-day batch window in `application.yaml`. Verify with an engine test that a case ended more than its TTL ago is removed by a history cleanup run, and that a running case's history is kept.
-- [ ] 8.4 Update `docs/cib7.md` (retention, cleanup schedule, Cockpit only sees running and recent cases). Verify the values in the doc match `application.yaml`.
+- [x] 8.1 Change the `service-builder` skill's TTL default, template and rule table to `P1D`, and the TTL lines in the service specs and the spec template. Regenerate both services with `/service-builder`. Verify every BPMN and DMN under `cib7/src/main/resources/processes` says `P1D`.
+- [x] 8.2 Add a pack check that fails a BPMN process or DMN decision with a TTL other than `P1D`. Verify `mvn -f cib7/pom.xml test -Dgroups=pack` passes, and fails on a fixture with `P30D`.
+- [x] 8.3 Confirm the cleanup property keys and values against the 3.0.0 jar, then set the cleanup strategy, the removal-time strategy and an all-day batch window in `application.yaml`. Verify with an engine test that a case ended more than its TTL ago is removed by a history cleanup run, and that a running case's history is kept.
+- [x] 8.4 Update `docs/cib7.md` (retention, cleanup schedule, Cockpit only sees running and recent cases). Verify the values in the doc match `application.yaml`.
 
 ## 9. Integration checks
 
-- [ ] 9.1 With the stack running and cases in every state, delete every row from the engine's `ACT_HI_*` tables. Check the SPA case list, case page, timeline, last form, My files, document download, mobile list, MCP profile and statistics as `bart` and `homer`. Verify each gives the same answer as before the delete.
-- [ ] 9.2 Run the full quality gates for cib7, backend, frontend and mcp from the repo root, and the Playwright journeys if they touch case pages. Verify all pass, and recreate local volumes (`docker compose down -v`) first.
+- [x] 9.1 With the stack running and cases in every state, delete every row from the engine's `ACT_HI_*` tables. Check the SPA case list, case page, timeline, last form, My files, document download, mobile list, MCP profile and statistics as `bart` and `homer`. Verify each gives the same answer as before the delete.
+- [x] 9.2 Run the full quality gates for cib7, backend, frontend and mcp from the repo root, and the Playwright journeys if they touch case pages. Verify all pass, and recreate local volumes (`docker compose down -v`) first.
 
 ## Workflow follow-up
 

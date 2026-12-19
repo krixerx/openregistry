@@ -17,7 +17,7 @@
 **Display name:** `<Name shown in Cockpit>`
 **Output variable:** `<outputVar>` (the BPMN task's `camunda:resultVariable`)
 **Hit policy:** `FIRST` | `UNIQUE` | `COLLECT`
-**History TTL:** `P30D` (must match the BPMN's process-level TTL)
+**History TTL:** `P1D` (must match the BPMN's process-level TTL)
 
 ## Inputs
 

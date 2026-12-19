@@ -225,6 +225,19 @@ class PackConformanceTest {
     assertEquals(List.of(), problems);
   }
 
+  /** The engine keeps an ended case's history one day ({@link HistoryTtl}). */
+  @Test
+  void everyProcessAndDecisionKeepsEngineHistoryOneDay() throws IOException {
+    List<String> problems = new ArrayList<>();
+    for (Path file : files(PACK.resolve("processes"), "")) {
+      String name = file.getFileName().toString();
+      if (name.endsWith(".bpmn") || name.endsWith(".dmn")) {
+        problems.addAll(HistoryTtl.problems(name, Files.readString(file)));
+      }
+    }
+    assertEquals(List.of(), problems);
+  }
+
   /**
    * The engine's FEEL refuses an external function (a Java method call) whatever the pack check
    * says: a DMN that reaches the engine without the check still cannot call Java.

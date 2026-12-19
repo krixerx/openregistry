@@ -467,7 +467,13 @@ server:
 camunda.bpm:
   auto-deployment-enabled: false
   database:
-    schema-update: true
+    schema-update: false
+  generic-properties:
+    properties:
+      history-cleanup-strategy: removalTimeBased
+      history-removal-time-strategy: end
+      history-cleanup-batch-window-start-time: "00:00"
+      history-cleanup-batch-window-end-time: "23:59"
 ```
 
 | Key | Why |
@@ -475,8 +481,20 @@ camunda.bpm:
 | `server.port: 8080` | Hard-coded so the SPA proxy targets are stable in both dev and Docker |
 | `camunda.bpm.auto-deployment-enabled: false` | The starter's auto-deploy would bundle every BPMN/DMN into one `SpringAutoDeployment` — a single versioning/rollback unit for ALL services. `ServiceDeployments.java` replaces it (see below) |
 | `camunda.bpm.database.schema-update: false` | Flyway creates and upgrades the `ACT_*` tables (`V1__Baseline` runs the jar's create scripts); the engine only checks the schema version. `true` would never apply an upgrade script |
+| `history-cleanup-*`, `history-removal-time-strategy` | Engine history retention, below |
 | `spring.flyway.locations: classpath:db/migration/engine` | Keeps SQL migrations, if any are added, apart from the Java migration beans |
 | `postgres` profile: `spring.datasource.*` | `ENGINE_DB_URL` / `ENGINE_DB_USER` / `ENGINE_DB_PASSWORD`; without the profile Boot provisions in-memory H2 |
+
+**Engine history retention.** Every process and decision declares
+`historyTimeToLive="P1D"` (the `service-builder` default; `PackConformanceTest`
+refuses another value). With the removal-time strategy `end`, an ended case's
+engine history is due one day after it ends, and the engine's own history
+cleanup job removes it; the batch window covers the whole day, so it runs
+around the clock. A running case has no removal time and keeps its history.
+Cockpit therefore shows running cases and those ended in the last day; the
+record of every case is the backend's case history (below), and nothing in
+the backend, the SPA, mobile or MCP reads engine history. `HistoryCleanupTest`
+runs a cleanup against an ended and a running case.
 
 ## Per-service deployments (`ServiceDeployments.java`)
 

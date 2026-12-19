@@ -21,7 +21,7 @@
 **Display name:** `<Name shown in Cockpit>`
 **Output variable:** `<outputVar>` (the BPMN task's `camunda:resultVariable`)
 **Output type:** `string` | `integer` | `long` | `double` | `boolean`
-**History TTL:** `P30D` (must match the BPMN's process-level TTL)
+**History TTL:** `P1D` (must match the BPMN's process-level TTL)
 
 ## Inputs
 

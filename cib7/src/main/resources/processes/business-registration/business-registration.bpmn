@@ -142,7 +142,7 @@
   <bpmn:message id="Message_PaymentReceived" name="PaymentReceived" />
 
   <bpmn:process id="businessRegistration" name="Estonian OÜ Registration"
-                isExecutable="true" camunda:historyTimeToLive="P30D">
+                isExecutable="true" camunda:historyTimeToLive="P1D">
     <bpmn:startEvent id="StartEvent_1" name="Registration started"
                      camunda:initiator="initiator">
       <bpmn:outgoing>Flow_Start</bpmn:outgoing>

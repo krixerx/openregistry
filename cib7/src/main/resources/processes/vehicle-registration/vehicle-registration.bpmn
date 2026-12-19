@@ -123,7 +123,7 @@
   <bpmn:message id="Message_OwnerConfirmation" name="OwnerConfirmation" />
   <bpmn:message id="Message_SendToProcess" name="SendToProcess" />
   <bpmn:message id="Message_PaymentReceived" name="PaymentReceived" />
-  <bpmn:process id="vehicleRegistration" name="Vehicle Registration" isExecutable="true" camunda:historyTimeToLive="P30D">
+  <bpmn:process id="vehicleRegistration" name="Vehicle Registration" isExecutable="true" camunda:historyTimeToLive="P1D">
 
     <bpmn:startEvent id="StartEvent_1" name="Registration started" camunda:initiator="initiator">
       <bpmn:outgoing>Flow_Start_Submit</bpmn:outgoing>

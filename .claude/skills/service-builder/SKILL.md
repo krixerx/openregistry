@@ -485,7 +485,7 @@ short-circuit on the first one.
 | Roles are slash-less | `candidateGroups` and group references use the engine view (`applicant`, not `/applicant`) — see [project memory: cibseven-keycloak strips group-path slash](../../../docs/cib7.md#bpmn-files). |
 | Large variables are `byte[]` | Anything declared with type `byte[]` in the README must carry a comment "stored bytes to spill to ACT_GE_BYTEARRAY" in BPMN output; anything > 4 kB **must** be declared `byte[]`. |
 | DMN TTL | Every emitted `.dmn` carries `camunda:historyTimeToLive` (engine refuses deployment without it). |
-| BPMN TTL | The `<bpmn:process>` element carries `camunda:historyTimeToLive`. Match the value in the README; default `P30D` if unspecified. |
+| BPMN TTL | The `<bpmn:process>` element carries `camunda:historyTimeToLive="P1D"`, and every DMN decision the same value. The engine keeps an ended case's history one day; the case history lives in the backend. The pack checks refuse any other value. |
 | Form id ↔ form ref | Each user task in the README flow has a matching `forms/<id>.md`, the BPMN emits `camunda:formRef="<id>" camunda:formRefBinding="deployment"` (never `camunda:formKey`), and `<id>.form` sits in the same service folder. |
 | Service task ↔ spec file | Each service task in the README flow has a matching `service-tasks/<id>.md`. |
 | Decision ↔ spec file | Each business rule task in the README flow has a matching `decisions/<id>.md` and the BPMN emits `camunda:decisionRef="<id>"` with `camunda:decisionRefBinding="deployment"` (the DMN ships in the same per-service deployment). |
@@ -523,7 +523,7 @@ Process element with TTL:
 
 ```xml
 <bpmn:process id="<processKey>" name="<Display Name>" isExecutable="true"
-              camunda:historyTimeToLive="P30D">
+              camunda:historyTimeToLive="P1D">
 ```
 
 Start with initiator:
@@ -759,7 +759,7 @@ Rules when generating service tasks:
 <definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
              xmlns:camunda="http://camunda.org/schema/1.0/dmn"
              id="Definitions_<Name>" name="<Display>" namespace="http://camunda.org/schema/1.0/dmn">
-  <decision id="<decision-id>" name="<Display>" camunda:historyTimeToLive="P30D">
+  <decision id="<decision-id>" name="<Display>" camunda:historyTimeToLive="P1D">
     <decisionTable id="DecisionTable_<Name>" hitPolicy="FIRST">
       <input id="Input_<X>" label="<X>" camunda:inputVariable="<varName>">
         <inputExpression id="InputExpression_<X>" typeRef="integer"><text><varName></text></inputExpression>
@@ -786,7 +786,7 @@ text. Emit one decision with a `<variable>` and a `<literalExpression>`
 whose text is the spec's `## Expression` block, verbatim, in CDATA:
 
 ```xml
-<decision id="<decision-id>" name="<Display>" camunda:historyTimeToLive="P30D">
+<decision id="<decision-id>" name="<Display>" camunda:historyTimeToLive="P1D">
   <variable id="Variable_<Name>" name="<outputVar>" typeRef="<output type>" />
   <literalExpression id="LiteralExpression_<Name>">
     <text><![CDATA[<FEEL expression>]]></text>

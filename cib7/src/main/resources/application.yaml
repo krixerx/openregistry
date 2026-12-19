@@ -181,6 +181,14 @@ camunda.bpm:
       # complete. TASK_WORK would be narrower but blocks setAssignee, which the
       # SPA uses to record who completed a group task.
       default-user-permission-name-for-task: UPDATE
+      # Engine history is for Cockpit only; the case history lives in the backend.
+      # An ended case's engine history is removed one day after it ends (every
+      # process and decision declares historyTimeToLive P1D), by cleanup jobs
+      # that may run at any hour.
+      history-cleanup-strategy: removalTimeBased
+      history-removal-time-strategy: end
+      history-cleanup-batch-window-start-time: "00:00"
+      history-cleanup-batch-window-end-time: "23:59"
   # Bootstrap admin permissions for the dedicated admin account on first
   # startup so the engine doesn't 403 the very first /engine-rest call. The
   # user must exist in Keycloak (the pack's keycloak/openregistry-users-0.json — `admin` is in the
