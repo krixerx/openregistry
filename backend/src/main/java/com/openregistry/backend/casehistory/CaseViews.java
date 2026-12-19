@@ -2,6 +2,7 @@ package com.openregistry.backend.casehistory;
 
 import java.time.Instant;
 import java.util.List;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -57,7 +58,9 @@ public final class CaseViews {
       Instant endedAt,
       CaseStepView openStep,
       String sendBackReason,
-      String applicantName) {}
+      String applicantName,
+      String assistedBy,
+      JsonNode ownerContacts) {}
 
   public record CaseHistoryView(
       String processInstanceId,
@@ -72,6 +75,8 @@ public final class CaseViews {
       CaseStepView openStep,
       String sendBackReason,
       String applicantName,
+      String assistedBy,
+      JsonNode ownerContacts,
       String caseLanguage,
       ObjectNode data,
       List<CaseStepView> steps) {}

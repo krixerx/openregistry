@@ -251,6 +251,44 @@ class CaseHistoryControllerTest {
   }
 
   @Test
+  void anAssistedCaseInCorrectionsCarriesItsOperatorAndThePersonsContacts() throws Exception {
+    String person = "person:" + UUID.randomUUID();
+    String assisted =
+        fixtures
+            .start(id(), service, "service-account", T0.plusSeconds(60))
+            .data("onBehalfOf", "\"" + person + "\"")
+            .data("assistedBy", "\"homer\"")
+            .data(
+                "personSnapshot",
+                "{\"givenName\":\"Maggie\",\"contacts\":[{\"kind\":\"mobile\","
+                    + "\"value\":\"+372 5555 0002\",\"relation\":\"self\",\"primary\":true},"
+                    + "{\"kind\":\"phone\",\"value\":\"+372 5555 0003\","
+                    + "\"relation\":\"relative\",\"name\":\"Marge\",\"primary\":false}]}")
+            .openUser("submit-1", "Task_Submit", "owner-vehicle", null, person)
+            .complete("submit-1", person, null)
+            .data("sendBackReason", "\"Insurance missing\"")
+            .openUser("submit-2", "Task_Submit", "owner-vehicle", null, person)
+            .apply();
+    String selfStarted = endedCase(lisa, T0);
+
+    mvc.perform(get("/api/review/cases").param("service", service).with(civilServant()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].processInstanceId").value(assisted))
+        .andExpect(jsonPath("$.items[0].sendBackReason").value("Insurance missing"))
+        .andExpect(jsonPath("$.items[0].assistedBy").value("homer"))
+        .andExpect(jsonPath("$.items[0].ownerContacts.length()").value(2))
+        .andExpect(jsonPath("$.items[0].ownerContacts[1].name").value("Marge"))
+        .andExpect(jsonPath("$.items[1].processInstanceId").value(selfStarted))
+        .andExpect(jsonPath("$.items[1].assistedBy").doesNotExist())
+        .andExpect(jsonPath("$.items[1].ownerContacts").doesNotExist());
+
+    mvc.perform(get("/api/cases/" + assisted + "/history").with(civilServant()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.assistedBy").value("homer"))
+        .andExpect(jsonPath("$.ownerContacts[0].value").value("+372 5555 0002"));
+  }
+
+  @Test
   void anApplicantMayNotListEveryCase() throws Exception {
     sentBackCase(bart, T0);
     mvc.perform(get("/api/review/cases").param("service", service).with(civilServant()))

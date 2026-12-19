@@ -144,6 +144,8 @@ public class CaseHistoryReader {
                   open,
                   sendBackReason(c, open, data),
                   applicantName(data),
+                  c.getAssistedBy(),
+                  ownerContacts(c, data),
                   c.getCaseLanguage(),
                   data,
                   all);
@@ -207,7 +209,9 @@ public class CaseHistoryReader {
               c.getEndedAt(),
               open,
               sendBackReason(c, open, data),
-              applicantName(data)));
+              applicantName(data),
+              c.getAssistedBy(),
+              ownerContacts(c, data)));
     }
     return new CasePage(items, result.getTotalElements(), result.getNumber(), result.getSize());
   }
@@ -225,6 +229,18 @@ public class CaseHistoryReader {
             && open.assignee() != null
             && open.assignee().equals(c.getStartedBy());
     return waitingForCorrection && reason != null ? reason : null;
+  }
+
+  /**
+   * The contacts of an assisted case's person as the registry gave them at the start, so the
+   * worklist can show whom to call; {@code null} for a self-started case.
+   */
+  private static JsonNode ownerContacts(CaseHistory c, ObjectNode data) {
+    if (c.getAssistedBy() == null) {
+      return null;
+    }
+    JsonNode contacts = data.path("personSnapshot").path("contacts");
+    return contacts.isArray() ? contacts : null;
   }
 
   private static String applicantName(ObjectNode data) {
