@@ -2,6 +2,7 @@ package com.openregistry.engine.identity;
 
 import com.openregistry.engine.owner.CaseOwner;
 import java.util.Map;
+import java.util.Optional;
 import org.cibseven.bpm.engine.IdentityService;
 import org.cibseven.bpm.engine.delegate.DelegateExecution;
 import org.cibseven.bpm.engine.delegate.ExecutionListener;
@@ -11,15 +12,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Process-start execution listener. When a case starts, it looks the case owner's profile up in
- * Keycloak (via the engine's {@link IdentityService}, backed by the cibseven-keycloak provider) and
- * writes the service's identity variables (name, email) so the applicant never has to type what we
- * already know. The SPA renders these read-only and they are re-validated on task completion by
- * {@link IdentityValidationListener}.
+ * Process-start execution listener that writes the service's identity variables (name, email), so
+ * the applicant never types what is already known: from the case's {@code personSnapshot} in an
+ * assisted case, otherwise from the owner's Keycloak profile. The SPA renders them read-only and
+ * {@link IdentityValidationListener} checks them again on completion.
  *
- * <p>No-ops silently when no account owns the case (a process started by a system job, or an
- * assisted case for a person without a linked account) or the user cannot be resolved — the
- * applicant form then falls back to manual entry, exactly as before.
+ * <p>No-ops when no account owns a self-started case or its user cannot be resolved; the form then
+ * falls back to manual entry.
  */
 public class IdentityPopulationListener implements ExecutionListener {
 
@@ -30,6 +29,13 @@ public class IdentityPopulationListener implements ExecutionListener {
     String key = Identities.processKey(execution.getProcessDefinitionId());
     Map<String, IdentityFieldRegistry.Source> bindings = IdentityFieldRegistry.bindingsFor(key);
     if (bindings == null || bindings.isEmpty()) {
+      return;
+    }
+
+    Optional<User> person = SnapshotIdentity.of(execution);
+    if (person.isPresent()) {
+      bindings.forEach(
+          (variable, source) -> execution.setVariable(variable, source.resolve(person.get())));
       return;
     }
 

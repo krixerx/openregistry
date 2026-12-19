@@ -33,7 +33,8 @@ import org.springframework.stereotype.Component;
  *   <li><b>civil-servant</b>: may read every case (instances, tasks, history) and retry failed
  *       jobs. They work only the tasks routed to a candidate group they belong to, through the
  *       engine's default group authorization on each such task; there is no {@code UPDATE_TASK} or
- *       {@code TASK:*} grant that would let them complete an applicant's task.
+ *       {@code TASK:*} grant that would let them complete an applicant's task. The one exception is
+ *       an assisted case, whose applicant tasks {@code AssistedTaskListener} routes to them too.
  *   <li><b>openregistry-admin</b>: handled by the {@code cibseven-keycloak} plugin's {@code
  *       administratorGroupName}, not here.
  * </ul>

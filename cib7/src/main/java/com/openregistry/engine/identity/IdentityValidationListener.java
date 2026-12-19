@@ -1,6 +1,7 @@
 package com.openregistry.engine.identity;
 
 import java.util.Map;
+import java.util.Optional;
 import org.cibseven.bpm.engine.BadUserRequestException;
 import org.cibseven.bpm.engine.IdentityService;
 import org.cibseven.bpm.engine.delegate.DelegateTask;
@@ -14,9 +15,10 @@ import org.slf4j.LoggerFactory;
  * Complete-event task listener on applicant (Part A) user tasks. The SPA renders identity fields
  * read-only, but a disabled input is still forgeable by calling {@code
  * /engine-rest/task/{id}/complete} directly. This re-derives each trusted field from the caller's
- * Keycloak profile and aborts the completion with HTTP 400 ({@link BadUserRequestException}) if the
- * submitted/effective value was tampered. Civil-servant (Part B) tasks are not guarded — they are
- * simply not wired with this listener (see {@link IdentityBpmnParseListener}).
+ * Keycloak profile, or for an assisted case from its person snapshot, and aborts the completion
+ * with HTTP 400 ({@link BadUserRequestException}) if the submitted/effective value was tampered.
+ * Civil-servant (Part B) tasks are not guarded — they are simply not wired with this listener (see
+ * {@link IdentityBpmnParseListener}).
  *
  * <p>It reads the <em>effective</em> value (the value about to be committed), so it passes for both
  * the SPA (which resubmits the same read-only value) and the MCP path (which omits the field,
@@ -26,6 +28,11 @@ public class IdentityValidationListener implements TaskListener {
 
   private static final Logger LOG = LoggerFactory.getLogger(IdentityValidationListener.class);
 
+  private static final String FROM_ACCOUNT =
+      "The field '%s' is set automatically from your verified account and cannot be changed.";
+  private static final String FROM_RECORD =
+      "The field '%s' is set from the person's registry record and cannot be changed here.";
+
   @Override
   public void notify(DelegateTask delegateTask) {
     String key = Identities.processKey(delegateTask.getProcessDefinitionId());
@@ -34,7 +41,22 @@ public class IdentityValidationListener implements TaskListener {
       return;
     }
 
-    IdentityService identityService = Context.getProcessEngineConfiguration().getIdentityService();
+    Optional<User> person = SnapshotIdentity.of(delegateTask);
+    if (person.isPresent()) {
+      check(delegateTask, key, bindings, person.get(), "the case's person", FROM_RECORD);
+      return;
+    }
+
+    checkCaller(
+        delegateTask, key, bindings, Context.getProcessEngineConfiguration().getIdentityService());
+  }
+
+  /** The self-started path: the completing user's Keycloak profile; separated for unit tests. */
+  static void checkCaller(
+      DelegateTask delegateTask,
+      String key,
+      Map<String, IdentityFieldRegistry.Source> bindings,
+      IdentityService identityService) {
     String userId = Identities.currentUserId(identityService);
     if (userId == null) {
       // No authenticated principal on the thread — we can't establish the trusted identity, so we
@@ -51,6 +73,16 @@ public class IdentityValidationListener implements TaskListener {
       return;
     }
 
+    check(delegateTask, key, bindings, user, "Keycloak user '" + userId + "'", FROM_ACCOUNT);
+  }
+
+  private static void check(
+      DelegateTask delegateTask,
+      String key,
+      Map<String, IdentityFieldRegistry.Source> bindings,
+      User user,
+      String origin,
+      String refusal) {
     bindings.forEach(
         (variable, source) -> {
           String trusted = source.resolve(user);
@@ -58,16 +90,8 @@ public class IdentityValidationListener implements TaskListener {
           String submitted = submittedRaw == null ? "" : submittedRaw.toString();
           if (!source.matches(trusted, submitted)) {
             LOG.warn(
-                "Rejected {} completion: '{}' submitted as '{}' but Keycloak says '{}' for user '{}'",
-                key,
-                variable,
-                submitted,
-                trusted,
-                userId);
-            throw new BadUserRequestException(
-                "The field '"
-                    + variable
-                    + "' is set automatically from your verified account and cannot be changed.");
+                "Rejected {} completion: '{}' submitted differs from {}", key, variable, origin);
+            throw new BadUserRequestException(String.format(refusal, variable));
           }
         });
   }

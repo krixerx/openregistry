@@ -1,13 +1,16 @@
 package com.openregistry.engine.owner;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.openregistry.engine.keycloak.KeycloakIdentityProvider;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import org.cibseven.bpm.engine.AuthorizationException;
 import org.cibseven.bpm.engine.IdentityService;
 import org.cibseven.bpm.engine.ProcessEngine;
+import org.cibseven.bpm.engine.ProcessEngineException;
 import org.cibseven.bpm.engine.authorization.Authorization;
 import org.cibseven.bpm.engine.authorization.Resources;
 import org.cibseven.bpm.engine.task.Task;
@@ -111,6 +114,134 @@ class CaseOwnerTest {
 
     assertThat(engine.getRuntimeService().getVariable(pi, "initiator")).isEqualTo("bart");
     assertThat(instanceGrantees(pi)).containsExactly("bart");
+  }
+
+  @Test
+  void aCivilServantCanReadAndFillTheApplicantTaskOfAnAssistedCase() {
+    String pi =
+        startAs(
+            SERVICE_ACCOUNT, STARTER_GROUPS, Map.of("onBehalfOf", PERSON, "assistedBy", "homer"));
+
+    Task task =
+        as(
+            "homer",
+            List.of("civil-servant"),
+            () -> engine.getTaskService().createTaskQuery().processInstanceId(pi).singleResult());
+    assertThat(task).isNotNull();
+    assertThat(task.getAssignee()).isEqualTo(PERSON);
+    as(
+        "homer",
+        List.of("civil-servant"),
+        () -> {
+          engine.getTaskService().setVariable(task.getId(), "note", "filled by homer");
+          return null;
+        });
+    assertThat(engine.getTaskService().getVariable(task.getId(), "note"))
+        .isEqualTo("filled by homer");
+  }
+
+  @Test
+  void aCivilServantCompletesTheApplicantTaskOfAnAssistedCase() {
+    String pi = assistedStart();
+    String taskId = applicantTask(pi).getId();
+
+    as(
+        "homer",
+        List.of("civil-servant"),
+        () -> {
+          engine.getTaskService().complete(taskId);
+          return null;
+        });
+
+    assertThat(engine.getTaskService().createTaskQuery().processInstanceId(pi).singleResult())
+        .extracting(Task::getTaskDefinitionKey)
+        .isEqualTo("Task_Review");
+  }
+
+  @Test
+  void aCivilServantCannotTakeTheApplicantTaskOfAnAssistedCase() {
+    String taskId = applicantTask(assistedStart()).getId();
+
+    assertThatThrownBy(
+            () ->
+                as(
+                    "homer",
+                    List.of("civil-servant"),
+                    () -> {
+                      engine.getTaskService().setAssignee(taskId, "homer");
+                      return null;
+                    }))
+        .isInstanceOf(ProcessEngineException.class)
+        .hasMessageContaining("stays with its owner");
+    assertThat(
+            engine.getTaskService().createTaskQuery().taskId(taskId).singleResult().getAssignee())
+        .isEqualTo(PERSON);
+  }
+
+  @Test
+  void theOwnersTaskMovesToTheirAccountOnceTheInitiatorDoes() {
+    String pi = assistedStart();
+    String taskId = applicantTask(pi).getId();
+
+    engine.getRuntimeService().setVariable(pi, "initiator", "bart");
+    engine.getTaskService().setAssignee(taskId, "bart");
+
+    assertThat(applicantTask(pi).getAssignee()).isEqualTo("bart");
+  }
+
+  @Test
+  void aRecreatedApplicantTaskIsRoutedToCivilServantsAgain() {
+    String pi = assistedStart();
+    engine.getTaskService().complete(applicantTask(pi).getId());
+
+    engine
+        .getRuntimeService()
+        .createProcessInstanceModification(pi)
+        .cancelAllForActivity("Task_Review")
+        .startBeforeActivity("Task_Applicant")
+        .execute();
+
+    Task again = applicantTask(pi);
+    assertThat(again.getAssignee()).isEqualTo(PERSON);
+    assertThat(engine.getTaskService().getIdentityLinksForTask(again.getId()))
+        .anyMatch(link -> "civil-servant".equals(link.getGroupId()));
+  }
+
+  private String assistedStart() {
+    return startAs(
+        SERVICE_ACCOUNT, STARTER_GROUPS, Map.of("onBehalfOf", PERSON, "assistedBy", "homer"));
+  }
+
+  private Task applicantTask(String pi) {
+    return engine
+        .getTaskService()
+        .createTaskQuery()
+        .processInstanceId(pi)
+        .taskDefinitionKey("Task_Applicant")
+        .singleResult();
+  }
+
+  /** Civil servants read every task through {@code READ_TASK}; filling one needs the grant. */
+  @Test
+  void aCivilServantCannotFillTheApplicantTaskOfASelfStartedCase() {
+    String pi = startAs("bart", List.of("applicant"), Map.of());
+    String taskId =
+        engine.getTaskService().createTaskQuery().processInstanceId(pi).singleResult().getId();
+
+    assertThatThrownBy(
+            () ->
+                as(
+                    "homer",
+                    List.of("civil-servant"),
+                    () -> {
+                      engine.getTaskService().setVariable(taskId, "note", "filled by homer");
+                      return null;
+                    }))
+        .isInstanceOf(AuthorizationException.class)
+        .hasMessageContaining("homer")
+        .hasMessageContaining("UPDATE");
+    assertThat(engine.getTaskService().getIdentityLinksForTask(taskId))
+        .noneMatch(link -> "civil-servant".equals(link.getGroupId()));
   }
 
   private List<String> instanceGrantees(String pi) {

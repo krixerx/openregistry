@@ -1,6 +1,7 @@
 package com.openregistry.engine.identity;
 
 import com.openregistry.engine.language.CaseLanguageListener;
+import com.openregistry.engine.owner.AssistedTaskListener;
 import com.openregistry.engine.policy.VariablePolicy;
 import java.util.Collection;
 import java.util.List;
@@ -27,7 +28,8 @@ import org.cibseven.bpm.engine.impl.util.xml.Element;
  *       not registered in {@link IdentityFieldRegistry}.
  *   <li>Every process start event gets {@link CaseLanguageListener}, which sets the case language.
  *   <li>Only user tasks assigned to {@code ${initiator}} (the applicant / Part A tasks) get {@link
- *       IdentityValidationListener}. Civil-servant tasks ({@code candidateGroups=civil-servant})
+ *       IdentityValidationListener}, and {@link AssistedTaskListener}, which opens them to civil
+ *       servants in an assisted case. Civil-servant tasks ({@code candidateGroups=civil-servant})
  *       are left untouched — we trust them.
  *   <li>A user task whose form has a {@code completedBy} section in its process's policy gets a
  *       {@link CompletedByListener} for that form's bindings (platform API 3.2).
@@ -43,6 +45,7 @@ public class IdentityBpmnParseListener extends AbstractBpmnParseListener {
   private final ExecutionListener populationListener = new IdentityPopulationListener();
   private final TaskListener validationListener = new IdentityValidationListener();
   private final ExecutionListener languageListener = new CaseLanguageListener();
+  private final TaskListener assistedTaskListener = new AssistedTaskListener();
 
   /** Process key to form id to (variable to source), from this engine's policies. */
   private final Map<String, Map<String, Map<String, IdentityFieldRegistry.Source>>> completedBy;
@@ -86,6 +89,8 @@ public class IdentityBpmnParseListener extends AbstractBpmnParseListener {
     Expression assignee = taskDefinition.getAssigneeExpression();
     if (assignee != null && INITIATOR_ASSIGNEE.equals(assignee.getExpressionText())) {
       taskDefinition.addTaskListener(TaskListener.EVENTNAME_COMPLETE, validationListener);
+      taskDefinition.addTaskListener(TaskListener.EVENTNAME_CREATE, assistedTaskListener);
+      taskDefinition.addTaskListener(TaskListener.EVENTNAME_ASSIGNMENT, assistedTaskListener);
     }
   }
 }
