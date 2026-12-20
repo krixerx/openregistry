@@ -20,9 +20,9 @@ import org.springframework.web.client.RestClient;
  * account, minted via the {@code client_credentials} grant and attached by {@link
  * OAuth2ClientHttpRequestInterceptor}. On the engine side the token passes the same validation as
  * any user token (issuer + {@code openregistry-rest-api} audience via the realm's audience scope),
- * and the cibseven-keycloak identity plugin resolves the service-account user — a member of {@code
- * /openregistry-admin} in the realm export — to an engine admin, so process-instance queries,
- * variable writes, and message correlation all pass engine authorization.
+ * and the service-account user is in {@code /openregistry-business}, which the engine allows only
+ * the calls {@link EngineClient} makes (its {@code BusinessAccountFilter}). A new kind of engine
+ * call needs a grant and a route there first.
  *
  * <p>{@link AuthorizedClientServiceOAuth2AuthorizedClientManager} is used (not the request-bound
  * default manager) because it caches and refreshes tokens without needing an HTTP request context —

@@ -926,9 +926,11 @@ wildcard resource ids so new services need no Java change) and
 model. Engine grants only add access, so the per-task gate is the absence of
 any wildcard task grant: the BPMN's `assignee` / `candidateGroups` decide who
 gets the default task authorization. Admin (`openregistry-admin`) is covered by the
-plugin's `administratorGroupName` config, which also makes the backend's
-`service-account-openregistry-business` an engine admin while the realm export puts
-that service account in `/openregistry-admin`.
+plugin's `administratorGroupName` config. The backend's
+`service-account-openregistry-business` is not an administrator: it is the only
+member of `/openregistry-business`, whose grants cover the engine calls the backend
+makes, and `BusinessAccountFilter` allows that group only those calls, only with a
+token issued to the `openregistry-business` client (`BusinessAccountFilterTest`).
 
 ### Configuration surface (`application.yaml`)
 

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  id="BusinessAccountTest" targetNamespace="http://openregistry.test/bpmn">
+  <!-- BusinessAccountFilterTest: a case the backend's account starts, signs, pays and assigns.
+       The consent listener only names its variables here; it never runs. -->
+  <bpmn:message id="Message_Paid" name="PaymentReceived" />
+  <bpmn:process id="businessAccountTest" name="Business account test" isExecutable="true"
+                camunda:historyTimeToLive="P1D">
+    <bpmn:startEvent id="BaStart" camunda:initiator="initiator" />
+    <bpmn:sequenceFlow id="BaF1" sourceRef="BaStart" targetRef="BaPaid" />
+    <bpmn:intermediateCatchEvent id="BaPaid">
+      <bpmn:messageEventDefinition messageRef="Message_Paid" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:sequenceFlow id="BaF2" sourceRef="BaPaid" targetRef="BaTask" />
+    <bpmn:userTask id="BaTask" name="Step" camunda:assignee="${initiator}">
+      <bpmn:extensionElements>
+        <camunda:taskListener class="com.openregistry.engine.consent.ConsentPartiesListener" event="complete">
+          <camunda:field name="partiesVariable" stringValue="testParties" />
+          <camunda:field name="confirmationsVariable" stringValue="testConfirmations" />
+          <camunda:field name="rejectedVariable" stringValue="rejectedByTester" />
+          <camunda:field name="sentVariable" stringValue="sentToTest" />
+        </camunda:taskListener>
+      </bpmn:extensionElements>
+    </bpmn:userTask>
+    <bpmn:sequenceFlow id="BaF3" sourceRef="BaTask" targetRef="BaEnd" />
+    <bpmn:endEvent id="BaEnd" />
+  </bpmn:process>
+</bpmn:definitions>

@@ -8,7 +8,8 @@ import org.cibseven.bpm.engine.impl.interceptor.CommandContext;
 /**
  * Who owns a case: the person a civil servant started it for ({@code onBehalfOf}, a username or
  * {@code person:<id>} for a person without a linked account), else the user who started it. The
- * assisted-start variables are system-owned, so only an administrator's start can set them.
+ * assisted-start variables are system-owned, so only the backend's account and an administrator can
+ * set them at start.
  */
 public final class CaseOwner {
 

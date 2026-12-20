@@ -645,8 +645,8 @@ services:
       KEYCLOAK_REALM: openregistry
       KEYCLOAK_REST_AUDIENCE: openregistry-rest-api
       # Service-account client used for /engine-rest calls (client_credentials).
-      # The realm export puts service-account-openregistry-business in /openregistry-admin so
-      # the engine treats it as an admin.
+      # Its service account is in /openregistry-business, which the engine allows only
+      # the calls the backend makes (BusinessAccountFilter).
       KEYCLOAK_BUSINESS_CLIENT_ID: openregistry-business
       KEYCLOAK_BUSINESS_CLIENT_SECRET: ${KEYCLOAK_BUSINESS_CLIENT_SECRET:-openregistry-business-secret}
       # Engine REST base — the only channel to the engine.

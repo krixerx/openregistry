@@ -101,6 +101,12 @@ openregistry:
   hidden-services: ${HIDDEN_SERVICES:}
 
 app:
+  # The backend's service account: the engine group it is the only member of, and
+  # the client its tokens must be issued to (azp). BusinessAccountFilter allows
+  # that group only the engine calls the backend makes.
+  business-account:
+    group: openregistry-business
+    client-id: openregistry-business
   keycloak:
     # The token claim that names the log's user_id (MdcUserFilter); the same
     # claim as resourceserver.jwt.principal-claim-name, which names the

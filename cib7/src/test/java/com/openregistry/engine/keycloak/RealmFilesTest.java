@@ -2,6 +2,7 @@ package com.openregistry.engine.keycloak;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -11,6 +12,7 @@ import com.openregistry.engine.RepoPaths;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +44,8 @@ class RealmFilesTest {
   private static final Path PACK_USERS = RepoPaths.KEYCLOAK_USERS;
   private static final Set<String> CORE_GROUPS =
       Set.of("applicant", "civil-servant", "openregistry-admin");
+  private static final String BUSINESS_GROUP = "openregistry-business";
+  private static final String BUSINESS_ACCOUNT = "service-account-openregistry-business";
   private static final Set<String> USER_KEYS =
       Set.of(
           "username",
@@ -77,7 +81,9 @@ class RealmFilesTest {
     JsonNode realm = read(CORE_REALM);
     Set<String> groups = new TreeSet<>();
     realm.path("groups").forEach(g -> groups.add(g.path("name").asText()));
-    assertEquals(new TreeSet<>(CORE_GROUPS), groups);
+    Set<String> expected = new TreeSet<>(CORE_GROUPS);
+    expected.add(BUSINESS_GROUP);
+    assertEquals(expected, groups);
     realm
         .path("users")
         .forEach(
@@ -85,6 +91,31 @@ class RealmFilesTest {
                 assertTrue(
                     u.path("username").asText().startsWith(SERVICE_ACCOUNT),
                     u.path("username").asText() + " belongs in the pack's users file"));
+  }
+
+  /** The engine trusts the business group's grants only with the business client's token. */
+  @Test
+  void onlyTheBackendsAccountIsInTheBusinessGroupAndNoAccountIsAnAdministrator()
+      throws IOException {
+    JsonNode realm = read(CORE_REALM);
+    JsonNode business = null;
+    for (JsonNode group : realm.path("groups")) {
+      if (group.path("name").asText().equals(BUSINESS_GROUP)) {
+        business = group;
+      }
+    }
+    assertNotNull(business);
+    assertTrue(business.path("realmRoles").isEmpty(), "the business group carries no realm role");
+    for (JsonNode user : realm.path("users")) {
+      String name = user.path("username").asText();
+      List<String> joined = new ArrayList<>();
+      user.path("groups").forEach(g -> joined.add(g.asText()));
+      assertEquals(
+          name.equals(BUSINESS_ACCOUNT) ? List.of("/" + BUSINESS_GROUP) : List.of(),
+          joined,
+          name + " groups");
+      assertTrue(user.path("realmRoles").isEmpty(), name + " has realm roles");
+    }
   }
 
   @Tag("pack")

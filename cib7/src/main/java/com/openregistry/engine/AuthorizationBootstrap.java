@@ -35,6 +35,10 @@ import org.springframework.stereotype.Component;
  *       engine's default group authorization on each such task; there is no {@code UPDATE_TASK} or
  *       {@code TASK:*} grant that would let them complete an applicant's task. The one exception is
  *       an assisted case, whose applicant tasks {@code AssistedTaskListener} routes to them too.
+ *   <li><b>openregistry-business</b>: the backend's service account. It reads definitions,
+ *       deployments, cases and incidents, starts assisted cases, deletes drafts, sets consent,
+ *       payment and owner state, assigns tasks and grants a user READ on one case. {@code
+ *       BusinessAccountFilter} narrows each of these to the calls and bodies the backend sends.
  *   <li><b>openregistry-admin</b>: handled by the {@code cibseven-keycloak} plugin's {@code
  *       administratorGroupName}, not here.
  * </ul>
@@ -58,6 +62,7 @@ public class AuthorizationBootstrap {
   // must use this slash-less form to match.
   static final String APPLICANT_GROUP = "applicant";
   static final String CIVIL_SERVANT_GROUP = "civil-servant";
+  static final String BUSINESS_GROUP = "openregistry-business";
 
   private final ProcessEngine processEngine;
 
@@ -71,6 +76,7 @@ public class AuthorizationBootstrap {
 
     grantApplicant(auth);
     grantCivilServant(auth);
+    grantBusiness(auth);
 
     // Wildcard task grants from earlier versions of this class. H2 is
     // in-memory today, but a persistent database would keep them forever.
@@ -111,6 +117,29 @@ public class AuthorizationBootstrap {
         ProcessDefinitionPermissions.READ_HISTORY,
         ProcessDefinitionPermissions.READ_TASK,
         ProcessDefinitionPermissions.RETRY_JOB);
+  }
+
+  /**
+   * The backend's service account. {@code UPDATE_INSTANCE} is what message correlation checks, and
+   * {@code AUTHORIZATION CREATE} lets it grant a user one case; both are wider in the engine than
+   * the backend's use, which {@code BusinessAccountFilter} enforces.
+   */
+  private void grantBusiness(AuthorizationService auth) {
+    grant(
+        auth,
+        BUSINESS_GROUP,
+        Resources.PROCESS_DEFINITION,
+        "*",
+        ProcessDefinitionPermissions.READ,
+        ProcessDefinitionPermissions.READ_INSTANCE,
+        ProcessDefinitionPermissions.CREATE_INSTANCE,
+        ProcessDefinitionPermissions.UPDATE_INSTANCE,
+        ProcessDefinitionPermissions.DELETE_INSTANCE,
+        ProcessDefinitionPermissions.READ_TASK,
+        ProcessDefinitionPermissions.TASK_ASSIGN);
+    grant(auth, BUSINESS_GROUP, Resources.PROCESS_INSTANCE, "*", Permissions.CREATE);
+    grant(auth, BUSINESS_GROUP, Resources.DEPLOYMENT, "*", Permissions.READ);
+    grant(auth, BUSINESS_GROUP, Resources.AUTHORIZATION, "*", Permissions.READ, Permissions.CREATE);
   }
 
   private void grant(

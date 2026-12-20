@@ -117,7 +117,8 @@ The runtime pieces:
   and the engine-only
   `/api/internal/**` endpoints (document filing, case history events). Talks to the engine only over `/engine-rest`, authenticated
   with the `openregistry-business` Keycloak service account (client_credentials; the
-  service account sits in `/openregistry-admin` so engine authorization passes).
+  service account is in `/openregistry-business`, whose engine grants and
+  `BusinessAccountFilter` allow only the calls the backend makes).
 - **RustFS** — S3-compatible object storage for applicant uploads and
   engine-generated PDFs. The backend mints presigned PUT/GET URLs so the
   browser moves bytes directly; port `9000` stays host-published because S3

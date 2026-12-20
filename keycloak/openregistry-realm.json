@@ -93,6 +93,10 @@
         "openregistry-admin",
         "offline_access"
       ]
+    },
+    {
+      "name": "openregistry-business",
+      "path": "/openregistry-business"
     }
   ],
   "users": [
@@ -116,10 +120,7 @@
       "enabled": true,
       "serviceAccountClientId": "openregistry-business",
       "groups": [
-        "/openregistry-admin"
-      ],
-      "realmRoles": [
-        "openregistry-admin"
+        "/openregistry-business"
       ]
     }
   ],

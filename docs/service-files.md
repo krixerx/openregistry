@@ -166,7 +166,7 @@ like `initiator` and the payment facts: no policy may list it (the engine
 refuses to start: "'caseLanguage' is reserved and can never be written by a
 client"; `VariablePolicyFilesTest`), and the policy filter refuses it in a
 start or completion from anyone outside the administrator group
-(`openregistry-admin`, which the backend's `openregistry-business` service account is in).
+(`openregistry-admin`); the backend's account may not write it either (`BusinessAccountFilter`).
 
 **Subject documents.** An email's subject is a document of its own,
 `email/<name>-subject.ftl` with its language variants, and the payload

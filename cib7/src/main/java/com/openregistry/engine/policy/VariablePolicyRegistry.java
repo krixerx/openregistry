@@ -64,7 +64,7 @@ public class VariablePolicyRegistry {
     names.add("paidAmount");
     // Minted by the engine at start for a policy with a caseNumber section (platform API 3.2).
     names.add(VariablePolicy.CASE_NUMBER_VARIABLE);
-    // Set only by the backend's assisted start, as an administrator.
+    // Set only by the backend's assisted start (BusinessAccountFilter).
     names.addAll(CaseOwner.VARIABLES);
     NEVER_WRITABLE = Set.copyOf(names);
   }

@@ -2,6 +2,7 @@ package com.openregistry.engine.policy;
 
 import org.cibseven.bpm.engine.IdentityService;
 import org.cibseven.bpm.engine.RepositoryService;
+import org.cibseven.bpm.engine.RuntimeService;
 import org.cibseven.bpm.engine.TaskService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.jersey.autoconfigure.JerseyApplicationPath;
@@ -11,8 +12,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Puts {@link VariableWritePolicyFilter} on {@code /engine-rest/*} right after the CIB seven
- * security starter's engine authentication filter.
+ * Puts {@link BusinessAccountFilter} and then {@link VariableWritePolicyFilter} on {@code
+ * /engine-rest/*} right after the CIB seven security starter's engine authentication filter.
  *
  * <p>The starter validates the Bearer JWT in the Spring Security chain and then, in a servlet
  * filter at {@code DEFAULT_FILTER_ORDER + 1}, sets the caller and their groups on the engine's
@@ -41,6 +42,23 @@ public class VariableWritePolicyConfig {
                 taskService,
                 repositoryService,
                 adminGroup));
+    registration.setOrder(SecurityFilterProperties.DEFAULT_FILTER_ORDER + 3);
+    registration.addUrlPatterns(applicationPath.getPath() + "/*");
+    return registration;
+  }
+
+  @Bean
+  FilterRegistrationBean<BusinessAccountFilter> businessAccountFilter(
+      JerseyApplicationPath applicationPath,
+      IdentityService identityService,
+      RuntimeService runtimeService,
+      RepositoryService repositoryService,
+      @Value("${app.business-account.group:openregistry-business}") String group,
+      @Value("${app.business-account.client-id:openregistry-business}") String clientId) {
+    FilterRegistrationBean<BusinessAccountFilter> registration =
+        new FilterRegistrationBean<>(
+            new BusinessAccountFilter(
+                identityService, runtimeService, repositoryService, group, clientId));
     registration.setOrder(SecurityFilterProperties.DEFAULT_FILTER_ORDER + 2);
     registration.addUrlPatterns(applicationPath.getPath() + "/*");
     return registration;

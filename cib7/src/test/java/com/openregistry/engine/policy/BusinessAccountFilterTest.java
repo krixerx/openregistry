@@ -1,0 +1,431 @@
+package com.openregistry.engine.policy;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import com.openregistry.engine.keycloak.KeycloakIdentityProvider;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Date;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.cibseven.bpm.engine.IdentityService;
+import org.cibseven.bpm.engine.ProcessEngine;
+import org.cibseven.bpm.engine.identity.Group;
+import org.cibseven.bpm.engine.identity.User;
+import org.cibseven.bpm.engine.repository.ProcessDefinition;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+/**
+ * The backend's service account against the real engine and filters: every call shape {@code
+ * EngineClient} sends succeeds, and anything else, a variable outside its list, a wider grant, or a
+ * token from another client is refused.
+ */
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = {
+      "camunda.bpm.job-execution.enabled=false",
+      "camunda.bpm.generic-properties.properties.group-resource-whitelist-pattern=[a-zA-Z0-9_-]+",
+      "camunda.bpm.generic-properties.properties.user-resource-whitelist-pattern=[a-zA-Z0-9_-]+",
+      "app.business-account.group=openregistry-business",
+      "app.business-account.client-id=openregistry-business"
+    })
+@ActiveProfiles("test")
+class BusinessAccountFilterTest {
+
+  private static final String ISSUER = "http://issuer.test/realms/openregistry";
+  private static final String ACCOUNT = "service-account-openregistry-business";
+  private static final String CLIENT = "openregistry-business";
+
+  private static final RSAKey KEY;
+  private static final HttpServer JWKS;
+
+  static {
+    try {
+      KEY = new RSAKeyGenerator(2048).keyID("test-key").generate();
+      JWKS = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+      byte[] jwks = new JWKSet(KEY.toPublicJWK()).toString().getBytes(StandardCharsets.UTF_8);
+      JWKS.createContext(
+          "/certs",
+          exchange -> {
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, jwks.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+              out.write(jwks);
+            }
+          });
+      JWKS.start();
+    } catch (JOSEException | IOException e) {
+      throw new ExceptionInInitializerError(e);
+    }
+  }
+
+  @DynamicPropertySource
+  static void jwks(DynamicPropertyRegistry registry) {
+    registry.add(
+        "spring.security.oauth2.resourceserver.jwt.jwk-set-uri",
+        () -> "http://127.0.0.1:" + JWKS.getAddress().getPort() + "/certs");
+    registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", () -> ISSUER);
+  }
+
+  @AfterAll
+  static void stopJwks() {
+    JWKS.stop(0);
+  }
+
+  @MockitoBean private KeycloakIdentityProvider keycloakIdentityProvider;
+
+  @Autowired private ProcessEngine processEngine;
+
+  @LocalServerPort private int port;
+
+  private final HttpClient http = HttpClient.newHttpClient();
+
+  @BeforeEach
+  void setUp() {
+    processEngine.getIdentityService().clearAuthentication();
+    member(ACCOUNT, "openregistry-business");
+    member("bart", "applicant");
+    if (processEngine
+            .getRepositoryService()
+            .createProcessDefinitionQuery()
+            .processDefinitionKey("businessAccountTest")
+            .count()
+        == 0) {
+      processEngine
+          .getRepositoryService()
+          .createDeployment()
+          .name("business-account-test")
+          .addClasspathResource("authz/business-account-test.bpmn")
+          .deploy();
+    }
+  }
+
+  @Test
+  void everyCallTheBackendMakesSucceeds() throws Exception {
+    ProcessDefinition definition = definition();
+    assertOk(call("GET", "/process-definition?latestVersion=true", ""));
+    assertOk(call("GET", "/process-definition/" + definition.getId(), ""));
+    assertOk(call("GET", "/process-definition/" + definition.getId() + "/xml", ""));
+    HttpResponse<String> resources =
+        call("GET", "/deployment/" + definition.getDeploymentId() + "/resources", "");
+    assertOk(resources);
+    String resourceId = firstId(resources.body());
+    assertOk(
+        call(
+            "GET",
+            "/deployment/" + definition.getDeploymentId() + "/resources/" + resourceId + "/data",
+            ""));
+    assertOk(call("GET", "/incident?firstResult=0&maxResults=10", ""));
+
+    String pi = assistedStart();
+    assertOk(call("GET", "/process-instance/" + pi, ""));
+    HttpResponse<String> found =
+        call("POST", "/process-instance", "{\"processDefinitionKey\":\"businessAccountTest\"}");
+    assertOk(found);
+    assertTrue(found.body().contains(pi), found.body());
+
+    assertOk(put(pi, "testConfirmations", "{\"value\":\"{}\",\"type\":\"Json\"}"));
+    assertOk(put(pi, "rejectedByTester", "{\"value\":true,\"type\":\"Boolean\"}"));
+    assertOk(put(pi, "sendBackReason", "{\"value\":\"no\",\"type\":\"String\"}"));
+    assertOk(
+        call(
+            "GET",
+            "/process-instance/" + pi + "/variables/testConfirmations?deserializeValue=false",
+            ""));
+
+    assertOk(
+        call(
+            "POST",
+            "/message",
+            "{\"messageName\":\"PaymentReceived\",\"processInstanceId\":\""
+                + pi
+                + "\",\"processVariables\":{\"paymentReceived\":{\"value\":true,\"type\":"
+                + "\"Boolean\"},\"paidAmount\":{\"value\":12.5,\"type\":\"Double\"}}}"));
+    assertEquals(true, processEngine.getRuntimeService().getVariable(pi, "paymentReceived"));
+
+    assertOk(put(pi, "initiator", "{\"value\":\"bart\",\"type\":\"String\"}"));
+    HttpResponse<String> tasks =
+        call("POST", "/task", "{\"processInstanceId\":\"" + pi + "\",\"assignee\":\"person:p-1\"}");
+    assertOk(tasks);
+    String taskId = firstId(tasks.body());
+    assertOk(call("POST", "/task/" + taskId + "/assignee", "{\"userId\":\"bart\"}"));
+    assertEquals(
+        "bart",
+        processEngine
+            .getTaskService()
+            .createTaskQuery()
+            .taskId(taskId)
+            .singleResult()
+            .getAssignee());
+
+    assertOk(
+        call(
+            "GET",
+            "/authorization/count?type=1&userIdIn=bart&resourceType=8&resourceId=" + pi,
+            ""));
+    assertOk(call("POST", "/authorization/create", grant("8", pi, "[\"READ\"]", "")));
+
+    String draft = assistedStart();
+    assertOk(
+        call(
+            "DELETE",
+            "/process-instance/" + draft + "?skipCustomListeners=true&skipIoMappings=true",
+            ""));
+  }
+
+  @Test
+  void callsTheBackendDoesNotMakeAreRefused() throws Exception {
+    ProcessDefinition definition = definition();
+    assertRefused(
+        call("DELETE", "/process-definition/" + definition.getId(), ""),
+        "is not an engine call the backend makes");
+    assertRefused(
+        call("DELETE", "/deployment/" + definition.getDeploymentId() + "?cascade=true", ""),
+        "is not an engine call the backend makes");
+    assertRefused(
+        call("POST", "/deployment/create", ""), "is not an engine call the backend makes");
+    assertRefused(call("GET", "/user", ""), "is not an engine call the backend makes");
+    assertRefused(
+        call("GET", "/history/process-instance", ""), "is not an engine call the backend makes");
+    String pi = assistedStart();
+    assertRefused(
+        call("PUT", "/process-instance/" + pi + "/suspended", "{\"suspended\":true}"),
+        "is not an engine call the backend makes");
+    assertRefused(
+        call("POST", "/process-instance/" + pi + "/modification", "{\"instructions\":[]}"),
+        "is not an engine call the backend makes");
+  }
+
+  @Test
+  void variablesTheBackendDoesNotWriteAreRefused() throws Exception {
+    String pi = assistedStart();
+    assertRefused(
+        put(pi, "decision", "{\"value\":\"approve\",\"type\":\"String\"}"),
+        "variable 'decision' is not written by the backend");
+    assertRefused(
+        call(
+            "POST",
+            "/message",
+            "{\"messageName\":\"PaymentReceived\",\"processInstanceId\":\""
+                + pi
+                + "\",\"processVariables\":{\"decision\":{\"value\":\"approve\",\"type\":"
+                + "\"String\"}}}"),
+        "variable 'decision' is not written by the backend");
+    assertRefused(
+        call("POST", "/message", "{\"messageName\":\"PaymentReceived\",\"all\":true}"),
+        "a message may not carry 'all'");
+    assertRefused(
+        call("POST", "/message", "{\"messageName\":\"PaymentReceived\"}"),
+        "a message must name its process instance");
+    assertRefused(
+        call(
+            "POST",
+            "/process-definition/key/businessAccountTest/start",
+            "{\"variables\":{\"decision\":{\"value\":\"approve\",\"type\":\"String\"}}}"),
+        "a start may not write variable 'decision'");
+    assertRefused(
+        call(
+            "POST",
+            "/process-definition/key/businessAccountTest/start",
+            "{\"variables\":{},\"skipCustomListeners\":true}"),
+        "a start may not set 'skipCustomListeners'");
+    assertNull(processEngine.getRuntimeService().getVariable(pi, "decision"));
+    assertEquals(
+        1,
+        processEngine
+            .getRuntimeService()
+            .createEventSubscriptionQuery()
+            .processInstanceId(pi)
+            .count(),
+        "the case still waits for its payment");
+  }
+
+  @Test
+  void onlyAUsersReadGrantOnOneCaseMayBeCreated() throws Exception {
+    String pi = assistedStart();
+    for (String wider :
+        List.of(
+            grant("8", "*", "[\"READ\"]", ""),
+            grant("8", pi, "[\"ALL\"]", ""),
+            grant("8", pi, "[\"READ\",\"UPDATE\"]", ""),
+            grant("6", pi, "[\"READ\"]", ""),
+            grant("4", "*", "[\"ALL\"]", ""),
+            grant("8", pi, "[\"READ\"]", ",\"groupId\":\"applicant\""),
+            "{\"type\":0,\"permissions\":[\"READ\"],\"userId\":\"*\",\"resourceType\":8,"
+                + "\"resourceId\":\""
+                + pi
+                + "\"}")) {
+      assertRefused(call("POST", "/authorization/create", wider), "may");
+    }
+    assertEquals(
+        0,
+        processEngine
+            .getAuthorizationService()
+            .createAuthorizationQuery()
+            .userIdIn("bart")
+            .resourceId(pi)
+            .count());
+  }
+
+  @Test
+  void aBusinessGroupMemberWithAnotherClientsTokenIsRefused() throws Exception {
+    assertOk(call("GET", "/process-definition?latestVersion=true", ""));
+    HttpResponse<String> refused =
+        send(
+            "GET",
+            "/process-definition?latestVersion=true",
+            "",
+            token(ACCOUNT, "openregistry-spa"));
+    assertRefused(refused, "group is reserved for the backend's account");
+    member("homer", "openregistry-business");
+    assertRefused(
+        send("GET", "/process-definition?latestVersion=true", "", token("homer", null)),
+        "group is reserved for the backend's account");
+  }
+
+  private String assistedStart() throws Exception {
+    HttpResponse<String> started =
+        call(
+            "POST",
+            "/process-definition/key/businessAccountTest/start",
+            "{\"variables\":{\"onBehalfOf\":{\"value\":\"person:p-1\",\"type\":\"String\"},"
+                + "\"assistedBy\":{\"value\":\"homer\",\"type\":\"String\"},"
+                + "\"applicantCode\":{\"value\":\"ABC12345678\",\"type\":\"String\"},"
+                + "\"personSnapshot\":{\"value\":\"{}\",\"type\":\"Json\"}}}");
+    assertOk(started);
+    return firstId(started.body());
+  }
+
+  private ProcessDefinition definition() {
+    return processEngine
+        .getRepositoryService()
+        .createProcessDefinitionQuery()
+        .processDefinitionKey("businessAccountTest")
+        .latestVersion()
+        .singleResult();
+  }
+
+  private static String grant(
+      String resourceType, String resourceId, String permissions, String extra) {
+    return "{\"type\":1,\"permissions\":"
+        + permissions
+        + ",\"userId\":\"bart\",\"resourceType\":"
+        + resourceType
+        + ",\"resourceId\":\""
+        + resourceId
+        + "\""
+        + extra
+        + "}";
+  }
+
+  private static String firstId(String body) {
+    Matcher m = Pattern.compile("\"id\"\\s*:\\s*\"([^\"]+)\"").matcher(body);
+    assertTrue(m.find(), body);
+    return m.group(1);
+  }
+
+  private static void assertOk(HttpResponse<String> response) {
+    assertTrue(
+        response.statusCode() >= 200 && response.statusCode() < 300,
+        response.request().method()
+            + " "
+            + response.uri()
+            + ": "
+            + response.statusCode()
+            + " "
+            + response.body());
+  }
+
+  private static void assertRefused(HttpResponse<String> response, String message) {
+    assertEquals(403, response.statusCode(), response.uri() + ": " + response.body());
+    assertTrue(response.body().contains(message), response.body());
+  }
+
+  private HttpResponse<String> put(String pi, String name, String body) throws Exception {
+    return call("PUT", "/process-instance/" + pi + "/variables/" + name, body);
+  }
+
+  private HttpResponse<String> call(String method, String path, String body) throws Exception {
+    return send(method, path, body, token(ACCOUNT, CLIENT));
+  }
+
+  private HttpResponse<String> send(String method, String path, String body, String token)
+      throws Exception {
+    HttpRequest request =
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/engine-rest" + path))
+            .header("Authorization", "Bearer " + token)
+            .header("Content-Type", "application/json")
+            .method(method, HttpRequest.BodyPublishers.ofString(body))
+            .build();
+    return http.send(request, HttpResponse.BodyHandlers.ofString());
+  }
+
+  private static String token(String user, String authorizedParty) throws JOSEException {
+    Instant now = Instant.now();
+    JWTClaimsSet.Builder claims =
+        new JWTClaimsSet.Builder()
+            .subject(user)
+            .issuer(ISSUER)
+            .claim("preferred_username", user)
+            .audience("openregistry-rest-api")
+            .issueTime(Date.from(now))
+            .expirationTime(Date.from(now.plusSeconds(300)));
+    if (authorizedParty != null) {
+      claims.claim("azp", authorizedParty);
+    }
+    SignedJWT jwt =
+        new SignedJWT(
+            new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(KEY.getKeyID()).build(),
+            claims.build());
+    jwt.sign(new RSASSASigner(KEY));
+    return jwt.serialize();
+  }
+
+  private void member(String userId, String groupId) {
+    IdentityService identity = processEngine.getIdentityService();
+    if (identity.createUserQuery().userId(userId).count() == 0) {
+      User user = identity.newUser(userId);
+      user.setFirstName(userId);
+      user.setLastName("Test");
+      user.setEmail(userId + "@example.test");
+      identity.saveUser(user);
+    }
+    if (identity.createGroupQuery().groupId(groupId).count() == 0) {
+      Group group = identity.newGroup(groupId);
+      group.setName(groupId);
+      identity.saveGroup(group);
+    }
+    if (identity.createGroupQuery().groupId(groupId).groupMember(userId).count() == 0) {
+      identity.createMembership(userId, groupId);
+    }
+  }
+}

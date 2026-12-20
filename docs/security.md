@@ -165,7 +165,20 @@ credential) is listed in `docs/service-files.md`, "What a service cannot do".
   REST that refusal is a 500, because the engine wraps listener errors
   (`CaseOwnerTest`).
 - Service accounts get the least privilege their caller needs; `openregistry-admin`
-  membership is for humans running the engine, not for integrations.
+  membership is for humans running the engine, not for integrations. The
+  backend's `openregistry-business` account is the only member of
+  `/openregistry-business`. Its grants (`AuthorizationBootstrap`) cover what the
+  backend does: read definitions, deployments, cases and incidents, start
+  assisted cases, delete drafts, set consent, payment and owner state, assign
+  tasks, grant a user READ on one case. Some of those permissions are wider in
+  the engine than that use (`UPDATE_INSTANCE`, `AUTHORIZATION CREATE`), so
+  `BusinessAccountFilter` allows the group only the calls `EngineClient` makes:
+  variable writes and message variables only from a fixed list plus the
+  consent variables the case's `ConsentPartiesListener` names, an assisted
+  start only with the case owner variables, and a grant only as one user's
+  READ on one running case or case history. A member of the group whose token
+  was not issued to the `openregistry-business` client is refused every call
+  (`BusinessAccountFilterTest`).
 - `AuthorizationBootstrap` is the only place grants are created at startup.
   Every grant there has a test that a user outside the intended scope gets
   403 or an empty result.
@@ -184,7 +197,8 @@ credential) is listed in `docs/service-files.md`, "What a service cannot do".
   (`/process-instance/{id}/variables`, `/task/{id}/variables`,
   `/execution/{id}/localVariables`, `/message`, `/signal`, `/condition`,
   modification, migration, restart, external tasks, CMMN) is closed to
-  everyone outside `openregistry-admin`. A definition without a policy file accepts
+  everyone outside `openregistry-admin`, except the backend's account within
+  the limits of §1. A definition without a policy file accepts
   no client variables at all.
 - The values are checked too. The service builder generates a JSON Schema
   per form and for the start variables from the spec's Fields table

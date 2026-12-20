@@ -58,9 +58,9 @@ import org.springframework.web.util.UriUtils;
  *       anyone outside the administrator group.
  * </ul>
  *
- * <p>Members of the administrator group (people running the engine, and the backend's {@code
- * openregistry-business} service account, which correlates messages and sets consent and payment
- * state) bypass the policy; engine authorization still applies to them.
+ * <p>Members of the administrator group bypass the policy, and so do the calls {@link
+ * BusinessAccountFilter} has already checked for the backend's service account; engine
+ * authorization still applies to both.
  *
  * <p>Runs right after the CIB seven security starter's engine authentication filter ({@link
  * VariableWritePolicyConfig}), so the engine's {@link IdentityService} already carries the user and
@@ -136,7 +136,7 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
       chain.doFilter(request, response);
       return;
     }
-    if (isAdmin()) {
+    if (isAdmin() || request.getAttribute(BusinessAccountFilter.CHECKED) != null) {
       chain.doFilter(request, response);
       return;
     }
