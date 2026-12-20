@@ -28,7 +28,7 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
 /** The assignment admin endpoints through the real filter chains: administrators only. */
-@SpringBootTest
+@SpringBootTest(properties = "app.assignment.reviewer-group=civil-servant")
 @AutoConfigureMockMvc
 class AssignmentAdminControllerTest {
 
@@ -90,22 +90,40 @@ class AssignmentAdminControllerTest {
 
   @Test
   void onlyAnAdministratorReachesThePage() throws Exception {
-    mvc.perform(get("/api/admin/assignment")).andExpect(status().isUnauthorized());
+    mvc.perform(get("/api/admin/assignment"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("unauthorized"));
+    mvc.perform(
+            put("/api/admin/assignment/services/vehicleRegistration")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"automatic\":true}"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("unauthorized"));
+    mvc.perform(
+            put("/api/admin/assignment/reviewers/homer")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"available\":true,\"maxOpen\":99}"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("unauthorized"));
     for (RequestPostProcessor other :
         List.of(user("homer", "civil-servant", "statistics-viewer"), user("bart", "applicant"))) {
-      mvc.perform(get("/api/admin/assignment").with(other)).andExpect(status().isForbidden());
+      mvc.perform(get("/api/admin/assignment").with(other))
+          .andExpect(status().isForbidden())
+          .andExpect(jsonPath("$.code").value("forbidden"));
       mvc.perform(
               put("/api/admin/assignment/services/vehicleRegistration")
                   .with(other)
                   .contentType(MediaType.APPLICATION_JSON)
                   .content("{\"automatic\":true}"))
-          .andExpect(status().isForbidden());
+          .andExpect(status().isForbidden())
+          .andExpect(jsonPath("$.code").value("forbidden"));
       mvc.perform(
               put("/api/admin/assignment/reviewers/homer")
                   .with(other)
                   .contentType(MediaType.APPLICATION_JSON)
                   .content("{\"available\":true,\"maxOpen\":99}"))
-          .andExpect(status().isForbidden());
+          .andExpect(status().isForbidden())
+          .andExpect(jsonPath("$.code").value("forbidden"));
     }
     assertThat(store.automaticServices()).isEmpty();
     assertThat(store.reviewerSettings()).isEmpty();

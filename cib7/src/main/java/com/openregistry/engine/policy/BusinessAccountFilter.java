@@ -263,19 +263,22 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
       return "a task may only be claimed for one user";
     }
     Task task;
-    List<IdentityLink> links;
     try {
       task = taskService.createTaskQuery().taskId(taskId).singleResult();
-      links = task == null ? List.of() : taskService.getIdentityLinksForTask(taskId);
     } catch (ProcessEngineException e) {
       task = null;
-      links = List.of();
     }
     if (task == null) {
       return null;
     }
     if (task.getAssignee() != null) {
       return "only an unassigned task may be claimed";
+    }
+    List<IdentityLink> links;
+    try {
+      links = taskService.getIdentityLinksForTask(taskId);
+    } catch (ProcessEngineException e) {
+      return "the task's candidate groups could not be read";
     }
     Set<String> groups = new HashSet<>();
     for (IdentityLink link : links) {

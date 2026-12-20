@@ -32,7 +32,12 @@ import tools.jackson.databind.ObjectMapper;
  * unassigned task of an automatic service is claimed for the reviewer expected to finish soonest,
  * and every outcome is recorded with its reason.
  */
-@SpringBootTest(properties = "app.assignment.reviewer-group=test-reviewers")
+@SpringBootTest(
+    properties = {
+      "app.assignment.reviewer-group=test-reviewers",
+      "app.assignment.window-days=14",
+      "app.assignment.default-max-open=20"
+    })
 class ReviewerAssignmentTest {
 
   private static final String GROUP = "test-reviewers";
@@ -81,6 +86,19 @@ class ReviewerAssignmentTest {
     assertThat((String) decision(step).get("reason"))
         .startsWith(fast + ": 2 open, 1.00 done per day over 14 days, expected in 3.0 days")
         .contains("; " + slow + " expected in 7.0 days");
+  }
+
+  @Test
+  void aTaskClaimedMomentsAgoCountsBeforeTheHistoryHearsOfIt() {
+    store.setReviewer(fast, true, 3, "admin", now);
+    when(engine.claimTask(anyString(), anyString())).thenReturn(ClaimOutcome.CLAIMED);
+
+    String first = openReview(AUTOMATIC);
+    String second = openReview(AUTOMATIC);
+
+    assertThat(decision(first).get("assignee")).isEqualTo(fast);
+    assertThat(decision(second).get("assignee")).isEqualTo(slow);
+    assertThat((String) decision(second).get("reason")).contains(fast + " (3 open, maximum 3)");
   }
 
   @Test
@@ -151,6 +169,7 @@ class ReviewerAssignmentTest {
     String step = c.stepId("Task_Review");
     c.openUser("Task_Review", "Task_Review", "review", GROUP, null).apply();
 
+    verify(engine).claimTask(step, fast);
     assertThat(cases.findById(pi)).isPresent();
     assertThat(store.isDecided(step)).isFalse();
   }

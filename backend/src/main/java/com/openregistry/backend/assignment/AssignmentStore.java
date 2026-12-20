@@ -127,22 +127,35 @@ public class AssignmentStore {
     return counts;
   }
 
-  /** Open user tasks assigned to each of {@code users}, in any service. */
+  /**
+   * Open user tasks assigned to each of {@code users}, in any service, including tasks this rule
+   * claimed whose assignment the case history has not received yet.
+   */
   public Map<String, Integer> open(Set<String> users) {
     Map<String, Integer> counts = new HashMap<>();
     if (users.isEmpty()) {
       return counts;
     }
     String marks = String.join(",", users.stream().map(u -> "?").toList());
+    Object[] args = new Object[users.size() * 2];
+    Object[] names = users.toArray();
+    System.arraycopy(names, 0, args, 0, names.length);
+    System.arraycopy(names, 0, args, names.length, names.length);
     jdbc.query(
-        "select assignee, count(*) as n from case_history_step where kind = 'user'"
+        "select assignee, count(*) as n from ("
+            + " select assignee from case_history_step where kind = 'user'"
             + " and status = 'open' and assignee in ("
             + marks
-            + ") group by assignee",
+            + ") union all"
+            + " select r.assignee from assignment_record r"
+            + " join case_history_step s on s.step_id = r.step_id"
+            + " where s.status = 'open' and s.assignee is null and r.assignee in ("
+            + marks
+            + ")) x group by assignee",
         rs -> {
           counts.put(rs.getString("assignee"), rs.getInt("n"));
         },
-        users.toArray());
+        args);
     return counts;
   }
 

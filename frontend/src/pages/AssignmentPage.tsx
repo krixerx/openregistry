@@ -238,7 +238,7 @@ export default function AssignmentPage() {
                     <td>{serviceName(d.serviceKey)}</td>
                     <td>{d.taskName ?? ''}</td>
                     <td>{d.assignee ?? t('decisions.leftWithGroup')}</td>
-                    <td>{d.reason}</td>
+                    <td dir="ltr">{d.reason}</td>
                   </tr>
                 ))}
               </tbody>

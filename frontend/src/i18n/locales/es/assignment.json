@@ -11,7 +11,7 @@
   },
   "reviewers": {
     "heading": "Revisores",
-    "explain": "El motor asigna cada tarea de revisión nueva de un servicio automático al revisor disponible que se estima que la terminará antes. Omite a quienes están ausentes o han alcanzado su máximo, y deja la tarea en el grupo {{group}} cuando nadie cumple las condiciones.",
+    "explain": "Cada tarea de revisión nueva de un servicio automático se asigna al revisor disponible con el menor tiempo estimado para terminarla. Se omite a quienes están ausentes o han alcanzado su máximo, y la tarea queda en el grupo {{group}} cuando nadie cumple las condiciones.",
     "username": "Nombre de usuario",
     "available": "Disponible",
     "availableSwitch": "{{username}} está disponible",

@@ -11,7 +11,7 @@
   },
   "reviewers": {
     "heading": "Reviewers",
-    "explain": "The engine assigns each new review task of an automatic service to the available reviewer expected to finish it soonest. It skips anyone who is away or at their maximum, and leaves the task with the group {{group}} when nobody fits.",
+    "explain": "Each new review task of an automatic service goes to the available reviewer expected to finish it soonest. Anyone who is away or at their maximum is skipped, and the task stays with the group {{group}} when nobody fits.",
     "username": "Username",
     "available": "Available",
     "availableSwitch": "{{username}} is available",

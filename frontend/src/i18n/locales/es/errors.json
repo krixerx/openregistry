@@ -81,5 +81,8 @@
   "person_registry_unavailable": "El registro de personas no está disponible. Intente de nuevo más tarde.",
   "missing_contacts": "La persona necesita un correo electrónico principal y un número de teléfono principal.",
   "unknown_service": "Este servicio no existe.",
-  "acting_user_required": "No se pudo atribuir el cambio a un usuario. Inicie sesión de nuevo."
+  "acting_user_required": "No se pudo atribuir el cambio a un usuario. Inicie sesión de nuevo.",
+  "invalid_username": "El nombre de usuario no es válido. Use letras minúsculas, dígitos, puntos, guiones bajos y guiones.",
+  "invalid_reviewer": "El máximo de tareas abiertas debe ser un número entero entre 1 y 500.",
+  "invalid_mode": "Elija la asignación automática o manual."
 }

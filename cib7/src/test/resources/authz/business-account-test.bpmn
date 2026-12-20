@@ -34,4 +34,20 @@
     <bpmn:sequenceFlow id="BrF2" sourceRef="BrReview" targetRef="BrEnd" />
     <bpmn:endEvent id="BrEnd" />
   </bpmn:process>
+  <bpmn:process id="businessOtherGroupTest" name="Business other group test" isExecutable="true"
+                camunda:historyTimeToLive="P1D">
+    <bpmn:startEvent id="BoStart" />
+    <bpmn:sequenceFlow id="BoF1" sourceRef="BoStart" targetRef="BoTask" />
+    <bpmn:userTask id="BoTask" name="Other group" camunda:candidateGroups="applicant" />
+    <bpmn:sequenceFlow id="BoF2" sourceRef="BoTask" targetRef="BoEnd" />
+    <bpmn:endEvent id="BoEnd" />
+  </bpmn:process>
+  <bpmn:process id="businessNoGroupTest" name="Business no group test" isExecutable="true"
+                camunda:historyTimeToLive="P1D">
+    <bpmn:startEvent id="BnStart" />
+    <bpmn:sequenceFlow id="BnF1" sourceRef="BnStart" targetRef="BnTask" />
+    <bpmn:userTask id="BnTask" name="No group" />
+    <bpmn:sequenceFlow id="BnF2" sourceRef="BnTask" targetRef="BnEnd" />
+    <bpmn:endEvent id="BnEnd" />
+  </bpmn:process>
 </bpmn:definitions>

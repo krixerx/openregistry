@@ -128,4 +128,7 @@ create table assignment_record (
   decided_at timestamp(6) with time zone not null,
   primary key (step_id)
 );
-create index ix_assignment_record_decided_at on assignment_record (decided_at);
+create index idx_assignment_record_decided_at on assignment_record (decided_at);
+create index idx_assignment_record_assignee on assignment_record (assignee);
+create index idx_case_history_step_group on case_history_step (candidate_group, status, ended_at);
+create index idx_case_history_step_assignee on case_history_step (assignee, status);

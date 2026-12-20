@@ -439,9 +439,10 @@ client writes only the variables its form declares.
   modification, `/modification`, `/migration` execute, restart, external task
   completion, CMMN.
 - **Who bypasses it.** Members of `openregistry-admin`
-  (`plugin.identity.keycloak.administratorGroupName`), which includes the
-  backend's `service-account-openregistry-business`: it sets consent and payment
-  variables and correlates messages.
+  (`plugin.identity.keycloak.administratorGroupName`), and the backend's
+  `service-account-openregistry-business` for the calls `BusinessAccountFilter`
+  has already checked (consent and payment variables, messages, claiming a
+  review task for a reviewer).
 - **Failing closed.** A definition without a policy, a form without an entry,
   or a task the caller cannot see accepts no variables; the registry logs the
   missing key once. The path is decoded and stripped of `/engine/{name}` and

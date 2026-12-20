@@ -450,9 +450,29 @@ class BusinessAccountFilterTest {
   }
 
   /** An open review task for the civil-servant group, started by an applicant. */
+  @Test
+  void aTaskOutsideTheReviewerGroupsIsNotClaimedEvenForAReviewer() throws Exception {
+    for (String key : List.of("businessOtherGroupTest", "businessNoGroupTest")) {
+      String task = taskOf(key);
+      assertRefused(
+          call("POST", "/task/" + task + "/claim", "{\"userId\":\"homer\"}"),
+          "a task may only be claimed for a member of its reviewer group");
+      assertNull(
+          processEngine
+              .getTaskService()
+              .createTaskQuery()
+              .taskId(task)
+              .singleResult()
+              .getAssignee());
+    }
+  }
+
   private String reviewTask() {
-    String pi =
-        processEngine.getRuntimeService().startProcessInstanceByKey("businessReviewTest").getId();
+    return taskOf("businessReviewTest");
+  }
+
+  private String taskOf(String processKey) {
+    String pi = processEngine.getRuntimeService().startProcessInstanceByKey(processKey).getId();
     return processEngine
         .getTaskService()
         .createTaskQuery()
