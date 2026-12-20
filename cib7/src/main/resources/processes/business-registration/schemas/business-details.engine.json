@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Generated from docs/business/services/business-registration/forms/business-details.md (engine fields). Do not hand-edit.",
+  "x-process": "businessRegistration",
+  "x-form": "business-details",
+  "x-scope": "engine",
+  "type": "object",
+  "properties": {
+    "pendingAoaDocument": {
+      "$ref": "https://companylab.ai/schemas/core/v1.json#/$defs/pendingUploadOrNull"
+    },
+    "sendBackReason": {
+      "const": ""
+    }
+  }
+}

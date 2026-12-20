@@ -32,12 +32,14 @@ payload-template: business-fee-invoice-pdf.json.ftl
 
   The document itself (layout, values, fee rules) is the pack's
   documents/pdf/business-fee-invoice.ftlh, rendered by the engine's `documents` bean on
-  the shared documents/_brand.ftlh layout; this template only wraps it
-  in JSON (?json_string) with a file name.
+  the shared documents/_brand.ftlh layout with the case record as `record`; this
+  template only wraps it in JSON (?json_string) with a file name, whose company
+  name it reads from the case record.
 -->
+<#assign record = records.get(execution)>
 {
   "html": "${documents.html("business-fee-invoice", execution)?json_string}",
-  "filename": "state-fee-invoice-${(companyName!"OU")?json_string}.pdf"
+  "filename": "state-fee-invoice-${(record.companyName!"OU")?json_string}.pdf"
 }
 ```
 
@@ -45,14 +47,33 @@ payload-template: business-fee-invoice-pdf.json.ftl
 
 Rendered with these case variables by the core's pack checks
 (`TemplateExamplesTest`), also with a hostile suffix on every string.
+`"$record"` is the case record `records.get(execution)` answers.
 
 ```json
 {
-  "applicantEmail": "ants@example.com",
-  "applicantFirstName": "Frida",
-  "applicantLastName": "Asutaja",
-  "companyName": "Näidis OÜ",
-  "shareCapital": 2500,
+  "$record": {
+    "companyName": "Näidis OÜ",
+    "shareCapital": 2500,
+    "applicantAge": 34,
+    "applicantResidency": "e-resident",
+    "boardMembers": [
+      {
+        "firstName": "Mari",
+        "lastName": "Maasikas",
+        "personalCode": "48001010000"
+      }
+    ],
+    "additionalFounders": [
+      {
+        "name": "Karl Kaasasutaja",
+        "email": "karl@example.com",
+        "partyId": "p1"
+      }
+    ],
+    "applicantFirstName": "Frida",
+    "applicantLastName": "Asutaja",
+    "applicantEmail": "ants@example.com"
+  },
   "stateFee": 75.0
 }
 ```
@@ -61,11 +82,29 @@ Rendered with these case variables by the core's pack checks
 
 ```json
 {
-  "applicantEmail": "ants@example.com",
-  "applicantFirstName": "Frida",
-  "applicantLastName": "Asutaja",
-  "companyName": "Näidis OÜ",
-  "shareCapital": 2500,
+  "$record": {
+    "companyName": "Näidis OÜ",
+    "shareCapital": 2500,
+    "applicantAge": 34,
+    "applicantResidency": "e-resident",
+    "boardMembers": [
+      {
+        "firstName": "Mari",
+        "lastName": "Maasikas",
+        "personalCode": "48001010000"
+      }
+    ],
+    "additionalFounders": [
+      {
+        "name": "Karl Kaasasutaja",
+        "email": "karl@example.com",
+        "partyId": "p1"
+      }
+    ],
+    "applicantFirstName": "Frida",
+    "applicantLastName": "Asutaja",
+    "applicantEmail": "ants@example.com"
+  },
   "stateFee": 123.5
 }
 ```
@@ -74,15 +113,33 @@ Rendered with these case variables by the core's pack checks
 |---|---|
 | `/html` | `contains "&euro;123.50"` |
 
-## Example: share capital as a formatted string
+## Example: share capital with decimals
 
 ```json
 {
-  "applicantEmail": "ants@example.com",
-  "applicantFirstName": "Frida",
-  "applicantLastName": "Asutaja",
-  "companyName": "Näidis OÜ",
-  "shareCapital": "2,500",
+  "$record": {
+    "companyName": "Näidis OÜ",
+    "shareCapital": 2500.0,
+    "applicantAge": 34,
+    "applicantResidency": "e-resident",
+    "boardMembers": [
+      {
+        "firstName": "Mari",
+        "lastName": "Maasikas",
+        "personalCode": "48001010000"
+      }
+    ],
+    "additionalFounders": [
+      {
+        "name": "Karl Kaasasutaja",
+        "email": "karl@example.com",
+        "partyId": "p1"
+      }
+    ],
+    "applicantFirstName": "Frida",
+    "applicantLastName": "Asutaja",
+    "applicantEmail": "ants@example.com"
+  },
   "stateFee": 75.0
 }
 ```
@@ -95,10 +152,10 @@ Rendered with these case variables by the core's pack checks
 
 | Output process variable | Type | Expression |
 |---|---|---|
-| `feeInvoicePdfBytes` | `byte[]` | `${pdf.decode(S(response).prop('base64').stringValue())}` |
-| `feeInvoicePdfFilename` | `String` | `${S(response).prop('filename').stringValue()}` |
+| `feeInvoicePdfBytes` | transient `byte[]` | `${pdf.transientBytes(S(response).prop('base64').stringValue())}` |
+| `feeInvoicePdfFilename` | transient `String` | `${pdf.transientName(S(response).prop('filename').stringValue())}` |
 
 ## Notes
 
 - The amount is `stateFee`, quoted by [`quote-business-state-fee`](quote-business-state-fee.md) just before.
-- Stored as `byte[]` (`pdf.decode`) for the history-flush size limit.
+- Both outputs are transient: they live only in this transaction, through `Task_StoreFeeInvoicePdf` and `Task_SendApprovalEmail`, and never reach the database. A retry renders the PDF again.

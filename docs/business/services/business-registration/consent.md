@@ -7,9 +7,13 @@ generic co-signing endpoint `/api/public/consent/founder/{token}`.
 
 **Purpose:** `founder` (the capability token's purpose and the URL segment)
 **Process:** `businessRegistration`
-**Applicant name variables:** `applicantFirstName`, `applicantLastName`
+**Record:** `business-applications`
+**Applicant name fields:** `applicantFirstName`, `applicantLastName`
 
 ## Variables
+
+Engine variables. The parties list holds only party ids; each party's name
+comes from the case record's `additionalFounders`, matched by `partyId`.
 
 | Role | Variable |
 |---|---|
@@ -27,6 +31,12 @@ generic co-signing endpoint `/api/public/consent/founder/{token}`.
 
 ## Wording
 
+When a co-founder rejects, the case goes back to the applicant with
+`sendBackReason` set to the party and rejection texts and the co-founder's
+own reason, `Co-founder rejected the registration: <reason>`. The
+co-founder's name stays in the case record: no name reaches an engine
+variable.
+
 | Key | Text |
 |---|---|
 | party | Co-founder |
@@ -42,10 +52,11 @@ generic co-signing endpoint `/api/public/consent/founder/{token}`.
 
 ## Shown to the co-founder
 
-What the co-founder is signing, and nothing more. Board members appear by
-name only: their personal codes stay off this unauthenticated page.
+What the co-founder is signing, and nothing more, read from the case
+record. Board members appear by name only: their personal codes stay off
+this unauthenticated page.
 
-| Detail | Variable | Type |
+| Detail | Field | Type |
 |---|---|---|
 | `companyName` | `companyName` | string |
 | `shareCapital` | `shareCapital` | number |

@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { catalog } from '../pack/catalog';
 import { ArrowRight } from 'lucide-react';
-import { startProcess, listTasksByInstance, type ProcessDefinition } from '../api/camundaClient';
+import type { ProcessDefinition } from '../api/camundaClient';
+import { startCase } from '../api/formsApi';
+import { firstTaskId } from '../api/firstTask';
 import { listServices } from '../api/servicesApi';
 import { useAuth } from '../auth/AuthProvider';
 import { CATEGORIES, categoryOf } from '../services/categories';
@@ -43,6 +45,14 @@ export default function ServicesPage() {
     load();
   }, [load]);
 
+  const unmounted = useRef(false);
+  useEffect(() => {
+    unmounted.current = false;
+    return () => {
+      unmounted.current = true;
+    };
+  }, []);
+
   // Catalog order: by topic, then in engine order within a topic.
   const ordered = useMemo(
     () => CATEGORIES.flatMap((c) => services.filter((s) => categoryOf(s.key) === c.id)),
@@ -61,9 +71,10 @@ export default function ServicesPage() {
     setStartingKey(key);
     setFailure(null);
     try {
-      const instance = await startProcess(key);
-      const tasks = await listTasksByInstance(instance.id);
-      navigate(tasks.length > 0 ? `/tasks/${tasks[0].id}` : '/my-processes');
+      const instance = await startCase(key);
+      const taskId = await firstTaskId(instance.id, () => unmounted.current);
+      if (unmounted.current) return;
+      navigate(taskId ? `/tasks/${taskId}` : '/my-processes');
     } catch (e) {
       setFailure({ action: 'startService', cause: e });
       setStartingKey(null);

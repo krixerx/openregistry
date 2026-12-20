@@ -1,0 +1,3 @@
+{"x-process": "p", "x-form": "f", "type": "object",
+ "properties": {"name": {"type": "string"}, "note": {"type": "string"}},
+ "required": ["name", "note"]}

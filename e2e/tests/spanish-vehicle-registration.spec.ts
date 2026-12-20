@@ -112,7 +112,7 @@ test.describe('Spanish portal', () => {
     await logIn(page, 'bart');
 
     const started = page.waitForResponse((r) =>
-      r.url().includes('/process-definition/key/vehicleRegistration/start'),
+      r.url().includes('/api/forms/processes/vehicleRegistration/start'),
     );
     await page
       .locator('.svc-row', { hasText: 'vehículo' })
@@ -140,12 +140,15 @@ test.describe('Spanish portal', () => {
     await page.getByLabel('Vehículo (del registro)').selectOption(vin);
 
     await test.step('an engine refusal is shown in Spanish', async () => {
-      await page.route('**/engine-rest/task/*/complete', async (route) => {
+      await page.route('**/api/forms/tasks/*', async (route) => {
+        if (route.request().method() !== 'POST') return route.continue();
         const body = route.request().postDataJSON() as { variables: Record<string, unknown> };
         body.variables.caseLanguage = { value: 'en', type: 'String' };
         await route.continue({ postData: JSON.stringify(body) });
       });
-      const refused = page.waitForResponse((r) => r.url().includes('/complete'));
+      const refused = page.waitForResponse(
+        (r) => r.url().includes('/api/forms/tasks/') && r.request().method() === 'POST',
+      );
       await page.getByRole('button', { name: 'Confirmar' }).click();
       expect((await refused).status()).toBe(403);
 
@@ -153,7 +156,7 @@ test.describe('Spanish portal', () => {
         'No se pudo completar la tarea: Algunos de los valores enviados no se permiten en este formulario.',
       );
       await expect(page.getByText(/not writable|policy/i)).toHaveCount(0);
-      await page.unroute('**/engine-rest/task/*/complete');
+      await page.unroute('**/api/forms/tasks/*');
     });
 
     await page.getByRole('button', { name: 'Confirmar' }).click();

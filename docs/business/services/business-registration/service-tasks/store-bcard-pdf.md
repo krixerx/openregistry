@@ -4,7 +4,7 @@
 **BPMN task id:** `Task_StoreBcardPdf`
 **Display name:** `Store B-card extract`
 **Connector:** `http-connector`
-**Async-before:** `true`
+**Async-before:** `false` (reads the transient B-card of `Task_GenerateBcardPdf` in the same transaction)
 
 Stores the B-card extract as a case document (category `generated-certificate`).
 
@@ -29,10 +29,10 @@ payload-template: server-upload-bcard.json.ftl
   /api/internal/documents/server-upload payload for Task_StoreBcardPdf in
   business-registration.bpmn.
 
-  Sends the just-generated B-card extract PDF bytes (held in the
-  bcardPdfBytes byte[] process variable) as a base64 string inside the
-  JSON envelope. Backend decodes once, PUTs to RustFS under
-  process/{piId}/..., creates a Camunda Attachment with category=
+  Sends the just-generated B-card extract PDF bytes (bcardPdfBytes, a
+  transient output of Task_GenerateBcardPdf in this same transaction) as a
+  base64 string inside the JSON envelope. Backend decodes once, PUTs to RustFS
+  under process/{piId}/..., creates a Camunda Attachment with category=
   generated-certificate.
 
   Category is generated-certificate (not generated-bcard): the B-card extract

@@ -1,12 +1,12 @@
 <#--
   Email body: business-sendback. Plain text; the payload template templates/business-sendback-email.json.ftl
-  puts it into the Mailpit JSON. Sees the case variables, execution,
+  puts it into the Mailpit JSON. Sees the case variables, the case record as `record`, execution,
   frontendBaseUrl, links and brand (DocumentRenderer).
 -->
-<#assign toEmail = ((applicantEmail!"")?contains("@"))?then(applicantEmail, (initiator!"applicant") + "@openregistry.local")>
-Tere ${(applicantFirstName!"")} ${(applicantLastName!"")},
+<#assign toEmail = ((record.applicantEmail!"")?contains("@"))?then(record.applicantEmail, (initiator!"applicant") + "@openregistry.local")>
+Tere ${(record.applicantFirstName!"")} ${(record.applicantLastName!"")},
 
-Your Estonian OÜ registration for "${(companyName!"")}" was sent back for
+Your Estonian OÜ registration for "${(record.companyName!"")}" was sent back for
 corrections by the Business Register reviewer.
 
 Reason: ${(sendBackReason!"")}

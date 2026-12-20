@@ -29,18 +29,19 @@ payload-template: business-sendback-email.json.ftl
 ```ftl
 <#--
   mail-send payload (Patchbay integration, v1) for the businessRegistration send-back email.
-  Variables in scope: companyName, applicantFirstName, applicantLastName,
-  applicantEmail (optional), initiator, sendBackReason, frontendBaseUrl
-  (from FrontendConfiguration).
+  The applicant's email comes from the case record (records.get); initiator,
+  sendBackReason and frontendBaseUrl are in scope as well.
 
-  Recipient: the applicant's own email when they gave one, otherwise the
+  Recipient: the applicant's own email when the record has one, otherwise the
   initiator-derived demo address — same rule the vehicle process uses. A
   fixed address here would silently swallow every other user's send-backs.
 
   The body is the pack document documents/email/business-sendback.ftl;
   the subject is documents/email/business-sendback-subject.ftl.
 -->
-<#assign toEmail = ((applicantEmail!"")?contains("@"))?then(applicantEmail, (initiator!"applicant") + "@openregistry.local")>
+<#assign record = records.get(execution)>
+<#assign applicantEmail = record.applicantEmail!"">
+<#assign toEmail = applicantEmail?contains("@")?then(applicantEmail, (initiator!"applicant") + "@openregistry.local")>
 {
   "from":    { "email": "process@openregistry.local", "name": "Äriregister" },
   "to":      [ { "email": "${toEmail?json_string}" } ],
@@ -53,14 +54,34 @@ payload-template: business-sendback-email.json.ftl
 
 Rendered with these case variables by the core's pack checks
 (`TemplateExamplesTest`), also with a hostile suffix on every string.
+`"$record"` is the case record `records.get(execution)` answers.
 
 ```json
 {
+  "$record": {
+    "companyName": "Näidis OÜ",
+    "shareCapital": 2500,
+    "applicantAge": 34,
+    "applicantResidency": "e-resident",
+    "boardMembers": [
+      {
+        "firstName": "Mari",
+        "lastName": "Maasikas",
+        "personalCode": "48001010000"
+      }
+    ],
+    "additionalFounders": [
+      {
+        "name": "Karl Kaasasutaja",
+        "email": "karl@example.com",
+        "partyId": "p1"
+      }
+    ],
+    "applicantFirstName": "Frida",
+    "applicantLastName": "Asutaja",
+    "applicantEmail": "ants@example.com"
+  },
   "initiator": "lisa",
-  "applicantEmail": "ants@example.com",
-  "applicantFirstName": "Frida",
-  "applicantLastName": "Asutaja",
-  "companyName": "Näidis OÜ",
   "sendBackReason": "Please fix the share capital."
 }
 ```
@@ -77,4 +98,4 @@ None: fire-and-forget. The case does not depend on the response body; a failed c
 
 ## Notes
 
-- Goes to the applicant's email when it has one, else to the initiator's demo address.
+- Goes to the record's applicant email when it has one, else to the initiator's demo address.

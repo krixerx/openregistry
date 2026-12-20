@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { listTasksByInstance, type ProcessDefinition } from '../api/camundaClient';
+import type { ProcessDefinition } from '../api/camundaClient';
+import { firstTaskId } from '../api/firstTask';
 import { listServices } from '../api/servicesApi';
 import {
   BackofficeError,
@@ -13,24 +14,6 @@ import {
 import ContactList from '../components/ContactList';
 import { translateBackendName } from '../i18n/backendNames';
 import { failureText, type Failure } from '../i18n/errorText';
-
-/**
- * The start event creates the applicant task synchronously, so the first
- * lookup normally finds it; the retries are a safeguard.
- */
-async function firstTaskId(
-  processInstanceId: string,
-  cancelled: () => boolean,
-): Promise<string | null> {
-  const attempts = 6;
-  for (let attempt = 1; attempt <= attempts; attempt++) {
-    const tasks = await listTasksByInstance(processInstanceId);
-    if (tasks.length > 0) return tasks[0].id;
-    if (attempt === attempts || cancelled()) break;
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-  return null;
-}
 
 /**
  * Civil-servant start page: pick a service and a person, check the person's
@@ -95,7 +78,7 @@ export default function StartCasePage() {
     setStarted(true);
     let taskId: string | null = null;
     try {
-      taskId = await firstTaskId(processInstanceId, () => unmounted.current);
+      taskId = await firstTaskId(processInstanceId, () => unmounted.current, { attempts: 6 });
     } catch {
       // The case exists; the worklist opens on it instead.
     }

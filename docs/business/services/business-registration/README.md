@@ -42,30 +42,97 @@ reuses the same applicant task. This service is also the showcase of the
 spec-first × MCP pipeline: the same markdown spec drives BPMN, React forms,
 DMN, the MCP manifest, and the LLM training context.
 
+The application itself (company, board, share capital, the applicant's age,
+residency and co-founders, and the applicant's name and email) is not kept
+in the process engine. Opening the service starts the case empty; confirming
+the first form writes the application into the case record
+[`business-applications`](data/business-applications.md) in the domain
+registry, and the engine reads back only the facts it routes on.
+
 ## Flow
 
-```
-start              Registration started                    initiator=initiator
-user-task          submit-business-details "Submit business details"  form=business-details role=initiator
-business-rule-task auto-decide "Auto approval?"             decision=business-auto-approval result=autoDecision
-gateway-exclusive  auto-approval "Auto-approve?"            default=needs-review
-user-task          review-business-registration "Review business registration"  form=review-business-registration group=civil-servant
-gateway-exclusive  decision "Decision?"                     default=sent-back
-service-task       send-approval-email "Send approval email"  (see service-tasks/send-business-approval-email.md)
-service-task       send-back-email "Send sent-back email"     (see service-tasks/send-business-sendback-email.md)
-end                approved "Registration approved"
+Ids are kebab-case; the BPMN id is the kind's prefix (`Task_`, `Gateway_`,
+`SubProcess_`, `EndEvent_`) plus the id in PascalCase, unless `id=` names
+it. A service task without `async` runs in the transaction of the step
+before it: the B-card and the fee invoice are transient values (see Process
+variables) that must not cross a transaction.
 
-flow               start -> submit-business-details
-flow               submit-business-details -> auto-decide
-flow               auto-decide -> auto-approval
-flow               auto-approval -> send-approval-email     label="auto-approved" if=${autoDecision == "approve"}
-flow               auto-approval -> review-business-registration  label="needs review (default)"
-flow               review-business-registration -> decision
-flow               decision -> send-approval-email          label="approved" if=${decision == "approve"}
-flow               decision -> send-back-email              label="sent back (default)"
-flow               send-back-email -> submit-business-details
-flow               send-approval-email -> approved
 ```
+start              Registration started                                     initiator=initiator id=StartEvent_1
+service-task       record-applicant "Record the applicant"                  (see service-tasks/record-applicant.md)
+user-task          submit-business-details "Submit OÜ founding details"     form=business-details role=initiator consent=founder
+service-task       load-application-facts "Load application facts"  async   (see service-tasks/load-application-facts.md)
+gateway-exclusive  has-pending-aoa "New Articles of Association?"           default=no-new-aoa
+service-task       attach-aoa-document "Attach Articles of Association"  async  (see service-tasks/attach-aoa-document.md)
+gateway-exclusive  needs-signatures "Co-founder signatures needed?"         default=has-co-founders
+service-task       send-applicant-tracking-email "Send applicant tracking email"  async  (see service-tasks/send-founder-tracking-email.md)
+subprocess-multi   founder-signatures "Co-founder signatures"               over=additionalFounders as=founder sequential=false until=${rejectedByFounder == true}
+  service-task     send-founder-signing-email "Send co-founder signing email"  async  (see service-tasks/send-founder-signing-email.md)
+  receive-task     founder-signature "Wait for co-founder signature"        message=FounderSignature correlate=partyId from=${founder.prop('partyId').stringValue()} id=ReceiveTask_FounderSignature
+end-subprocess     founder-signatures
+gateway-exclusive  all-signed "Anyone rejected?"                            default=all-signed
+receive-task       wait-submit-to-register "Wait for submit-to-register"    message=SubmitToRegister
+business-rule-task auto-decide "Auto-approval policy"                       decision=business-auto-approval result=autoDecision
+gateway-exclusive  auto-approval "Auto-approve?"                            default=needs-review
+user-task          review-business-registration "Business Register review"  form=review-business-registration group=civil-servant
+gateway-exclusive  decision "Decision?"                                     default=sent-back
+gateway-exclusive  has-applicant-email "Has applicant email?"               default=no-email id=Gateway_SendApprovalEmail
+service-task       quote-fee "Quote state fee"  async                       (see service-tasks/quote-business-state-fee.md)
+service-task       record-fee "Record the fee"  async                       (see service-tasks/record-fee.md)
+service-task       generate-fee-invoice-pdf "Generate state fee invoice"  async  (see service-tasks/generate-business-fee-invoice-pdf.md)
+service-task       store-fee-invoice-pdf "Store fee invoice"                (see service-tasks/store-business-fee-invoice-pdf.md)
+service-task       send-approval-email "Send approval email"                (see service-tasks/send-business-approval-email.md)
+receive-task       wait-for-payment "Wait for state fee payment"            message=PaymentReceived
+gateway-exclusive  before-bcard "(merge)"
+service-task       generate-bcard-pdf "Generate B-card extract"  async      (see service-tasks/generate-bcard-pdf.md)
+service-task       store-bcard-pdf "Store B-card extract"                   (see service-tasks/store-bcard-pdf.md)
+service-task       record-outcome "Record the outcome"  async               (see service-tasks/record-outcome.md)
+service-task       send-back-email "Send sent-back email"  async            (see service-tasks/send-business-sendback-email.md)
+end                approved "OÜ entered in Business Register"
+
+flow               start -> record-applicant
+flow               record-applicant -> submit-business-details
+flow               submit-business-details -> load-application-facts
+flow               load-application-facts -> has-pending-aoa
+flow               has-pending-aoa -> attach-aoa-document          label="yes" if=${execution.hasVariable("pendingAoaDocument") and execution.getVariable("pendingAoaDocument") != null}
+flow               has-pending-aoa -> needs-signatures             label="no" id=no-new-aoa
+flow               attach-aoa-document -> needs-signatures
+flow               needs-signatures -> auto-decide                 label="sole founder" if=${additionalFounders.elements().isEmpty()}
+flow               needs-signatures -> send-applicant-tracking-email  label="has co-founders" id=has-co-founders
+flow               send-applicant-tracking-email -> founder-signatures
+  flow             start -> send-founder-signing-email
+  flow             send-founder-signing-email -> founder-signature
+  flow             founder-signature -> end
+flow               founder-signatures -> all-signed
+flow               all-signed -> send-back-email                   label="rejected" if=${rejectedByFounder == true}
+flow               all-signed -> wait-submit-to-register           label="all signed" id=all-signed
+flow               wait-submit-to-register -> auto-decide
+flow               auto-decide -> auto-approval
+flow               auto-approval -> has-applicant-email            label="auto-approved" if=${autoDecision == "approve"}
+flow               auto-approval -> review-business-registration   label="needs review" id=needs-review
+flow               review-business-registration -> decision
+flow               decision -> has-applicant-email                 label="approved" if=${decision == "approve"}
+flow               decision -> send-back-email                     label="sent back" id=sent-back
+flow               has-applicant-email -> quote-fee                label="valid email" if=${applicantHasEmail}
+flow               has-applicant-email -> before-bcard             id=no-email
+flow               quote-fee -> record-fee
+flow               record-fee -> generate-fee-invoice-pdf
+flow               generate-fee-invoice-pdf -> store-fee-invoice-pdf
+flow               store-fee-invoice-pdf -> send-approval-email
+flow               send-approval-email -> wait-for-payment
+flow               wait-for-payment -> before-bcard
+flow               before-bcard -> generate-bcard-pdf
+flow               generate-bcard-pdf -> store-bcard-pdf
+flow               store-bcard-pdf -> record-outcome
+flow               record-outcome -> approved
+flow               send-back-email -> submit-business-details
+```
+
+`consent=founder` on the applicant task adds the `ConsentPartiesListener`
+of [`consent.md`](consent.md) on complete; because the parties live in the
+case record, it gets `partiesFromRecord` and only resets the confirmations,
+the consent round and the flags. The parties fact `additionalFounders` that
+the subprocess loops over comes from `load-application-facts`.
 
 ## Forms
 
@@ -80,6 +147,10 @@ One spec per BPMN service task; each gives the request, the payload template and
 
 | BPMN task | Name | Kind | Spec |
 |---|---|---|---|
+| `Task_RecordApplicant` | Record the applicant | case record (domain registry) | [`service-tasks/record-applicant.md`](service-tasks/record-applicant.md) |
+| `Task_LoadApplicationFacts` | Load application facts | case record (domain registry) | [`service-tasks/load-application-facts.md`](service-tasks/load-application-facts.md) |
+| `Task_RecordFee` | Record the fee | case record (domain registry) | [`service-tasks/record-fee.md`](service-tasks/record-fee.md) |
+| `Task_RecordOutcome` | Record the outcome | case record (domain registry) | [`service-tasks/record-outcome.md`](service-tasks/record-outcome.md) |
 | `Task_AttachAoaDocument` | Attach Articles of Association | case document (backend) | [`service-tasks/attach-aoa-document.md`](service-tasks/attach-aoa-document.md) |
 | `Task_GenerateBcardPdf` | Generate B-card extract | PDF (`pdf-render`) | [`service-tasks/generate-bcard-pdf.md`](service-tasks/generate-bcard-pdf.md) |
 | `Task_GenerateFeeInvoicePdf` | Generate state fee invoice | PDF (`pdf-render`) | [`service-tasks/generate-business-fee-invoice-pdf.md`](service-tasks/generate-business-fee-invoice-pdf.md) |
@@ -97,22 +168,38 @@ One spec per BPMN service task; each gives the request, the payload template and
 |---|---|---|
 | `Task_AutoDecide` | `business-auto-approval` | [`decisions/business-auto-approval.md`](decisions/business-auto-approval.md) |
 
+## Case record
+
+The application lives in the case record
+[`business-applications`](data/business-applications.md), keyed by the
+case's process instance id. `business-details` writes its form fields
+through the backend; `Task_RecordApplicant` writes the applicant's name and
+email from the account (or the assisted case's person); `Task_RecordFee` and
+`Task_RecordOutcome` write the fee and the outcome. The review form, the
+co-founder page, the emails and the PDFs read it. No field of it is a
+process variable; the engine holds only the facts below.
+
 ## Process variables
 
 | Variable | Set by | Type | Notes |
 |---|---|---|---|
 | `initiator` | start event | String | Login of the applicant who started the case. |
-| `companyName` | `Task_SubmitBusinessDetails` | String | Trade name. By Estonian law the suffix must be "OÜ" for limited liability; the React form enforces this and the LLM training markdown tells the agent to ask if missing. |
-| `boardMembers` | `Task_SubmitBusinessDetails` | Json | List of `{firstName, lastName, personalCode}`. Min length 1. Personal codes follow the Estonian 11-digit format; not strictly validated in POC. |
-| `shareCapital` | `Task_SubmitBusinessDetails` | Double | Share capital in EUR. Minimum 2500 by historical Estonian Commercial Code; the React form and the LLM training enforce this. |
-| `applicantFirstName` | `Task_SubmitBusinessDetails` | String | Applicant's first name. Autofilled by the MCP agent from `query_user_history('firstName')` when available; the user is asked to confirm. |
-| `applicantLastName` | `Task_SubmitBusinessDetails` | String | Applicant's last name. Autofill pattern same as above. |
-| `applicantAge` | `Task_SubmitBusinessDetails` | Integer | Applicant's age. Autofill pattern same as above. Used by the auto-approval DMN. |
-| `applicantResidency` | `Task_SubmitBusinessDetails` | String | `"citizen"`, `"e-resident"` or `"foreign"`. SPA-only; `Task_AutoDecide` defaults it to `"citizen"` when absent (MCP path). Used by the auto-approval DMN. |
+| `caseRecordId` | `Task_RecordApplicant`, `Task_LoadApplicationFacts`, `Task_RecordFee`, `Task_RecordOutcome` | String | The record's key as the registry answered it (the process instance id); read only so that a failed registry call is an incident. |
+| `shareCapital` | `Task_LoadApplicationFacts` (fact) | Double | Share capital in EUR, from the record. Used by the auto-approval DMN. |
+| `applicantAdult` | `Task_LoadApplicationFacts` (fact) | Boolean | Whether the applicant's age is at least 18; the age itself stays in the record. Used by the auto-approval DMN. |
+| `applicantResidency` | `Task_LoadApplicationFacts` (fact) | String | `"citizen"`, `"e-resident"` or `"foreign"`; `"citizen"` when the record has none (MCP path). Used by the auto-approval DMN. |
+| `applicantHasEmail` | `Task_LoadApplicationFacts` (fact) | Boolean | Whether the record's applicant email is an address. Routes `Gateway_SendApprovalEmail`. |
+| `additionalFounders` | `Task_LoadApplicationFacts` (fact) | Json (Spin list) | `[{partyId}]` only (`p1`, `p2`, ... as the record assigned them); names and emails stay in the record. Always set (an empty list for a sole founder). Drives the signing subprocess. |
 | `autoDecision` | `Task_AutoDecide` (DMN) | String | `"approve"` or `"review"`. |
 | `decision` | `Task_ReviewBusinessRegistration` | String | `"approve"` or `"sendback"`. |
 | `sendBackReason` | `Task_ReviewBusinessRegistration` | String | Reason for the loop-back. The applicant sees this as a banner above the form on resubmit; the React form clears it on next submit so a future cycle starts clean. |
-| `additionalFounders` | `Task_SubmitBusinessDetails`, rewritten by `ConsentPartiesListener` | Json (Spin list) | The form writes `[{name, email}]`. The complete listener on `Task_SubmitBusinessDetails` keeps only those two fields and adds server-assigned `partyId`s (`p1`, `p2`, ...): `[{partyId, name, email}]`. Always set (empty list when the client sent none, e.g. over MCP). Drives the signing subprocess. |
+| `pendingAoaDocument` | `Task_SubmitBusinessDetails` | Json | `{pendingKey, filename, contentType}` of a fresh Articles of Association upload, or `null` when the earlier one is kept. |
+| `aoaDocumentAttachmentId` | `Task_AttachAoaDocument` | String | The stored Articles of Association. |
+| `stateFee`, `stateFeeCurrency`, `stateFeeVersion` | `Task_QuoteFee` | Double, String, String | The fee the checkout will charge, and the fee rule's version. |
+| `feeInvoicePdfBytes`, `feeInvoicePdfFilename` | `Task_GenerateFeeInvoicePdf` | transient byte[], transient String | Live only in the transaction that stores and mails the invoice; never written to the database. |
+| `feeInvoicePdfAttachmentId` | `Task_StoreFeeInvoicePdf` | String | The stored invoice. |
+| `bcardPdfBytes`, `bcardPdfFilename` | `Task_GenerateBcardPdf` | transient byte[], transient String | Live only in the transaction that stores the B-card. |
+| `bcardPdfAttachmentId` | `Task_StoreBcardPdf` | String | The stored B-card extract. |
 | `consentRound` | `ConsentPartiesListener` | Long | Replaced on every submission (epoch milliseconds). Signed into every signing link; links from an earlier round get 404. |
 | `founderSignatures` | `ConsentPartiesListener` + `ConsentController (founder)` | Json (Spin map) | `{<partyId>: {status, signedAt, reason?}}`. Reset on every submission to the applicant (`"applicant"`) pre-set to `"approved"`. |
 | `rejectedByFounder`, `sentToRegister` | `ConsentPartiesListener` (reset to false) + `ConsentController (founder)` / `SubmitToRegister` correlation | Boolean | Drive the subprocess completion condition, the gateway after it and the public status page. |
@@ -120,7 +207,7 @@ One spec per BPMN service task; each gives the request, the payload template and
 
 ## Co-founder signatures and payment
 
-When `additionalFounders` is non-empty, the engine emails the applicant a
+When the record lists co-founders, the engine emails the applicant a
 tracking link and each co-founder a signing link
 (`templates/founder-tracking-email.json.ftl`,
 `templates/founder-signing-email.json.ftl`). Each link is
@@ -132,9 +219,11 @@ party and case the verified token names, and their status shows the other
 founders' names and states, never their email or link
 (docs/security.md rule 3).
 
-The status also carries what the founder is signing: `companyName`,
-`shareCapital`, the board members by name (personal codes are left out of
-this unauthenticated page) and the Articles of Association file name.
+The status also carries what the founder is signing, read from the case
+record: `companyName`, `shareCapital`, the board members by name (personal
+codes are left out of this unauthenticated page) and the Articles of
+Association file name. The co-founders' names come from the record's
+`additionalFounders`, matched by `partyId`.
 `GET /api/public/consent/founder/{token}/documents/articles/download-url` returns a
 60-second presigned GET for the articles. It resolves the document from the
 token's case via `aoaDocumentAttachmentId` and serves it only when that
@@ -175,6 +264,7 @@ from it for the checkout, the provider callback and the engine's quote
 | Recipient | Äriregister (Justiitsministeerium) |
 | Currency | EUR |
 | Amount | 265 flat |
+| Version | 2026-01 |
 
 ### Fee examples
 
@@ -199,29 +289,34 @@ integrations.
   "start": {
     "initiator": "bart"
   },
+  "http": {
+    "POST /rpc/update_business_applications": {
+      "status": 200,
+      "body": {
+        "caseId": "stub"
+      }
+    }
+  },
   "steps": [
     {
       "expectTask": "Task_SubmitBusinessDetails"
     },
     {
       "complete": "Task_SubmitBusinessDetails",
-      "variables": {
-        "companyName": "Acme OÜ",
-        "boardMembers": [
-          {
-            "firstName": "Bart",
-            "lastName": "Simpson",
-            "personalCode": "39912312345"
-          }
-        ],
+      "variables": {},
+      "record": {
+        "caseId": "stub",
         "shareCapital": 2500.0,
-        "applicantFirstName": "Bart",
-        "applicantLastName": "Simpson",
-        "applicantAge": 30
+        "applicantAdult": true,
+        "applicantResidency": "citizen",
+        "applicantHasEmail": false,
+        "additionalFounders": []
       }
     },
     {
       "expectVariables": {
+        "applicantAdult": true,
+        "applicantResidency": "citizen",
         "autoDecision": "review"
       }
     },
@@ -232,9 +327,11 @@ integrations.
 }
 ```
 
-Without `additionalFounders` and `applicantResidency`, which the MCP
-surface does not offer, the case must still complete and get a
-decision (in demo mode `review`).
+The MCP surface sends no `additionalFounders` and no `applicantResidency`,
+so the record's facts are an empty party list and the residency default
+`citizen`; the case must still reach a decision (in demo mode `review`).
+The completion carries no application data at all: the engine reads the
+facts from the record.
 
 ## Variable write policy
 
@@ -246,17 +343,16 @@ table and `VariableWritePolicyFilter` refuses anything else with 403
 
 | Start / form | Client may write | Notes |
 |---|---|---|
-| start | `companyName`, `boardMembers`, `shareCapital`, `applicantAge` | MCP `start_process` prefill; the SPA starts with no variables. |
-| `business-details` | `companyName`, `boardMembers`, `shareCapital`, `applicantFirstName`, `applicantLastName`, `applicantEmail`, `applicantAge`, `applicantResidency`, `additionalFounders`, `pendingAoaDocument`, `sendBackReason` | Identity fields re-validated by `IdentityValidationListener`. `sendBackReason` is only cleared. SPA-only (not in the MCP schema): the three identity fields, `applicantResidency`, `additionalFounders`, `pendingAoaDocument`. |
+| start | none | The case starts empty, from the SPA and from MCP alike. |
+| `business-details` | `pendingAoaDocument`, `sendBackReason` | Record-backed: the form's record fields (`companyName`, `shareCapital`, `boardMembers`, `applicantAge`, `applicantResidency`, `additionalFounders`) go to the case record through the backend, and its identity fields (`applicantFirstName`, `applicantLastName`, `applicantEmail`) are checked against the record and never written. `sendBackReason` is only cleared. SPA-only (not offered over MCP): the identity fields, `applicantResidency`, `additionalFounders`, `pendingAoaDocument`. |
 | `review-business-registration` | `decision`, `sendBackReason` | The reviewer's decision; never on the applicant form. |
 
-**Identity** (set from the signed-in account at start, re-checked on every
-completion; `identity` in the policy): `applicantFirstName` = given name,
-`applicantLastName` = family name, `applicantEmail` = email.
+There is no **Identity** line: the applicant's name and email are written
+into the case record by `Task_RecordApplicant`, not into variables.
 
-System-owned: `initiator`, `founderSignatures`,
-`rejectedByFounder`, `sentToRegister`, consent round and party ids,
-`autoDecision`, PDF and attachment variables.
+System-owned: `initiator`, the facts of `Task_LoadApplicationFacts`,
+`founderSignatures`, `rejectedByFounder`, `sentToRegister`, consent round,
+`autoDecision`, `caseRecordId`, fee, PDF and attachment variables.
 
 ## Roles and authorization
 
@@ -301,10 +397,14 @@ Desktop / Cursor / Codex). Notes for the assistant:
 - If the user gives share capital below 2500, ask whether they meant a
   different company form (sole proprietorship, MTÜ non-profit) — for OÜ
   the 2500 minimum is the floor.
-- **Always** call query_user_history on `firstName`, `lastName`, and
-  birth-year-derived `age` before asking the applicant for these. If
-  history exists, pre-fill and confirm in one message rather than
-  re-prompting field by field.
+- Call start_process with no variables: the case starts empty and the
+  first task, `business-details`, collects everything. Then call
+  complete_task on it with the company name, board members, share capital
+  and the applicant's age. The applicant's name and email come from their
+  account; do not ask for them.
+- Earlier cases' company names, board members and ages are not in
+  query_user_history any more (the application lives in the case record),
+  so ask the applicant for them.
 - Status `running` with `Review business registration` open is normal and
   typical in production takes 1–2 business days. In this POC the reviewer
   (Homer) usually acts immediately; don't tell the user the process is
@@ -332,6 +432,19 @@ node bpmn-to-mermaid.mjs \
 flowchart LR
   %% Estonian OÜ Registration
   StartEvent_1(("Registration started"))
+  Task_RecordApplicant[["🔌 Record the applicant"]]
+  Task_LoadApplicationFacts[["🔌 Load application facts"]]
+  Task_AttachAoaDocument[["🔌 Attach Articles of Association"]]
+  Task_SendApplicantTrackingEmail[["🔌 Send applicant tracking email"]]
+  Task_QuoteFee[["🔌 Quote state fee"]]
+  Task_RecordFee[["🔌 Record the fee"]]
+  Task_GenerateFeeInvoicePdf[["🔌 Generate state fee invoice"]]
+  Task_StoreFeeInvoicePdf[["🔌 Store fee invoice"]]
+  Task_SendApprovalEmail[["🔌 Send approval email"]]
+  Task_GenerateBcardPdf[["🔌 Generate B-card extract"]]
+  Task_StoreBcardPdf[["🔌 Store B-card extract"]]
+  Task_RecordOutcome[["🔌 Record the outcome"]]
+  Task_SendBackEmail[["🔌 Send sent-back email"]]
   Task_SubmitBusinessDetails["👤 Submit OÜ founding details"]
   Task_ReviewBusinessRegistration["👤 Business Register review"]
   Gateway_HasPendingAoa{"New Articles of Association?"}
@@ -341,21 +454,14 @@ flowchart LR
   Gateway_Decision{"Decision?"}
   Gateway_SendApprovalEmail{"Has applicant email?"}
   Gateway_BeforeBcard{"(merge)"}
-  Task_AttachAoaDocument[["🔌 Attach Articles of Association"]]
-  Task_SendApplicantTrackingEmail[["🔌 Send applicant tracking email"]]
-  Task_QuoteFee[["🔌 Quote state fee"]]
-  Task_GenerateFeeInvoicePdf[["🔌 Generate state fee invoice"]]
-  Task_StoreFeeInvoicePdf[["🔌 Store fee invoice"]]
-  Task_SendApprovalEmail[["🔌 Send approval email"]]
-  Task_GenerateBcardPdf[["🔌 Generate B-card extract"]]
-  Task_StoreBcardPdf[["🔌 Store B-card extract"]]
-  Task_SendBackEmail[["🔌 Send sent-back email"]]
   SubProcess_FounderSignatures[["⊞ Co-founder signatures"]]
   Task_WaitSubmitToRegister[["📥 Wait for submit-to-register"]]
   Task_WaitForPayment[["📥 Wait for state fee payment"]]
   Task_AutoDecide[/"📋 Auto-approval policy"/]
   EndEvent_Approved((("OÜ entered in Business Register")))
-  Task_SubmitBusinessDetails --> Gateway_HasPendingAoa
+  Task_RecordApplicant --> Task_SubmitBusinessDetails
+  Task_SubmitBusinessDetails --> Task_LoadApplicationFacts
+  Task_LoadApplicationFacts --> Gateway_HasPendingAoa
   Gateway_HasPendingAoa -- "yes" --> Task_AttachAoaDocument
   Gateway_HasPendingAoa -. "no (default)" .-> Gateway_NeedsSignatures
   Task_AttachAoaDocument --> Gateway_NeedsSignatures
@@ -368,15 +474,17 @@ flowchart LR
   Task_WaitSubmitToRegister --> Task_AutoDecide
   Gateway_SendApprovalEmail -- "valid email" --> Task_QuoteFee
   Gateway_SendApprovalEmail -. "default" .-> Gateway_BeforeBcard
-  Task_QuoteFee --> Task_GenerateFeeInvoicePdf
+  Task_QuoteFee --> Task_RecordFee
+  Task_RecordFee --> Task_GenerateFeeInvoicePdf
   Task_GenerateFeeInvoicePdf --> Task_StoreFeeInvoicePdf
   Task_StoreFeeInvoicePdf --> Task_SendApprovalEmail
   Task_SendApprovalEmail --> Task_WaitForPayment
   Task_WaitForPayment --> Gateway_BeforeBcard
   Gateway_BeforeBcard --> Task_GenerateBcardPdf
   Task_GenerateBcardPdf --> Task_StoreBcardPdf
-  Task_StoreBcardPdf --> EndEvent_Approved
-  StartEvent_1 --> Task_SubmitBusinessDetails
+  Task_StoreBcardPdf --> Task_RecordOutcome
+  Task_RecordOutcome --> EndEvent_Approved
+  StartEvent_1 --> Task_RecordApplicant
   Task_AutoDecide --> Gateway_AutoApproval
   Gateway_AutoApproval -- "auto-approved" --> Gateway_SendApprovalEmail
   Gateway_AutoApproval -. "needs review (default)" .-> Task_ReviewBusinessRegistration

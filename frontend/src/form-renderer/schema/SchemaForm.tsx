@@ -39,7 +39,8 @@ import {
 import PrintDocumentView from './PrintDocument';
 import { TabList, tabIds } from './tabs';
 import { packDate } from '../../i18n/dateFormat';
-import { saveTaskDraft, type CamundaVariables } from '../../api/camundaClient';
+import type { CamundaVariables } from '../../api/camundaClient';
+import { saveTaskDraft } from '../../api/formsApi';
 
 /** Interpolation values with the pack's date format on ISO dates. */
 function datedValues(values: Record<string, string>): Record<string, string> {

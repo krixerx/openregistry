@@ -13,8 +13,10 @@ create table documents (
   content_type varchar(255) not null,
   s3_key varchar(1024) not null,
   uploader_user_id varchar(255),
+  system_category varchar(255),
   created_at timestamp(6) with time zone not null,
-  primary key (id)
+  primary key (id),
+  constraint uq_documents_system unique (process_instance_id, system_category)
 );
 
 create index idx_documents_pi on documents (process_instance_id);

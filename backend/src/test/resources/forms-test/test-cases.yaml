@@ -1,0 +1,15 @@
+# The form descriptor of the test process testCases, in the shape the service-builder writes,
+# for the case record of domain-registry/test/fixtures/test-cases.sql.
+platform: 1
+process: testCases
+record: test-cases
+start: { engine: [] }
+forms:
+  case-form:
+    record:   [title, amount, members, age, region, cosigners]
+    identity: [ownerFirstName, ownerEmail]
+    engine:   [pendingDoc, sendBackReason]
+    reads:    [title, amount, members, age, region, cosigners, ownerFirstName, ownerEmail]
+  case-review:
+    engine:   [decision, sendBackReason]
+    reads:    [title, amount, ownerFirstName]

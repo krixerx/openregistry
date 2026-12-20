@@ -59,7 +59,7 @@ async function submitOwnerForm(page: Page, button: 'Confirm' | 'Resubmit') {
     await page.getByLabel('Vehicle (from registry)').selectOption(vin);
   }
   const completed = page.waitForResponse(
-    (r) => r.url().includes('/complete') && r.request().method() === 'POST',
+    (r) => /\/api\/forms\/tasks\/[^/]+$/.test(r.url()) && r.request().method() === 'POST',
   );
   await page.getByRole('button', { name: button }).click();
   const response = await completed;
@@ -80,7 +80,7 @@ async function sendBack(page: Page, family: string, reason: string): Promise<str
   await sendBackButton.click();
   await page.getByLabel('Reason to send back').fill(reason);
   const completed = page.waitForResponse(
-    (r) => r.url().includes('/complete') && r.request().method() === 'POST',
+    (r) => /\/api\/forms\/tasks\/[^/]+$/.test(r.url()) && r.request().method() === 'POST',
   );
   await page.getByRole('button', { name: 'Confirm send back' }).click();
   expect((await completed).status()).toBeLessThan(300);

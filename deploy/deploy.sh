@@ -258,11 +258,11 @@ host_checks() {
       case "$(env_get APP_REQUIRE_REAL_SECRETS)" in
         [Ff][Aa][Ll][Ss][Ee]) ;;
         *) local v
-           # REGISTRY_TOKEN's dev default is a token signed with the dev secret: no change-me in it.
-           for v in PATCHBAY_API_KEY INTERNAL_TASK_TOKEN REGISTRY_TOKEN; do
+           # The registry tokens' dev defaults are tokens signed with the dev secret: no change-me in them.
+           for v in PATCHBAY_API_KEY INTERNAL_TASK_TOKEN REGISTRY_TOKEN REGISTRY_BACKEND_TOKEN; do
              case "$(env_get "$v")" in
-               ""|*change-me*|"$(grep -oE '\$\{REGISTRY_TOKEN:-[^}]*\}' docker-compose.yml | head -n 1 | sed 's/^[^-]*-//; s/}$//')")
-                 echo "FAIL  $v is unset or its dev default, and the engine refuses that; set it in .env,"
+               ""|*change-me*|"$(grep -oE "\\\$\\{$v:-[^}]*\\}" docker-compose.yml | head -n 1 | sed 's/^[^-]*-//; s/}$//')")
+                 echo "FAIL  $v is unset or its dev default, and the engine or backend refuses that; set it in .env,"
                  echo "      or put APP_REQUIRE_REAL_SECRETS=false there for a local evaluation"
                  bad=1 ;;
              esac

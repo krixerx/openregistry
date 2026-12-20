@@ -201,6 +201,24 @@ class VariablePolicyFilesTest {
                   + name.asText()
                   + "' is both offered and not");
         }
+        Map<String, Object> described = descriptorForm(service, form);
+        if (described != null) {
+          assertEquals(
+              union(task),
+              new TreeSet<>(listed(described, "record", "identity", "engine")),
+              service.getFileName()
+                  + " "
+                  + form
+                  + ": the MCP fields plus notOffered must equal the form descriptor's lists");
+          assertEquals(
+              new TreeSet<>(listed(described, "engine")),
+              new TreeSet<>(policy.form(form).orElse(Set.of())),
+              service.getFileName()
+                  + " "
+                  + form
+                  + ": the engine policy must equal the descriptor's engine fields");
+          continue;
+        }
         assertEquals(
             union(task),
             new TreeSet<>(policy.form(form).orElse(Set.of())),
@@ -210,6 +228,29 @@ class VariablePolicyFilesTest {
                 + ": policy must equal the MCP fields plus the manifest's notOffered");
       }
     }
+  }
+
+  /** The form's entry in the backend's form descriptor, or null when the service has none. */
+  @SuppressWarnings("unchecked")
+  private static Map<String, Object> descriptorForm(Path service, String form) throws IOException {
+    Path file = RepoPaths.BACKEND.resolve("forms").resolve(service.getFileName() + ".yaml");
+    if (!Files.exists(file)) {
+      return null;
+    }
+    Map<String, Object> root =
+        new Yaml(new SafeConstructor(new LoaderOptions())).load(Files.readString(file));
+    Object forms = root.get("forms");
+    return forms instanceof Map<?, ?> m ? (Map<String, Object>) m.get(form) : null;
+  }
+
+  private static Set<String> listed(Map<String, Object> form, String... lists) {
+    Set<String> names = new TreeSet<>();
+    for (String list : lists) {
+      if (form.get(list) instanceof List<?> items) {
+        items.forEach(i -> names.add(String.valueOf(i)));
+      }
+    }
+    return names;
   }
 
   private static Set<String> union(JsonNode part) {

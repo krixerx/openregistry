@@ -43,7 +43,7 @@ describe('task draft', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) => {
-        if (init?.method === 'POST') {
+        if (init?.method === 'PUT') {
           calls.push({ url: String(url), body: String(init.body) });
           return new Response(null, { status: 204 });
         }
@@ -94,8 +94,8 @@ describe('task draft', () => {
       await vi.advanceTimersByTimeAsync(1000);
     });
     expect(calls).toHaveLength(1);
-    expect(calls[0].url).toContain('/task/task-1/localVariables');
-    expect(JSON.parse(calls[0].body).modifications.note).toEqual({
+    expect(calls[0].url).toContain('/api/forms/tasks/task-1/draft');
+    expect(JSON.parse(calls[0].body).variables.note).toEqual({
       value: 'Dra. Ana',
       type: 'String',
     });
@@ -132,7 +132,7 @@ describe('task draft', () => {
     await act(async () => root.unmount());
     await act(async () => {});
     expect(calls).toHaveLength(1);
-    expect(calls[0].url).toContain('/task/task-2/localVariables');
+    expect(calls[0].url).toContain('/api/forms/tasks/task-2/draft');
     root = createRoot(container);
   });
 

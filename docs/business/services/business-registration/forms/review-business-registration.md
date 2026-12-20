@@ -14,6 +14,11 @@
 
 ## Summary
 
+Every row except the decision and the reason shows a field of the case
+record [`business-applications`](../data/business-applications.md), which
+the backend merges into the form's values; none of them is a process
+variable.
+
 | Label key | Shows | Format | Shown |
 |---|---|---|---|
 | `summary.companyName` | `companyName` | text | always |
@@ -107,3 +112,6 @@ fills the form from the task's variables (the change) instead.
 - The reviewer is an authenticated civil servant, so board members show
   with their personal codes (11 digits, as entered). The public co-founder
   page shows names only (`consent.md`).
+- The form writes no record field, so it completes straight to the engine
+  with `decision` and `sendBackReason`; the record stays as the applicant
+  submitted it while the review is open.

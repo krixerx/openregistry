@@ -26,6 +26,8 @@
         "backend": [
           "backend/",
           ".mvn/",
+          "cib7/src/main/resources/processes/",
+          "cib7/src/main/resources/schemas/",
           "docs/business/services/",
           "frontend/public/content/locales/"
         ]

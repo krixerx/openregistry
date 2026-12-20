@@ -1,16 +1,17 @@
 <#--
   Email body: business-founder-signing. Plain text; the payload template templates/founder-signing-email.json.ftl
-  puts it into the Mailpit JSON. Sees the case variables, execution,
+  puts it into the Mailpit JSON. Sees the case variables, the case record as `record`, execution,
   frontendBaseUrl, links and brand (DocumentRenderer).
 -->
-<#assign founderName = founder.prop("name").stringValue()>
-<#assign founderEmail = founder.prop("email").stringValue()>
-<#assign founderToken = links.consent(execution, "founder", founder.prop("partyId").stringValue())>
-<#assign applicantName = (applicantFirstName!"") + " " + (applicantLastName!"")>
+<#assign partyId = founder.prop("partyId").stringValue()>
+<#assign founderName = "">
+<#list (record.additionalFounders)![] as p><#if (p.partyId!"") == partyId><#assign founderName = p.name!""></#if></#list>
+<#assign founderToken = links.consent(execution, "founder", partyId)>
+<#assign applicantName = (record.applicantFirstName!"") + " " + (record.applicantLastName!"")>
 <#assign signUrl = frontendBaseUrl + "/consent/founder/" + founderToken>
 Tere ${founderName},
 
-${applicantName} has named you as a co-founder of ${companyName!""} and
+${applicantName} has named you as a co-founder of ${record.companyName!""} and
 needs your signature on the Articles of Association before the OÜ can be
 entered in the Estonian Business Register (äriregister).
 

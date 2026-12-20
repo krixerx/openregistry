@@ -67,24 +67,20 @@ class ConsentPartiesListenerTest {
   }
 
   @Test
-  void businessSubmitWithoutFoundersGetsAnEmptyServerList() throws Exception {
+  void businessSubmitLeavesThePartiesToTheRecordAndStillResetsTheConsentState() throws Exception {
     Map<String, Object> vars = new HashMap<>();
-    vars.put("companyName", "Acme OÜ");
-    vars.put(
-        "boardMembers",
-        "[{\"firstName\":\"Bart\",\"lastName\":\"Simpson\",\"personalCode\":\"39912312345\"}]");
-    vars.put("shareCapital", 2500.0);
-    vars.put("applicantFirstName", "Bart");
-    vars.put("applicantLastName", "Simpson");
-    vars.put("applicantAge", 30);
-    vars.put("founderSignatures", "{\"p1\":{\"status\":\"approved\"}}");
+    vars.put("sendBackReason", "");
+    vars.put("pendingAoaDocument", null);
     String pi = startAndSubmit("businessRegistration", vars);
 
     RuntimeService runtime = processEngine.getRuntimeService();
-    assertEquals(
-        0, MAPPER.readTree(runtime.getVariable(pi, "additionalFounders").toString()).size());
     JsonNode signatures = MAPPER.readTree(runtime.getVariable(pi, "founderSignatures").toString());
     assertEquals(List.of("applicant"), fieldNames(signatures));
+    assertTrue(runtime.getVariable(pi, "consentRound") instanceof Long);
+    assertEquals(false, runtime.getVariable(pi, "rejectedByFounder"));
+    assertEquals(false, runtime.getVariable(pi, "sentToRegister"));
+    // The parties' ids are loaded from the record by the facts task, not written here.
+    assertFalse(runtime.getVariables(pi).containsKey("additionalFounders"));
   }
 
   @Test

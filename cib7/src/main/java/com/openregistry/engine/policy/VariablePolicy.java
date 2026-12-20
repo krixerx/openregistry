@@ -24,6 +24,9 @@ import java.util.Set;
  *     for none: at start the engine takes the next value of the process's counter and sets it as
  *     the business key and as the variable {@link #CASE_NUMBER_VARIABLE}. A client may then send no
  *     business key at start.
+ * @param record the entity of the service's case record in the domain registry ({@code
+ *     business-applications}), or {@code null}: the case's application lives there, keyed by the
+ *     process instance id, and the {@code records} bean and the documents read it
  */
 public record VariablePolicy(
     String processDefinitionKey,
@@ -31,7 +34,8 @@ public record VariablePolicy(
     Map<String, Set<String>> forms,
     Map<String, String> identity,
     Map<String, Map<String, String>> completedBy,
-    CaseNumber caseNumber) {
+    CaseNumber caseNumber,
+    String record) {
 
   /** The variable the engine sets to the minted case number; never client writable. */
   public static final String CASE_NUMBER_VARIABLE = "caseNumber";
@@ -64,6 +68,17 @@ public record VariablePolicy(
     Map<String, Map<String, String>> copy = new java.util.LinkedHashMap<>();
     completedBy.forEach((form, variables) -> copy.put(form, Map.copyOf(variables)));
     completedBy = Map.copyOf(copy);
+  }
+
+  /** A policy without a case record. */
+  public VariablePolicy(
+      String processDefinitionKey,
+      Set<String> start,
+      Map<String, Set<String>> forms,
+      Map<String, String> identity,
+      Map<String, Map<String, String>> completedBy,
+      CaseNumber caseNumber) {
+    this(processDefinitionKey, start, forms, identity, completedBy, caseNumber, null);
   }
 
   /** A policy without a case number. */

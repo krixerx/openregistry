@@ -2,12 +2,12 @@
   Email body: business-founder-tracking, Spanish variant of business-founder-tracking.ftl. Plain
   text; the payload template templates/founder-tracking-email.json.ftl puts it into the Mailpit JSON.
 -->
-<#assign fullName = (applicantFirstName!"") + " " + (applicantLastName!"")>
+<#assign fullName = (record.applicantFirstName!"") + " " + (record.applicantLastName!"")>
 <#assign signUrl = frontendBaseUrl + "/consent/founder/" + links.consent(execution, "founder", "applicant")>
 <#assign extraCount = additionalFounders.elements()?size>
-Hola, ${applicantFirstName!""}:
+Hola, ${record.applicantFirstName!""}:
 
-Se presentó su registro de ${companyName!""}. Antes de enviarse al Registro
+Se presentó su registro de ${record.companyName!""}. Antes de enviarse al Registro
 Mercantil, está a la espera de <#if extraCount == 1>la firma de una persona cofundadora<#else>${extraCount} firmas de personas cofundadoras</#if>.
 
 Siga las firmas y remita el trámite cuando todas estén registradas:

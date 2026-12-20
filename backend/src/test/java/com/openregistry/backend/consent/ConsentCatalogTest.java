@@ -69,6 +69,21 @@ class ConsentCatalogTest {
     assertRefused(VALID.replace("platform: 3", "platform: 2"));
   }
 
+  @Test
+  void platformFourNamesTheCaseRecordTheNamesAndDetailsComeFrom() {
+    Descriptor d =
+        ConsentCatalog.parse(
+            yaml(VALID.replace("platform: 3", "platform: 4\nrecord: business-applications")));
+    assertEquals("business-applications", d.config().record());
+    assertEquals(null, ConsentCatalog.parse(yaml(VALID)).config().record());
+  }
+
+  @Test
+  void aRecordOnPlatformThreeOrAMalformedRecordIsRefused() {
+    assertRefused(VALID.replace("platform: 3", "platform: 3\nrecord: business-applications"));
+    assertRefused(VALID.replace("platform: 3", "platform: 4\nrecord: ../data"));
+  }
+
   private static void assertRefused(String descriptor) {
     assertThrows(
         IllegalArgumentException.class, () -> ConsentCatalog.parse(yaml(descriptor)), descriptor);

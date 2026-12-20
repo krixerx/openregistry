@@ -44,7 +44,7 @@ docker run --rm --network "$name" \
   -e FLYWAY_USER=registry -e FLYWAY_PASSWORD=test \
   "$image" >/dev/null
 
-{ echo 'SET ROLE registry;'; cat "$module/test/fixtures/test-books.sql"; } \
+{ echo 'SET ROLE registry;'; cat "$module/test/fixtures/test-books.sql" "$module/test/fixtures/test-cases.sql"; } \
   | docker exec -i "$name-db" psql -q -v ON_ERROR_STOP=1 -U postgres -d openregistry_registry >/dev/null
 docker exec -i "$name-db" psql -q -U postgres -d openregistry_registry < "$module/test/registry_test.sql"
 
@@ -63,8 +63,10 @@ mint() {
   printf '%s.%s.%s' "$header" "$payload" "$signature"
 }
 engine=$(REGISTRY_JWT_SECRET="$secret" sh "$repo/deploy/domain-registry-token.sh" --no-expiry)
+backend=$(REGISTRY_JWT_SECRET="$secret" sh "$repo/deploy/domain-registry-token.sh" --role backend --no-expiry)
 owner=$(mint registry "$secret")
 forged=$(mint registry_engine wrong-secret-0123456789abcdef0123456789)
+forged_backend=$(mint registry_backend wrong-secret-0123456789abcdef0123456789)
 
 api="http://$name-api:3000"
 # Prints the status, a space and the body of one request: METHOD PATH [TOKEN] [BODY] [HEADER].
@@ -120,6 +122,19 @@ expect "engine upsert"                        200 '"BOOK-X"'     -- POST /rpc/up
 expect "engine upsert of an unknown field"    400 '"invalid_row"' -- POST /rpc/upsert_test_books "$engine" '{"code": "BOOK-X", "row": {"owner": "x"}}'
 expect "engine increment"                     200 '"lastNumber"' -- POST /rpc/increment_test_books "$engine" '{"code": "BOOK-A", "by": 1}'
 expect "a token with the wrong signature"     401 ''             -- GET  /rpc/list_vehicles "$forged"
+meta='"meta": {"processDefinitionKey": "testCases", "processDefinitionVersion": 1, "formId": "case-form", "submittedBy": "bart"}'
+submit="{\"case_id\": \"pi-http\", \"operation_id\": \"t1\", $meta, \"row\": {\"title\": \"T\", \"amount\": 1, \"members\": [], \"age\": 40}}"
+expect "backend submit"                       200 '"submitted"'  -- POST /rpc/submit_test_cases "$backend" "$submit"
+expect "backend get"                          200 '"pi-http"'    -- POST /rpc/get_test_cases "$backend" '{"case_id": "pi-http"}'
+expect "backend facts"                        403 ''             -- POST /rpc/facts_test_cases "$backend" '{"case_id": "pi-http"}'
+expect "backend update"                       403 ''             -- POST /rpc/update_test_cases "$backend" '{"case_id": "pi-http", "row": {"outcome": "approved"}}'
+expect "backend lookup"                       403 ''             -- POST /rpc/lookup_vehicles "$backend" "$lookup"
+expect "engine facts"                         200 '"adult"'      -- POST /rpc/facts_test_cases "$engine" '{"case_id": "pi-http"}'
+expect "engine submit"                        403 ''             -- POST /rpc/submit_test_cases "$engine" "$submit"
+expect "anonymous submit"                     401 ''             -- POST /rpc/submit_test_cases "" "$submit"
+expect "anonymous facts"                      401 ''             -- POST /rpc/facts_test_cases "" '{"case_id": "pi-http"}'
+expect "forged backend token submit"          401 ''             -- POST /rpc/submit_test_cases "$forged_backend" "$submit"
+expect "forged engine token facts"            401 ''             -- POST /rpc/facts_test_cases "$forged" '{"case_id": "pi-http"}'
 expect "a token naming the owner role"        403 ''             -- GET  /rpc/list_vehicles "$owner"
 
 [ "$failed" = 0 ] || exit 1
@@ -163,6 +178,8 @@ same "an internal list"                  GET  /registry/test_books
 same "an internal list with a token"     GET  /registry/test_books "$engine"
 same "a lookup's name"                   GET  /registry/lookup_vehicles
 same "a write's name"                    GET  /registry/upsert_test_books
+same "a case record's facts"             GET  /registry/facts_test_cases
+same "a case record"                     GET  /registry/get_test_cases "$backend"
 same "a POST"                            POST /registry/vehicles "" '{}'
 same "the bare prefix"                   GET  /registry/
 same "a nested path"                     GET  /registry/rpc/lookup_vehicles

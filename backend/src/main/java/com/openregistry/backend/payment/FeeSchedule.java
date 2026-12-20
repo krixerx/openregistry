@@ -31,7 +31,8 @@ public class FeeSchedule {
       String serviceName,
       String recipient,
       BigDecimal amount,
-      String currency) {}
+      String currency,
+      String version) {}
 
   /** Whether cases of this process definition charge a fee at all. */
   public boolean isPayable(String processDefinitionKey) {
@@ -57,7 +58,8 @@ public class FeeSchedule {
         fee.service(),
         fee.recipient(),
         amount.setScale(2, RoundingMode.HALF_UP),
-        fee.currency());
+        fee.currency(),
+        fee.version());
   }
 
   /**

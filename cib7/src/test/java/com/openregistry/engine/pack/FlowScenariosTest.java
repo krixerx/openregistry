@@ -55,7 +55,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  * <ul>
  *   <li>{@code {"expectTask": "<task id>"}}: that user task is open;
  *   <li>{@code {"complete": "<task id>", "variables": {...}}}: completes it, an object or a list
- *       becoming a Spin JSON variable as the engine stores the forms' Json values;
+ *       becoming a Spin JSON variable as the engine stores the forms' Json values; with {@code
+ *       "record": {...}} the form's application went to the case record, so the stub answers the
+ *       case record's {@code facts_} function with that object and the job that loads the facts
+ *       runs right after the completion;
  *   <li>{@code {"expectVariables": {...}}}: the case's variables have these values (once the case
  *       has ended, its process-scope variables in history, 3.2);
  *   <li>{@code {"expectWaitingAt": "<activity id>"}}: the case waits there, at a user task, a
@@ -214,7 +217,10 @@ class FlowScenariosTest {
   }
 
   private void run(String at, String processKey, JsonNode scenario, List<String> problems) {
-    answers = scenario.path("http");
+    answers =
+        scenario.path("http").isObject()
+            ? scenario.path("http").deepCopy()
+            : JSON.createObjectNode();
     CALLS.clear();
     ProcessInstance pi;
     as(scenario.path("as"));
@@ -243,11 +249,29 @@ class FlowScenariosTest {
           problems.add(where + ": no open task " + id + " to complete");
           return;
         }
+        Map<String, String> facts = step.has("record") ? factsTasks(pi) : Map.of();
+        if (step.has("record")) {
+          if (facts.isEmpty()) {
+            problems.add(where + ": a record step, but no task of the process loads facts");
+            return;
+          }
+          for (String function : facts.values()) {
+            ((com.fasterxml.jackson.databind.node.ObjectNode) answers)
+                .putObject("POST /rpc/" + function)
+                .put("status", 200)
+                .set("body", step.get("record"));
+          }
+        }
         as(step.path("as"));
         try {
           engine.getTaskService().complete(task.getId(), variables(step.path("variables")));
         } finally {
           engine.getIdentityService().clearAuthentication();
+        }
+        String failed = runJobsAt(pi, facts.keySet());
+        if (failed != null) {
+          problems.add(where + ": " + failed);
+          return;
         }
       } else if (step.has("expectVariables")) {
         Map<String, Object> actual = processVariables(pi.getId());
@@ -463,6 +487,51 @@ class FlowScenariosTest {
       }
     }
     return "more than " + MAX_JOB_RUNS + " jobs: a loop?";
+  }
+
+  private static final Pattern SERVICE_TASK =
+      Pattern.compile(
+          "<(?:\\w+:)?serviceTask\\b[^>]*?\\bid=\"([^\"]+)\"(.*?)</(?:\\w+:)?serviceTask>",
+          Pattern.DOTALL);
+  private static final Pattern FACTS_CALL = Pattern.compile("/rpc/(facts_[a-z0-9_]+)<");
+
+  /** The process's tasks that load a case record's facts, by activity id, with their function. */
+  private Map<String, String> factsTasks(ProcessInstance pi) {
+    String xml =
+        org.cibseven.bpm.model.bpmn.Bpmn.convertToString(
+            engine.getRepositoryService().getBpmnModelInstance(pi.getProcessDefinitionId()));
+    Map<String, String> out = new HashMap<>();
+    Matcher task = SERVICE_TASK.matcher(xml);
+    while (task.find()) {
+      Matcher call = FACTS_CALL.matcher(task.group(2));
+      if (call.find()) {
+        out.put(task.group(1), call.group(1));
+      }
+    }
+    return out;
+  }
+
+  /** Runs the case's due jobs at the given activities only. */
+  private String runJobsAt(ProcessInstance pi, java.util.Set<String> activities) {
+    if (activities.isEmpty()) {
+      return null;
+    }
+    for (Job job :
+        engine
+            .getManagementService()
+            .createJobQuery()
+            .processInstanceId(pi.getId())
+            .executable()
+            .list()) {
+      if (activities.contains(activityOf(job))) {
+        try {
+          engine.getManagementService().executeJob(job.getId());
+        } catch (RuntimeException e) {
+          return "the job at " + activityOf(job) + " failed: " + e.getMessage();
+        }
+      }
+    }
+    return null;
   }
 
   private String activityOf(Job job) {

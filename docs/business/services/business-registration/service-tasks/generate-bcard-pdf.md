@@ -32,12 +32,14 @@ payload-template: bcard-pdf.json.ftl
 
   The document itself (layout, values, fee rules) is the pack's
   documents/pdf/bcard-extract.ftlh, rendered by the engine's `documents` bean on
-  the shared documents/_brand.ftlh layout; this template only wraps it
-  in JSON (?json_string) with a file name.
+  the shared documents/_brand.ftlh layout with the case record as `record`; this
+  template only wraps it in JSON (?json_string) with a file name, whose company
+  name it reads from the case record.
 -->
+<#assign record = records.get(execution)>
 {
   "html": "${documents.html("bcard-extract", execution)?json_string}",
-  "filename": "bcard-extract-${(companyName!"OU")?json_string}.pdf"
+  "filename": "bcard-extract-${(record.companyName!"OU")?json_string}.pdf"
 }
 ```
 
@@ -45,34 +47,32 @@ payload-template: bcard-pdf.json.ftl
 
 Rendered with these case variables by the core's pack checks
 (`TemplateExamplesTest`), also with a hostile suffix on every string.
+`"$record"` is the case record `records.get(execution)` answers.
 
 ```json
 {
-  "firstName": "Ants",
-  "lastName": "Avaldaja",
-  "applicantFirstName": "Frida",
-  "applicantLastName": "Asutaja",
-  "applicantResidency": "e-resident",
-  "companyName": "Näidis OÜ",
-  "shareCapital": 2500,
-  "additionalFounders": [
-    {
-      "name": "Karl Kaasasutaja",
-      "email": "karl@example.com",
-      "partyId": "p1"
-    }
-  ],
-  "boardMembers": [
-    {
-      "firstName": "Mari",
-      "lastName": "Maasikas",
-      "personalCode": "48001010000"
-    }
-  ],
-  "founder": {
-    "name": "Karl Kaasasutaja",
-    "email": "karl@example.com",
-    "partyId": "p1"
+  "$record": {
+    "companyName": "Näidis OÜ",
+    "shareCapital": 2500,
+    "applicantAge": 34,
+    "applicantResidency": "e-resident",
+    "boardMembers": [
+      {
+        "firstName": "Mari",
+        "lastName": "Maasikas",
+        "personalCode": "48001010000"
+      }
+    ],
+    "additionalFounders": [
+      {
+        "name": "Karl Kaasasutaja",
+        "email": "karl@example.com",
+        "partyId": "p1"
+      }
+    ],
+    "applicantFirstName": "Frida",
+    "applicantLastName": "Asutaja",
+    "applicantEmail": "ants@example.com"
   }
 }
 ```
@@ -81,9 +81,9 @@ Rendered with these case variables by the core's pack checks
 
 | Output process variable | Type | Expression |
 |---|---|---|
-| `bcardPdfBytes` | `byte[]` | `${pdf.decode(S(response).prop('base64').stringValue())}` |
-| `bcardPdfFilename` | `String` | `${S(response).prop('filename').stringValue()}` |
+| `bcardPdfBytes` | transient `byte[]` | `${pdf.transientBytes(S(response).prop('base64').stringValue())}` |
+| `bcardPdfFilename` | transient `String` | `${pdf.transientName(S(response).prop('filename').stringValue())}` |
 
 ## Notes
 
-- Stored as `byte[]` for the history-flush size limit.
+- Both outputs are transient: the PDF and its file name carry the company's data, so they live only in this transaction, up to `Task_StoreBcardPdf`, and never reach the database. A retry renders the PDF again.

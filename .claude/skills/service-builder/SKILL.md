@@ -113,12 +113,13 @@ and ask** rather than guessing.
 | `<service>/README.md` (variables + forms) + `<service>/forms/*.md` | `<service>/build/mcp-service.json` (MCP manifest: texts and offered fields; § 11) |
 | `<service>/README.md` + form audiences | `<service>/build/mcp-training.md` (LLM training markdown; § 11) |
 | Every `<service>/build/mcp-service.json` across every service | `docs/business/services/build/services.json` (aggregated MCP index; § 11) |
-| `<service>/forms/*.md` (Actions `complete-with`) + `<service>/README.md` (§ Variable write policy) | `cib7/src/main/resources/processes/<service>/variable-policy.json` (client-writable variables per start and per form; docs/security.md rule 2; plus `identity`: variable to `givenName`, `familyName`, `fullName` or `email` from the README's **Identity** line, and `completedBy` from its **Completed by** line) |
-| `<service>/consent.md` | `backend/src/main/resources/consent/<purpose>.yaml` (co-signing descriptor; step 9c) and the error overrides `<purpose>.errors.<code>` in `frontend/public/content/locales/<lang>/consent.json` |
+| `<service>/forms/*.md` (Actions `complete-with`) + `<service>/README.md` (§ Variable write policy) | `cib7/src/main/resources/processes/<service>/variable-policy.json` (client-writable variables per start and per form; docs/security.md rule 2; plus `identity`: variable to `givenName`, `familyName`, `fullName` or `email` from the README's **Identity** line, and `completedBy` from its **Completed by** line; with a case record `record: <entity>`, only engine fields and no `identity`) |
+| `<service>/forms/*.md` + the case record `<service>/data/<entity>.md` | `backend/src/main/resources/forms/<service>.yaml` (form descriptor: which field goes to the record, which to the engine; step 9d) |
+| `<service>/consent.md` | `backend/src/main/resources/consent/<purpose>.yaml` (co-signing descriptor, `platform: 3`, or `4` with a `**Record:**` line; step 9c) and the error overrides `<purpose>.errors.<code>` in `frontend/public/content/locales/<lang>/consent.json` |
 | Every `<service>/README.md` § Documents | `backend/src/main/resources/documents.json` (`platform: 3`, `categories: { <name>: { by: applicant \| system } }`, without the core's `generated-certificate`; read by the backend's `DocumentCategories`) and the labels as `documents.<category>` in `frontend/public/content/locales/<lang>/catalog.json` |
-| `<service>/README.md` § State fee | `backend/src/main/resources/payment/<service>.yaml`: `platform: 3`, `process`, `service` (fee name), `recipient`, `currency`, and `amount: { flat: N }` or `amount: { tiers: { variable, below: [{limit, amount}, ...] ascending, otherwise } }`; read by the backend's `FeeCatalog` |
-| `<service>/data/<entity>.md` | `domain-registry/db/migration/V1.<n>__<entity>.sql` (table, seed, API functions and grants, part of the domain registry's V1 baseline; step 9b) |
-| `<service>/forms/<id>.md` (Fields `Validation`, Conditional rules) | `cib7/src/main/resources/processes/<service>/schemas/<id>.json` and `schemas/start.json` (value rules the engine enforces on every client; step 9a) |
+| `<service>/README.md` § State fee | `backend/src/main/resources/payment/<service>.yaml`: `platform: 3`, `process`, `service` (fee name), `recipient`, `currency`, `version` (the table's Version row, quoted text; left out without one), and `amount: { flat: N }` or `amount: { tiers: { variable, below: [{limit, amount}, ...] ascending, otherwise } }`; read by the backend's `FeeCatalog` |
+| `<service>/data/<entity>.md` | `domain-registry/db/migration/V1.<n>__<entity>.sql` (table, seed, API functions and grants, part of the domain registry's V1 baseline; for a case record the six case-record functions instead; step 9b) |
+| `<service>/forms/<id>.md` (Fields `Validation`, Conditional rules) | `cib7/src/main/resources/processes/<service>/schemas/<id>.json`, `schemas/<id>.engine.json` for a record-backed form, and `schemas/start.json` (value rules the engine and the backend enforce on every client; step 9a) |
 
 The three `build/`-typed outputs above are the contract with the `mcp/` Node
 sidecar: `mcp/Dockerfile` copies
@@ -210,6 +211,23 @@ generated files get rewritten in place; idempotent runs are a no-op.
     listener rejects a changed value). `VariableWritePolicyFilter` enforces
     the file; a service without one accepts no client variables at all.
 
+    **With a case record** (a `data/<entity>.md` of kind case record, step
+    9b), the policy gains `"record": "<entity>"` after
+    `processDefinitionKey`, and the lists shrink to what reaches the engine:
+    - `start` is `[]`: the case starts with no data. A start variable that
+      is a record field is a spec gap; stop and ask.
+    - A **record-backed form** (one whose fields the data spec marks
+      `Written by` form `<form-id>`) lists only its **engine fields**: its
+      `complete-with` names minus its record fields and minus its identity
+      fields (the owner-written fields it shows). Those two go to the
+      record through the backend (step 9d), never to a variable.
+    - There is no `identity` section: the engine writes the owner's name and
+      email into the record (`Task_Record<…>` with the `caseOwner` bean), so
+      `IdentityFieldRegistry` binds nothing for the service. The README's
+      **Identity** line is then left out, and the Fields table's `identity`
+      validation means "read-only, from the record".
+    - A form that writes no record field is unchanged (the review form).
+
     **Identity and "completed by"** (README, under the Variable write
     policy table):
     - `**Identity** ...: <variable> = given name | family name | full name | email`
@@ -241,7 +259,18 @@ generated files get rewritten in place; idempotent runs are a no-op.
 9a. **Emit the value schemas** at
     `cib7/src/main/resources/processes/<service>/schemas/<form-id>.json`, one
     per form whose Fields table has a writable field, plus `schemas/start.json`
-    when the policy's `start` list is non-empty. Each is a JSON Schema
+    when the policy's `start` list is non-empty (delete a `start.json` left
+    over from an earlier run when it is empty). The `<form-id>.json` schema
+    is always the form's **full** value schema, record fields included: the
+    backend checks a submission against it, and the MCP sidecar and
+    `SubmissionExamplesTest` read it. A record-backed form also gets
+    `schemas/<form-id>.engine.json`: the same object with `"x-scope":
+    "engine"` after `x-form`, only the policy's fields for the form in
+    `properties`, `required` and the `allOf` rules whose `if` and `then`
+    name only engine fields (the others are left out), and `$comment`
+    `Generated from docs/business/services/<service>/forms/<id>.md (engine
+    fields). Do not hand-edit.` `FormSchemaRegistry` checks completions
+    against it, so a completion with only engine fields passes `required`. Each is a JSON Schema
     2020-12 object over the submitted variable values (a `Json` variable as
     its parsed value):
     ```json
@@ -285,7 +314,7 @@ generated files get rewritten in place; idempotent runs are a no-op.
     | a list column shown only `when` another column of the row holds | the column's base rule without the non-empty part in `properties` (e.g. `{"type": "string", "maxLength": 100}`), and in the item an `allOf` `if` (that column) / `then` (its full rule, required) / `else` (`{"const": ""}`) |
     | `pending upload or null` | `{"$ref": "<core>#/$defs/pendingUploadOrNull"}` |
     | `cleared to ""` | `{"const": ""}` |
-    | `identity` | leave out: `IdentityValidationListener` checks it against Keycloak |
+    | `identity` | leave out: `IdentityValidationListener` checks it against Keycloak, or with a case record the backend checks it against the record |
     | `completed by` | never a field: see "Completed by" above (step 9) |
 
     The form has `date` and `time` inputs (and `date`/`time` row columns)
@@ -416,6 +445,136 @@ generated files get rewritten in place; idempotent runs are a no-op.
     lookup whose "not found" is a flag uses the pattern under "Registry
     read whose 'not found' is a flag" (§ 5).
 
+    **A case record** (``**Kind:** case record of `<process>` (key
+    `caseId`, the process instance id)``; template
+    [`spec-template/data/example-case-record.md`](spec-template/data/example-case-record.md))
+    is generated differently. `domain-registry/test/fixtures/test-cases.sql`
+    is a complete example of the output, every field kind and fact rule
+    included; follow it to the character, except where the rules below
+    say otherwise (they win). Check the spec first, and stop and
+    ask on any of these: more than one form writes record fields, the start
+    writes one, a `## Seed`, `## Operations` or `public` access is present, a
+    type, writer or fact rule outside the lists below, or a fact that answers
+    a name, an email, a code or an age.
+
+    - **Types:** string (`varchar(max)`), integer, number (`double
+      precision`), boolean, and `list, max N, of <name> <type> [<max>], ...`
+      (`jsonb`). A list whose cell ends in `; parties` is a parties list.
+      The check spec of a field is that of `data.check_row`:
+      `{"type": "string", "maxLength": N}`, `{"type": "integer"}`,
+      `{"type": "number"}`, `{"type": "boolean"}`, `{"type": "list",
+      "maxItems": N, "items": {<item fields>}}`; a parties list's items also
+      allow `"partyId": {"type": "string", "maxLength": 10}`, which
+      `data.with_party_ids` replaces.
+    - **Writers:** `form <form-id>` (the **form fields**), `owner given
+      name`, `owner family name`, `owner email` and `engine` (together the
+      **update fields**).
+    - **Table** `data.<name>`: the fixed columns in this order, `case_id
+      varchar(64) NOT NULL`, `status varchar(10) NOT NULL DEFAULT 'draft'
+      CHECK (status IN ('draft', 'submitted'))`, `operation_id varchar(64)`,
+      `facts_operation_id varchar(64)`, `process_definition_key varchar(255)`, `process_definition_version
+      integer`, `form_id varchar(255)`, `submitted_by varchar(255)`,
+      `submitted_at timestamptz`, `draft jsonb`, `created_at timestamptz NOT
+      NULL DEFAULT now()`, `updated_at timestamptz NOT NULL DEFAULT now()`,
+      then one nullable column per declared field in spec order, then
+      `PRIMARY KEY (case_id)`. `Required` is not a column constraint.
+    - **`data.<name>_json(v)`**: every column under its camelCase name, in
+      table order (`facts_operation_id` included, as `factsOperationId`).
+    - **`api.get_<name>(case_id text)`**, plpgsql `STABLE`: the row's JSON,
+      or 404 `not_found`.
+    - **`api.save_draft_<name>(case_id text, "row" jsonb)`**:
+      `data.check_case_id`, `data.check_row` over the form fields, then
+      `INSERT ... (case_id, draft) ... ON CONFLICT ON CONSTRAINT
+      <name>_pkey DO UPDATE SET draft = excluded.draft, updated_at = now()`.
+      Always name the constraint: a bare `(case_id)` is ambiguous with the
+      parameter in plpgsql.
+    - **`api.submit_<name>(case_id text, operation_id text, meta jsonb,
+      "row" jsonb)`**: `data.check_case_id`, `data.check_submit_meta`,
+      `data.check_row` over the form fields, `data.check_required` with the
+      form fields marked `yes`, then for each parties list
+      `r := jsonb_set(r, '{<field>}', COALESCE(data.with_party_ids(r ->
+      '<field>'), 'null'::jsonb))`. The insert writes `status 'submitted'`,
+      the metadata (`m ->> 'processDefinitionKey'`,
+      `(m ->> 'processDefinitionVersion')::integer`, `m ->> 'formId'`,
+      `m ->> 'submittedBy'`, `now()`), `draft NULL` and every form field
+      (string `r ->> 'f'`, integer `(r ->> 'f')::integer`, number
+      `(r ->> 'f')::double precision`, boolean `(r ->> 'f')::boolean`, list
+      `r -> 'f'`, parties list `NULLIF(r -> 'f', 'null'::jsonb)`); on
+      conflict it sets all of them from `excluded`, so a field left out of
+      a submit becomes null. Update fields and `facts_operation_id` are
+      never touched. The conflict branch carries `WHERE
+      t.facts_operation_id IS DISTINCT FROM excluded.operation_id`, and
+      after `RETURNING * INTO stored` comes `IF NOT FOUND THEN RAISE
+      SQLSTATE 'PT409' USING MESSAGE = 'consumed'; END IF;`: a submit with
+      the operation id (the task id) the engine has already read the facts
+      of is refused. Two submits of one task can both pass the backend's
+      check, and the loser must not replace the row after `facts_` has
+      routed on the winner, or the decision routes on one application and
+      the documents read another. A send-back round is a new task, so a new
+      id, and submits again. The condition sits in the upsert itself
+      because the conflict branch locks the row and re-reads it, so it
+      holds against a concurrent `facts_`; a pre-check `SELECT` would race,
+      and a `FOR UPDATE` locks nothing while the row does not exist. Use
+      `IS DISTINCT FROM`: the column is null until the first read.
+    - **`api.delete_draft_<name>(case_id text)`**: deletes the row while
+      `status = 'draft'` and answers `{"caseId", "deleted": true}`; 409
+      `submitted` (`PT409`) when the row exists, else 404 `not_found`.
+    - **`api.facts_<name>(case_id text)`**, plpgsql and volatile (no
+      `STABLE`, since it writes): it marks the submission consumed and reads
+      the row in one statement, `UPDATE data.<name> t SET
+      facts_operation_id = t.operation_id WHERE t.case_id =
+      facts_<name>.case_id AND t.status = 'submitted' RETURNING * INTO v;`,
+      then 404 `not_found` when no row came back (`updated_at` stays), answering
+      `jsonb_build_object('caseId', v.case_id, <one pair per fact in the
+      Facts table's order>)`. The rules, exactly:
+
+      | Fact rule | SQL |
+      |---|---|
+      | `= <field>` | `v.<col>` |
+      | `= <field>, default <literal>` (a string field) | `COALESCE(NULLIF(v.<col>, ''), '<literal>')` |
+      | `count of <list>` | `COALESCE(jsonb_array_length(v.<col>), 0)` |
+      | `<field> is an email` | `data.is_email(v.<col>)` |
+      | `party ids of <list>` | `data.party_ids(v.<col>)` |
+      | `<integer field> at least <n>` | `CASE WHEN v.<col> IS NULL THEN NULL ELSE v.<col> >= <n> END` |
+    - **`api.update_<name>(case_id text, "row" jsonb)`**:
+      `data.check_case_id`, `data.check_row` over the update fields only,
+      then an insert of the update fields (absent ones null) `ON CONFLICT
+      ON CONSTRAINT <name>_pkey DO UPDATE SET <col> = CASE WHEN r ?
+      '<field>' THEN <typed value> ELSE t.<col> END` for each, and
+      `updated_at = now()`. Only the fields sent change. With no update
+      field in the spec, leave the function out.
+    - **Comments** per function as in the fixture (title line with the
+      entity's singular in words, then what it does and its refusals);
+      `submit_` adds `409 consumed` to its refusals, and `facts_` says it
+      marks the submission consumed.
+    - **Grants**, in full: revoke `EXECUTE` from `PUBLIC` on the `_json`
+      helper and the six functions; `get_` to `registry_backend,
+      registry_engine`; `save_draft_`, `submit_` and `delete_draft_` to
+      `registry_backend`; `facts_` and `update_` to `registry_engine`.
+      Nothing to `registry_anon`.
+
+    The engine side of a case record, generated into the BPMN from the
+    README's Flow (each a service task with its own `service-tasks/*.md`
+    spec, URL `${registryBaseUrl}/rpc/<fn>_<name>`, `POST`, headers
+    `Content-Type` and `Accept: application/json`, payload from a template
+    whose body starts `{"case_id": "${execution.processInstanceId?json_string}"`,
+    and at least one output with no default,
+    `caseRecordId = ${S(response).prop('caseId').stringValue()}`, so a
+    failed call is an incident):
+    - **Record the owner** (`update_`), right after the start event and
+      synchronous, so a registry outage fails the start: the owner fields
+      from `<#assign o = caseOwner.of(execution)>`, each `"<field>": <#if
+      o.<key>??>"${o.<key>?json_string}"<#else>null</#if>`.
+    - **Load the facts** (`facts_`), right after the record-backed user
+      task, `asyncBefore`, so an outage is a job retry and then an
+      incident: one output per fact, `numberValue()` for a number,
+      `boolValue()` for a boolean, `stringValue()` for a string, and the
+      Spin node itself (`${S(response).prop('<fact>')}`) for a list.
+    - **Record engine fields** (`update_`), `asyncBefore`, after the task
+      whose output they store (the fee after the quote, the outcome before
+      the end event), each value from a variable through `?c` or
+      `?json_string`.
+
     **A removed registry.** The loop above never visits a deleted spec, so
     look for one: a `V1.<n>__<entity>.sql` whose header names a
     `data/<entity>.md` of this service that no longer exists. Delete the
@@ -440,6 +599,24 @@ generated files get rewritten in place; idempotent runs are a no-op.
     injection with the same variable names, the two messages, links minted
     for the same purpose); `ConsentController` serves the purpose, and
     `ConsentCatalog` refuses to start on anything outside this set.
+    **With a case record**, `consent.md` has a line ``**Record:**
+    `<entity>` `` and the descriptor becomes `platform: 4` with a top-level
+    `record: <entity>` after `process` (same keys otherwise, in the same
+    order). Then `applicant.firstName` / `lastName` and every
+    `details.<name>.variable` name **record fields** (the spec's
+    "Applicant name fields" line and Detail table's "Field" column), and
+    the co-signer's page takes party names from the record list named like
+    `variables.parties`, looked up by `partyId`. Party existence and the
+    confirmations stay engine variables. Each named field must be a field of
+    the data spec; a name it lacks is a spec gap. A rejection's
+    `sendBackReason` is `<party> <rejection>: <reason>` (the wording and
+    the co-signer's own text), never with the party's name, so nothing from
+    the record reaches an engine variable. On the BPMN side the
+    `ConsentPartiesListener` on the task that submits the record form gets
+    `<camunda:field name="partiesFromRecord" stringValue="true" />`: the
+    listener then leaves the parties to the record (the registry assigns
+    their ids) and only resets the confirmations, flags and round. Without
+    `**Record:**` the descriptor stays `platform: 3`.
     Then write the optional error overrides into
     `frontend/public/content/locales/<lang>/consent.json` under `<purpose>.errors`,
     shown as `consent:<purpose>.errors.<code>`. The core has a party-neutral
@@ -457,6 +634,38 @@ generated files get rewritten in place; idempotent runs are a no-op.
     rest of `consent.json`, whose page texts `ConsentTextsTest` checks. An
     override written in one language is written in every `<lang>`, because
     the namespace is held to the same keys.
+9d. **Emit the form descriptor** when the service has a case record, at
+    `backend/src/main/resources/forms/<service>.yaml` (no file without one):
+    ```yaml
+    # Generated from docs/business/services/<service>. Do not hand-edit.
+    platform: 1
+    process: <process id>
+    record: <entity>
+    start: { engine: [] }
+    forms:
+      <form-id>:
+        record:   [<names>]
+        identity: [<names>]
+        engine:   [<names>]
+        reads:    [<names>]
+    ```
+    One entry per form of the service, in the README's Forms order.
+    `record`, `identity` and `reads` list their names in the data spec's
+    Fields order, `engine` in the policy's order; an empty list's key is
+    left out. Derivation:
+    - **`record`:** the form's fields whose Default reads `data.<f>` and
+      that the data spec marks `Written by` form `<this form>`.
+    - **`identity`:** the owner-written fields of the data spec the form
+      shows (Fields with validation `identity`).
+    - **`engine`:** every other name in the form's Actions `complete-with`;
+      equal to the policy's list for the form (step 9).
+    - **`reads`:** the form's record and identity fields, plus every record
+      field its Summary shows (a row's `variable`, a template's
+      `variables`).
+    `start.engine` is the policy's `start` list. The backend refuses to
+    start on a name in two lists, a record name the data spec lacks, or an
+    engine name the policy lacks (`FormDescriptorsTest`).
+
 10. **Emit the MCP training markdown** at `<service>/build/mcp-training.md`
     following the template in [§ 11.2](#112-mcp-trainingmd). Draw the
     "What this service does" content from the README's overview section,
@@ -503,7 +712,7 @@ short-circuit on the first one.
 
 | Rule | Check |
 |---|---|
-| Unique kebab-case ids | Every form id, service-task id, decision id, gateway id, sequence-flow id is `^[a-z][a-z0-9-]*$` and globally unique within the service spec. |
+| Unique kebab-case ids | Every form id, service-task id, decision id, gateway id, sequence-flow id is `^[a-z][a-z0-9-]*$` and globally unique within the service spec. An `id=<BpmnId>` key on a Flow line overrides only the emitted BPMN id, and those must be unique too. |
 | Variable consistency | Every process variable mentioned in any spec file matches a row in the README's variables table (same casing, same type). Misspellings between `firstName` and `firstname` are caught here. |
 | Roles are slash-less | `candidateGroups` and group references use the engine view (`applicant`, not `/applicant`) — see [project memory: cibseven-keycloak strips group-path slash](../../../docs/cib7.md#bpmn-files). |
 | Large variables are `byte[]` | Anything declared with type `byte[]` in the README must carry a comment "stored bytes to spill to ACT_GE_BYTEARRAY" in BPMN output; anything > 4 kB **must** be declared `byte[]`. |
@@ -520,9 +729,11 @@ short-circuit on the first one.
 | MCP manifest user-task coverage | Every user task with a `camunda:formRef="<id>"` in the emitted BPMN has a matching `userTasks[]` entry in `mcp-service.json` with the same `formId` (`mcp/src/services/pack.test.ts`, for every form with a schema). |
 | Security: escaping | Every user-supplied value in a `.json.ftl` uses `?json_string`; in HTML bodies (PDF, email) `?html` as well. User values never go into a connector URL path unvalidated (docs/security.md rule 7). |
 | Security: no client-minted secrets | Forms never generate tokens, link ids, payment references or any other credential in the browser (`crypto.randomUUID()` for a link token is a violation). Capability links are minted server-side (docs/security.md rule 3). |
-| Security: system-owned variables | A form's `onComplete` variables and its MCP `userTasks[].fields` contain only the fields the form spec declares. DMN outputs, connector outputs, payment/consent state and config bean names (`ReservedBeansPlugin.RESERVED_NAMES`: `patchbayBaseUrl`, `backendBaseUrl`, `registryBaseUrl`, `frontendBaseUrl`, `pdf`, `links`, `documents`) are never form output; a decision (`decision`, `medicalResult`, ...) is output only of the reviewer form that owns it; identity fields only of an applicant form whose process binds them in `IdentityFieldRegistry` (docs/security.md rule 2). |
+| Security: system-owned variables | A form's `onComplete` variables and its MCP `userTasks[].fields` contain only the fields the form spec declares. DMN outputs, connector outputs, payment/consent state and config bean names (`ReservedBeansPlugin.RESERVED_NAMES`: `patchbayBaseUrl`, `backendBaseUrl`, `registryBaseUrl`, `frontendBaseUrl`, `pdf`, `links`, `documents`, `records`, `caseOwner`) are never form output; a decision (`decision`, `medicalResult`, ...) is output only of the reviewer form that owns it; identity fields only of an applicant form whose process binds them in `IdentityFieldRegistry` (docs/security.md rule 2). |
 | Variable policy coverage | `variable-policy.json` exists, its `processDefinitionKey` is the BPMN process id, and its `forms` keys equal the set of `camunda:formRef` ids in the emitted BPMN, no more and no fewer. `VariablePolicyFilesTest` fails the cib7 build otherwise. |
-| Variable policy matches form and MCP | Each `forms.<id>` list equals the names derived from that form's Actions table (step 9), and equals the matching MCP `userTasks[].fields` plus its `notOffered`; `start` equals the MCP `start.fields` plus `start.notOffered`. `VariablePolicyFilesTest` holds them equal. A field the MCP manifest offers but the policy lacks makes `complete_task` fail with 403; a field the policy has but neither the form nor the README names is an open write. |
+| Variable policy matches form and MCP | Each `forms.<id>` list equals the names derived from that form's Actions table (step 9), and equals the matching MCP `userTasks[].fields` plus its `notOffered`; `start` equals the MCP `start.fields` plus `start.notOffered`. For a record-backed form, `fields` plus `notOffered` equals the descriptor's `record`, `identity` and `engine` lists together (step 9d), and the policy equals `engine`. `VariablePolicyFilesTest` holds them equal. A field the MCP manifest offers but neither the policy nor the descriptor has makes `complete_task` fail; a field the policy has but neither the form nor the README names is an open write. |
+| Case record | At most one form writes record fields, the start writes none, a record-backed form's record and identity fields are not in the policy, every fact rule is one of step 9b's, and every field the descriptor, a consent descriptor or a document names is a field of the data spec (`DomainRegistrySpecsTest`, `FormDescriptorsTest`, `VariablePolicyFilesTest`). |
+| Transient outputs | An output mapped through `pdf.transientBytes` or `pdf.transientName` has no asynchronous boundary (`asyncBefore`, `asyncAfter`, a receive task, a timer, a user task) between its connector and the last task that reads it; the readers of a transient output have no `asyncBefore`. |
 | Security: no wildcard grants | The spec never asks for engine grants; access comes from `camunda:assignee="${initiator}"` and `candidateGroups`. If a spec needs a new role, stop and ask (docs/security.md rule 1). |
 | Security: endpoint class | Connector calls to the backend use `/api/internal/**` for anything that writes data or returns personal data (docs/security.md rule 5). |
 | services.json completeness | `docs/business/services/build/services.json` lists every service whose folder has a `build/mcp-service.json`. No orphan entries; no missing entries. |
@@ -714,6 +925,45 @@ end-subprocess     <subprocess-id>
   end event): a list a literal decision filters cannot be stored as a
   process variable (§ 6). A literal decision can still count them.
 
+Receive task, waiting for a message the backend correlates. Flow line
+`receive-task <task-id> "<name>" message=<MessageName>`; inside a
+multi-instance subprocess, `correlate=<local var> from=<expr>` adds the
+input mapping the correlation keys on:
+
+```xml
+<bpmn:message id="Message_<MessageName>" name="<MessageName>" />
+<bpmn:receiveTask id="Task_<Name>" name="<name>" messageRef="Message_<MessageName>">
+  <bpmn:extensionElements>
+    <camunda:inputOutput>
+      <camunda:inputParameter name="partyId">${founder.prop('partyId').stringValue()}</camunda:inputParameter>
+    </camunda:inputOutput>
+  </bpmn:extensionElements>
+</bpmn:receiveTask>
+```
+
+A parallel multi-instance subprocess that stops early (co-signers, where
+one rejection ends the round) is `subprocess-multi <id> "<name>"
+over=<listVar> as=<itemVar> sequential=false until=${<expr>}`:
+`isSequential="false"` and a `<bpmn:completionCondition
+xsi:type="bpmn:tFormalExpression">` with the expression.
+
+**`async` on a service-task line** emits `camunda:asyncBefore="true"`; a
+line without it runs in the transaction of the step before. Every
+connector that calls out is `async` unless a transient output (below)
+passes through it.
+
+**Transient PDF outputs.** A generated PDF that carries case data is never
+kept. Its generate task (`async`) maps the answer as
+`${pdf.transientBytes(S(response).prop('base64').stringValue())}` and, when
+the file name carries case data, `${pdf.transientName(S(response).prop('filename').stringValue())}`;
+the service-task spec's Response mapping says `transient byte[]` /
+`transient String`. Every task that reads either, up to the last, has no
+`async` and no wait state in between, so the value lives only in that one
+transaction (`TransientPdfTest` proves CIB seven keeps it there and out of
+`ACT_RU_VARIABLE` and history). A retry renders the PDF again. Refuse a
+spec that puts an asynchronous boundary between a transient output and a
+reader.
+
 Flow scenarios (README `## Flow scenarios`, `FlowScenariosTest`) pass the
 asynchronous steps with `{"runJobs": true}` (runs every due job until none
 is left; connectors call a loopback stub that answers `pdf-render`,
@@ -728,7 +978,12 @@ carry the key in the body, so one path counts every key; an `http` or `expectCal
 `<METHOD> <path>`; `expectVariables` on a finished case reads its
 process-scope variables from history), and start or complete as a
 user with `"as": {"id", "firstName", "lastName", "email"}` (for identity
-and `completedBy` variables).
+and `completedBy` variables). A step that completes a record-backed form
+sends only its engine fields and gives the facts the registry answers:
+`{"complete": "<task>", "variables": {}, "record": {"<fact>": <value>, ...}}`;
+the test serves `record` as the `facts_<name>` answer from its stub
+registry and runs the facts job itself, and answers `update_<name>` with a
+200.
 
 JUEL variables exposed by the engine (use these in URLs; don't hard-code):
 
@@ -738,10 +993,11 @@ JUEL variables exposed by the engine (use these in URLs; don't hard-code):
 | `${backendBaseUrl}` | `OutboundConfiguration.java` | the backend: documents, payments, case index |
 | `${registryBaseUrl}` | `OutboundConfiguration.java` | the domain registry (PostgREST): the registries of `data/<entity>.md` (step 9b) |
 | `${frontendBaseUrl}` | `FrontendConfiguration.java` | browser links embedded in emails |
-| `${pdf}` | `PdfHelper.java` bean | `${pdf.decode(...)}`, `${pdf.encode(...)}` |
+| `${pdf}` | `PdfHelper.java` bean | `${pdf.decode(...)}`, `${pdf.encode(...)}`, `${pdf.transientBytes(...)}`, `${pdf.transientName(...)}` |
 | `${links}`, `${documents}` | `CapabilityLinks`, `DocumentRenderer` | capability links; service documents (§ 7) |
+| `records`, `caseOwner` | engine beans, templates only | `records.get(execution)`: the case record; `caseOwner.of(execution)`: the owner's `givenName`, `familyName`, `email` (§ 7) |
 
-These seven are `ReservedBeansPlugin.RESERVED_NAMES`, the only beans an
+These nine are `ReservedBeansPlugin.RESERVED_NAMES`, the only beans an
 expression or template can name (docs/service-files.md).
 
 **A connector URL has one of these shapes** (`PackIntegrationTest` refuses any
@@ -753,7 +1009,7 @@ other, and any query, fragment, `..` or escape such as `%2f` or `%3f`):
 | `${patchbayBaseUrl}/api/v1/integrations/pdf-render` | integration `pdf-render` v1 (pdf-renderer) | render a PDF |
 | `${patchbayBaseUrl}/api/v1/integrations/<slug>` | another integration declared by a package in `patchbay/packages/` | another external system |
 | `${backendBaseUrl}/api/internal/documents/move-pending`, `.../server-upload`, `.../payments/quote/${execution.processInstanceId}` | backend | case documents, the fee quote |
-| `${registryBaseUrl}/rpc/<op>_<name>` | domain registry | a function step 9b generated for a declared registry: `list_`, `lookup_`, `upsert_`, `increment_` |
+| `${registryBaseUrl}/rpc/<op>_<name>` | domain registry | a function step 9b generated for a declared registry: `list_`, `lookup_`, `upsert_`, `increment_`; for a case record only `facts_` and `update_` |
 
 The service-task spec's "Downstream:" line names the integration
 (`Patchbay integration mail-send (v1)`), the backend module or the domain
@@ -859,7 +1115,18 @@ Rules:
 - **Always** escape strings that hit JSON with `?json_string`.
 - Default every process variable that might be null with `!""` (string) or
   `!0` (number).
-- For `byte[]` attachments, re-encode with `${pdf.encode(varName)}`.
+- For `byte[]` attachments, re-encode with `${pdf.encode(varName)}`; a
+  transient output reads the same way.
+- **Case-record fields are not variables.** A template reads them with
+  `<#assign record = records.get(execution)>` and then
+  `${(record.companyName!"")?json_string}`: a map, so a list is
+  `<#list (record.boardMembers)![] as m>${(m.firstName!"")?json_string}</#list>`,
+  never Spin's `.elements()` or `.prop()`. Owner fields come from the record
+  as well (`record.applicantEmail`); only the record-the-owner task reads
+  `caseOwner.of(execution)`. A loop over a parties fact (`[{partyId}]`, Spin)
+  finds the party's name and email in the record list by `partyId`:
+  `<#list (record.<list>)![] as p><#if (p.partyId!"") == founder.prop("partyId").stringValue()>...</#if></#list>`.
+  Documents get the same map as `record` (no `records` call there).
 - **A document is not generated.** An email body or a PDF is a
   hand-designed document in `cib7/src/main/resources/documents/`
   (`email/<name>.ftl`, plain text; `pdf/<name>.ftlh`, HTML on the shared
@@ -891,7 +1158,9 @@ A payload follows the neutral model of its integration (docs/service-files.md,
   `subject`, `text`, optional `attachments [{filename, contentType, base64}]`;
   answers `{messageId}`, which a mail task does not map.
 - `pdf-render` v1: `{html, filename}`, both required; answers
-  `{filename, base64}`, read with `${pdf.decode(S(response).prop('base64').stringValue())}`.
+  `{filename, base64}`, read with `${pdf.decode(S(response).prop('base64').stringValue())}`,
+  or `${pdf.transientBytes(...)}` for a PDF of case data (§ 5, "Transient
+  PDF outputs").
 
 ```ftl
 <#-- mail-send payload for <task>; the body is documents/email/<name>.ftl -->
@@ -1134,7 +1403,9 @@ what each one means. Schema:
 ```
 
 **`start.fields`** are the variables `start_process` may pre-fill: exactly
-the policy's `start` list (step 9), each a property of `schemas/start.json`.
+the policy's `start` list (step 9), each a property of `schemas/start.json`;
+`{}` for a service with a case record, whose description then says the case
+starts empty and the first task collects the data.
 
 **`userTasks[].fields`**, one entry per user task in the flow, are the
 variables `complete_task` may send: the form's policy list minus the
@@ -1150,6 +1421,12 @@ task's **`notOffered`** list (omit it when empty), so policy = `fields` +
 - every field the schema `required`s is offered;
 - every `requiredDocuments[].writeTo` is an offered field;
 - every form with a schema has a `userTasks` entry.
+
+For a **record-backed form** the agent still sends every field
+(`complete_task` goes through the backend's form gateway, which splits them),
+so `fields` + `notOffered` are the descriptor's `record`, `identity` and
+`engine` lists together (step 9d), checked against the full schema. Identity
+fields stay in `notOffered`: they come from the record.
 
 A description says what the value means and where it comes from, never a
 rule the schema already states (type, pattern, range): those reach the agent

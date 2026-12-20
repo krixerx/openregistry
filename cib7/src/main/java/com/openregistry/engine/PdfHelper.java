@@ -1,24 +1,15 @@
 package com.openregistry.engine;
 
 import java.util.Base64;
+import org.cibseven.bpm.engine.variable.Variables;
+import org.cibseven.bpm.engine.variable.value.BytesValue;
+import org.cibseven.bpm.engine.variable.value.StringValue;
 import org.springframework.stereotype.Component;
 
 /**
- * Tiny base64 ↔ byte[] bridge exposed as a JUEL/FreeMarker bean.
- *
- * <p>Exists because of one H2/Camunda gotcha: CIB seven stores String-typed process variables
- * inline in {@code ACT_HI_VARINST.TEXT_} which is capped at {@code VARCHAR(4000)}. The
- * base64-encoded approval PDF (~35 kB) blows past that, killing the job flush. Bytes-typed
- * variables spill to {@code ACT_GE_BYTEARRAY} with no size limit, so we:
- *
- * <ol>
- *   <li>decode base64 → byte[] before storing the variable (see Task_GeneratePdf in
- *       vehicle-registration.bpmn — {@code ${pdf.decode(...)}});
- *   <li>encode byte[] → base64 inside approval-email.json.ftl when assembling the Mailpit
- *       attachment ({@code ${pdf.encode(approvalPdfBytes)}}).
- * </ol>
- *
- * <p>Bean name {@code "pdf"} keeps the BPMN/FreeMarker call sites short.
+ * Base64 and byte[] bridge for PDFs, exposed to BPMN and payload templates as the bean {@code pdf}.
+ * A String variable over 4000 characters fails the history flush, so a kept PDF is {@code byte[]};
+ * {@link #transientBytes} keeps it out of the database altogether.
  */
 @Component("pdf")
 public class PdfHelper {
@@ -29,5 +20,18 @@ public class PdfHelper {
 
   public String encode(byte[] bytes) {
     return Base64.getEncoder().encodeToString(bytes);
+  }
+
+  /**
+   * The decoded bytes as a transient value: readable by the following tasks and templates of the
+   * same transaction, and never written to {@code ACT_RU_VARIABLE} or history.
+   */
+  public BytesValue transientBytes(String base64) {
+    return Variables.byteArrayValue(decode(base64), true);
+  }
+
+  /** A transient text, for a PDF's filename when it carries case data such as a company name. */
+  public StringValue transientName(String name) {
+    return Variables.stringValue(name, true);
   }
 }

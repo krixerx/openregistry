@@ -1,5 +1,6 @@
 package com.openregistry.engine.policy;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -46,5 +47,29 @@ class FormSchemaRegistryTest {
     assertThrows(
         IllegalStateException.class,
         () -> FormSchemaRegistry.load("classpath*:authz/invalid-schemas/*.json"));
+  }
+
+  @Test
+  void theEngineChecksItsOwnScopeAndTheFullSchemaStaysAvailable() throws Exception {
+    FormSchemaRegistry registry =
+        new FormSchemaRegistry(new String[] {"classpath*:schemas-scope/ok/*.json"});
+    com.fasterxml.jackson.databind.JsonNode engineOnly =
+        new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"note\": \"x\"}");
+
+    assertTrue(
+        FormSchemaRegistry.violations(registry.forForm("p", "f").orElseThrow(), engineOnly)
+            .isEmpty());
+    assertFalse(
+        FormSchemaRegistry.violations(registry.fullForm("p", "f").orElseThrow(), engineOnly)
+            .isEmpty());
+  }
+
+  @Test
+  void anUnknownScopeStopsStartup() {
+    IllegalStateException e =
+        assertThrows(
+            IllegalStateException.class,
+            () -> FormSchemaRegistry.load("classpath*:schemas-scope/bad/*.json"));
+    assertTrue(e.getMessage().contains("unknown x-scope"), e.getMessage());
   }
 }

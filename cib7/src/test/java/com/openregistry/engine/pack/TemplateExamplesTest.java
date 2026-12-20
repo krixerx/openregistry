@@ -13,6 +13,7 @@ import com.openregistry.engine.PdfHelper;
 import com.openregistry.engine.RepoPaths;
 import com.openregistry.engine.documents.DocumentRenderer;
 import com.openregistry.engine.links.CapabilityLinks;
+import com.openregistry.engine.records.RecordSource;
 import freemarker.template.Configuration;
 import freemarker.template.Template;
 import java.io.IOException;
@@ -34,6 +35,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.cibseven.bpm.engine.delegate.DelegateExecution;
+import org.cibseven.bpm.engine.delegate.VariableScope;
 import org.cibseven.bpm.engine.variable.Variables;
 import org.cibseven.spin.Spin;
 import org.junit.jupiter.api.Tag;
@@ -50,7 +52,9 @@ import org.junit.jupiter.api.Test;
  * {@code byte[]}) and optionally a table {@code | Path | Expected |}: a JSON pointer into the
  * rendered payload and a JSON literal it must equal, {@code contains "text"} or {@code matches
  * "regex"}. The core supplies what the engine does: {@code execution}, {@code pdf}, {@code links},
- * {@code documents} and {@code frontendBaseUrl}.
+ * {@code documents} and {@code frontendBaseUrl}; {@code "$record"} is what {@code
+ * records.get(execution)} (and a document's {@code record}) answers, and {@code "$caseOwner"} what
+ * {@code caseOwner.of(execution)} answers, both as plain maps and lists.
  *
  * <p>Every example also renders with a hostile suffix (a quote, a backslash, a line break and
  * markup) appended to each string of text (not to a formatted number or a lower-case code such as
@@ -76,9 +80,36 @@ class TemplateExamplesTest {
           Duration.ofDays(14),
           Duration.ofDays(30),
           Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
+  private static final ExampleRecord RECORD = new ExampleRecord();
+
+  /** The example's case record, as the {@code records} bean answers it. */
+  public static final class ExampleRecord implements RecordSource {
+    private volatile Map<String, Object> row = Map.of();
+
+    @Override
+    public Map<String, Object> get(VariableScope execution) {
+      return row;
+    }
+  }
+
+  /** The example's owner, as the {@code caseOwner} bean answers it. */
+  public static final class ExampleOwner {
+    private final Map<String, Object> owner;
+
+    ExampleOwner(Map<String, Object> owner) {
+      this.owner = owner;
+    }
+
+    public Map<String, Object> of(DelegateExecution execution) {
+      return owner;
+    }
+  }
+
   private static final DocumentRenderer DOCUMENTS =
       new DocumentRenderer(
-          Map.<String, Object>of("frontendBaseUrl", "http://localhost:3000", "links", LINKS)::get,
+          Map.<String, Object>of(
+                  "frontendBaseUrl", "http://localhost:3000", "links", LINKS, "records", RECORD)
+              ::get,
           "documents",
           "branding");
 
@@ -216,10 +247,19 @@ class TemplateExamplesTest {
   /** The FreeMarker model as the engine's script engine builds it for a connector. */
   private static Map<String, Object> model(JsonNode variables) {
     Map<String, Object> m = new HashMap<>();
+    Map<String, Object> record = Map.of();
+    Map<String, Object> owner = Map.of();
     for (Iterator<Map.Entry<String, JsonNode>> it = variables.fields(); it.hasNext(); ) {
       Map.Entry<String, JsonNode> e = it.next();
-      m.put(e.getKey(), variable(e.getValue()));
+      if (e.getKey().equals("$record")) {
+        record = plain(e.getValue());
+      } else if (e.getKey().equals("$caseOwner")) {
+        owner = plain(e.getValue());
+      } else {
+        m.put(e.getKey(), variable(e.getValue()));
+      }
     }
+    RECORD.row = record;
     DelegateExecution execution = mock(DelegateExecution.class);
     when(execution.getProcessInstanceId()).thenReturn(PI);
     when(execution.getVariable(CapabilityLinks.ROUND_VARIABLE))
@@ -230,7 +270,14 @@ class TemplateExamplesTest {
     m.put("frontendBaseUrl", "http://localhost:3000");
     m.put("documents", DOCUMENTS);
     when(execution.getVariables()).thenReturn(Variables.fromMap(m));
+    m.put("records", RECORD);
+    m.put("caseOwner", new ExampleOwner(owner));
     return m;
+  }
+
+  @SuppressWarnings("unchecked")
+  private static Map<String, Object> plain(JsonNode node) {
+    return JSON.convertValue(node, Map.class);
   }
 
   private static Object variable(JsonNode v) {

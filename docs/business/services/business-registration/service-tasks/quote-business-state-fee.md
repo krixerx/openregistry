@@ -28,7 +28,9 @@ None: a `GET` carries no body.
 |---|---|---|
 | `stateFee` | number | `${S(response).prop('amount').numberValue()}` |
 | `stateFeeCurrency` | `String` | `${S(response).prop('currency').stringValue()}` |
+| `stateFeeVersion` | `String` | `${S(response).prop('version').stringValue()}` |
 
 ## Notes
 
-- The fee rule is the pack's `backend/payment/business-registration.yaml` (EUR 265 flat); the backend computes it for the checkout, the provider callback and this quote alike (docs/security.md rule 4).
+- The fee rule is the pack's `backend/payment/business-registration.yaml` (EUR 265 flat, version `2026-01`); the backend computes it for the checkout, the provider callback and this quote alike (docs/security.md rule 4).
+- `Task_RecordFee` stores the quoted amount, currency and version in the case record.

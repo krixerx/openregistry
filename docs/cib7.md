@@ -168,12 +168,35 @@ overrides them to docker-network aliases (`mailpit`, `pdf-renderer`,
 
 ### `PdfHelper.java`
 
-`@Component("pdf")` with two methods: `decode(String)` → `byte[]` and
-`encode(byte[])` → `String`. Bridges base64 ↔ raw bytes for the BPMN, where
-JUEL/FreeMarker have no built-in base64 and we deliberately want the PDF
-stored as a `byte[]` process variable. See
-[§ Large process variables](#large-process-variables-bytes-typed) for the
-rationale.
+`@Component("pdf")`: `decode(String)` → `byte[]` and `encode(byte[])` →
+`String` bridge base64 ↔ raw bytes for the BPMN, where JUEL/FreeMarker have no
+built-in base64. `transientBytes(String)` and `transientName(String)` give the
+same bytes, and a file name, as transient typed values: a connector output
+mapped through them is read by the store and mail tasks of the same
+transaction (no async boundary between them) and is never written to
+`ACT_RU_VARIABLE`, `ACT_HI_VARINST` or `ACT_HI_DETAIL` (`TransientPdfTest`).
+Business-registration uses them, because its PDFs carry the application.
+See [§ Large process variables](#large-process-variables-bytes-typed) for the
+persisted pattern.
+
+### `records/CaseRecords.java` and `identity/OwnerIdentity.java`
+
+`@Component("records")`: `records.get(execution)` answers the calling case's
+record from the domain registry (`get_<entity>`, the entity from the
+service's `variable-policy.json` `record`), as plain maps and lists. It takes
+the execution, never a key, so a template reads only its own case; the call
+goes through the http-connector, so `OutboundCredentialsInterceptor` adds the
+registry token. A missing record or a registry failure throws, which makes
+the task an incident rather than a document without its application.
+Documents see the same record as `record`, read on first use (`LazyRecord`).
+
+`@Component("caseOwner")`: `caseOwner.of(execution)` answers the case owner's
+`givenName`, `familyName` and `email` (keys left out when unknown), from
+`personSnapshot` in an assisted case and from the owner's Keycloak account
+otherwise. The generated start task of a record-backed service writes them
+into the record. The name is not `owner` because vehicle-registration uses
+`owner` as a multi-instance element variable, and a reserved bean would
+shadow it.
 
 ### `documents/DocumentRenderer.java`
 
@@ -321,7 +344,7 @@ open applicant tasks (`docs/security.md` §5).
 
 Configuration beans used in BPMN expressions and FreeMarker templates
 (`patchbayBaseUrl`, `backendBaseUrl`, `registryBaseUrl`, `frontendBaseUrl`, `pdf`, `links`,
-`documents`, listed once in `ReservedBeansPlugin.RESERVED_NAMES`) are the only
+`documents`, `records`, `caseOwner`, listed once in `ReservedBeansPlugin.RESERVED_NAMES`) are the only
 Spring beans expressions and templates can reach, and they resolve before
 process variables of the same name.
 
@@ -710,7 +733,13 @@ See [Authentication and authorization](#authentication-and-authorization).
 The variable name + type form part of the form contract.
 
 **Reference process — `vehicle-registration.bpmn`** (the OÜ flow in
-`business-registration.bpmn` has the same shape with founder semantics):
+`business-registration.bpmn` has the same shape with founder semantics, but
+its application lives in the case record `business-applications`:
+`Task_RecordApplicant` writes the owner into the record at start, the form is
+submitted through the backend's `/api/forms`, `Task_LoadApplicationFacts`
+(async) reads the routing facts back, `Task_RecordFee` and
+`Task_RecordOutcome` write the fee and the outcome, and its PDFs are
+transient):
 
 ```
 StartEvent_1 (camunda:initiator="initiator")

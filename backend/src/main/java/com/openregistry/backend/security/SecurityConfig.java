@@ -27,15 +27,15 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
  *       directly, with the shared {@code X-Internal-Token}. No JWT because the caller is the
  *       engine, not a logged-in user. The ingress never routes this prefix.
  *   <li><b>JWT</b> (@Order(2)) — {@code /api/documents/**}, {@code /api/cases/**}, {@code
- *       /api/review/**}, {@code /api/statistics/**}, {@code /api/backoffice/**} and {@code
- *       /api/admin/**}, called by the SPA, the mobile app and MCP with the user's Keycloak Bearer.
- *       Validation (signature via the internal JWKS URL, issuer string-compare against the public
- *       URL, {@code openregistry-rest-api} audience) is configured entirely through {@code
- *       spring.security.oauth2.resourceserver.jwt.*}. Statistics additionally need the {@code
- *       statistics-viewer} realm role, and the reviewers' case list the {@code civil-servant} or
- *       {@code openregistry-admin} one, the back-office the {@code civil-servant} one and the admin
- *       pages the {@code openregistry-admin} one, mapped from the token by {@link
- *       RealmRoleAuthorities}.
+ *       /api/forms/**}, {@code /api/review/**}, {@code /api/statistics/**}, {@code
+ *       /api/backoffice/**} and {@code /api/admin/**}, called by the SPA, the mobile app and MCP
+ *       with the user's Keycloak Bearer. Validation (signature via the internal JWKS URL, issuer
+ *       string-compare against the public URL, {@code openregistry-rest-api} audience) is
+ *       configured entirely through {@code spring.security.oauth2.resourceserver.jwt.*}. Statistics
+ *       additionally need the {@code statistics-viewer} realm role, and the reviewers' case list
+ *       the {@code civil-servant} or {@code openregistry-admin} one, the back-office the {@code
+ *       civil-servant} one and the admin pages the {@code openregistry-admin} one, mapped from the
+ *       token by {@link RealmRoleAuthorities}.
  *   <li><b>Deny</b> (@Order(3)) — everything else. A new controller outside the three prefixes is
  *       rejected until someone decides which class it belongs to, instead of being silently open.
  *       Error dispatches are let through so a 400/404 from a matched chain keeps its status.
@@ -89,6 +89,7 @@ public class SecurityConfig {
     return http.securityMatcher(
             "/api/documents/**",
             "/api/cases/**",
+            "/api/forms/**",
             "/api/review/**",
             "/api/statistics/**",
             "/api/backoffice/**",

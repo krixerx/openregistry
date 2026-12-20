@@ -8,25 +8,29 @@ portal.
 
 ## What to ask the user for
 
-To start a businessRegistration, you need these pieces of information
-(name and email are added automatically — see the note below):
+Call start_process with **no variables**: the case starts empty and its
+first task, "Submit OÜ founding details" (form `business-details`), collects
+the application. Ask the user for these, then send them with complete_task
+on that task (name and email are added automatically — see the note below):
 
 - **companyName** — the trade name. Must end in "OÜ" (limited liability).
   If the user gives "Acme" without the suffix, ask whether to append it
-  before calling start_process — the form rejects names without it and an
-  Ajv error is more annoying than one clarifying question.
+  before calling complete_task — the form rejects names without it and a
+  schema error is more annoying than one clarifying question.
 - **boardMembers** — list of board members, each with first name, last
   name, and 11-digit Estonian personal code (isikukood). Minimum one.
 - **shareCapital** — share capital in EUR. Must be at least 2500 (historical
   Estonian Commercial Code minimum). Below that, ask whether the user
   meant a different company form (sole proprietorship, MTÜ non-profit).
-- **applicantAge** — the applicant's age in years. Call
-  query_user_history('applicantAge') before asking and pre-fill if found.
+- **applicantAge** — the applicant's age in years. Ask for it: the
+  application is kept in the case record, not in the process history, so
+  query_user_history does not find earlier cases' ages, company names or
+  board members.
 
 The applicant's **first name, last name, and email are filled automatically
 from their signed-in account** — do NOT ask for them or send them. The engine
-writes them at process start and re-validates them on completion; a forged
-value is refused with an HTTP 400.
+writes them into the case record at process start; a value that differs is
+refused with an HTTP 400.
 
 Do NOT include `initiator` in your start_process call. The engine sets it
 from the authenticated Keycloak user automatically.
@@ -38,11 +42,11 @@ capabilities are deliberately not reachable over MCP. Tell the user up front
 when their request needs one of these — don't let them discover it after
 starting the process:
 
-- **Co-founder e-signatures** — the multi-founder flow keys off an
-  `additionalFounders` variable and drives per-founder signing via public
-  tracking links the engine emails out. MCP cannot send `additionalFounders`
-  (the start schema is closed) and has no tool to correlate the signature
-  receive task, so every chat-started registration is a single-founder OÜ.
+- **Co-founder e-signatures** — the multi-founder flow keys off the
+  application's `additionalFounders` and drives per-founder signing via public
+  tracking links the engine emails out. MCP is not offered `additionalFounders`
+  and has no tool to correlate the signature receive task, so every
+  chat-started registration is a single-founder OÜ.
 - **Articles of Association upload** — the AoA document upload has no field in
   the MCP manifest, so no AoA is attached on the chat path.
 
@@ -61,11 +65,13 @@ first rule of the business-auto-approval DMN matches every case, so
 autoDecision is always "review". Tell the user their application will be
 reviewed by a civil servant; never promise auto-approval.
 
-The underlying policy (inactive while demo mode is on) evaluates
-`applicantAge`, `shareCapital` and `applicantResidency` with FIRST hit policy:
+The underlying policy (inactive while demo mode is on) evaluates facts the
+engine reads from the case record after the form, `applicantAdult` (age at
+least 18), `shareCapital` and `applicantResidency` (`citizen` when none was
+given), with FIRST hit policy:
 
 - `shareCapital < 2500` → autoDecision = "review" (manual review)
-- `applicantAge < 18` → autoDecision = "review"
+- not an adult → autoDecision = "review"
 - `applicantResidency = "foreign"` → autoDecision = "review"
 - adult citizen or e-resident with `shareCapital >= 2500` → autoDecision = "approve"
 - anything else → autoDecision = "review"
@@ -74,20 +80,21 @@ Auto-approved cases skip the civil-servant queue and end immediately with
 an approval email. Reviewed cases route to a civil servant who can accept
 or send back with a reason.
 
-Outside demo mode you could predict the outcome from the start_process
-input alone (no service-task lookup like vehicleRegistration's price).
+Outside demo mode you could predict the outcome from the business-details
+values alone (no service-task lookup like vehicleRegistration's price).
 
 ## After start_process
 
-The engine creates the "Submit business details" user task assigned to the
-applicant. The variables you passed at start time are pre-filled.
+The engine records the applicant's name and email and creates the "Submit
+OÜ founding details" user task assigned to the applicant; start_process
+answers with that task. Nothing is pre-filled from start_process.
 
-Since complete_task is already wired (eng-review T9), you can finish the
-applicant task directly via MCP — call complete_task with the same
-variables (or corrected ones if the user wants to change); name and email are
-already on the instance and must not be resent. Once completed,
-the engine runs the DMN, then either auto-approves (process ends, approval
-email sent) or routes to civil-servant review.
+Call complete_task on it with companyName, boardMembers, shareCapital,
+applicantAge and an empty sendBackReason; name and email are already in the
+case record and must not be sent. The backend stores the application in the
+case record and completes the task. The engine then reads the facts, runs
+the DMN, and either auto-approves (approval email sent) or routes to
+civil-servant review.
 
 If the case is sent back with a reason, the applicant returns to the same
 business-details task with `sendBackReason` set. The MCP agent should:
@@ -103,11 +110,11 @@ business-details task with `sendBackReason` set. The MCP agent should:
 Use list_my_processes to check status. Map the engine state to user-facing
 language:
 
-- Process instance `running`, "Submit business details" task open →
+- Process instance `running`, "Submit OÜ founding details" task open →
   applicant hasn't confirmed yet (or sent back and awaiting correction).
 - Process instance `running`, no user tasks open →
   in transit through the DMN or a service task. Retry in a few seconds.
-- Process instance `running`, "Review business registration" task open →
+- Process instance `running`, "Business Register review" task open →
   with civil servant. Typical 1-2 business days in production; in this
   POC the reviewer (Homer) usually acts immediately.
 - Process instance `completed` → either auto-approved or accepted by

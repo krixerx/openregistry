@@ -110,8 +110,9 @@ cib7 engine ─┬─ X-API-Key ──▶ patchbay/ (Patchbay: mail-send, pdf-re
              │                  ├─▶ pdf-renderer/ ──▶ gotenberg (HTML → PDF)
              │                  └─▶ person-registry/ (PostgREST, /rpc/<function>, persons_api token)
              ├─ X-Internal-Token on /api/internal/ ──▶ backend (documents, payments, case index)
-             └─ Bearer registry_engine on /rpc/ ──▶ domain-registry/ (PostgREST, generated registries)
-backend ── X-API-Key, person-* only ──▶ patchbay ──▶ person-registry/
+             └─ Bearer registry_engine on /rpc/ ──▶ domain-registry/ (PostgREST, registries, case records)
+backend ─┬─ X-API-Key, person-* only ──▶ patchbay ──▶ person-registry/
+         └─ Bearer registry_backend on /rpc/ ──▶ domain-registry/ (case records: draft, submit)
 
 cib7 · backend · mcp · pdf-renderer ──GELF 12201──▶ graylog (+ opensearch, mongodb)
 patchbay ──stdout──▶ docker compose logs patchbay
@@ -132,9 +133,13 @@ Module responsibilities are strict and worth preserving:
   (co-signing at `/api/public/consent/<purpose>` from
   `src/main/resources/consent/<purpose>.yaml`, payments), the anonymous service list
   (`/api/public/services`; `/engine-rest` takes no anonymous call) and
-  document metadata plus RustFS S3 presigned URLs. It holds no domain data: the
-  registries are the domain registry's, and it has no network to it. It reaches the engine only
-  through `/engine-rest` as the `openregistry-business` service account, and calls
+  document metadata plus RustFS S3 presigned URLs, and the generic form gateway
+  `/api/forms/**`, which knows no service: from the generated descriptor
+  `src/main/resources/forms/<service>.yaml` it writes a form's record fields to the
+  case record in the domain registry (role `registry_backend`, network `registry-backend`)
+  and completes the task with the caller's own Bearer. It stores no domain data. It reaches
+  the engine only through `/engine-rest`, as the `openregistry-business` service account or,
+  in the form gateway, with the caller's Bearer, and calls
   Patchbay only for the `person-*` integrations (`PersonDirectory`, over
   `persons-integration`; the exception is in `docs/security.md` §9).
 - **The engine reaches external systems only through Patchbay integrations,
@@ -216,7 +221,10 @@ Generated from the spec:
 - `cib7/src/main/resources/processes/<service>/*.bpmn` and `*.dmn`
 - `cib7/src/main/resources/templates/<task>.json.ftl`
 - `cib7/src/main/resources/processes/<service>/variable-policy.json` and
-  `schemas/<form-id>.json` (which variables a client may write, and their values)
+  `schemas/<form-id>.json` (which variables a client may write, and their values), with
+  `schemas/<form-id>.engine.json` for a form whose application goes to a case record
+- `backend/src/main/resources/forms/<service>.yaml`, the form descriptor of a service with a
+  case record
 - `domain-registry/db/migration/V1.<n>__<entity>.sql` (table, seed, `api` functions and
   grants) from `data/<entity>.md`
 - `backend/src/main/resources/consent/<purpose>.yaml` from `consent.md`

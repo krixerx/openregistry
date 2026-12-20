@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
 @Tag("pack")
 class DomainRegistrySpecsTest {
 
-  private static final Pattern GENERATED = Pattern.compile("V1\\.(\\d+)__([a-z][a-z0-9-]*)\\.sql");
+  private static final Pattern GENERATED = Pattern.compile("V1\\.(\\d+)__([a-z][a-z0-9_-]*)\\.sql");
   private static final Pattern CREATED =
       Pattern.compile("(?m)^CREATE FUNCTION api\\.([a-z][a-z0-9_]*)\\(");
   private static final Pattern GRANT =
@@ -73,7 +73,7 @@ class DomainRegistrySpecsTest {
       for (Path file : list.sorted().toList()) {
         Matcher m = GENERATED.matcher(file.getFileName().toString());
         if (m.matches()) {
-          Path previous = out.put(m.group(2), file);
+          Path previous = out.put(m.group(2).replace('_', '-'), file);
           assertEquals(null, previous, "two generated files for " + m.group(2));
         }
       }
@@ -110,9 +110,12 @@ class DomainRegistrySpecsTest {
         String fn = op.getKey();
         assertTrue(revoked.contains(fn), spec.entity() + ": " + fn + " not revoked from PUBLIC");
         Set<String> roles =
-            "public".equals(op.getValue())
-                ? Set.of("registry_anon", "registry_engine")
-                : Set.of("registry_engine");
+            switch (op.getValue()) {
+              case "public" -> Set.of("registry_anon", "registry_engine");
+              case "backend" -> Set.of("registry_backend");
+              case "both" -> Set.of("registry_backend", "registry_engine");
+              default -> Set.of("registry_engine");
+            };
         assertEquals(roles, granted.getOrDefault(fn, Set.of()), spec.entity() + ": " + fn);
       }
       assertEquals(expected.keySet(), granted.keySet(), spec.entity() + ": granted functions");
@@ -147,9 +150,22 @@ class DomainRegistrySpecsTest {
     }
   }
 
-  /** Function name to access class, from the spec's Operations table. */
+  /**
+   * Function name to access class, from the spec's Operations table; a case record has the six
+   * fixed functions instead (docs/service-files.md).
+   */
   private static Map<String, String> operations(Spec spec) {
     Map<String, String> out = new LinkedHashMap<>();
+    if (isCaseRecord(spec)) {
+      String name = spec.sqlName();
+      out.put("get_" + name, "both");
+      out.put("save_draft_" + name, "backend");
+      out.put("submit_" + name, "backend");
+      out.put("delete_draft_" + name, "backend");
+      out.put("facts_" + name, "internal");
+      out.put("update_" + name, "internal");
+      return out;
+    }
     SpecTables.Table table =
         SpecTables.under(spec.markdown(), "Operations")
             .orElseThrow(() -> new AssertionError(spec.entity() + " has no Operations table"));
@@ -165,6 +181,12 @@ class DomainRegistrySpecsTest {
       out.put(verb + "_" + spec.sqlName(), access);
     }
     return out;
+  }
+
+  private static boolean isCaseRecord(Spec spec) {
+    return Pattern.compile("(?m)^\\*\\*Kind:\\*\\*\\s*case record\\b")
+        .matcher(spec.markdown())
+        .find();
   }
 
   private static Map<String, Set<String>> grants(String sql) {

@@ -1,14 +1,9 @@
 <#import "/_brand.ftlh" as b>
-<#assign fullName = (applicantFirstName!"") + " " + (applicantLastName!"")>
+<#assign fullName = (record.applicantFirstName!"") + " " + (record.applicantLastName!"")>
 <#assign reference = execution.processInstanceId>
 <#assign regCode = "1" + reference?replace("-", "")?substring(0, 7)>
 <#assign fee = stateFee>
-<#assign rawCapital = (shareCapital!0)>
-<#if rawCapital?is_number>
-  <#assign capitalNumber = rawCapital>
-<#else>
-  <#assign capitalNumber = rawCapital?replace(",", "")?replace(" ", "")?replace(" ", "")?replace("$", "")?replace("€", "")?number>
-</#if>
+<#assign capitalNumber = record.shareCapital!0>
 <@b.page title="Factura de la tarifa estatal" accent="#0b6e4f" issuedThrough="Emitido mediante">
   <div class="header rule">
     <div>
@@ -25,12 +20,12 @@
   <h2>Persona fundadora</h2>
   <table>
     <tr><th>Nombre completo</th><td>${fullName}</td></tr>
-    <tr><th>Correo electrónico</th><td><#if applicantEmail?has_content>${applicantEmail}<#else>&mdash;</#if></td></tr>
+    <tr><th>Correo electrónico</th><td><#if record.applicantEmail?has_content>${record.applicantEmail}<#else>&mdash;</#if></td></tr>
   </table>
 
   <h2>Empresa</h2>
   <table>
-    <tr><th>Nombre de la empresa</th><td>${(companyName!"")}</td></tr>
+    <tr><th>Nombre de la empresa</th><td>${(record.companyName!"")}</td></tr>
     <tr><th>Código de registro</th><td>${regCode}</td></tr>
     <tr><th>Capital social</th><td>&euro;${capitalNumber?string("0.00")}</td></tr>
   </table>

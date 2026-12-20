@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "x-process": "testCases",
+  "x-form": "case-review",
+  "type": "object",
+  "properties": {
+    "decision": {"enum": ["approve", "sendback"]},
+    "sendBackReason": {"type": "string", "maxLength": 1000}
+  },
+  "required": ["decision"]
+}

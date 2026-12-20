@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { getProcessDefinitionXml, type CamundaTask } from '../api/camundaClient';
 import { getCaseHistory, type CaseHistory, type CaseStep } from '../api/caseHistoryApi';
 import { parseActivityNames, parseProcessName } from '../api/bpmn';
+import { getCaseFormValues } from '../api/formsApi';
 import { getLastForm } from '../api/caseFormApi';
 import DeployedForm from '../form-renderer/DeployedForm';
 import DocumentsCard from '../components/DocumentsCard';
@@ -103,7 +104,10 @@ export default function ProcessHistoryView({
               ? t('outcome.currentlyWith', { step: translateBackendName(t, pi.openStep.name) })
               : t('common:status.inProgress');
       const serviceName = translateBackendName(t, parseProcessName(xml.bpmn20Xml) ?? pi.serviceKey);
-      setState({ pi, lastTask, data: pi.data, outcome, serviceName });
+      const data = lastTask.formRef
+        ? await getCaseFormValues(processInstanceId, lastTask.formRef)
+        : {};
+      setState({ pi, lastTask, data, outcome, serviceName });
     } catch (e) {
       setFailure({ action: 'loadProcess', cause: e });
     } finally {

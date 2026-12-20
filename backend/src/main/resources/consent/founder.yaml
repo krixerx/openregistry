@@ -1,8 +1,9 @@
 # Generated from docs/business/services/business-registration/consent.md.
 # Do not hand-edit. Read by the backend's ConsentCatalog.
-platform: 3
+platform: 4
 purpose: founder
 process: businessRegistration
+record: business-applications
 applicant: { firstName: applicantFirstName, lastName: applicantLastName }
 variables:
   parties: additionalFounders

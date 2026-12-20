@@ -10,6 +10,8 @@ import com.openregistry.backend.documents.Document;
 import com.openregistry.backend.documents.DocumentDownloads;
 import com.openregistry.backend.documents.DocumentRepository;
 import com.openregistry.backend.engine.EngineClient;
+import com.openregistry.backend.forms.RegistryClient;
+import com.openregistry.backend.forms.RegistryException;
 import com.openregistry.backend.links.CapabilityLinkVerifier;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -18,6 +20,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -25,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The co-signing pages' API for every purpose the service pack declares (co-owner confirmation,
@@ -47,6 +51,7 @@ public class ConsentController {
   private final CapabilityLinkVerifier verifier;
   private final DocumentRepository documents;
   private final DocumentDownloads downloads;
+  private final RegistryClient registry;
   private final Map<String, ConsentFlow> flows = new ConcurrentHashMap<>();
 
   public ConsentController(
@@ -54,8 +59,10 @@ public class ConsentController {
       EngineClient engine,
       CapabilityLinkVerifier verifier,
       DocumentRepository documents,
-      DocumentDownloads downloads) {
+      DocumentDownloads downloads,
+      RegistryClient registry) {
     this.catalog = catalog;
+    this.registry = registry;
     this.engine = engine;
     this.verifier = verifier;
     this.documents = documents;
@@ -125,7 +132,7 @@ public class ConsentController {
 
   private ConsentFlow flow(Descriptor d) {
     return flows.computeIfAbsent(
-        d.purpose(), p -> new ConsentFlow(d.config(), d.messages(), engine, verifier));
+        d.purpose(), p -> new ConsentFlow(d.config(), d.messages(), engine, verifier, registry));
   }
 
   private ResponseEntity<?> respond(Descriptor d, Outcome outcome) {
@@ -135,7 +142,12 @@ public class ConsentController {
     Snapshot s = outcome.snapshot();
     String pi = s.processInstanceId();
     Map<String, Object> details = new LinkedHashMap<>();
-    d.details().forEach((name, detail) -> details.put(name, detail(pi, detail)));
+    if (d.config().record() != null) {
+      ObjectNode row = registry.get(d.config().record(), pi).orElse(null);
+      d.details().forEach((name, detail) -> details.put(name, recordDetail(row, detail)));
+    } else {
+      d.details().forEach((name, detail) -> details.put(name, detail(pi, detail)));
+    }
     Map<String, String> files = new LinkedHashMap<>();
     d.documents()
         .forEach(
@@ -159,6 +171,18 @@ public class ConsentController {
       case STRING -> engine.getStringVariable(pi, detail.variable());
       case NUMBER -> number(engine.getRawVariable(pi, detail.variable()));
       case NAMES -> names(pi, detail.variable());
+    };
+  }
+
+  private static Object recordDetail(ObjectNode row, Detail detail) {
+    JsonNode value = row == null ? null : row.get(detail.variable());
+    if (value == null || value.isNull()) {
+      return detail.type() == ConsentCatalog.DetailType.NAMES ? List.of() : null;
+    }
+    return switch (detail.type()) {
+      case STRING -> value.asString("");
+      case NUMBER -> value.isNumber() ? value.asDouble() : null;
+      case NAMES -> names(value);
     };
   }
 
@@ -187,6 +211,10 @@ public class ConsentController {
     } catch (IllegalStateException e) {
       return List.of();
     }
+    return names(rows);
+  }
+
+  private static List<Map<String, String>> names(JsonNode rows) {
     List<Map<String, String>> out = new ArrayList<>();
     if (rows != null && rows.isArray()) {
       for (JsonNode row : rows) {
@@ -214,6 +242,13 @@ public class ConsentController {
   private static ResponseEntity<?> refusal(Outcome outcome) {
     return ResponseEntity.status(outcome.refusal().httpStatus())
         .body(new ErrorResponse(outcome.refusal().code(), outcome.refusal().message()));
+  }
+
+  /** The case record could not be read; nothing about the link is told. */
+  @ExceptionHandler(RegistryException.class)
+  public ResponseEntity<?> registryUnavailable(RegistryException e) {
+    return ResponseEntity.status(503)
+        .body(new ErrorResponse("unavailable", "The case cannot be read right now; try again."));
   }
 
   /** Same answer as an unknown link, so the path reveals nothing about which purposes exist. */

@@ -32,6 +32,7 @@ public final class CaseFixtures {
     private final String pi;
     private final List<CaseEvent> events = new ArrayList<>();
     private Instant now;
+    private boolean engineTaskIds;
 
     private Case(String pi, Instant at) {
       this.pi = pi;
@@ -41,6 +42,12 @@ public final class CaseFixtures {
     /** Events after this one happen at {@code at}. */
     public Case at(Instant at) {
       this.now = at;
+      return this;
+    }
+
+    /** Step ids from here on are used as given, as the engine's task ids, not made unique. */
+    public Case engineTaskIds() {
+      this.engineTaskIds = true;
       return this;
     }
 
@@ -84,7 +91,7 @@ public final class CaseFixtures {
     }
 
     public String stepId(String stepId) {
-      return pi + "/" + stepId;
+      return engineTaskIds ? stepId : pi + "/" + stepId;
     }
 
     public String apply() {

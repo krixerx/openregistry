@@ -37,19 +37,19 @@ payload-template: founder-tracking-email.json.ftl
   and can click "Submit to register" once the round of signatures
   completes.
 
-  Scope: process variables applicantFirstName, applicantLastName,
-  applicantEmail, additionalFounders, companyName; reserved beans
-  frontendBaseUrl and links. The token is minted by
+  The applicant's name and email come from the case record (records.get);
+  reserved beans frontendBaseUrl and links are in scope. The token is minted by
   links.consent(execution, "founder", "applicant") and never stored (docs/security.md
   rule 3).
 
   The body is the pack document documents/email/business-founder-tracking.ftl;
   the subject is documents/email/business-founder-tracking-subject.ftl.
 -->
-<#assign fullName = (applicantFirstName!"") + " " + (applicantLastName!"")>
+<#assign record = records.get(execution)>
+<#assign fullName = (record.applicantFirstName!"") + " " + (record.applicantLastName!"")>
 {
   "from": { "email": "process@openregistry.local", "name": "Äriregister" },
-  "to": [ { "email": "${(applicantEmail!"")?json_string}", "name": "${fullName?json_string}" } ],
+  "to": [ { "email": "${(record.applicantEmail!"")?json_string}", "name": "${fullName?json_string}" } ],
   "subject": "${documents.text("business-founder-tracking-subject", execution)?json_string}",
   "text": "${documents.text("business-founder-tracking", execution)?json_string}"
 }
@@ -59,25 +59,38 @@ payload-template: founder-tracking-email.json.ftl
 
 Rendered with these case variables by the core's pack checks
 (`TemplateExamplesTest`), also with a hostile suffix on every string.
+`"$record"` is the case record `records.get(execution)` answers.
 
 ```json
 {
-  "applicantEmail": "ants@example.com",
-  "applicantFirstName": "Frida",
-  "applicantLastName": "Asutaja",
-  "companyName": "Näidis OÜ",
+  "$record": {
+    "companyName": "Näidis OÜ",
+    "shareCapital": 2500,
+    "applicantAge": 34,
+    "applicantResidency": "e-resident",
+    "boardMembers": [
+      {
+        "firstName": "Mari",
+        "lastName": "Maasikas",
+        "personalCode": "48001010000"
+      }
+    ],
+    "additionalFounders": [
+      {
+        "name": "Karl Kaasasutaja",
+        "email": "karl@example.com",
+        "partyId": "p1"
+      }
+    ],
+    "applicantFirstName": "Frida",
+    "applicantLastName": "Asutaja",
+    "applicantEmail": "ants@example.com"
+  },
   "additionalFounders": [
     {
-      "name": "Karl Kaasasutaja",
-      "email": "karl@example.com",
       "partyId": "p1"
     }
-  ],
-  "founder": {
-    "name": "Karl Kaasasutaja",
-    "email": "karl@example.com",
-    "partyId": "p1"
-  }
+  ]
 }
 ```
 

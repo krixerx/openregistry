@@ -12,9 +12,14 @@
     Estonian OÜ Registration process.
 
       start (initiator = starting applicant founder)
+        -> (Record the applicant)        service task      (owner's name and email into
+                                                              the case record; synchronous)
         -> [Submit OÜ founding details]  user task         (applicant — PartA)
-                                            form also captures additionalFounders
-                                            and uploads the Articles of Association
+                                            the backend writes the application into
+                                            the case record; the completion carries
+                                            only pendingAoaDocument and sendBackReason
+        -> (Load application facts)      service task      (async; the routing facts
+                                                              from the case record)
         -> <New Articles of Association?> exclusive gateway
              yes -> [Attach Articles of Association] service task
                        (moves pending object into process scope; creates
@@ -22,7 +27,7 @@
                         founder-articles-of-association)
              no  -> skip to next gateway (resubmit kept existing file)
         -> <Co-founder signatures needed?> exclusive gateway
-             additionalFounders empty -> [Auto-approval policy]  (skip whole signing block)
+             no co-founder party ids  -> [Auto-approval policy]  (skip whole signing block)
              else                     -> (Send applicant tracking email)
         -> (Send applicant tracking email) service task    (Mailpit; applicant's own
                                                               /consent/founder/{token} link)
@@ -46,90 +51,64 @@
              decision == approve -> <Has applicant email?>
              else                -> (Send sent-back email) -> Submit (loop)
         -> <Has applicant email?>        exclusive gateway   (merges both approved paths)
-             applicantEmail valid -> (Generate state fee invoice)
+             applicantHasEmail    -> (Quote state fee) -> (Record the fee)
+                                      -> (Generate state fee invoice)
                                       -> (Store fee invoice)
-                                      -> (Send approval email) -> (merge)
+                                      -> (Send approval email)
+                                      -> [Wait for state fee payment] -> (merge)
              else (default)       -> (merge)
         -> (merge)                       (Gateway_BeforeBcard — joins email + no-email paths)
         -> (Generate B-card extract)     service task        (pdf-renderer)
         -> (Store B-card extract)        service task        (server-upload)
+        -> (Record the outcome)          service task        (async; outcome=approved
+                                                              into the case record)
         -> end (OÜ entered in Business Register)
 
-    Process variables:
+    The application (company, board, share capital, the applicant's age,
+    residency, co-founders, name and email) is the case record
+    business-applications in the domain registry, keyed by the process
+    instance id; no variable holds it. Templates read it with
+    records.get(execution), documents as `record`.
+
+    Process variables (system-owned unless noted):
       initiator           - login of the user that started the instance.
-      companyName         - written by submit-business-details. Must end in "OÜ".
-      boardMembers        - written by submit-business-details. Spin Json list of
-                            {firstName, lastName, personalCode}.
-      shareCapital        - written by submit-business-details. Double; >= 2500.
-      applicantFirstName  - written by submit-business-details.
-      applicantLastName   - same.
-      applicantAge        - same. Drives the auto-approval DMN.
-      applicantEmail      - written by submit-business-details. Required when
-                            additionalFounders is non-empty (we need to email
-                            the applicant their tracking link).
-      additionalFounders  - written by submit-business-details as {name, email}
-                            entries, then rewritten by ConsentPartiesListener
-                            (task complete) to [{partyId, name, email}] with
-                            server-assigned party ids p1, p2, ... Anything else
-                            the client sent is dropped. Always set (an empty list
-                            when the client sent none). Drives the multi-instance
-                            subprocess.
-      consentRound        - written by ConsentPartiesListener on every submission
-                            (epoch millis). Signed into every signing link; the
-                            backend rejects links from an earlier round.
-      founderSignatures   - initialised by ConsentPartiesListener with the
-                            applicant ("applicant") approved, then updated by
-                            the backend ConsentController (purpose founder) on every approve/reject;
-                            Spin Json map of partyId -> {status, reason?, signedAt}.
+      caseRecordId        - the case record's key as the registry answered it;
+                            read by every record task so a failed call is an
+                            incident.
+      shareCapital, applicantAdult, applicantResidency, applicantHasEmail,
+      additionalFounders  - facts written by Task_LoadApplicationFacts from the
+                            case record. additionalFounders is [{partyId}] only
+                            and drives the multi-instance subprocess.
+      consentRound, founderSignatures, rejectedByFounder, sentToRegister
+                          - reset by ConsentPartiesListener (partiesFromRecord:
+                            the parties list itself comes from the record) and
+                            updated by the backend ConsentController (purpose
+                            founder) and the SubmitToRegister correlation.
                             Signing links are never stored: the `links` bean
                             (CapabilityLinks) signs them into the emails, see
                             docs/security.md rule 3.
-      rejectedByFounder   - reset to false by ConsentPartiesListener, set by
-                            the backend ConsentController (purpose founder) on reject; Boolean.
-                            Drives the multi-instance completionCondition and the
-                            post-subprocess gateway.
-      sentToRegister      - reset to false by ConsentPartiesListener, set by the
-                            SubmitToRegister message correlation;
-                            Boolean. Used by the public status endpoint.
       autoDecision        - written by the DMN ("approve" / "review").
       decision            - written by the review user task ("approve" / "sendback").
-      sendBackReason      - written by the review user task on sendback. Also
-                            written by the backend ConsentController (purpose founder) on reject so the
-                            existing Task_SendBackEmail can notify the applicant
-                            without a separate task.
-      pendingAoaDocument        - written by the founder form when a new
-                                  Articles of Association was just uploaded into
-                                  the pending/ prefix of RustFS. Spin Json:
-                                  {pendingKey, filename, contentType}. Consumed
-                                  by Task_AttachAoaDocument which moves the
-                                  object into process/ and creates a Camunda
-                                  Attachment. Absent on resubmit-without-
-                                  replacing-the-file — see Gateway_HasPendingAoa.
-      aoaDocumentAttachmentId   - written by Task_AttachAoaDocument. The id of
-                                  the Camunda Attachment row that holds the
-                                  Articles of Association; surfaced in the SPA
-                                  so it can render a download button next to
-                                  the existing attachment instead of asking
-                                  for a fresh upload on every resubmit.
-      feeInvoicePdfBytes        - written by Task_GenerateFeeInvoicePdf
-                                  (Gotenberg via pdf-renderer); raw PDF bytes.
-                                  Stored as a bytes-typed variable so the engine
-                                  spills it to ACT_GE_BYTEARRAY instead of the
-                                  4000-char ACT_HI_VARINST.TEXT_ column.
-      feeInvoicePdfFilename     - written by Task_GenerateFeeInvoicePdf;
-                                  suggested filename used as the Mailpit
-                                  attachment name.
-      feeInvoicePdfAttachmentId - written by Task_StoreFeeInvoicePdf; the id
-                                  of the Camunda Attachment row holding the
-                                  state fee invoice in RustFS.
-      bcardPdfBytes             - written by Task_GenerateBcardPdf via
-                                  pdf-renderer, same bytes-typed pattern as
-                                  feeInvoicePdfBytes.
-      bcardPdfFilename          - written by Task_GenerateBcardPdf.
+      sendBackReason      - written by the review user task on sendback and by
+                            the backend ConsentController on reject; cleared by
+                            the founder form.
+      pendingAoaDocument  - written by the founder form (client): Spin Json
+                            {pendingKey, filename, contentType} of a fresh
+                            upload, or null when the earlier one is kept.
+      aoaDocumentAttachmentId   - written by Task_AttachAoaDocument.
+      stateFee, stateFeeCurrency, stateFeeVersion - written by Task_QuoteFee.
+      feeInvoicePdfBytes, feeInvoicePdfFilename   - transient outputs of
+                            Task_GenerateFeeInvoicePdf, read by the store task
+                            and the approval email in the same transaction and
+                            never written to the database.
+      feeInvoicePdfAttachmentId - written by Task_StoreFeeInvoicePdf.
+      bcardPdfBytes, bcardPdfFilename - transient outputs of
+                            Task_GenerateBcardPdf, read by Task_StoreBcardPdf in
+                            the same transaction.
       bcardPdfAttachmentId      - written by Task_StoreBcardPdf.
 
-    Spec lives at docs/business/services/business-registration/. Hand-edited
-    in PR #3 of the redomain plan to add the co-founder signing block.
+    Generated from docs/business/services/business-registration/ by the
+    service-builder skill.
   -->
 
   <!--
@@ -148,14 +127,46 @@
       <bpmn:outgoing>Flow_Start</bpmn:outgoing>
     </bpmn:startEvent>
 
+    <!--
+      Writes the owner's name and email into the case record from the caseOwner bean
+      (Keycloak, or personSnapshot in an assisted case). Synchronous: a registry
+      outage fails the start, so no case exists without its applicant.
+    -->
+    <bpmn:serviceTask id="Task_RecordApplicant" name="Record the applicant">
+      <bpmn:extensionElements>
+        <camunda:connector>
+          <camunda:connectorId>http-connector</camunda:connectorId>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="url">${registryBaseUrl}/rpc/update_business_applications</camunda:inputParameter>
+            <camunda:inputParameter name="method">POST</camunda:inputParameter>
+            <camunda:inputParameter name="headers">
+              <camunda:map>
+                <camunda:entry key="Content-Type">application/json</camunda:entry>
+                <camunda:entry key="Accept">application/json</camunda:entry>
+              </camunda:map>
+            </camunda:inputParameter>
+            <camunda:inputParameter name="payload">
+              <camunda:script scriptFormat="freemarker" resource="templates/record-applicant.json.ftl" />
+            </camunda:inputParameter>
+            <camunda:outputParameter name="caseRecordId">${S(response).prop('caseId').stringValue()}</camunda:outputParameter>
+          </camunda:inputOutput>
+        </camunda:connector>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_Start</bpmn:incoming>
+      <bpmn:outgoing>Flow_RecordApplicant_Submit</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_RecordApplicant_Submit"
+                       sourceRef="Task_RecordApplicant" targetRef="Task_SubmitBusinessDetails" />
+
     <bpmn:userTask id="Task_SubmitBusinessDetails" name="Submit OÜ founding details"
                    camunda:formRef="business-details" camunda:formRefBinding="deployment"
                    camunda:assignee="${initiator}">
       <!--
-        Server-side consent state (docs/security.md rule 3): keeps only name
-        and email of each co-founder, assigns party ids, resets the
-        signatures map and the reject/sent flags, and starts a new
-        consentRound so earlier signing links stop verifying.
+        Server-side consent state (docs/security.md rule 3): the parties and
+        their ids live in the case record (partiesFromRecord), so the listener
+        only resets the signatures map and the reject/sent flags and starts a
+        new consentRound so earlier signing links stop verifying.
       -->
       <bpmn:extensionElements>
         <camunda:taskListener class="com.openregistry.engine.consent.ConsentPartiesListener" event="complete">
@@ -163,15 +174,55 @@
           <camunda:field name="confirmationsVariable" stringValue="founderSignatures" />
           <camunda:field name="rejectedVariable" stringValue="rejectedByFounder" />
           <camunda:field name="sentVariable" stringValue="sentToRegister" />
+          <camunda:field name="partiesFromRecord" stringValue="true" />
         </camunda:taskListener>
       </bpmn:extensionElements>
-      <bpmn:incoming>Flow_Start</bpmn:incoming>
+      <bpmn:incoming>Flow_RecordApplicant_Submit</bpmn:incoming>
       <bpmn:incoming>Flow_SentBackEmail</bpmn:incoming>
-      <bpmn:outgoing>Flow_Submit_HasPendingAoa</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Submit_LoadFacts</bpmn:outgoing>
     </bpmn:userTask>
 
-    <bpmn:sequenceFlow id="Flow_Submit_HasPendingAoa"
-                       sourceRef="Task_SubmitBusinessDetails" targetRef="Gateway_HasPendingAoa" />
+    <bpmn:sequenceFlow id="Flow_Submit_LoadFacts"
+                       sourceRef="Task_SubmitBusinessDetails" targetRef="Task_LoadApplicationFacts" />
+
+    <!--
+      Reads the routing facts of the submitted application from the case record.
+      The completion carries no application data, so the facts and the record
+      cannot disagree. Asynchronous: a registry outage is a retry, then an
+      incident, with the application already stored.
+    -->
+    <bpmn:serviceTask id="Task_LoadApplicationFacts" name="Load application facts"
+                      camunda:asyncBefore="true">
+      <bpmn:extensionElements>
+        <camunda:connector>
+          <camunda:connectorId>http-connector</camunda:connectorId>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="url">${registryBaseUrl}/rpc/facts_business_applications</camunda:inputParameter>
+            <camunda:inputParameter name="method">POST</camunda:inputParameter>
+            <camunda:inputParameter name="headers">
+              <camunda:map>
+                <camunda:entry key="Content-Type">application/json</camunda:entry>
+                <camunda:entry key="Accept">application/json</camunda:entry>
+              </camunda:map>
+            </camunda:inputParameter>
+            <camunda:inputParameter name="payload">
+              <camunda:script scriptFormat="freemarker" resource="templates/load-application-facts.json.ftl" />
+            </camunda:inputParameter>
+            <camunda:outputParameter name="caseRecordId">${S(response).prop('caseId').stringValue()}</camunda:outputParameter>
+            <camunda:outputParameter name="shareCapital">${S(response).prop('shareCapital').numberValue()}</camunda:outputParameter>
+            <camunda:outputParameter name="applicantAdult">${S(response).prop('applicantAdult').boolValue()}</camunda:outputParameter>
+            <camunda:outputParameter name="applicantResidency">${S(response).prop('applicantResidency').stringValue()}</camunda:outputParameter>
+            <camunda:outputParameter name="applicantHasEmail">${S(response).prop('applicantHasEmail').boolValue()}</camunda:outputParameter>
+            <camunda:outputParameter name="additionalFounders">${S(response).prop('additionalFounders')}</camunda:outputParameter>
+          </camunda:inputOutput>
+        </camunda:connector>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_Submit_LoadFacts</bpmn:incoming>
+      <bpmn:outgoing>Flow_LoadFacts_HasPendingAoa</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_LoadFacts_HasPendingAoa"
+                       sourceRef="Task_LoadApplicationFacts" targetRef="Gateway_HasPendingAoa" />
 
     <!--
       The founder form may submit a pendingAoaDocument variable (Spin Json
@@ -189,7 +240,7 @@
     -->
     <bpmn:exclusiveGateway id="Gateway_HasPendingAoa" name="New Articles of Association?"
                            default="Flow_HasPendingAoa_Skip">
-      <bpmn:incoming>Flow_Submit_HasPendingAoa</bpmn:incoming>
+      <bpmn:incoming>Flow_LoadFacts_HasPendingAoa</bpmn:incoming>
       <bpmn:outgoing>Flow_HasPendingAoa_Attach</bpmn:outgoing>
       <bpmn:outgoing>Flow_HasPendingAoa_Skip</bpmn:outgoing>
     </bpmn:exclusiveGateway>
@@ -260,18 +311,13 @@
     </bpmn:exclusiveGateway>
 
     <!--
-      "sole founder" branch. The condition must defend against a missing
-      additionalFounders variable: the SPA business-details form always
-      writes it, but the MCP start/complete path only sends the six
-      manifest fields and never sets it. A bare ${additionalFounders ...}
-      reference throws JUEL PropertyNotFoundException for an unset variable
-      (surfacing as ENGINE-REST HTTP500 on complete_task), so guard with
-      execution.hasVariable() — same defensive pattern as Gateway_HasPendingAoa
-      and Gateway_SendApprovalEmail above.
+      "sole founder" branch. additionalFounders is the fact of
+      Task_LoadApplicationFacts, always a list of party ids (empty when the
+      record lists no co-founder), so it needs no guard.
     -->
     <bpmn:sequenceFlow id="Flow_NeedsSignatures_AutoDecide" name="sole founder"
                        sourceRef="Gateway_NeedsSignatures" targetRef="Task_AutoDecide">
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${!execution.hasVariable("additionalFounders") || execution.getVariable("additionalFounders") == null || execution.getVariable("additionalFounders").elements().isEmpty()}</bpmn:conditionExpression>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${additionalFounders.elements().isEmpty()}</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
 
     <bpmn:sequenceFlow id="Flow_NeedsSignatures_TrackingEmail" name="has co-founders"
@@ -314,7 +360,7 @@
 
     <!--
       Parallel multi-instance subprocess. One instance per element of
-      additionalFounders (a Spin Json list). Each instance gets its own
+      additionalFounders (the fact: a Spin Json list of {partyId}). Each instance gets its own
       element variable `founder` (a SpinJsonNode) plus a local `partyId`
       set from founder.partyId via inputOutput — the receiveTask correlation
       keys off that local variable so the public signing endpoint reaches
@@ -444,22 +490,6 @@
                            camunda:decisionRefBinding="deployment"
                            camunda:mapDecisionResult="singleEntry"
                            camunda:resultVariable="autoDecision">
-      <!--
-        Default applicantResidency to "citizen" when the variable is absent.
-        The SPA business-details form always writes it (its normaliseResidency
-        helper defaults to "citizen"), but the MCP path only sends the six
-        manifest fields and never sets residency. Without this default the
-        DMN's residency column would never match the citizen/e-resident
-        approve rule, so every MCP-driven registration would fall through to
-        Rule_DefaultReview — contradicting the documented age+capital
-        auto-approval. Local input mapping: it feeds the decision evaluation
-        without mutating the process variable.
-      -->
-      <bpmn:extensionElements>
-        <camunda:inputOutput>
-          <camunda:inputParameter name="applicantResidency">${execution.hasVariable("applicantResidency") and execution.getVariable("applicantResidency") != null ? execution.getVariable("applicantResidency") : "citizen"}</camunda:inputParameter>
-        </camunda:inputOutput>
-      </bpmn:extensionElements>
       <bpmn:incoming>Flow_NeedsSignatures_AutoDecide</bpmn:incoming>
       <bpmn:incoming>Flow_WaitSubmitToRegister_AutoDecide</bpmn:incoming>
       <bpmn:outgoing>Flow_AutoDecided</bpmn:outgoing>
@@ -489,12 +519,10 @@
 
     <!--
       Joins both approval paths (auto and manual) and decides whether to
-      generate + email the state fee invoice. applicantEmail is optional
-      in the founder form, so the default branch falls through to the
-      B-card generation without sending an email; the conditional branch
-      fires only when applicantEmail looks like a real address. Defensive
-      `execution.hasVariable()` guard for cases started without the form
-      (e.g. ad-hoc /engine-rest start calls).
+      generate + email the state fee invoice. The applicant's email is in
+      the case record; the fact applicantHasEmail says whether it is an
+      address. Without one the default branch falls through to the B-card
+      generation without sending an email.
     -->
     <bpmn:exclusiveGateway id="Gateway_SendApprovalEmail"
                            name="Has applicant email?"
@@ -508,7 +536,7 @@
     <bpmn:sequenceFlow id="Flow_HasEmail_GenerateFeeInvoice" name="valid email"
                        sourceRef="Gateway_SendApprovalEmail"
                        targetRef="Task_QuoteFee">
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${execution.hasVariable("applicantEmail") and execution.getVariable("applicantEmail") != null and execution.getVariable("applicantEmail").contains("@")}</bpmn:conditionExpression>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${applicantHasEmail}</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
 
     <bpmn:sequenceFlow id="Flow_NoEmail_BeforeBcard"
@@ -535,21 +563,54 @@
             </camunda:inputParameter>
             <camunda:outputParameter name="stateFee">${S(response).prop('amount').numberValue()}</camunda:outputParameter>
             <camunda:outputParameter name="stateFeeCurrency">${S(response).prop('currency').stringValue()}</camunda:outputParameter>
+            <camunda:outputParameter name="stateFeeVersion">${S(response).prop('version').stringValue()}</camunda:outputParameter>
           </camunda:inputOutput>
         </camunda:connector>
       </bpmn:extensionElements>
       <bpmn:incoming>Flow_HasEmail_GenerateFeeInvoice</bpmn:incoming>
-      <bpmn:outgoing>Flow_QuoteFee_Invoice</bpmn:outgoing>
+      <bpmn:outgoing>Flow_QuoteFee_RecordFee</bpmn:outgoing>
     </bpmn:serviceTask>
 
-    <bpmn:sequenceFlow id="Flow_QuoteFee_Invoice"
-                       sourceRef="Task_QuoteFee" targetRef="Task_GenerateFeeInvoicePdf" />
+    <bpmn:sequenceFlow id="Flow_QuoteFee_RecordFee"
+                       sourceRef="Task_QuoteFee" targetRef="Task_RecordFee" />
 
     <!--
-      Generates the state fee invoice PDF via the pdf-renderer sidecar.
-      Same shape as vehicle-registration's Task_GeneratePdf — JSON in, base64 PDF
-      out, decoded to byte[] so it lands in ACT_GE_BYTEARRAY instead of
-      overflowing the 4000-char ACT_HI_VARINST.TEXT_ column.
+      Stores the quoted fee, its currency and the fee rule's version in the case
+      record, so a later change to the fee does not rewrite this case.
+    -->
+    <bpmn:serviceTask id="Task_RecordFee" name="Record the fee"
+                      camunda:asyncBefore="true">
+      <bpmn:extensionElements>
+        <camunda:connector>
+          <camunda:connectorId>http-connector</camunda:connectorId>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="url">${registryBaseUrl}/rpc/update_business_applications</camunda:inputParameter>
+            <camunda:inputParameter name="method">POST</camunda:inputParameter>
+            <camunda:inputParameter name="headers">
+              <camunda:map>
+                <camunda:entry key="Content-Type">application/json</camunda:entry>
+                <camunda:entry key="Accept">application/json</camunda:entry>
+              </camunda:map>
+            </camunda:inputParameter>
+            <camunda:inputParameter name="payload">
+              <camunda:script scriptFormat="freemarker" resource="templates/record-fee.json.ftl" />
+            </camunda:inputParameter>
+            <camunda:outputParameter name="caseRecordId">${S(response).prop('caseId').stringValue()}</camunda:outputParameter>
+          </camunda:inputOutput>
+        </camunda:connector>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_QuoteFee_RecordFee</bpmn:incoming>
+      <bpmn:outgoing>Flow_RecordFee_Invoice</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_RecordFee_Invoice"
+                       sourceRef="Task_RecordFee" targetRef="Task_GenerateFeeInvoicePdf" />
+
+    <!--
+      Generates the state fee invoice PDF via the pdf-renderer sidecar. The
+      bytes and the file name are transient: Task_StoreFeeInvoicePdf and
+      Task_SendApprovalEmail read them in this same transaction (neither is
+      asynchronous), and they are never written to the database.
     -->
     <bpmn:serviceTask id="Task_GenerateFeeInvoicePdf" name="Generate state fee invoice"
                       camunda:asyncBefore="true">
@@ -567,12 +628,12 @@
             <camunda:inputParameter name="payload">
               <camunda:script scriptFormat="freemarker" resource="templates/business-fee-invoice-pdf.json.ftl" />
             </camunda:inputParameter>
-            <camunda:outputParameter name="feeInvoicePdfBytes">${pdf.decode(S(response).prop('base64').stringValue())}</camunda:outputParameter>
-            <camunda:outputParameter name="feeInvoicePdfFilename">${S(response).prop('filename').stringValue()}</camunda:outputParameter>
+            <camunda:outputParameter name="feeInvoicePdfBytes">${pdf.transientBytes(S(response).prop('base64').stringValue())}</camunda:outputParameter>
+            <camunda:outputParameter name="feeInvoicePdfFilename">${pdf.transientName(S(response).prop('filename').stringValue())}</camunda:outputParameter>
           </camunda:inputOutput>
         </camunda:connector>
       </bpmn:extensionElements>
-      <bpmn:incoming>Flow_QuoteFee_Invoice</bpmn:incoming>
+      <bpmn:incoming>Flow_RecordFee_Invoice</bpmn:incoming>
       <bpmn:outgoing>Flow_GenerateFeeInvoice_Store</bpmn:outgoing>
     </bpmn:serviceTask>
 
@@ -580,8 +641,7 @@
                        sourceRef="Task_GenerateFeeInvoicePdf"
                        targetRef="Task_StoreFeeInvoicePdf" />
 
-    <bpmn:serviceTask id="Task_StoreFeeInvoicePdf" name="Store fee invoice"
-                      camunda:asyncBefore="true">
+    <bpmn:serviceTask id="Task_StoreFeeInvoicePdf" name="Store fee invoice">
       <bpmn:extensionElements>
         <camunda:connector>
           <camunda:connectorId>http-connector</camunda:connectorId>
@@ -607,8 +667,7 @@
     <bpmn:sequenceFlow id="Flow_StoreFeeInvoice_SendEmail"
                        sourceRef="Task_StoreFeeInvoicePdf" targetRef="Task_SendApprovalEmail" />
 
-    <bpmn:serviceTask id="Task_SendApprovalEmail" name="Send approval email"
-                      camunda:asyncBefore="true">
+    <bpmn:serviceTask id="Task_SendApprovalEmail" name="Send approval email">
       <bpmn:extensionElements>
         <camunda:connector>
           <camunda:connectorId>http-connector</camunda:connectorId>
@@ -672,7 +731,8 @@
       by Task_GenerateFeeInvoicePdf. Runs for every approved case — both
       auto-approved and Business Register approved — because the B-card
       is the canonical record-of-registration the applicant + reviewer
-      can download from the Documents card.
+      can download from the Documents card. The bytes and the file name
+      are transient, read by Task_StoreBcardPdf in this same transaction.
     -->
     <bpmn:serviceTask id="Task_GenerateBcardPdf" name="Generate B-card extract"
                       camunda:asyncBefore="true">
@@ -690,8 +750,8 @@
             <camunda:inputParameter name="payload">
               <camunda:script scriptFormat="freemarker" resource="templates/bcard-pdf.json.ftl" />
             </camunda:inputParameter>
-            <camunda:outputParameter name="bcardPdfBytes">${pdf.decode(S(response).prop('base64').stringValue())}</camunda:outputParameter>
-            <camunda:outputParameter name="bcardPdfFilename">${S(response).prop('filename').stringValue()}</camunda:outputParameter>
+            <camunda:outputParameter name="bcardPdfBytes">${pdf.transientBytes(S(response).prop('base64').stringValue())}</camunda:outputParameter>
+            <camunda:outputParameter name="bcardPdfFilename">${pdf.transientName(S(response).prop('filename').stringValue())}</camunda:outputParameter>
           </camunda:inputOutput>
         </camunda:connector>
       </bpmn:extensionElements>
@@ -702,8 +762,7 @@
     <bpmn:sequenceFlow id="Flow_GenerateBcard_Store"
                        sourceRef="Task_GenerateBcardPdf" targetRef="Task_StoreBcardPdf" />
 
-    <bpmn:serviceTask id="Task_StoreBcardPdf" name="Store B-card extract"
-                      camunda:asyncBefore="true">
+    <bpmn:serviceTask id="Task_StoreBcardPdf" name="Store B-card extract">
       <bpmn:extensionElements>
         <camunda:connector>
           <camunda:connectorId>http-connector</camunda:connectorId>
@@ -723,11 +782,44 @@
         </camunda:connector>
       </bpmn:extensionElements>
       <bpmn:incoming>Flow_GenerateBcard_Store</bpmn:incoming>
-      <bpmn:outgoing>Flow_StoreBcard_End</bpmn:outgoing>
+      <bpmn:outgoing>Flow_StoreBcard_RecordOutcome</bpmn:outgoing>
     </bpmn:serviceTask>
 
-    <bpmn:sequenceFlow id="Flow_StoreBcard_End"
-                       sourceRef="Task_StoreBcardPdf" targetRef="EndEvent_Approved" />
+    <bpmn:sequenceFlow id="Flow_StoreBcard_RecordOutcome"
+                       sourceRef="Task_StoreBcardPdf" targetRef="Task_RecordOutcome" />
+
+    <!--
+      Marks the application approved in the case record, so the outcome outlives
+      the engine's history. Asynchronous, so a registry outage does not store
+      the B-card a second time.
+    -->
+    <bpmn:serviceTask id="Task_RecordOutcome" name="Record the outcome"
+                      camunda:asyncBefore="true">
+      <bpmn:extensionElements>
+        <camunda:connector>
+          <camunda:connectorId>http-connector</camunda:connectorId>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="url">${registryBaseUrl}/rpc/update_business_applications</camunda:inputParameter>
+            <camunda:inputParameter name="method">POST</camunda:inputParameter>
+            <camunda:inputParameter name="headers">
+              <camunda:map>
+                <camunda:entry key="Content-Type">application/json</camunda:entry>
+                <camunda:entry key="Accept">application/json</camunda:entry>
+              </camunda:map>
+            </camunda:inputParameter>
+            <camunda:inputParameter name="payload">
+              <camunda:script scriptFormat="freemarker" resource="templates/record-outcome.json.ftl" />
+            </camunda:inputParameter>
+            <camunda:outputParameter name="caseRecordId">${S(response).prop('caseId').stringValue()}</camunda:outputParameter>
+          </camunda:inputOutput>
+        </camunda:connector>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_StoreBcard_RecordOutcome</bpmn:incoming>
+      <bpmn:outgoing>Flow_RecordOutcome_End</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_RecordOutcome_End"
+                       sourceRef="Task_RecordOutcome" targetRef="EndEvent_Approved" />
 
     <!--
       Shared send-back email — fires from BOTH the civil-servant Decision
@@ -760,11 +852,11 @@
     </bpmn:serviceTask>
 
     <bpmn:endEvent id="EndEvent_Approved" name="OÜ entered in Business Register">
-      <bpmn:incoming>Flow_StoreBcard_End</bpmn:incoming>
+      <bpmn:incoming>Flow_RecordOutcome_End</bpmn:incoming>
     </bpmn:endEvent>
 
     <bpmn:sequenceFlow id="Flow_Start"
-                       sourceRef="StartEvent_1" targetRef="Task_SubmitBusinessDetails" />
+                       sourceRef="StartEvent_1" targetRef="Task_RecordApplicant" />
     <bpmn:sequenceFlow id="Flow_AutoDecided"
                        sourceRef="Task_AutoDecide" targetRef="Gateway_AutoApproval" />
     <bpmn:sequenceFlow id="Flow_AutoApproved" name="auto-approved"
@@ -882,13 +974,31 @@
       <bpmndi:BPMNShape id="Task_AttachAoaDocument_di" bpmnElement="Task_AttachAoaDocument">
         <dc:Bounds x="515" y="780" width="160" height="80" />
       </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RecordApplicant_di" bpmnElement="Task_RecordApplicant">
+        <dc:Bounds x="138" y="300" width="80" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_LoadApplicationFacts_di" bpmnElement="Task_LoadApplicationFacts">
+        <dc:Bounds x="240" y="780" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RecordFee_di" bpmnElement="Task_RecordFee">
+        <dc:Bounds x="525" y="1040" width="140" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RecordOutcome_di" bpmnElement="Task_RecordOutcome">
+        <dc:Bounds x="1295" y="920" width="140" height="80" />
+      </bpmndi:BPMNShape>
 
       <!-- Edges: main row -->
       <bpmndi:BPMNEdge id="Flow_Start_di" bpmnElement="Flow_Start">
-        <di:waypoint x="196" y="200" /><di:waypoint x="240" y="200" />
+        <di:waypoint x="178" y="218" /><di:waypoint x="178" y="300" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_Submit_HasPendingAoa_di" bpmnElement="Flow_Submit_HasPendingAoa">
-        <di:waypoint x="305" y="240" /><di:waypoint x="305" y="820" /><di:waypoint x="415" y="820" />
+      <bpmndi:BPMNEdge id="Flow_RecordApplicant_Submit_di" bpmnElement="Flow_RecordApplicant_Submit">
+        <di:waypoint x="218" y="340" /><di:waypoint x="230" y="340" /><di:waypoint x="230" y="200" /><di:waypoint x="240" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Submit_LoadFacts_di" bpmnElement="Flow_Submit_LoadFacts">
+        <di:waypoint x="305" y="240" /><di:waypoint x="305" y="780" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_LoadFacts_HasPendingAoa_di" bpmnElement="Flow_LoadFacts_HasPendingAoa">
+        <di:waypoint x="370" y="820" /><di:waypoint x="415" y="820" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_HasPendingAoa_Attach_di" bpmnElement="Flow_HasPendingAoa_Attach">
         <di:waypoint x="465" y="820" /><di:waypoint x="515" y="820" />
@@ -1004,9 +1114,19 @@
         <di:waypoint x="270" y="1080" />
         <di:waypoint x="345" y="1080" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_QuoteFee_Invoice_di" bpmnElement="Flow_QuoteFee_Invoice">
-        <di:waypoint x="420" y="1040" />
+      <bpmndi:BPMNEdge id="Flow_QuoteFee_RecordFee_di" bpmnElement="Flow_QuoteFee_RecordFee">
+        <di:waypoint x="495" y="1080" />
+        <di:waypoint x="525" y="1080" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_RecordFee_Invoice_di" bpmnElement="Flow_RecordFee_Invoice">
+        <di:waypoint x="595" y="1040" />
+        <di:waypoint x="595" y="1020" />
+        <di:waypoint x="420" y="1020" />
         <di:waypoint x="420" y="1000" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_StoreBcard_RecordOutcome_di" bpmnElement="Flow_StoreBcard_RecordOutcome">
+        <di:waypoint x="1255" y="960" />
+        <di:waypoint x="1295" y="960" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>

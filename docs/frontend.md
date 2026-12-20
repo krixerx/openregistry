@@ -200,10 +200,11 @@ shows none.
   anonymous call); services are ordered by
   `categoryOf(s.key)` in `CATEGORIES` order (see `services/categories.ts`).
 - `startService()`: anonymous → triggers `login()`; authenticated →
-  `startProcess(key)`, then `listTasksByInstance(instanceId)` to find the
-  first user task, then navigates to `/tasks/{taskId}`. If the engine has
-  raced past the first user task (e.g. a service task in flight), navigates
-  to `/my-processes` instead.
+  `startCase(key)` (`POST /api/forms/processes/{key}/start`, body `{}`), then
+  `firstTaskId(instanceId)` (`api/firstTask.ts`) polls `listTasksByInstance`
+  for up to about five seconds, because a first task can come from an
+  asynchronous engine job, then navigates to `/tasks/{taskId}`. If no task
+  appears, navigates to `/my-processes` instead.
 - Anonymous users can browse the catalog; sign-in is only required to start.
 
 ### `MyProcessesPage` (`src/pages/MyProcessesPage.tsx`) — PartA
@@ -384,7 +385,7 @@ wrapper around it.
   time, radio, checkbox) is one `label – answer` row like the summary rows
   (`form-renderer/schema/readonly.tsx`): a radio shows only the chosen option, a
   checkbox Yes or No. Lists, files and rows keep their own read-only views.
-- `onComplete` calls `completeTask(...)` and fires the `onCompleted` callback;
+- `onComplete` sets the assignee, calls `submitTask(...)` (`POST /api/forms/tasks/{id}`; the form's values are read with `getTaskFormValues`, `GET /api/forms/tasks/{id}`) and fires the `onCompleted` callback;
   the route page navigates back to the role's list, the worklist clears
   selection and refetches.
 - `topSlot` prop lets the host inject a Back/Close button into the card head.
@@ -585,7 +586,8 @@ same form from the engine:
   caller with a grant on the task.
 - **Finished or parked case:** `ProcessHistoryView` loads
   `/api/cases/{id}/last-form`, the form of the case's last completed step from
-  the case's own process version (applicants cannot read deployments).
+  the case's own process version (applicants cannot read deployments), and its
+  values from `getCaseFormValues` (`GET /api/forms/cases/{id}?form=<formId>`).
 
 `form-renderer/schema/camundaForm.ts` reads the `.form` into the form model v1 and
 checks it with `parseDefinition` (`form-renderer/schema/definition.ts`); a form that is
@@ -660,10 +662,14 @@ Exported types: `ProcessDefinition`, `CamundaTask`, `CamundaVariable`,
 `CamundaVariables`, `CamundaVariableType`, `Incident`.
 
 Exported functions: `listProcessDefinitions`, `getProcessDefinitionXml`,
-`startProcess`, `listTasks`, `listTasksByInstance`, `getTask`,
-`getTaskVariables`, `completeTask`, `listIncidents`,
+`listTasks`, `listTasksByInstance`, `getTask`, `listIncidents`,
 `countActiveProcessInstances`, `setJobRetries`, `setTaskAssignee`,
 `serviceNameFor`.
+
+`api/formsApi.ts` is the client of the backend's generic form API (`/api/forms/**`, the user's
+own Bearer): `getTaskFormValues`, `saveTaskDraft`, `submitTask` (an `already_submitted` answer
+is a success), `startCase` and `getCaseFormValues`. Its errors are `FormsError`s keyed by the
+backend's `code`.
 
 The SPA never reads the engine's history. Cases come from the backend through
 `caseHistoryApi.ts` (below), and a test (`src/noEngineHistory.test.ts`) fails
@@ -741,8 +747,8 @@ There is no unauthenticated view of the app.
 `SessionExpiryWarning` (`src/auth/`) shows a bar five minutes before the sign-in session can no longer be renewed
 (`refreshTokenParsed.exp`), with a countdown and **Continue session** (`updateToken(-1)`); after the end it offers
 **Sign in again**. Texts: `components:session.*`, in `en`, `es` and `ar`. An open task form
-(`SchemaForm`) saves what it holds as the task's local variables 1.5 seconds after each change (`DRAFT_DELAY_MS`)
-(`POST /task/{id}/localVariables`, `saveTaskDraft`; unchecked, `draftVariables` in `values.ts`) and opens prefilled
+(`SchemaForm`) saves what it holds as the task's draft 1.5 seconds after each change (`DRAFT_DELAY_MS`)
+(`PUT /api/forms/tasks/{id}/draft`, `saveTaskDraft`; unchecked, `draftVariables` in `values.ts`) and opens prefilled
 from them, so a session that ends while the user is away has lost nothing. A failed save shows
 `common:schemaForm.draftFailed`. Saving is activity: it renews the token like any other call.
 
@@ -770,13 +776,10 @@ All under `/engine-rest` (standard CIB seven / Camunda 7 REST API):
 |---|---|
 | `GET  /process-definition?latestVersion=true` | `listProcessDefinitions` → TasksPage (via `listWorklist`), MyProcessesPage, MyFilesPage, IncidentsPage |
 | `GET  /process-definition/key/{key}/xml` | `getProcessDefinitionXml` → IncidentsPage, ProcessHistoryView |
-| `POST /process-definition/key/{key}/start` | `startProcess` → ServicesPage |
 | `GET  /process-instance/count?…&active=true` | `countActiveProcessInstances` → TasksPage |
 | `GET  /task?sortBy=…` | `listTasks` → `listWorklist` (TasksPage), MyProcessesPage |
-| `GET  /task?processInstanceId={id}` | `listTasksByInstance` → ServicesPage |
+| `GET  /task?processInstanceId={id}` | `listTasksByInstance` → `firstTaskId` (ServicesPage, StartCasePage) |
 | `GET  /task/{id}` | `getTask` → TaskDetailPage |
-| `GET  /task/{id}/form-variables` | `getTaskVariables` → TaskDetailPage |
-| `POST /task/{id}/complete` | `completeTask` → TaskDetailPage |
 | `GET  /incident?…` | `listIncidents` → IncidentsPage, TasksPage (via `listWorklist`) |
 | `POST /task/{id}/assignee` | `setTaskAssignee` → TaskDetailView |
 | `PUT  /job/{id}/retries` | `setJobRetries` → IncidentsPage, TasksPage |

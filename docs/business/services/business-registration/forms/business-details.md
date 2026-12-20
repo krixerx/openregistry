@@ -4,6 +4,7 @@
 **BPMN task:** `Task_SubmitBusinessDetails`
 **Audience:** `initiator`
 **Mode:** `entry` (collects new data; supports send-back resubmit too)
+**Record:** writes the case record [`business-applications`](../data/business-applications.md)
 
 ## Intro
 
@@ -142,6 +143,16 @@ fills the form from the task's variables (the change) instead.
 
 ## Notes
 
+- The form is record-backed. Its record fields (`companyName`,
+  `shareCapital`, `boardMembers`, `applicantAge`, `applicantResidency`,
+  `additionalFounders`) are written into the case record when it is
+  submitted, and read back from it (or from the newer draft) when it opens.
+  Only `pendingAoaDocument` and `sendBackReason` reach the engine.
+- The identity fields (`applicantFirstName`, `applicantLastName`,
+  `applicantEmail`) are read-only and come from the record, where
+  `Task_RecordApplicant` put the account's (or the assisted person's) name
+  and email. The form sends them back unchanged; a value that differs from
+  the record is refused, and none is ever written.
 - Required `no (form: yes)`: the form insists, but the MCP agent flow does
   not collect the field yet (task S43), so the engine checks its value only
   when present. Make it `yes` once the MCP schema sends it.
@@ -155,13 +166,13 @@ fills the form from the task's variables (the change) instead.
   value schema cannot express them.
 - `boardMembers` always shows at least one row; removing the last one
   leaves an empty row. Rows that are entirely empty are dropped on submit.
-  It is serialised as JSON (Camunda `Json` type) so it survives history
-  persistence and stays queryable via `query_user_history`.
+  It is sent as a JSON list and stored as such in the case record.
 - Personal code is the 11-digit Estonian ID code (`isikukood`). The form
   checks the format only; checksum validation is out of scope for the POC.
 - Co-founders (`additionalFounders`) are written as plain `{name, email}`
   rows. The form never creates link tokens, party ids or the
   `founderSignatures` map, and does not reset `rejectedByFounder` /
-  `sentToRegister`: the engine's `ConsentPartiesListener` rebuilds all of
-  that on every submit and ignores anything else the client sends
-  (docs/security.md rule 3).
+  `sentToRegister`: the registry assigns the party ids on every submit,
+  replacing any the client sent, and the engine's `ConsentPartiesListener`
+  resets the confirmations, the round and the flags (docs/security.md
+  rule 3).

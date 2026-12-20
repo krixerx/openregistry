@@ -39,6 +39,11 @@ import org.springframework.stereotype.Component;
  * in this jar and are referenced by id; remote references are never fetched. A file without the two
  * names, a duplicate, or a schema that does not compile stops the engine from starting, so a broken
  * schema cannot ship. A form without a schema keeps the name check only.
+ *
+ * <p>A form whose application goes to a case record has two: the full value schema (what the
+ * backend's form gateway, MCP and the service examples check) and one marked {@code "x-scope":
+ * "engine"} with only the fields the engine receives. The engine checks against the latter, so a
+ * completion that carries the engine fields alone meets its {@code required}.
  */
 @Component
 public class FormSchemaRegistry {
@@ -57,19 +62,32 @@ public class FormSchemaRegistry {
 
   private record Key(String process, String form) {}
 
+  private record Loaded(Map<Key, Schema> checked, Map<Key, Schema> full) {}
+
   private final Map<Key, Schema> schemas;
+  private final Map<Key, Schema> full;
 
   @Autowired
   public FormSchemaRegistry(
       @Value("${app.form-schemas.locations:classpath*:processes/*/schemas/*.json}")
           String[] locations)
       throws IOException {
-    this.schemas = load(locations);
+    Loaded loaded = loadBoth(locations);
+    this.schemas = loaded.checked();
+    this.full = loaded.full();
   }
 
   /** The schema for a form id (a task's form ref key), if the pack has one. */
   public Optional<Schema> forForm(String processDefinitionKey, String formId) {
     return Optional.ofNullable(schemas.get(new Key(processDefinitionKey, formId)));
+  }
+
+  /**
+   * The whole form's schema, also where the engine checks a narrower one: what the backend's form
+   * gateway, MCP and the spec's submission examples check.
+   */
+  public Optional<Schema> fullForm(String processDefinitionKey, String formId) {
+    return Optional.ofNullable(full.get(new Key(processDefinitionKey, formId)));
   }
 
   /** The schema for a process's start variables, if the pack has one. */
@@ -86,6 +104,10 @@ public class FormSchemaRegistry {
   }
 
   static Map<Key, Schema> load(String... locations) throws IOException {
+    return loadBoth(locations).checked();
+  }
+
+  private static Loaded loadBoth(String... locations) throws IOException {
     String core;
     try (InputStream in = new ClassPathResource(CORE_RESOURCE).getInputStream()) {
       core = new String(in.readAllBytes(), StandardCharsets.UTF_8);
@@ -99,6 +121,7 @@ public class FormSchemaRegistry {
 
     PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
     Map<Key, Schema> loaded = new LinkedHashMap<>();
+    Map<Key, Schema> engineScoped = new LinkedHashMap<>();
     for (String location : locations) {
       for (Resource resource : resolver.getResources(location.trim())) {
         JsonNode node;
@@ -115,7 +138,12 @@ public class FormSchemaRegistry {
               "Form schema " + resource + " must name its process and form in x-process/x-form");
         }
         Key key = new Key(process, form);
-        if (loaded.containsKey(key)) {
+        String scope = node.path("x-scope").asText("");
+        if (!scope.isEmpty() && !"engine".equals(scope)) {
+          throw new IllegalStateException("Form schema " + resource + " has an unknown x-scope");
+        }
+        Map<Key, Schema> target = scope.isEmpty() ? loaded : engineScoped;
+        if (target.containsKey(key)) {
           throw new IllegalStateException(
               "Two form schemas for " + process + "/" + form + " (second: " + resource + ")");
         }
@@ -124,21 +152,29 @@ public class FormSchemaRegistry {
         ObjectNode rules = node.deepCopy();
         rules.remove("x-process");
         rules.remove("x-form");
+        rules.remove("x-scope");
         Schema schema;
         try {
           schema =
               registry.getSchema(
                   SchemaLocation.of(
-                      "https://companylab.ai/schemas/pack/" + process + "/" + form + ".json"),
+                      "https://companylab.ai/schemas/pack/"
+                          + process
+                          + "/"
+                          + form
+                          + (scope.isEmpty() ? "" : "." + scope)
+                          + ".json"),
                   rules);
           schema.initializeValidators();
         } catch (RuntimeException e) {
           throw new IllegalStateException("Form schema " + resource + " does not compile", e);
         }
-        loaded.put(key, schema);
+        target.put(key, schema);
       }
     }
+    Map<Key, Schema> full = Map.copyOf(loaded);
+    loaded.putAll(engineScoped);
     LOG.info("Loaded {} form value schema(s)", loaded.size());
-    return Map.copyOf(loaded);
+    return new Loaded(Map.copyOf(loaded), full);
   }
 }

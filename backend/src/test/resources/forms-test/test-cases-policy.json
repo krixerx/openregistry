@@ -1,0 +1,9 @@
+{
+  "processDefinitionKey": "testCases",
+  "record": "test-cases",
+  "start": [],
+  "forms": {
+    "case-form": ["pendingDoc", "sendBackReason"],
+    "case-review": ["decision", "sendBackReason"]
+  }
+}

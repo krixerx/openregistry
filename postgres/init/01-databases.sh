@@ -6,9 +6,10 @@
 # Keycloak itself creates the tables in it. The person registry has two more
 # roles: PostgREST logs in as persons_authenticator, which can do nothing but
 # switch to persons_api, the role its tokens name and the only one allowed to
-# call the registry's API. The domain registry has three: its PostgREST logs in
+# call the registry's API. The domain registry has four: its PostgREST logs in
 # as registry_authenticator, which can only switch to registry_anon (a request
-# without a token: the public lists) or registry_engine (the engine's token).
+# without a token: the public lists), registry_engine (the engine's token) or
+# registry_backend (the backend's token: case records' drafts and submits).
 #
 # Runs twice over, and is safe to: once when the postgres container
 # initialises an empty data volume (docker-entrypoint-initdb.d, over the
@@ -73,9 +74,11 @@ SELECT 'CREATE ROLE registry_anon NOLOGIN'
   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'registry_anon') \gexec
 SELECT 'CREATE ROLE registry_engine NOLOGIN'
   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'registry_engine') \gexec
+SELECT 'CREATE ROLE registry_backend NOLOGIN'
+  WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'registry_backend') \gexec
 SELECT format('CREATE ROLE registry_authenticator LOGIN NOINHERIT PASSWORD %L', :'registry_authenticator_pw')
   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'registry_authenticator') \gexec
-GRANT registry_anon, registry_engine TO registry_authenticator;
+GRANT registry_anon, registry_engine, registry_backend TO registry_authenticator;
 SELECT 'CREATE DATABASE openregistry_registry OWNER registry'
   WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'openregistry_registry') \gexec
 REVOKE ALL ON DATABASE openregistry_registry FROM PUBLIC;

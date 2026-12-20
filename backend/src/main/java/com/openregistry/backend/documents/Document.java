@@ -45,6 +45,12 @@ public class Document {
   /** Keycloak username of the uploader; null for engine-generated documents. */
   private String uploaderUserId;
 
+  /**
+   * The category again for an engine-generated document, else null: unique per case, so a store
+   * step the engine retries files one document.
+   */
+  private String systemCategory;
+
   @Column(nullable = false)
   private Instant createdAt;
 
@@ -66,6 +72,7 @@ public class Document {
     this.contentType = contentType;
     this.s3Key = s3Key;
     this.uploaderUserId = uploaderUserId;
+    this.systemCategory = uploaderUserId == null ? category : null;
     this.createdAt = Instant.now();
   }
 

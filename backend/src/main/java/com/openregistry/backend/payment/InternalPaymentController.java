@@ -30,7 +30,8 @@ public class InternalPaymentController {
   }
 
   /** What the fee is for, who receives it, how much, in which currency. */
-  public record Quote(String service, String recipient, BigDecimal amount, String currency) {}
+  public record Quote(
+      String service, String recipient, BigDecimal amount, String currency, String version) {}
 
   @GetMapping("/quote/{processInstanceId}")
   public ResponseEntity<?> quote(@PathVariable String processInstanceId) {
@@ -44,7 +45,12 @@ public class InternalPaymentController {
   }
 
   private static Quote quoteOf(Charge charge) {
-    return new Quote(charge.serviceName(), charge.recipient(), charge.amount(), charge.currency());
+    return new Quote(
+        charge.serviceName(),
+        charge.recipient(),
+        charge.amount(),
+        charge.currency(),
+        charge.version());
   }
 
   private static ResponseEntity<?> notFound(String message) {

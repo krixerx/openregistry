@@ -1,5 +1,7 @@
 package com.openregistry.engine;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -10,6 +12,7 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.openregistry.engine.documents.DocumentRenderer;
 import com.openregistry.engine.links.CapabilityLinks;
+import com.openregistry.engine.records.RecordSource;
 import freemarker.template.Configuration;
 import freemarker.template.Template;
 import java.io.IOException;
@@ -66,9 +69,39 @@ class FreemarkerTemplateRenderTest {
           Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
 
   /** The engine's `documents` bean, reading documents/ and branding/ from the classpath. */
+  /** The case record the business documents read, as the {@code records} bean answers it. */
+  static final RecordSource RECORDS =
+      execution ->
+          Map.of(
+              "companyName", "Näidis OÜ",
+              "shareCapital", 2500,
+              "applicantFirstName", "Frida",
+              "applicantLastName", "Asutaja",
+              "applicantEmail", "frida@example.com",
+              "boardMembers",
+                  List.of(
+                      Map.of(
+                          "firstName",
+                          "Mari",
+                          "lastName",
+                          "Maasikas",
+                          "personalCode",
+                          "48001010000")),
+              "additionalFounders",
+                  List.of(
+                      Map.of(
+                          "partyId",
+                          "p1",
+                          "name",
+                          "Karl Kaasasutaja",
+                          "email",
+                          "karl@example.com")));
+
   static final DocumentRenderer DOCUMENTS =
       new DocumentRenderer(
-          Map.<String, Object>of("frontendBaseUrl", "http://localhost:3000", "links", LINKS)::get,
+          Map.<String, Object>of(
+                  "frontendBaseUrl", "http://localhost:3000", "links", LINKS, "records", RECORDS)
+              ::get,
           "documents",
           "branding");
 
@@ -115,6 +148,7 @@ class FreemarkerTemplateRenderTest {
 
   static Map<String, Object> cleanModel() {
     Map<String, Object> m = baseModel();
+    m.put("records", RECORDS);
     m.put("firstName", "Ants");
     m.put("lastName", "Avaldaja");
     m.put("applicantFirstName", "Frida");
@@ -238,6 +272,41 @@ class FreemarkerTemplateRenderTest {
     StringWriter out = new StringWriter();
     template.process(model, out);
     return out.toString();
+  }
+
+  @Test
+  void aFounderSigningMailForAPartyTheRecordDoesNotHoldStopsWithItsCause() {
+    Map<String, Object> m = cleanModel();
+    m.put("founder", spinJson(Map.of("partyId", "p9")));
+
+    assertThatThrownBy(() -> render("founder-signing-email.json.ftl", m))
+        .isInstanceOf(freemarker.core.StopException.class)
+        .hasMessageContaining("No co-founder with partyId p9")
+        .message()
+        .doesNotContain("Karl", "karl@");
+  }
+
+  @Test
+  void aFounderSigningMailForAPartyWithoutAnEmailStops() {
+    Map<String, Object> m = cleanModel();
+    m.put(
+        "records",
+        (RecordSource)
+            execution ->
+                Map.of("additionalFounders", List.of(Map.of("partyId", "p1", "name", "Karl"))));
+    m.put("founder", spinJson(Map.of("partyId", "p1")));
+
+    assertThatThrownBy(() -> render("founder-signing-email.json.ftl", m))
+        .isInstanceOf(freemarker.core.StopException.class)
+        .hasMessageContaining("partyId p1");
+  }
+
+  @Test
+  void aFounderSigningMailForAKnownPartyGoesToItsEmail() throws Exception {
+    Map<String, Object> m = cleanModel();
+    m.put("founder", spinJson(Map.of("partyId", "p1")));
+
+    assertThat(render("founder-signing-email.json.ftl", m)).contains("karl@example.com");
   }
 
   /** PDF documents are .ftlh: every value is HTML-escaped without a ?html in the document. */

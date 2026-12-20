@@ -54,20 +54,30 @@ service-builder generates for the MCP sidecar — write it for both audiences.>
     user-task          <task-id> "<display name>"               form=<form-id> role=initiator
     user-task          <task-id> "<display name>"               form=<form-id> group=<group>
     service-task       <task-id> "<display name>"               (see service-tasks/<task-id>.md)
+    service-task       <task-id> "<display name>"  async        (async: asyncBefore="true")
+    receive-task       <task-id> "<display name>"               message=<MessageName> correlate=<localVar> from=${<juel-expr>}
     business-rule-task <task-id> "<display name>"               decision=<decision-id> result=<varName>
     gateway-exclusive  <gateway-id> "<question?>"               default=<branch-id>
     boundary-timer     <event-id> "<label>" attached-to=<task-id> non-interrupting cycle=R/PT2M
     timer-catch        <event-id> "<label>"                     duration=<P1D | ${<varName>}>
     subprocess-multi   <subprocess-id> "<name>"                 over=<listVar> as=<itemVar> sequential=true local=<v1>,<v2>
+    subprocess-multi   <subprocess-id> "<name>"                 over=<listVar> as=<itemVar> sequential=false until=${<juel-expr>}
       service-task     <task-id> "<display name>"               (inside the subprocess, indented)
     end-subprocess     <subprocess-id>
     end                <end-id> "<label>"
     flow               <source-id> -> <target-id>               label="<flow label>"
     flow               <source-id> -> <target-id>               label="<flow label>" if=${<juel-expr>}
 
+  Two optional keys on any line: `id=<BpmnId>` sets the BPMN id when it must
+  differ from the one derived from the kebab id (an id other services,
+  messages or running instances already know), and on a user task
+  `consent=<purpose>` attaches the `ConsentPartiesListener` of `consent.md`.
+
   Order doesn't drive emission — the builder topologically sorts by `flow`
   edges. List nodes once and flows once. Use kebab-case ids throughout.
-  timer-catch and subprocess-multi are described in skill § 5; a
+  timer-catch, receive-task and subprocess-multi are described in skill § 5;
+  a service task with `async` starts a new transaction (a job), and one
+  without runs in the transaction of the step before it. A
   subprocess's inner flows are listed inside it, its outer flows name the
   subprocess id. Never put a loop on a service task.
 -->
@@ -124,6 +134,7 @@ output `stateFee`) before the invoice, and print `stateFee` in it.
 | Recipient | <the authority that receives it> |
 | Currency | <ISO code, e.g. EUR> |
 | Amount | <`N flat`, or by `<variable>`: below L1: A1; below L2: A2; otherwise A3> |
+| Version | <optional: the fee rule's version as text, e.g. `2026-01`; a case record stores it beside the amount> |
 
 The tier variable must be one the engine sets (a connector output), never
 one a client writes.
@@ -148,7 +159,10 @@ service files run each on the deployed process (`FlowScenariosTest`) with the jo
 executor off, so a case stops at its first asynchronous step. Steps:
 `expectTask`, `complete` (with `variables`; an object or a list is stored as
 JSON), `expectVariables`, `expectWaitingAt` (a user task, a receive task or
-an asynchronous step).
+an asynchronous step). Completing a record-backed form (`data/<entity>.md`
+of kind case record) sends only its engine fields as `variables` and gives
+the record's facts as `"record"`, which the test serves as the registry's
+`facts_` answer.
 
 ### Scenario: <a case in words>
 
@@ -174,8 +188,8 @@ table and `VariableWritePolicyFilter` refuses anything else with 403
 
 | Start / form | Client may write | Notes |
 |---|---|---|
-| start | `<names>` | Same as the MCP start schema; the SPA starts with no variables. |
-| `<applicant-form-id>` | `<names>` | From the form's Actions `complete-with`. Identity fields only if `IdentityFieldRegistry` binds them. List SPA-only fields (not in the MCP schema) here. |
+| start | `<names>` | Same as the MCP start schema; the SPA starts with no variables. Empty with a case record. |
+| `<applicant-form-id>` | `<names>` | From the form's Actions `complete-with`. Identity fields only if `IdentityFieldRegistry` binds them. List SPA-only fields (not in the MCP schema) here. A record-backed form lists only its engine fields; the record and identity fields go to the case record. |
 | `<review-form-id>` | `decision`, `<reason fields>` | A decision is writable only from the reviewer form that owns it. |
 
 System-owned (never listed above): `initiator`, DMN and connector outputs,

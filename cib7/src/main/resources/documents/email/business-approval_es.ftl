@@ -4,21 +4,14 @@
 -->
 <#assign caseRef = execution.processInstanceId>
 <#assign regCode = "1" + caseRef?replace("-", "")?substring(0, 7)>
-<#assign fullName = (applicantFirstName!"") + " " + (applicantLastName!"")>
+<#assign fullName = (record.applicantFirstName!"") + " " + (record.applicantLastName!"")>
 <#assign members>
-<#list boardMembers.elements() as m>
-- ${(m.prop("firstName").stringValue())!""} ${(m.prop("lastName").stringValue())!""} (código personal ${(m.prop("personalCode").stringValue())!""})
+<#list (record.boardMembers)![] as m>
+- ${m.firstName!""} ${m.lastName!""} (código personal ${m.personalCode!""})
 </#list>
 </#assign>
-<#-- shareCapital can surface as a locale-formatted String ("2,500") on some
-     engine→FreeMarker paths — same defensive coercion as bcard-extract.ftlh. -->
-<#assign rawCapital = (shareCapital!0)>
-<#if rawCapital?is_number>
-  <#assign capitalNumber = rawCapital>
-<#else>
-  <#assign capitalNumber = rawCapital?replace(",", "")?replace(" ", "")?replace(" ", "")?replace("$", "")?replace("€", "")?number>
-</#if>
-<#assign residencyRaw = (applicantResidency!"citizen")>
+<#assign capitalNumber = record.shareCapital!0>
+<#assign residencyRaw = (record.applicantResidency!"citizen")>
 <#if residencyRaw == "e-resident">
   <#assign residencyLabel = "Residencia electrónica">
 <#elseif residencyRaw == "foreign">
@@ -26,14 +19,14 @@
 <#else>
   <#assign residencyLabel = "Ciudadanía estonia">
 </#if>
-Hola, ${(applicantFirstName!"")} ${(applicantLastName!"")}:
+Hola, ${(record.applicantFirstName!"")} ${(record.applicantLastName!"")}:
 
 El Registro Mercantil aprobó su OÜ de Estonia. Se adjunta la factura de la
 tarifa estatal. Pague el importe indicado y se emitirá el extracto de la
 tarjeta B.
 
 Código del Registro Mercantil: ${regCode}
-Empresa: ${(companyName!"")}
+Empresa: ${(record.companyName!"")}
 Capital social: ${capitalNumber?string("0.00")} EUR
 Condición de la persona fundadora: ${residencyLabel}
 Miembros de la junta directiva:

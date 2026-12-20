@@ -9,7 +9,9 @@ import com.openregistry.backend.documents.DocumentsController.ErrorResponse;
 import com.openregistry.backend.security.CaseAccessService;
 import com.openregistry.backend.storage.S3Properties;
 import java.util.Base64;
+import java.util.Optional;
 import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -159,6 +161,11 @@ public class InternalDocumentsController {
     if (bytes.length == 0 || bytes.length > props.getMaxBytes()) {
       return badRequest("decoded size must be between 1 and " + props.getMaxBytes() + " bytes.");
     }
+    Optional<Document> filed =
+        documents.findByProcessInstanceIdAndSystemCategory(req.processInstanceId(), req.category());
+    if (filed.isPresent()) {
+      return ResponseEntity.ok(new AttachmentResponse(filed.get().getId()));
+    }
 
     String key =
         "process/"
@@ -177,16 +184,25 @@ public class InternalDocumentsController {
             .build(),
         software.amazon.awssdk.core.sync.RequestBody.fromBytes(bytes));
 
-    Document doc =
-        documents.save(
-            new Document(
-                req.processInstanceId(),
-                req.category(),
-                req.filename(),
-                req.contentType(),
-                key,
-                null));
-    return ResponseEntity.ok(new AttachmentResponse(doc.getId()));
+    try {
+      Document doc =
+          documents.saveAndFlush(
+              new Document(
+                  req.processInstanceId(),
+                  req.category(),
+                  req.filename(),
+                  req.contentType(),
+                  key,
+                  null));
+      return ResponseEntity.ok(new AttachmentResponse(doc.getId()));
+    } catch (DataIntegrityViolationException e) {
+      // A parallel retry filed it first: keep its document, drop this copy.
+      s3.deleteObject(DeleteObjectRequest.builder().bucket(props.getBucket()).key(key).build());
+      return documents
+          .findByProcessInstanceIdAndSystemCategory(req.processInstanceId(), req.category())
+          .<ResponseEntity<?>>map(d -> ResponseEntity.ok(new AttachmentResponse(d.getId())))
+          .orElseThrow(() -> e);
+    }
   }
 
   private static ResponseEntity<?> badRequest(String message) {

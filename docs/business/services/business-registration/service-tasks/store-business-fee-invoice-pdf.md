@@ -4,7 +4,7 @@
 **BPMN task id:** `Task_StoreFeeInvoicePdf`
 **Display name:** `Store fee invoice`
 **Connector:** `http-connector`
-**Async-before:** `true`
+**Async-before:** `false` (reads the transient invoice of `Task_GenerateFeeInvoicePdf` in the same transaction)
 
 Stores the state fee invoice as a case document (category `generated-business-fee-invoice`).
 
@@ -29,15 +29,14 @@ payload-template: server-upload-business-fee-invoice.json.ftl
   /api/internal/documents/server-upload payload for Task_StoreFeeInvoicePdf in
   business-registration.bpmn.
 
-  Sends the just-generated fee invoice PDF bytes (held in the
-  feeInvoicePdfBytes byte[] process variable) as a base64 string inside
-  the JSON envelope. Backend decodes once, PUTs to RustFS under
-  process/{piId}/..., creates a Camunda Attachment with category=
+  Sends the just-generated fee invoice PDF bytes (feeInvoicePdfBytes, a
+  transient output of Task_GenerateFeeInvoicePdf in this same transaction) as
+  a base64 string inside the JSON envelope. Backend decodes once, PUTs to
+  RustFS under process/{piId}/..., creates a Camunda Attachment with category=
   generated-business-fee-invoice.
 
-  feeInvoicePdfBytes stays in scope after this task so the subsequent
-  Task_SendApprovalEmail can re-encode it for the mail-send attachment —
-  same byte[]→base64 trip as the vehicle service's state fee invoice.
+  Task_SendApprovalEmail runs next in the same transaction and re-encodes the
+  same transient bytes for the mail-send attachment.
 -->
 {
   "processInstanceId": "${execution.processInstanceId?json_string}",
@@ -69,4 +68,4 @@ Rendered with these case variables by the core's pack checks
 
 ## Notes
 
-- `feeInvoicePdfBytes` stays on the case: the approval email attaches the same PDF.
+- `feeInvoicePdfBytes` is transient: `Task_SendApprovalEmail` attaches the same PDF in the same transaction, and nothing keeps it after that.

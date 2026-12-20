@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,7 +38,8 @@ public class ConsentCatalog {
 
   private static final Logger LOG = LoggerFactory.getLogger(ConsentCatalog.class);
 
-  static final int PLATFORM = 3;
+  /** The format versions read: 4 adds {@code record}, a case record holding names and details. */
+  static final Set<Integer> PLATFORMS = Set.of(3, 4);
 
   private static final Pattern PURPOSE = Pattern.compile("[a-z][a-z0-9-]{0,30}");
   private static final Pattern NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_]{0,62}");
@@ -117,8 +119,16 @@ public class ConsentCatalog {
   static Descriptor parse(Object document) {
     Map<String, Object> root = map(document, "the document");
     Object platform = root.get("platform");
-    if (!(platform instanceof Integer p) || p != PLATFORM) {
-      throw new IllegalArgumentException("platform must be " + PLATFORM + ", was " + platform);
+    if (!(platform instanceof Integer p) || !PLATFORMS.contains(p)) {
+      throw new IllegalArgumentException(
+          "platform must be one of " + PLATFORMS + ", was " + platform);
+    }
+    String record = null;
+    if (root.get("record") != null) {
+      if (p != 4) {
+        throw new IllegalArgumentException("record needs platform 4");
+      }
+      record = checked(root.get("record"), PURPOSE, "record");
     }
     String purpose = checked(root.get("purpose"), PURPOSE, "purpose");
     String process = checked(root.get("process"), NAME, "process");
@@ -140,7 +150,8 @@ public class ConsentCatalog {
             checked(messages.get("signature"), NAME, "messages.signature"),
             checked(messages.get("send"), NAME, "messages.send"),
             text(wording, "party"),
-            text(wording, "rejection"));
+            text(wording, "rejection"),
+            record);
     Messages texts =
         new Messages(
             text(wording, "unknownLink"),

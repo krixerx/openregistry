@@ -1,15 +1,22 @@
 # The backend image: the business microservice and every service's backend
-# files (consent/, payment/, documents.json).
+# files (consent/, payment/, forms/, documents.json), with the engine's form
+# value schemas and variable policies, which the pom adds to the jar.
 #
 # Build context is the repo root (see docker-compose.yml);
-# backend/Dockerfile.dockerignore limits it to backend/. The tests are skipped
-# here.
+# backend/Dockerfile.dockerignore limits it to backend/ and the engine's
+# schema and policy files. The tests are skipped here.
 
 # --- build stage ---------------------------------------------------------
 FROM maven:3.10.2-eclipse-temurin-25 AS build
 WORKDIR /build/backend
+COPY cib7/src/main/resources/processes/ /build/cib7/src/main/resources/processes/
+COPY cib7/src/main/resources/schemas/ /build/cib7/src/main/resources/schemas/
 COPY backend/ .
-RUN mvn -B -DskipTests clean package
+# Without the engine's schemas the form gateway refuses to start, so a jar without them fails here.
+RUN mvn -B -DskipTests clean package \
+ && jar tf target/*.jar > /tmp/jar-content \
+ && grep -q '^BOOT-INF/classes/schemas/core-v1.json$' /tmp/jar-content \
+ && grep -q '^BOOT-INF/classes/processes/.*/schemas/' /tmp/jar-content
 
 # --- runtime stage -------------------------------------------------------
 # Pinned to a Temurin patch release; Dependabot's docker ecosystem proposes

@@ -1,15 +1,10 @@
 <#import "/_brand.ftlh" as b>
-<#assign fullName = (applicantFirstName!"") + " " + (applicantLastName!"")>
+<#assign fullName = (record.applicantFirstName!"") + " " + (record.applicantLastName!"")>
 <#assign reference = execution.processInstanceId>
 <#assign regCode = "1" + reference?replace("-", "")?substring(0, 7)>
-<#assign rawCapital = (shareCapital!0)>
-<#if rawCapital?is_number>
-  <#assign capitalNumber = rawCapital>
-<#else>
-  <#assign capitalNumber = rawCapital?replace(",", "")?replace(" ", "")?replace(" ", "")?replace("$", "")?replace("€", "")?number>
-</#if>
-<#assign hasFounders = additionalFounders?? && additionalFounders.elements()?size gt 0>
-<#assign residencyRaw = (applicantResidency!"citizen")>
+<#assign capitalNumber = record.shareCapital!0>
+<#assign hasFounders = ((record.additionalFounders)![])?size gt 0>
+<#assign residencyRaw = (record.applicantResidency!"citizen")>
 <#if residencyRaw == "e-resident">
   <#assign residencyLabel = "Residencia electrónica">
 <#elseif residencyRaw == "foreign">
@@ -39,16 +34,16 @@
 
     <h2>Empresa</h2>
     <table>
-      <tr><th>Nombre</th><td>${(companyName!"")}</td></tr>
+      <tr><th>Nombre</th><td>${(record.companyName!"")}</td></tr>
       <tr><th>Forma jurídica</th><td>Osaühing (OÜ)</td></tr>
       <tr><th>Capital social</th><td>&euro;${capitalNumber?string("0.00")}</td></tr>
     </table>
 
     <h2>Junta directiva</h2>
     <ul class="party-list">
-      <#list boardMembers.elements() as m>
-        <li>${((m.prop("firstName").stringValue())!"")} ${((m.prop("lastName").stringValue())!"")}
-            <span class="muted">(código personal ${((m.prop("personalCode").stringValue())!"")})</span></li>
+      <#list (record.boardMembers)![] as m>
+        <li>${(m.firstName!"")} ${(m.lastName!"")}
+            <span class="muted">(código personal ${(m.personalCode!"")})</span></li>
       </#list>
     </ul>
 
@@ -57,8 +52,8 @@
       <li>${fullName}
           <span class="muted">&middot; solicitante &middot; ${residencyLabel}</span></li>
       <#if hasFounders>
-        <#list additionalFounders.elements() as f>
-          <li>${f.prop("name").stringValue()}</li>
+        <#list (record.additionalFounders)![] as f>
+          <li>${f.name!""}</li>
         </#list>
       </#if>
     </ul>

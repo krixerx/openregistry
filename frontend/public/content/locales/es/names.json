@@ -45,5 +45,9 @@
   "Co-owner signatures needed?": "¿Se necesitan firmas de cotitulares?",
   "Co-owner signatures": "Firmas de cotitulares",
   "Every 2 min": "Cada 2 min",
-  "Quote state fee": "Calcular la tarifa estatal"
+  "Quote state fee": "Calcular la tarifa estatal",
+  "Record the applicant": "Registrar a la persona solicitante",
+  "Load application facts": "Leer los datos de la solicitud",
+  "Record the fee": "Registrar la tarifa",
+  "Record the outcome": "Registrar el resultado"
 }

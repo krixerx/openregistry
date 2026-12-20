@@ -235,7 +235,26 @@ credential) is listed in `docs/service-files.md`, "What a service cannot do".
 - Identity fields (`firstName`, `applicantName`, `applicantEmail`, ...) may be
   in an applicant form's allowlist, because the SPA resubmits the prefilled
   value; `IdentityValidationListener` rejects any value that differs from the
-  validated token, so the allowlist entry cannot change them.
+  validated token, so the allowlist entry cannot change them. A service with a
+  case record has no identity variables: the engine writes the owner's name
+  and email into the record at start (the `caseOwner` bean, from Keycloak or the
+  assisted case's `personSnapshot`), and the backend's form gateway refuses a
+  submit whose identity value differs from the record (400
+  `identity_mismatch`, `FormsControllerTest`). Identity values are never
+  written by a submit.
+- A service with a case record keeps its application out of the engine. Its
+  forms are submitted through the backend's `/api/forms/**` (§5): the record
+  fields are checked against the form's full schema and written to the domain
+  registry with the backend's own token, and the task is completed with the
+  caller's Bearer and only the form's engine fields, which the policy and the
+  engine-scope schema (`schemas/<form-id>.engine.json`, `"x-scope": "engine"`)
+  check again. The engine routes only on facts it reads from the submitted
+  record (`facts_<entity>`, asynchronous, after the completion), so a client
+  that completes the task directly at `/engine-rest` with a routing value is
+  refused by the policy (403), and with `{}` the decision sees the record's
+  value. Generated PDFs are transient variables (`pdf.transientBytes`,
+  `pdf.transientName`), read by the store task in the same transaction and
+  never written to `ACT_RU_VARIABLE` or history (`TransientPdfTest`).
 - Who completed a task (a registrar's name on a review) is a `completedBy`
   variable of the policy: `CompletedByListener` sets it on
   completion from the signed-in user (`fullName`, `email` or `userId`), after
@@ -331,6 +350,23 @@ Every `/api/**` path belongs to exactly one class, chosen by its prefix:
 | `/api/public/**` | a citizen following a capability link, or anonymous read-only reference data (the service list) | the capability token (rule 3); read-only reference data only if it holds no personal data |
 | `/api/internal/**` | the engine, directly | `X-Internal-Token`, which the engine attaches only to its calls to the backend's `/api/internal/`; never routed by the ingress |
 | everything else | the SPA, the mobile app, MCP | Keycloak JWT with the `openregistry-rest-api` audience |
+
+The form gateway `/api/forms/**` is in the JWT class. It forwards the caller's
+own Bearer to `/engine-rest`, so the engine's grants (§1) decide what the
+caller sees, and adds checks of its own: drafting and submitting a task
+needs its assignee or one of its candidates, assigned or not (the set the
+engine lets complete it), so a civil servant who may read an applicant's task
+gets 404 on its draft and submit paths unless it is an assisted case's task,
+which has the `civil-servant` candidate group; the
+case id it writes is the process instance of the task it checked, never a
+value the client sends; reading a case's values needs `canAccessCase` (rule
+6). A completion whose answer was lost is recognised from the backend's own
+case history (the step whose id is the task id, completed by the caller, and
+for a record-backed form the record's `operationId` equal to the task id) and
+answered `already_submitted` without a second write; anything else about a
+task that is gone is 404. The record is written before the engine step, so a
+failed completion leaves a submitted record and an open task, and the retry
+completes it (`FormsControllerTest`).
 
 Inside the JWT class, `/api/statistics/**` additionally requires the
 `statistics-viewer` realm role, `/api/review/**` the `civil-servant` or
@@ -459,7 +495,19 @@ registry (`domain-registry/`), PostgREST over `openregistry_registry`, outside
 | Role | Who | What it may run |
 |---|---|---|
 | `registry_anon` | anyone, through the ingress's `GET /registry/<entity>` | `api.list_<entity>()` of a registry whose spec marks the list `public` (rule 5: harmless reference data only) |
-| `registry_engine` | the engine, with `REGISTRY_TOKEN` | every generated `api` function: list, lookup, upsert, increment |
+| `registry_engine` | the engine, with `REGISTRY_TOKEN` | a registry's list, lookup, upsert and increment; a case record's `get_`, `facts_` and `update_` (owner and engine fields only) |
+| `registry_backend` | the backend's form gateway, with `REGISTRY_BACKEND_TOKEN` | a case record's `get_`, `save_draft_`, `submit_` and `delete_draft_`: never `facts_`, `update_` or a registry's functions |
+
+A case record (`data/<entity>.md` of kind case record) is keyed by the
+process instance id. The backend writes the form fields, the engine the owner
+and engine fields, and neither role can run the other's writes
+(`registry_test.sql`). `facts_` answers only for a submitted record and only
+the derived facts the spec lists (party ids, not names; `applicantAdult`, not
+the age), so no personal data reaches an engine variable. `submit_` stores an
+`operationId` (the task id) and the submit's metadata; `facts_` stamps the
+`operationId` it read, and `submit_` then refuses that id (409 `consumed`), so
+a late submit of the same task cannot replace the application the engine
+routed on; `delete_draft_` refuses a submitted record (409).
 
 Only a list may be public; a public lookup or a public write is a spec gap
 the generator refuses (`DomainRegistrySpecsTest`). Every generated function is
@@ -481,6 +529,11 @@ a path under `/rpc/`, and removes `Authorization` from every other request, a
 header the BPMN set included (`OutboundCredentialsInterceptorTest`,
 `OutboundRedirectTest`). The token names `registry_engine` and is signed with
 `REGISTRY_JWT_SECRET`; `DefaultSecretsGuard` refuses the committed dev token.
+The backend's `RegistryClient` adds its own token (`registry_backend`) the
+same way: only to the configured origin's `/rpc/<function>`, never with a
+query or user info, and it follows no redirect (`RegistryClientTest`); the
+engine's `records` bean reads through the http-connector, so the engine's
+rule applies to it (`CaseRecordsTest`).
 
 ## 6. Object references need an ownership check
 
@@ -558,7 +611,8 @@ the caller's own grant on the task.
   they already shared, and the domain registry over `registry` (engine and
   domain registry only, internal). The frontend nginx and Traefik reach the
   domain registry over `registry-public` for the public lists; the backend
-  and Patchbay have no network to it. The backend calls Patchbay for the `person-*`
+  reaches it over `registry-backend` (backend and domain registry only,
+  internal), for its form gateway; Patchbay has no network to it. The backend calls Patchbay for the `person-*`
   integrations only, over `persons-integration` (backend and Patchbay only,
   internal); see the exception below. Patchbay reaches
   Mailpit (`mail`) and the PDF renderer (`pdf`); only the PDF renderer reaches
@@ -579,7 +633,7 @@ the caller's own grant on the task.
   Its port is published on `127.0.0.1` only, for an SSH tunnel.
 - The domain registry's PostgREST reaches Postgres only over `registry-db`,
   and logs in as `registry_authenticator`, which can only switch to
-  `registry_anon` or `registry_engine`. Unlike the person registry it has an
+  `registry_anon`, `registry_engine` or `registry_backend`. Unlike the person registry it has an
   anonymous role, limited to the public list functions (§5, The domain
   registry). Its port is published on `127.0.0.1:9911` only; an
   administrator's token expires after an hour (`deploy/domain-registry-token.sh`).

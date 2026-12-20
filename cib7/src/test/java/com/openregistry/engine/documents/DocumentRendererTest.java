@@ -206,4 +206,28 @@ class DocumentRendererTest {
     return html.replace("\r\n", "\n")
         .replaceAll("data:image/[a-z+]+;base64,[A-Za-z0-9+/=]+", "LOGO");
   }
+
+  @Test
+  void aDocumentReadsTheCaseRecordOnlyWhenItUsesIt() {
+    java.util.concurrent.atomic.AtomicInteger reads =
+        new java.util.concurrent.atomic.AtomicInteger();
+    com.openregistry.engine.records.RecordSource records =
+        execution -> {
+          reads.incrementAndGet();
+          return Map.of("companyName", "Näidis <OÜ>");
+        };
+    DocumentRenderer renderer =
+        new DocumentRenderer(
+            name -> "records".equals(name) ? records : null,
+            "documents-i18n",
+            "branding-i18n",
+            new Languages(List.of("en")));
+
+    renderer.html("certificate", caseIn("en"));
+    assertTrue(reads.get() == 0, "a document without record fields makes no registry call");
+
+    String html = renderer.html("record-card", caseIn("en"));
+    assertTrue(html.contains("<p>Company Näidis &lt;OÜ&gt;</p>"), html);
+    assertTrue(reads.get() == 1, "one read per render: " + reads.get());
+  }
 }

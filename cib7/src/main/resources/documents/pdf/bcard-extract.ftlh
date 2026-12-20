@@ -4,17 +4,12 @@
   /_brand.ftlh; values are HTML-escaped automatically (.ftlh).
 -->
 <#import "/_brand.ftlh" as b>
-<#assign fullName = (applicantFirstName!"") + " " + (applicantLastName!"")>
+<#assign fullName = (record.applicantFirstName!"") + " " + (record.applicantLastName!"")>
 <#assign reference = execution.processInstanceId>
 <#assign regCode = "1" + reference?replace("-", "")?substring(0, 7)>
-<#assign rawCapital = (shareCapital!0)>
-<#if rawCapital?is_number>
-  <#assign capitalNumber = rawCapital>
-<#else>
-  <#assign capitalNumber = rawCapital?replace(",", "")?replace(" ", "")?replace(" ", "")?replace("$", "")?replace("€", "")?number>
-</#if>
-<#assign hasFounders = additionalFounders?? && additionalFounders.elements()?size gt 0>
-<#assign residencyRaw = (applicantResidency!"citizen")>
+<#assign capitalNumber = record.shareCapital!0>
+<#assign hasFounders = ((record.additionalFounders)![])?size gt 0>
+<#assign residencyRaw = (record.applicantResidency!"citizen")>
 <#if residencyRaw == "e-resident">
   <#assign residencyLabel = "E-resident">
 <#elseif residencyRaw == "foreign">
@@ -43,16 +38,16 @@
 
     <h2>Company</h2>
     <table>
-      <tr><th>Name</th><td>${(companyName!"")}</td></tr>
+      <tr><th>Name</th><td>${(record.companyName!"")}</td></tr>
       <tr><th>Form</th><td>Osaühing (OÜ)</td></tr>
       <tr><th>Share capital</th><td>&euro;${capitalNumber?string("0.00")}</td></tr>
     </table>
 
     <h2>Management board</h2>
     <ul class="party-list">
-      <#list boardMembers.elements() as m>
-        <li>${((m.prop("firstName").stringValue())!"")} ${((m.prop("lastName").stringValue())!"")}
-            <span class="muted">(isikukood ${((m.prop("personalCode").stringValue())!"")})</span></li>
+      <#list (record.boardMembers)![] as m>
+        <li>${(m.firstName!"")} ${(m.lastName!"")}
+            <span class="muted">(isikukood ${(m.personalCode!"")})</span></li>
       </#list>
     </ul>
 
@@ -61,8 +56,8 @@
       <li>${fullName}
           <span class="muted">&middot; applicant &middot; ${residencyLabel}</span></li>
       <#if hasFounders>
-        <#list additionalFounders.elements() as f>
-          <li>${f.prop("name").stringValue()}</li>
+        <#list (record.additionalFounders)![] as f>
+          <li>${f.name!""}</li>
         </#list>
       </#if>
     </ul>

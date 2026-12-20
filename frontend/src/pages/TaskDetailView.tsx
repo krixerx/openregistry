@@ -4,12 +4,11 @@ import {
   getDeployedForm,
   getProcessDefinitionXml,
   getTask,
-  getTaskVariables,
-  completeTask,
   setTaskAssignee,
   type CamundaTask,
   type CamundaVariables,
 } from '../api/camundaClient';
+import { getTaskFormValues, submitTask } from '../api/formsApi';
 import { useAuth } from '../auth/AuthProvider';
 import { parseProcessName } from '../api/bpmn';
 import DeployedForm from '../form-renderer/DeployedForm';
@@ -79,9 +78,9 @@ export default function TaskDetailView({
     setData({});
     setServiceName(null);
     try {
-      const [loaded, vars] = await Promise.all([getTask(taskId), getTaskVariables(taskId)]);
+      const [loaded, form] = await Promise.all([getTask(taskId), getTaskFormValues(taskId)]);
       setTask(loaded);
-      setData(unwrap(vars));
+      setData(form.values);
       // BPMN fetch is only needed for the parent's chrome (eyebrow). The
       // form itself doesn't read serviceName, so this runs after the form
       // is already renderable — failure here is non-fatal.
@@ -132,7 +131,7 @@ export default function TaskDetailView({
           // ignore — completing still proceeds
         }
       }
-      await completeTask(taskId, variables);
+      await submitTask(taskId, variables);
       onCompleted();
     } catch (e) {
       setFailure({ action: 'completeTask', cause: e });
@@ -192,11 +191,6 @@ export default function TaskDetailView({
       {!hideDocuments && <DocumentsCard processInstanceId={task.processInstanceId} />}
     </>
   );
-}
-
-/** Unwraps CIB seven `{value,type}` variables into plain values for forms. */
-function unwrap(variables: CamundaVariables): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(variables).map(([k, v]) => [k, v.value]));
 }
 
 /** A processDefinitionId is "<key>:<version>:<id>" — split out the key. */

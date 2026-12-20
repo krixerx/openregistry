@@ -32,6 +32,11 @@ import org.cibseven.spin.plugin.variable.SpinValues;
  * <p>Configured per process through field injection: {@code partiesVariable} (the list, e.g. {@code
  * additionalOwners}), {@code confirmationsVariable} ({@code ownerConfirmations}), {@code
  * rejectedVariable} ({@code rejectedByOwner}) and {@code sentVariable} ({@code sentToProcess}).
+ *
+ * <p>With the field {@code partiesFromRecord} set to {@code true} the parties live in the case
+ * record, which assigns their ids on submit, and a later task loads their ids into the parties
+ * variable from the record; the listener then leaves that variable alone and still resets the
+ * confirmations, the round and the flags.
  */
 public class ConsentPartiesListener implements TaskListener {
 
@@ -47,6 +52,7 @@ public class ConsentPartiesListener implements TaskListener {
   private Expression confirmationsVariable;
   private Expression rejectedVariable;
   private Expression sentVariable;
+  private Expression partiesFromRecord;
 
   @Override
   public void notify(DelegateTask task) {
@@ -54,13 +60,18 @@ public class ConsentPartiesListener implements TaskListener {
     String parties = name(partiesVariable, task);
     String confirmations = name(confirmationsVariable, task);
 
-    ArrayNode sanitized = sanitize(execution.getVariable(parties));
+    boolean fromRecord =
+        partiesFromRecord != null
+            && Boolean.parseBoolean(String.valueOf(partiesFromRecord.getValue(task)));
     ObjectNode initial = MAPPER.createObjectNode();
     ObjectNode applicant = initial.putObject(CapabilityLinks.APPLICANT_PARTY);
     applicant.put("status", "approved");
     applicant.put("signedAt", Instant.now().toString());
 
-    execution.setVariable(parties, SpinValues.jsonValue(sanitized.toString()).create());
+    if (!fromRecord) {
+      ArrayNode sanitized = sanitize(execution.getVariable(parties));
+      execution.setVariable(parties, SpinValues.jsonValue(sanitized.toString()).create());
+    }
     execution.setVariable(confirmations, SpinValues.jsonValue(initial.toString()).create());
     execution.setVariable(CapabilityLinks.ROUND_VARIABLE, System.currentTimeMillis());
     execution.setVariable(name(rejectedVariable, task), false);

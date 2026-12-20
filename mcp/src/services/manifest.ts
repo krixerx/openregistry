@@ -185,6 +185,8 @@ function loadFormSchemas(): Map<string, Schema> {
     }
     for (const file of files) {
       const raw = JSON.parse(readFileSync(join(dir, file), 'utf8')) as Schema;
+      // The engine's own subset of a record-backed form; agents fill in the full form.
+      if (raw['x-scope'] === 'engine') continue;
       out.set(
         `${String(raw['x-process'])}/${String(raw['x-form'])}`,
         inlineCoreRefs(raw, core) as Schema,

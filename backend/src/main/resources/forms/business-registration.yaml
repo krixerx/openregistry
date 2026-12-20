@@ -1,0 +1,17 @@
+# Generated from docs/business/services/business-registration. Do not hand-edit.
+# Read by the backend's form gateway (/api/forms/**).
+platform: 1
+process: businessRegistration
+record: business-applications
+start: { engine: [] }
+forms:
+  business-details:
+    record: [companyName, shareCapital, boardMembers, applicantAge, applicantResidency, additionalFounders]
+    identity: [applicantFirstName, applicantLastName, applicantEmail]
+    engine: [pendingAoaDocument, sendBackReason]
+    reads: [companyName, shareCapital, boardMembers, applicantAge, applicantResidency, additionalFounders,
+      applicantFirstName, applicantLastName, applicantEmail]
+  review-business-registration:
+    engine: [decision, sendBackReason]
+    reads: [companyName, shareCapital, boardMembers, applicantAge, applicantResidency, applicantFirstName,
+      applicantLastName]

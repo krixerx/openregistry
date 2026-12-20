@@ -35,7 +35,7 @@ to skip. **INFO** is advice. `/review` uses these levels.
 | B14 | BLOCKER P2 | A refusal test asserts status and message; an absence is asserted only after asserting success | [B14](#b14) |
 | B15 | BLOCKER P2 | A test pins every property it asserts on | [B15](#b15) |
 | B16 | BLOCKER P2 | Context tests pass with no Docker and no network | [B16](#b16) |
-| B17 | BLOCKER P2 | Jackson 3 in `backend/`; new `cib7/` code uses Jackson 3, existing Jackson 2 code crosses into Spin only as JSON text | [B17](#b17) |
+| B17 | BLOCKER P2 | Jackson 3 in `backend/` (one exception: `forms.FormSchemas`); new `cib7/` code uses Jackson 3, existing Jackson 2 code crosses into Spin only as JSON text | [B17](#b17) |
 | B18 | WARNING | A request that fails leaves a log line, at a level that fits its cause | [B18](#b18) |
 | B19 | WARNING | A lookup before a form is advisory; the process decides | [B19](#b19) |
 | B20 | BLOCKER P3 | Fixture dates that a validity period is measured against are relative | [B20](#b20) |
@@ -143,7 +143,10 @@ that skips without Docker.
 **BLOCKER P2.** Jackson 3 in `backend/`; new `cib7/` code uses Jackson 3, existing Jackson 2 code crosses into Spin only as JSON text.
 
 Spring Boot 4 configures Jackson 3 (`tools.jackson.databind.ObjectMapper`); its read failures are
-unchecked. `backend/` uses it throughout. Since CIB seven 3.0 the Spin JSON dataformat is built on
+unchecked. `backend/` uses it throughout, with one exception: `forms.FormSchemas` runs the engine's
+form schemas through `json-schema-validator` 2.x, which needs Jackson 2. It is the only backend
+class that may import `com.fasterxml.jackson`, and values cross into it and its failures out as
+JSON text and strings, never as a Jackson node. Since CIB seven 3.0 the Spin JSON dataformat is built on
 Jackson 3 too. `cib7/`'s policy, consent and document code still uses `com.fasterxml.jackson`, which
 reaches it only through `json-schema-validator` 2.x; it hands Spin JSON text
 (`SpinValues.jsonValue(String)`, `toString()`), never a Jackson node, and a new class must keep it that

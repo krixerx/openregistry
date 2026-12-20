@@ -69,6 +69,7 @@ class InternalDocumentsControllerWebTest {
   @BeforeEach
   void stubCollaborators() {
     when(documents.save(any(Document.class))).thenAnswer(inv -> inv.getArgument(0));
+    when(documents.saveAndFlush(any(Document.class))).thenAnswer(inv -> inv.getArgument(0));
     when(caseAccess.starterOf(PI)).thenReturn(INITIATOR);
   }
 
@@ -290,7 +291,7 @@ class InternalDocumentsControllerWebTest {
     assertThat(put.getValue().key()).matches("process/" + PI + "/" + UUID_RE + "/approval\\.pdf");
 
     ArgumentCaptor<Document> saved = ArgumentCaptor.forClass(Document.class);
-    verify(documents).save(saved.capture());
+    verify(documents).saveAndFlush(saved.capture());
     assertThat(saved.getValue().getUploaderUserId()).isNull();
     assertThat(saved.getValue().getCategory()).isEqualTo("generated-approval-pdf");
   }

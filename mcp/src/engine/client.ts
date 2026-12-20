@@ -122,21 +122,24 @@ async function requestAgainst<T = unknown>(
     };
   }
   if (res.status === 403) {
+    const refusal = await backendRefusal(res);
     return {
       ok: false,
       status: 403,
-      code: 'forbidden',
+      code: refusal?.code ?? 'forbidden',
       message:
+        refusal?.message ??
         'Engine denied access to this resource for the authenticated user. Check group memberships and BPMN candidateGroups.',
       retryable: false,
     };
   }
   if (res.status >= 500) {
+    const refusal = await backendRefusal(res);
     return {
       ok: false,
       status: res.status,
-      code: 'engine_error',
-      message: `Engine returned ${res.status} ${res.statusText}`,
+      code: refusal?.code ?? 'engine_error',
+      message: refusal?.message ?? `Engine returned ${res.status} ${res.statusText}`,
       retryable: true,
     };
   }
@@ -153,6 +156,15 @@ async function requestAgainst<T = unknown>(
 
   const data = (await res.json().catch(() => null)) as T | null;
   return { ok: true, status: res.status, data: data ?? (undefined as unknown as T) };
+}
+
+/** The backend's own `{code, message}` refusal, so a 403 or 503 from it keeps its reason. */
+async function backendRefusal(res: Response): Promise<{ code: string; message: string } | null> {
+  const body = (await res.json().catch(() => null)) as { code?: unknown; message?: unknown } | null;
+  if (body && typeof body.code === 'string' && typeof body.message === 'string') {
+    return { code: body.code, message: body.message };
+  }
+  return null;
 }
 
 export function engineBaseUrl(): string {

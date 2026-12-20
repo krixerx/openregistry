@@ -22,6 +22,8 @@ import com.openregistry.backend.documents.DocumentDownloads.DownloadUrl;
 import com.openregistry.backend.documents.DocumentRepository;
 import com.openregistry.backend.engine.EngineClient;
 import com.openregistry.backend.engine.EngineClient.ProcessInstanceRef;
+import com.openregistry.backend.forms.RegistryClient;
+import com.openregistry.backend.forms.RegistryException;
 import com.openregistry.backend.links.CapabilityLinkVerifier;
 import com.openregistry.backend.links.TestLinks;
 import java.time.Instant;
@@ -70,6 +72,7 @@ class SignatureFlowWebTest {
   @MockitoBean EngineClient engine;
   @MockitoBean DocumentRepository documents;
   @MockitoBean DocumentDownloads downloads;
+  @MockitoBean RegistryClient registry;
 
   final ObjectMapper json = new ObjectMapper();
 
@@ -259,7 +262,7 @@ class SignatureFlowWebTest {
     }
 
     @Test
-    void rejectFlagsTheCaseWithTheSignersName() throws Exception {
+    void rejectFlagsTheCaseWithAReasonThatNamesNoOne() throws Exception {
       stubCase(applicantOnly(), null, null);
       when(engine.correlateMessage(anyString(), anyString(), anyMap(), anyMap())).thenReturn(true);
 
@@ -271,8 +274,7 @@ class SignatureFlowWebTest {
 
       verify(engine).setBooleanVariable(PI, "rejectedByOwner", true);
       verify(engine)
-          .setStringVariable(
-              PI, "sendBackReason", "Owner Olga Omanik rejected the application: wrong VIN");
+          .setStringVariable(PI, "sendBackReason", "Owner rejected the application: wrong VIN");
     }
 
     @Test
@@ -410,16 +412,25 @@ class SignatureFlowWebTest {
 
     static final String BASE = "/api/public/consent/founder";
 
+    /** The case record: the application, the applicant and the founders' names live here. */
+    ObjectNode record;
+
     void stubCase(JsonNode signatures) {
       when(engine.findActiveById(PI))
           .thenReturn(new ProcessInstanceRef(PI, "businessRegistration"));
       when(engine.getRawVariable(PI, "consentRound")).thenReturn(ROUND);
-      when(engine.getStringVariable(PI, "applicantFirstName")).thenReturn("Frida");
-      when(engine.getStringVariable(PI, "applicantLastName")).thenReturn("Asutaja");
-      when(engine.getStringVariable(PI, "companyName")).thenReturn("Näidis OÜ");
-      when(engine.getJsonVariable(PI, "additionalFounders"))
-          .thenReturn(parties("Karl Kaasasutaja", "karl@example.com"));
+      // The engine holds only the founders' party ids.
+      ArrayNode ids = json.createArrayNode();
+      ids.addObject().put("partyId", "p1");
+      when(engine.getJsonVariable(PI, "additionalFounders")).thenReturn(ids);
       when(engine.getJsonVariable(PI, "founderSignatures")).thenReturn(signatures);
+      record = json.createObjectNode();
+      record.put("caseId", PI);
+      record.put("companyName", "Näidis OÜ");
+      record.put("applicantFirstName", "Frida");
+      record.put("applicantLastName", "Asutaja");
+      record.set("additionalFounders", parties("Karl Kaasasutaja", "karl@example.com"));
+      when(registry.get("business-applications", PI)).thenAnswer(i -> Optional.of(record));
     }
 
     @Test
@@ -461,6 +472,67 @@ class SignatureFlowWebTest {
     }
 
     @Test
+    void theNamesComeFromTheRecordNeverFromEngineVariables() throws Exception {
+      stubCase(json.createObjectNode());
+      when(engine.getStringVariable(PI, "companyName")).thenReturn("Forged OÜ");
+      when(engine.getStringVariable(PI, "applicantFirstName")).thenReturn("Mallory");
+
+      mvc.perform(get(BASE + "/{token}/status", TestLinks.mint(PI, "p1", "founder", ROUND)))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.details.companyName").value("Näidis OÜ"))
+          .andExpect(jsonPath("$.applicantName").value("Frida Asutaja"))
+          .andExpect(jsonPath("$.current.name").value("Karl Kaasasutaja"));
+    }
+
+    @Test
+    void aPartyMissingFromTheEnginesIdsIsAnUnknownLinkEvenIfTheRecordNamesIt() throws Exception {
+      stubCase(json.createObjectNode());
+      ((ArrayNode) record.get("additionalFounders"))
+          .addObject()
+          .put("partyId", "p2")
+          .put("name", "Ghost")
+          .put("email", "g@example.com");
+
+      mvc.perform(get(BASE + "/{token}/status", TestLinks.mint(PI, "p2", "founder", ROUND)))
+          .andExpect(status().isNotFound())
+          .andExpect(jsonPath("$.code").value(NOT_FOUND_BODY));
+    }
+
+    @Test
+    void anUnreachableRecordAnswers503AndNoNames() throws Exception {
+      stubCase(json.createObjectNode());
+      when(registry.get("business-applications", PI))
+          .thenThrow(new RegistryException(RegistryException.Kind.UNAVAILABLE, "down"));
+
+      String body =
+          mvc.perform(get(BASE + "/{token}/status", TestLinks.mint(PI, "p1", "founder", ROUND)))
+              .andExpect(status().isServiceUnavailable())
+              .andExpect(jsonPath("$.code").value("unavailable"))
+              .andReturn()
+              .getResponse()
+              .getContentAsString();
+      assertThat(body).doesNotContain("Karl").doesNotContain("Frida");
+    }
+
+    @Test
+    void aRejectionKeepsTheCoFoundersNameOutOfTheEngine() throws Exception {
+      stubCase(json.createObjectNode());
+      when(engine.correlateMessage(anyString(), anyString(), anyMap(), anyMap())).thenReturn(true);
+
+      mvc.perform(
+              post(BASE + "/{token}", TestLinks.mint(PI, "p1", "founder", ROUND))
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{\"decision\":\"reject\",\"reason\":\"Capital too low\"}"))
+          .andExpect(status().isOk());
+
+      org.mockito.ArgumentCaptor<String> text = org.mockito.ArgumentCaptor.forClass(String.class);
+      verify(engine).setStringVariable(eq(PI), eq("sendBackReason"), text.capture());
+      assertThat(text.getValue())
+          .isEqualTo("Co-founder rejected the registration: Capital too low")
+          .doesNotContain("Karl", "Kaasasutaja", "karl@");
+    }
+
+    @Test
     void ownerTokenDoesNotOpenFounderEndpoints() throws Exception {
       stubCase(json.createObjectNode());
 
@@ -475,8 +547,8 @@ class SignatureFlowWebTest {
       member.put("firstName", "Mari");
       member.put("lastName", "Juhataja");
       member.put("personalCode", "49001010000");
-      when(engine.getRawVariable(PI, "shareCapital")).thenReturn(2500.0);
-      when(engine.getJsonVariable(PI, "boardMembers")).thenReturn(board);
+      record.put("shareCapital", 2500.0);
+      record.set("boardMembers", board);
       when(engine.getStringVariable(PI, "aoaDocumentAttachmentId")).thenReturn(articles.getId());
       when(documents.findById(articles.getId())).thenReturn(Optional.of(articles));
     }

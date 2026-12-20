@@ -1,10 +1,12 @@
 package com.openregistry.backend.consent;
 
 import com.openregistry.backend.engine.EngineClient;
+import com.openregistry.backend.forms.RegistryClient;
 import com.openregistry.backend.links.CapabilityLinkVerifier;
 import com.openregistry.backend.links.CapabilityLinkVerifier.CapabilityLink;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -28,7 +30,11 @@ public final class ConsentFlow {
   /** Party id of the applicant; the engine pre-approves it on every submission. */
   public static final String APPLICANT = "applicant";
 
-  /** Engine variable names and messages of one flow. */
+  /**
+   * Variable names and messages of one flow. With a {@code record} (a case record entity), the
+   * applicant's name fields and the parties' names are fields of the case record, and the parties
+   * variable holds only party ids.
+   */
   public record Config(
       String processKey,
       String purpose,
@@ -41,7 +47,8 @@ public final class ConsentFlow {
       String signatureMessage,
       String sendMessage,
       String rejectionPrefix,
-      String rejectionVerb) {}
+      String rejectionVerb,
+      String record) {}
 
   /** One party as another party may see it. */
   public record Party(
@@ -91,14 +98,20 @@ public final class ConsentFlow {
   private final Messages messages;
   private final EngineClient engine;
   private final CapabilityLinkVerifier verifier;
+  private final RegistryClient registry;
   private final ObjectMapper mapper = new ObjectMapper();
 
   public ConsentFlow(
-      Config config, Messages messages, EngineClient engine, CapabilityLinkVerifier verifier) {
+      Config config,
+      Messages messages,
+      EngineClient engine,
+      CapabilityLinkVerifier verifier,
+      RegistryClient registry) {
     this.config = config;
     this.messages = messages;
     this.engine = engine;
     this.verifier = verifier;
+    this.registry = registry;
   }
 
   public Outcome status(String token) {
@@ -146,16 +159,11 @@ public final class ConsentFlow {
       // Process-scope flag drives the multi-instance completionCondition and the gateway after
       // it; the local correlation key only picks WHICH waiting instance is unblocked.
       engine.setBooleanVariable(pi, config.rejectedVariable(), true);
+      // No party name: it is personal data from the record, and this is an engine variable.
       engine.setStringVariable(
           pi,
           "sendBackReason",
-          config.rejectionPrefix()
-              + " "
-              + ctx.partyName()
-              + " "
-              + config.rejectionVerb()
-              + ": "
-              + reason.trim());
+          config.rejectionPrefix() + " " + config.rejectionVerb() + ": " + reason.trim());
     }
 
     boolean correlated =
@@ -198,6 +206,7 @@ public final class ConsentFlow {
       CapabilityLink link,
       String applicantName,
       JsonNode parties,
+      Map<String, String> names,
       ObjectNode confirmations,
       String partyName) {}
 
@@ -225,12 +234,31 @@ public final class ConsentFlow {
 
   private Context load(CapabilityLink link) {
     String pi = link.processInstanceId();
-    String applicantName =
-        (Objects.toString(engine.getStringVariable(pi, config.firstNameVariable()), "")
-                + " "
-                + Objects.toString(engine.getStringVariable(pi, config.lastNameVariable()), ""))
-            .trim();
     JsonNode parties = engine.getJsonVariable(pi, config.partiesVariable());
+    String applicantName;
+    JsonNode named;
+    if (config.record() != null) {
+      ObjectNode row = registry.get(config.record(), pi).orElseGet(mapper::createObjectNode);
+      applicantName =
+          (row.path(config.firstNameVariable()).asString("")
+                  + " "
+                  + row.path(config.lastNameVariable()).asString(""))
+              .trim();
+      named = row.get(config.partiesVariable());
+    } else {
+      applicantName =
+          (Objects.toString(engine.getStringVariable(pi, config.firstNameVariable()), "")
+                  + " "
+                  + Objects.toString(engine.getStringVariable(pi, config.lastNameVariable()), ""))
+              .trim();
+      named = parties;
+    }
+    Map<String, String> names = new HashMap<>();
+    if (named != null && named.isArray()) {
+      for (JsonNode party : named) {
+        names.put(party.path("partyId").asText(""), party.path("name").asText(""));
+      }
+    }
     JsonNode rawConfirmations = engine.getJsonVariable(pi, config.confirmationsVariable());
     ObjectNode confirmations =
         rawConfirmations instanceof ObjectNode obj ? obj : mapper.createObjectNode();
@@ -240,11 +268,11 @@ public final class ConsentFlow {
     } else if (parties != null && parties.isArray()) {
       for (JsonNode party : parties) {
         if (link.partyId().equals(party.path("partyId").asText(null))) {
-          partyName = party.path("name").asText("");
+          partyName = names.getOrDefault(link.partyId(), "");
         }
       }
     }
-    return new Context(link, applicantName, parties, confirmations, partyName);
+    return new Context(link, applicantName, parties, names, confirmations, partyName);
   }
 
   private Snapshot snapshot(Context ctx) {
@@ -256,7 +284,7 @@ public final class ConsentFlow {
         parties.add(
             party(
                 p.path("partyId").asText(""),
-                p.path("name").asText(""),
+                ctx.names().getOrDefault(p.path("partyId").asText(""), ""),
                 false,
                 ctx.confirmations()));
       }

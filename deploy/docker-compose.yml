@@ -573,16 +573,18 @@ services:
     # The domain registry's API: PostgREST serving the functions of the `api`
     # schema. The engine calls it directly with a registry_engine token
     # (REGISTRY_TOKEN); the ingress routes only GET /registry/<entity> to the
-    # public list functions, as the anonymous role registry_anon. No OpenAPI
-    # document. Administrators reach it over an SSH tunnel to the loopback
-    # port, with a token from ./domain-registry-token.sh. The backend has no
-    # network to it.
+    # public list functions, as the anonymous role registry_anon. The backend
+    # calls the case records' draft and submit functions with a registry_backend
+    # token (REGISTRY_BACKEND_TOKEN). No OpenAPI document. Administrators reach
+    # it over an SSH tunnel to the loopback port, with a token from
+    # ./domain-registry-token.sh.
     image: postgrest/postgrest:v16.7@sha256:0afce71736e4864fddcfe3c77b8cea5861e62252dba3639dc449ebfea6c643b4
     container_name: openregistry-domain-registry
     restart: unless-stopped
-    # registry: called by the engine. registry-public: from the frontend nginx
-    # and Traefik. registry-db: its database.
-    networks: [registry, registry-public, registry-db]
+    # registry: called by the engine. registry-backend: called by the backend.
+    # registry-public: from the frontend nginx and Traefik. registry-db: its
+    # database.
+    networks: [registry, registry-backend, registry-public, registry-db]
     read_only: true
     environment:
       PGRST_DB_URI: postgres://registry_authenticator@postgres:5432/openregistry_registry
@@ -608,14 +610,15 @@ services:
 
   backend:
     # Business microservice — owns every /api/** surface (public payment /
-    # confirmation endpoints, document storage). The registries are the domain
-    # registry's; the backend has no network to it.
+    # confirmation endpoints, document storage) and the generic form gateway
+    # (/api/forms), which writes case records to the domain registry.
     image: ${IMAGE_PREFIX:-docker.io/krixerx/openregistry}-backend:${TAG:-latest}
     container_name: openregistry-backend
     restart: unless-stopped
     # edge: nginx/Traefik. app: engine + keycloak, called by the engine and
     # mcp. storage: RustFS. gelf-backend: its own line to Graylog.
-    networks: [edge, app, storage, gelf-backend, db, persons-integration]
+    # registry-backend: the domain registry's case records.
+    networks: [edge, app, storage, gelf-backend, db, persons-integration, registry-backend]
     expose:
       - "8085"
     environment:
@@ -632,6 +635,11 @@ services:
       PATCHBAY_API_KEY: ${PATCHBAY_API_KEY:-patchbay-api-key-change-me}
       # false when the person registry behind Patchbay accepts no writes.
       PERSONS_WRITES: ${PERSONS_WRITES:-true}
+      # The domain registry's case records, as registry_backend: a token signed
+      # with REGISTRY_JWT_SECRET, minted with
+      # ./domain-registry-token.sh --role backend --no-expiry.
+      REGISTRY_URL: http://domain-registry:3000
+      REGISTRY_BACKEND_TOKEN: ${REGISTRY_BACKEND_TOKEN:-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoicmVnaXN0cnlfYmFja2VuZCJ9.wRz5Jm8VzFOOKe1ErztLqe3qu_XwpvK1W5woPHeDRwo}
       # Internal endpoint for the backend's own S3 client; public endpoint
       # is what gets baked into presigned URLs the browser uses directly.
       S3_ENDPOINT: http://rustfs:9000
@@ -1018,6 +1026,9 @@ networks:
     internal: true
   registry:     # cib7 -> domain-registry; internal: no route off the host
     name: openregistry-registry
+    internal: true
+  registry-backend:  # backend -> domain-registry (case records); internal: no route off the host
+    name: openregistry-registry-backend
     internal: true
   registry-public:  # frontend nginx, traefik -> domain-registry (public lists); not internal, or the admin port could not be published
     name: openregistry-registry-public

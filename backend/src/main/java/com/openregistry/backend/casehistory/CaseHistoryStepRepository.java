@@ -13,6 +13,8 @@ import org.springframework.data.repository.query.Param;
 /** The steps of case history records. */
 public interface CaseHistoryStepRepository extends JpaRepository<CaseHistoryStep, String> {
 
+  Optional<CaseHistoryStep> findByStepId(String stepId);
+
   Optional<CaseHistoryStep> findByProcessInstanceIdAndStepId(
       String processInstanceId, String stepId);
 

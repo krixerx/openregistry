@@ -9,14 +9,12 @@ vi.mock('../auth/keycloak', () => ({
   ensureFreshToken: vi.fn(async () => auth.token),
 }));
 
-import i18n from '../i18n';
 import { keysOf } from './apiError';
 import {
   serviceNameFor,
-  completeTask,
+  setTaskAssignee,
   EngineError,
   listProcessDefinitions,
-  startProcess,
 } from './camundaClient';
 
 type FetchArgs = [string, RequestInit | undefined];
@@ -75,21 +73,6 @@ describe('request plumbing', () => {
     expect((init?.headers as Record<string, string>)['Content-Type']).toBe('application/json');
   });
 
-  it('sends the active UI language as Accept-Language on a start', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ id: 'pi-1' }));
-    const previous = i18n.language;
-    await i18n.changeLanguage('es');
-    try {
-      await startProcess('vehicleRegistration');
-    } finally {
-      await i18n.changeLanguage(previous);
-    }
-
-    const [url, init] = lastCall();
-    expect(url).toBe('/engine-rest/process-definition/key/vehicleRegistration/start');
-    expect((init?.headers as Record<string, string>)['Accept-Language']).toBe('es');
-  });
-
   it('throws with status and body text on a non-2xx answer', async () => {
     fetchMock.mockResolvedValue({
       ok: false,
@@ -114,7 +97,7 @@ describe('request plumbing', () => {
     );
   });
 
-  it('treats the 204 from task completion as void instead of parsing JSON', async () => {
+  it('treats the 204 from an assignee change as void instead of parsing JSON', async () => {
     fetchMock.mockResolvedValue({
       ok: true,
       status: 204,
@@ -122,10 +105,10 @@ describe('request plumbing', () => {
       text: async () => '',
     });
 
-    await expect(completeTask('t-1', {})).resolves.toBeUndefined();
+    await expect(setTaskAssignee('t-1', 'bart')).resolves.toBeUndefined();
 
     const [url, init] = lastCall();
-    expect(url).toBe('/engine-rest/task/t-1/complete');
+    expect(url).toBe('/engine-rest/task/t-1/assignee');
     expect(init?.method).toBe('POST');
   });
 });
@@ -139,7 +122,7 @@ describe('engine errors', () => {
       text: async () => JSON.stringify({ type: 'VariablePolicyViolation', message: 'nope' }),
     });
 
-    const e = await completeTask('t-1', {}).catch((x: unknown) => x);
+    const e = await setTaskAssignee('t-1', 'bart').catch((x: unknown) => x);
     expect(e).toBeInstanceOf(EngineError);
     expect(keysOf(e)[0]).toBe('errors:engine.VariablePolicyViolation');
     expect((e as EngineError).httpStatus).toBe(403);

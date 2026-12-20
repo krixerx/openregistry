@@ -3,6 +3,7 @@ package com.openregistry.engine.documents;
 import com.openregistry.engine.ReservedBeansPlugin;
 import com.openregistry.engine.language.CaseLanguage;
 import com.openregistry.engine.language.Languages;
+import com.openregistry.engine.records.RecordSource;
 import freemarker.cache.ClassTemplateLoader;
 import freemarker.core.TemplateClassResolver;
 import freemarker.template.Configuration;
@@ -35,9 +36,10 @@ import org.springframework.stereotype.Component;
  * (see {@link DocumentBrand}).
  *
  * <p>A document sees the case's variables, {@code execution}, the reserved beans {@code
- * frontendBaseUrl} and {@code links} (which win over variables of the same name, as in BPMN), and
- * {@code brand}. {@code .ftlh} documents escape every value for HTML by default; {@code ?new} and
- * {@code ?api} are off.
+ * frontendBaseUrl} and {@code links} (which win over variables of the same name, as in BPMN),
+ * {@code brand}, and {@code record}, the case's record from the domain registry when its service
+ * has one, read on first access. {@code .ftlh} documents escape every value for HTML by default;
+ * {@code ?new} and {@code ?api} are off.
  *
  * <p>A document renders as the {@code <name>_<lang>} variant for the case's {@code caseLanguage}
  * (the base file for {@code en}, the default of {@link Languages} when the case has none) with the
@@ -149,6 +151,11 @@ public class DocumentRenderer {
     }
     String language = language(forced != null ? forced : model.get(CaseLanguage.VARIABLE));
     model.put("execution", execution);
+    if (ReservedBeansPlugin.RESERVED_NAMES.contains("records")
+        && beans.apply("records") instanceof RecordSource records) {
+      model.put(
+          "record", new LazyRecord(() -> records.get(execution), configuration.getObjectWrapper()));
+    }
     model.put("brand", brands.get(language));
     model.put(CaseLanguage.VARIABLE, language);
     Object condition = "en".equals(language) ? null : language;

@@ -1,8 +1,11 @@
 # Dockerfile-specific ignore file: BuildKit uses it instead of the repo-root
 # .dockerignore when building backend/Dockerfile with the repo root as context.
-# Only the backend module goes into the context.
+# Only the backend module and the engine's schema and policy files go into the context.
 *
 !backend
+!cib7/src/main/resources/processes/*/schemas
+!cib7/src/main/resources/processes/*/variable-policy.json
+!cib7/src/main/resources/schemas
 backend/target
 backend/.idea
 backend/*.iml

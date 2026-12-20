@@ -50,7 +50,9 @@ public class ReservedBeansPlugin extends AbstractProcessEnginePlugin {
           "frontendBaseUrl",
           "pdf",
           "links",
-          "documents");
+          "documents",
+          "records",
+          "caseOwner");
 
   private final ApplicationContext applicationContext;
 

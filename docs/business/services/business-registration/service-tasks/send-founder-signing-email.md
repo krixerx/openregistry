@@ -33,28 +33,32 @@ payload-template: founder-signing-email.json.ftl
   business-registration.bpmn.
 
   Scope: this template runs inside one multi-instance subprocess iteration.
-  The per-iteration element variable `founder` is a SpinJsonNode with prop()
-  accessors for partyId / name / email (ConsentPartiesListener wrote it).
-  Process-scope variables (applicantFirstName, applicantLastName,
-  companyName) and the reserved beans frontendBaseUrl and links are also in
-  scope.
+  The per-iteration element variable `founder` is a SpinJsonNode holding only
+  the partyId (the fact Task_LoadApplicationFacts read from the case record).
+  The co-founder's name and email are the entry of the record's
+  additionalFounders list with the same partyId. With no such entry, or one
+  without an email, the template stops before sending, so the case gets an
+  incident instead of a mail to an empty address.
 
-  The signing token is minted here by links.consent(execution, "founder", partyId) and
-  never stored: an HMAC over case, party, consentRound and expiry
-  (docs/security.md rule 3).
-
-  ?json_string escapes embedded quotes / backslashes / newlines so the
-  emitted payload is always valid JSON regardless of what the applicant
-  typed into the co-founder editor.
+  The signing token is minted by links.consent(execution, "founder", partyId) in
+  the body document and never stored: an HMAC over case, party, consentRound
+  and expiry (docs/security.md rule 3).
 
   The body is the pack document documents/email/business-founder-signing.ftl;
   the subject is documents/email/business-founder-signing-subject.ftl.
 -->
-<#assign founderName = founder.prop("name").stringValue()>
-<#assign founderEmail = founder.prop("email").stringValue()>
+<#assign record = records.get(execution)>
+<#assign partyId = founder.prop("partyId").stringValue()>
+<#assign party = {}>
+<#list (record.additionalFounders)![] as p>
+<#if (p.partyId!"") == partyId><#assign party = p></#if>
+</#list>
+<#if !(party.email?has_content)>
+<#stop "No co-founder with partyId " + partyId + " and an email in the case record's additionalFounders">
+</#if>
 {
   "from": { "email": "process@openregistry.local", "name": "Äriregister" },
-  "to": [ { "email": "${founderEmail?json_string}", "name": "${founderName?json_string}" } ],
+  "to": [ { "email": "${(party.email!"")?json_string}", "name": "${(party.name!"")?json_string}" } ],
   "subject": "${documents.text("business-founder-signing-subject", execution)?json_string}",
   "text": "${documents.text("business-founder-signing", execution)?json_string}"
 }
@@ -64,15 +68,34 @@ payload-template: founder-signing-email.json.ftl
 
 Rendered with these case variables by the core's pack checks
 (`TemplateExamplesTest`), also with a hostile suffix on every string.
+`"$record"` is the case record `records.get(execution)` answers.
 
 ```json
 {
-  "applicantFirstName": "Frida",
-  "applicantLastName": "Asutaja",
-  "companyName": "Näidis OÜ",
+  "$record": {
+    "companyName": "Näidis OÜ",
+    "shareCapital": 2500,
+    "applicantAge": 34,
+    "applicantResidency": "e-resident",
+    "boardMembers": [
+      {
+        "firstName": "Mari",
+        "lastName": "Maasikas",
+        "personalCode": "48001010000"
+      }
+    ],
+    "additionalFounders": [
+      {
+        "name": "Karl Kaasasutaja",
+        "email": "karl@example.com",
+        "partyId": "p1"
+      }
+    ],
+    "applicantFirstName": "Frida",
+    "applicantLastName": "Asutaja",
+    "applicantEmail": "ants@example.com"
+  },
   "founder": {
-    "name": "Karl Kaasasutaja",
-    "email": "karl@example.com",
     "partyId": "p1"
   }
 }
@@ -91,5 +114,6 @@ None: fire-and-forget. The case does not depend on the response body; a failed c
 
 ## Notes
 
-- Runs inside the co-founder signatures subprocess, once per element of `additionalFounders` (parallel multi-instance, element variable `founder`).
+- Runs inside the co-founder signatures subprocess, once per element of the fact `additionalFounders` (parallel multi-instance, element variable `founder`, which holds only `partyId`).
+- The co-founder's name and email are the case record's `additionalFounders` entry with that `partyId`. When no entry has that `partyId`, or it has no email, the template stops (`<#stop>`, naming the `partyId`) and the case gets an incident rather than a mail to an empty address. The example format of `TemplateExamplesTest` cannot express a render that must fail, so that case has no example here.
 - The link carries a capability token from `links.consent(execution, "founder", founder.partyId)` (docs/security.md rule 3).

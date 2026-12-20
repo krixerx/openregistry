@@ -3,6 +3,9 @@ package com.openregistry.backend.cases;
 import com.openregistry.backend.casehistory.CaseDrafts;
 import com.openregistry.backend.casehistory.CaseHistoryReader;
 import com.openregistry.backend.engine.EngineClient;
+import com.openregistry.backend.forms.FormDescriptors;
+import com.openregistry.backend.forms.RegistryClient;
+import com.openregistry.backend.forms.RegistryException;
 import com.openregistry.backend.security.CaseAccessService;
 import java.util.List;
 import org.slf4j.Logger;
@@ -24,7 +27,8 @@ import org.springframework.web.client.HttpClientErrorException;
  * completed. Only the user who started it may delete it; reviewers read every case but act as the
  * applicant on none. Applicants hold no DELETE grant in the engine, so the delete runs here with
  * the service account after these checks. Non-owners and unknown ids get the same 404, a submitted
- * case gets 409.
+ * case gets 409. A service with a case record loses the record's draft row first, so a registry
+ * failure leaves the case in place to retry; a record already submitted makes the case no draft.
  */
 @RestController
 @RequestMapping("/api/cases")
@@ -36,16 +40,22 @@ public class DraftCaseController {
   private final CaseHistoryReader records;
   private final CaseDrafts drafts;
   private final EngineClient engine;
+  private final FormDescriptors descriptors;
+  private final RegistryClient registry;
 
   public DraftCaseController(
       CaseAccessService caseAccess,
       CaseHistoryReader records,
       CaseDrafts drafts,
-      EngineClient engine) {
+      EngineClient engine,
+      FormDescriptors descriptors,
+      RegistryClient registry) {
     this.caseAccess = caseAccess;
     this.records = records;
     this.drafts = drafts;
     this.engine = engine;
+    this.descriptors = descriptors;
+    this.registry = registry;
   }
 
   @GetMapping("/drafts")
@@ -61,12 +71,26 @@ public class DraftCaseController {
   public ResponseEntity<?> delete(@PathVariable String processInstanceId) {
     String me = caseAccess.callerUsername();
     CaseDrafts.Outcome outcome;
+    String entity = recordEntity(processInstanceId);
     try {
       outcome =
           drafts.delete(
-              processInstanceId, me, () -> engine.deleteProcessInstance(processInstanceId));
+              processInstanceId,
+              me,
+              () -> {
+                deleteRecordDraft(entity, processInstanceId);
+                engine.deleteProcessInstance(processInstanceId);
+              });
     } catch (HttpClientErrorException.NotFound e) {
       outcome = CaseDrafts.Outcome.NOT_FOUND;
+    } catch (RecordSubmitted e) {
+      outcome = CaseDrafts.Outcome.NOT_A_DRAFT;
+    } catch (RegistryException e) {
+      log.error("Could not delete the record draft of case {}: {}", processInstanceId, e.kind());
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+          .body(
+              new ErrorResponse(
+                  "registry_unavailable", "The draft could not be deleted; try again."));
     }
     return switch (outcome) {
       case DELETED -> {
@@ -85,6 +109,26 @@ public class DraftCaseController {
       }
     };
   }
+
+  /** Read before the delete, which clears the history record in the same transaction. */
+  private String recordEntity(String processInstanceId) {
+    return records
+        .find(processInstanceId)
+        .map(r -> r.getServiceKey())
+        .flatMap(descriptors::forProcess)
+        .map(FormDescriptors.Descriptor::record)
+        .orElse(null);
+  }
+
+  private void deleteRecordDraft(String entity, String processInstanceId) {
+    if (entity != null
+        && registry.deleteDraft(entity, processInstanceId) == RegistryClient.Deleted.SUBMITTED) {
+      throw new RecordSubmitted();
+    }
+  }
+
+  /** The case record was submitted although no user step completed yet. */
+  private static final class RecordSubmitted extends RuntimeException {}
 
   public record DraftsResponse(List<String> processInstanceIds) {}
 

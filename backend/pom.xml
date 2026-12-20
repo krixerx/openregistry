@@ -144,9 +144,54 @@
       <artifactId>spring-security-test</artifactId>
       <scope>test</scope>
     </dependency>
+    <!-- The form gateway (/api/forms) checks a submitted form against the engine's own value
+         schemas, with the validator and version cib7 uses. It brings Jackson 2, which only
+         forms.FormSchemas touches; values cross into it as JSON text. -->
+    <dependency>
+      <groupId>com.networknt</groupId>
+      <artifactId>json-schema-validator</artifactId>
+      <version>2.0.8</version>
+    </dependency>
   </dependencies>
 
   <build>
+    <!-- The parent's two resource entries, plus the engine's form value schemas, variable
+         policies and shared value rules, which the form gateway checks submissions against.
+         The image's build stage copies them for these paths. -->
+    <resources>
+      <resource>
+        <directory>${basedir}/src/main/resources</directory>
+        <filtering>true</filtering>
+        <includes>
+          <include>**/application*.yml</include>
+          <include>**/application*.yaml</include>
+          <include>**/application*.properties</include>
+        </includes>
+      </resource>
+      <resource>
+        <directory>${basedir}/src/main/resources</directory>
+        <excludes>
+          <exclude>**/application*.yml</exclude>
+          <exclude>**/application*.yaml</exclude>
+          <exclude>**/application*.properties</exclude>
+        </excludes>
+      </resource>
+      <resource>
+        <directory>${project.basedir}/../cib7/src/main/resources/processes</directory>
+        <targetPath>processes</targetPath>
+        <includes>
+          <include>*/schemas/*.json</include>
+          <include>*/variable-policy.json</include>
+        </includes>
+      </resource>
+      <resource>
+        <directory>${project.basedir}/../cib7/src/main/resources/schemas</directory>
+        <targetPath>schemas</targetPath>
+        <includes>
+          <include>core-v1.json</include>
+        </includes>
+      </resource>
+    </resources>
     <plugins>
       <!-- The build and the tests run on the JDK production runs (eclipse-temurin
            25 in the Dockerfile, java-version 25 in CI). A newer local JDK still

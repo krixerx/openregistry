@@ -15,12 +15,14 @@
     output via singleEntry mapping into the autoDecision variable.
 
     Inputs:
-      applicantAge       (integer) — founder's age, written by
-                                     Task_SubmitBusinessDetails
-      shareCapital       (double)  — share capital in EUR, written by the
+      applicantAdult     (boolean) — founder's age is at least 18, a fact
+                                     Task_LoadApplicationFacts reads from
+                                     the case record
+      shareCapital       (double)  — share capital in EUR, a fact of the
                                      same task
       applicantResidency (string)  — "citizen" / "e-resident" / "foreign",
-                                     written by the same task
+                                     a fact of the same task ("citizen"
+                                     when the applicant gave none)
 
     Output:
       autoDecision  (string)  — "approve" auto-completes the process,
@@ -43,9 +45,9 @@
   <decision id="business-auto-approval" name="OÜ registration auto-approval"
             camunda:historyTimeToLive="P1D">
     <decisionTable id="DecisionTable_BusinessAutoApproval" hitPolicy="FIRST">
-      <input id="Input_ApplicantAge" label="Founder age" camunda:inputVariable="applicantAge">
-        <inputExpression id="InputExpression_ApplicantAge" typeRef="integer">
-          <text>applicantAge</text>
+      <input id="Input_ApplicantAdult" label="Founder adult" camunda:inputVariable="applicantAdult">
+        <inputExpression id="InputExpression_ApplicantAdult" typeRef="boolean">
+          <text>applicantAdult</text>
         </inputExpression>
       </input>
       <input id="Input_ShareCapital" label="Share capital (EUR)" camunda:inputVariable="shareCapital">
@@ -80,7 +82,7 @@
 
       <!-- Underage founders lack corporate-signing capacity; always reviewed. -->
       <rule id="Rule_UnderageFounder">
-        <inputEntry id="Rule_UnderageFounder_Age"><text>&lt; 18</text></inputEntry>
+        <inputEntry id="Rule_UnderageFounder_Age"><text>false</text></inputEntry>
         <inputEntry id="Rule_UnderageFounder_Capital"><text>-</text></inputEntry>
         <inputEntry id="Rule_UnderageFounder_Residency"><text>-</text></inputEntry>
         <outputEntry id="Rule_UnderageFounder_Out"><text>"review"</text></outputEntry>
@@ -99,14 +101,14 @@
            — the routine auto-approve path. FEEL list syntax: comma-
            separated values mean "matches any". -->
       <rule id="Rule_CitizenOrEResidentAdult">
-        <inputEntry id="Rule_CitizenOrEResidentAdult_Age"><text>&gt;= 18</text></inputEntry>
+        <inputEntry id="Rule_CitizenOrEResidentAdult_Age"><text>true</text></inputEntry>
         <inputEntry id="Rule_CitizenOrEResidentAdult_Capital"><text>&gt;= 2500</text></inputEntry>
         <inputEntry id="Rule_CitizenOrEResidentAdult_Residency"><text>"citizen", "e-resident"</text></inputEntry>
         <outputEntry id="Rule_CitizenOrEResidentAdult_Out"><text>"approve"</text></outputEntry>
       </rule>
 
       <!-- Default safe-side: anything else (unexpected or missing residency
-           value, etc.) gets reviewed. Without this catch-all, hit policy
+           value, an unknown age, etc.) gets reviewed. Without this catch-all, hit policy
            FIRST yields an EMPTY result for unmatched inputs instead of a
            decision. -->
       <rule id="Rule_DefaultReview">

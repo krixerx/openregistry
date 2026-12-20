@@ -41,11 +41,18 @@ public class FeeCatalog {
 
   private static final Pattern NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_]{0,62}");
   private static final Pattern CURRENCY = Pattern.compile("[A-Z]{3}");
+  private static final Pattern VERSION = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,39}");
   private static final int MAX_TEXT = 120;
 
   /** One process's fee as its file declares it. */
+  /** One service's fee; {@code version} names the fee rule, so a recorded fee says which one. */
   public record Fee(
-      String process, String service, String recipient, String currency, Amount amount) {}
+      String process,
+      String service,
+      String recipient,
+      String currency,
+      Amount amount,
+      String version) {}
 
   /** How the amount is set: {@code flat}, or {@code tiers} over {@code variable}. */
   public record Amount(BigDecimal flat, String variable, List<Tier> tiers, BigDecimal otherwise) {
@@ -107,7 +114,7 @@ public class FeeCatalog {
         map(
             document,
             "the document",
-            Set.of("platform", "process", "service", "recipient", "currency", "amount"));
+            Set.of("platform", "process", "service", "recipient", "currency", "amount", "version"));
     Object platform = root.get("platform");
     if (!(platform instanceof Integer p) || p != PLATFORM) {
       throw new IllegalArgumentException("platform must be " + PLATFORM + ", was " + platform);
@@ -117,7 +124,8 @@ public class FeeCatalog {
         text(root.get("service"), "service"),
         text(root.get("recipient"), "recipient"),
         checked(root.get("currency"), CURRENCY, "currency"),
-        amount(map(root.get("amount"), "amount", Set.of("flat", "tiers"))));
+        amount(map(root.get("amount"), "amount", Set.of("flat", "tiers"))),
+        root.get("version") == null ? null : checked(root.get("version"), VERSION, "version"));
   }
 
   private static Amount amount(Map<String, Object> amount) {

@@ -49,7 +49,7 @@ class SubmissionExamplesTest {
         JsonNode policy = JSON.readTree(policyFile.toFile());
         String process = policy.path("processDefinitionKey").asText();
         for (String form : (Iterable<String>) () -> policy.path("forms").fieldNames()) {
-          Schema schema = schemas.forForm(process, form).orElse(null);
+          Schema schema = schemas.fullForm(process, form).orElse(null);
           if (schema == null) {
             continue;
           }

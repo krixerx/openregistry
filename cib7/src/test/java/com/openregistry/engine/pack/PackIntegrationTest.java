@@ -54,9 +54,9 @@ class PackIntegrationTest {
 
   private static final String REGISTRY_RPC = "${registryBaseUrl}/rpc/";
 
-  /** A function the generator names: {@code <list|lookup|upsert|increment>_<entity>}. */
+  /** A function a connector may call: a registry operation, or a case record's facts or update. */
   private static final Pattern REGISTRY_FUNCTION =
-      Pattern.compile("(list|lookup|upsert|increment)_[a-z][a-z0-9_]*");
+      Pattern.compile("(list|lookup|upsert|increment|facts|update)_[a-z][a-z0-9_]*");
 
   /** The API functions a generated registry file creates. */
   private static final Pattern CREATED_FUNCTION =
@@ -407,6 +407,10 @@ class PackIntegrationTest {
     refused.put(REGISTRY_RPC + "upsert_vehicles", "not generated for a declared registry");
     refused.put(REGISTRY_RPC + "lookup_people", "not generated for a declared registry");
     refused.put(REGISTRY_RPC + "check_row", "not one generated name");
+    // A case record's form functions are the backend's, never a connector's.
+    refused.put(REGISTRY_RPC + "submit_business_applications", "not one generated name");
+    refused.put(REGISTRY_RPC + "save_draft_business_applications", "not one generated name");
+    refused.put(REGISTRY_RPC + "get_business_applications", "not one generated name");
     refused.put(REGISTRY_RPC + "lookup_vehicles/", "not one generated name");
     refused.put(REGISTRY_RPC, "not one generated name");
     refused.put("${registryBaseUrl}/vehicles", "must start with");

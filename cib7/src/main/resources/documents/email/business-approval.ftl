@@ -1,25 +1,18 @@
 <#--
   Email body: business-approval. Plain text; the payload template templates/business-approval-email.json.ftl
-  puts it into the Mailpit JSON. Sees the case variables, execution,
+  puts it into the Mailpit JSON. Sees the case variables, the case record as `record`, execution,
   frontendBaseUrl, links and brand (DocumentRenderer).
 -->
 <#assign caseRef = execution.processInstanceId>
 <#assign regCode = "1" + caseRef?replace("-", "")?substring(0, 7)>
-<#assign fullName = (applicantFirstName!"") + " " + (applicantLastName!"")>
+<#assign fullName = (record.applicantFirstName!"") + " " + (record.applicantLastName!"")>
 <#assign members>
-<#list boardMembers.elements() as m>
-- ${(m.prop("firstName").stringValue())!""} ${(m.prop("lastName").stringValue())!""} (isikukood ${(m.prop("personalCode").stringValue())!""})
+<#list (record.boardMembers)![] as m>
+- ${m.firstName!""} ${m.lastName!""} (isikukood ${m.personalCode!""})
 </#list>
 </#assign>
-<#-- shareCapital can surface as a locale-formatted String ("2,500") on some
-     engine→FreeMarker paths — same defensive coercion as bcard-extract.ftlh. -->
-<#assign rawCapital = (shareCapital!0)>
-<#if rawCapital?is_number>
-  <#assign capitalNumber = rawCapital>
-<#else>
-  <#assign capitalNumber = rawCapital?replace(",", "")?replace(" ", "")?replace(" ", "")?replace("$", "")?replace("€", "")?number>
-</#if>
-<#assign residencyRaw = (applicantResidency!"citizen")>
+<#assign capitalNumber = record.shareCapital!0>
+<#assign residencyRaw = (record.applicantResidency!"citizen")>
 <#if residencyRaw == "e-resident">
   <#assign residencyLabel = "e-resident">
 <#elseif residencyRaw == "foreign">
@@ -27,14 +20,14 @@
 <#else>
   <#assign residencyLabel = "Estonian citizen">
 </#if>
-Tere ${(applicantFirstName!"")} ${(applicantLastName!"")},
+Tere ${(record.applicantFirstName!"")} ${(record.applicantLastName!"")},
 
 Your Estonian OÜ has been approved by the Business Register and the
 state fee invoice is attached. Pay the listed amount and your B-card
 extract will be issued.
 
 Business Register code:  ${regCode}
-Company:                 ${(companyName!"")}
+Company:                 ${(record.companyName!"")}
 Share capital:           ${capitalNumber?string("0.00")} EUR
 Founder residency:       ${residencyLabel}
 Board members:

@@ -9,7 +9,7 @@ lives, its format and which code reads and checks it.
 
 Contents: [Where each file lives](#where-each-file-lives) · [Formats](#formats) ·
 [What templates and documents see](#what-templates-and-documents-see) ·
-[Integrations a service may call](#integrations-a-service-may-call) · [Brand tokens](#brand-tokens) ·
+[Integrations a service may call](#integrations-a-service-may-call) · [Case records](#case-records) · [Brand tokens](#brand-tokens) ·
 [Shared value rules](#shared-value-rules) · [What a service cannot do](#what-a-service-cannot-do) ·
 [Checking the service files](#checking-the-service-files) · [Not supported yet](#not-supported-yet)
 
@@ -23,13 +23,14 @@ cib7/src/main/resources/                 on the engine's classpath
 │   ├── <service>.bpmn, *.dmn
 │   ├── <form-id>.form                   one Camunda form per user task, texts included
 │   ├── variable-policy.json
-│   └── schemas/<form-id>.json, schemas/start.json
+│   └── schemas/<form-id>.json, <form-id>.engine.json, start.json
 ├── templates/*.json.ftl                 connector payloads
 └── documents/                           _brand.ftlh, pdf/*.ftlh, email/*.ftl
 domain-registry/db/migration/            the domain registry's Flyway baseline
 └── V1.<n>__<entity>.sql                 one per registry (V1__baseline.sql is core)
 backend/src/main/resources/              on the backend's classpath
 ├── consent/<purpose>.yaml
+├── forms/<service>.yaml                 which form field goes to the case record, which to the engine
 ├── payment/<service>.yaml
 └── documents.json
 frontend/public/content/                 served at /content/
@@ -53,7 +54,9 @@ the same list in the same order (first entry the default), from `en`, `ar`,
 `es`. A test fails when the three disagree.
 
 Formats read by the SPA carry `"version": 1` (a form's `openregistry` object, the catalog,
-`brand.json`, `tokens.json`) and backend descriptors `platform: 3`; a file
+`brand.json`, `tokens.json`) and backend descriptors a `platform` number
+(`platform: 3`, consent descriptors with a case record `platform: 4`, form
+descriptors `platform: 1`); a file
 with another value is refused whole. Every format is **strict**: an unknown
 key or a value outside its pattern refuses the file (or the start), never half
 of it.
@@ -64,13 +67,14 @@ of it.
 |---|---|---|---|
 | `cib7/src/main/resources/processes/<service>/*.bpmn` | BPMN 2.0, `camunda:` namespace; user tasks `camunda:formRef="<form-id>" camunda:formRefBinding="deployment"` and never `camunda:formKey`; `candidateGroups` without a leading slash; connectors only to the [destinations a service may call](#integrations-a-service-may-call), with no `X-API-Key` or `X-Internal-Token` header; business rule tasks `decisionRefBinding="deployment"` | `ServiceDeployments` | `PackConformanceTest`, `PackIntegrationTest`, `ServiceSpecsTest` |
 | `cib7/src/main/resources/processes/<service>/*.dmn` | DMN 1.3 with `camunda:historyTimeToLive="P1D"` (BPMN processes too); decision tables or (3.2) literal expressions; FEEL only: no other `expressionLanguage`, no FEEL `external` function, no Java names | the engine, in the service's deployment | `PackConformanceTest` (`DmnSafety`), `DecisionExamplesTest` |
-| `cib7/src/main/resources/processes/<service>/variable-policy.json` | `processDefinitionKey`, `start` and `forms.<form-id>`: the variables a client may write; `identity`: variable to `givenName`, `familyName`, `fullName` (3.2) or `email`, set from the account and re-checked on completion; `completedBy` (3.2, optional): form id to (variable to `fullName`, `email` or `userId`), set from the user who completes that form's task and never client-writable; `caseNumber` (3.2, optional): `{prefix, width}`, the engine mints `<prefix><zero-padded counter>` per process at start as business key and variable `caseNumber` (unique and increasing, not gapless), and a client may then send no `businessKey` | `VariablePolicyRegistry`, `VariableWritePolicyFilter`, `IdentityFieldRegistry`, `CompletedByListener`, `CaseNumberProcessEnginePlugin` | `VariablePolicyFilesTest`, `IdentityFieldRegistryTest`, `CaseNumberPolicyTest`, `VariableWritePolicyFilterTest` |
-| `cib7/src/main/resources/processes/<service>/schemas/*.json` | JSON Schema 2020-12 with `x-process` and `x-form`; may `$ref` the [shared value rules](#shared-value-rules) | `FormSchemaRegistry` | `FormSchemaRegistryTest` |
+| `cib7/src/main/resources/processes/<service>/variable-policy.json` | `processDefinitionKey`, `start` and `forms.<form-id>`: the variables a client may write; `identity`: variable to `givenName`, `familyName`, `fullName` (3.2) or `email`, set from the account and re-checked on completion; `completedBy` (3.2, optional): form id to (variable to `fullName`, `email` or `userId`), set from the user who completes that form's task and never client-writable; `caseNumber` (3.2, optional): `{prefix, width}`, the engine mints `<prefix><zero-padded counter>` per process at start as business key and variable `caseNumber` (unique and increasing, not gapless), and a client may then send no `businessKey`; `record` (optional): the entity of the service's [case record](#case-records), whose `get_<name>` the `records` bean and the `documents` bean read. A record-backed form lists only its engine fields, and a service with a case record has no `identity` section | `VariablePolicyRegistry`, `VariableWritePolicyFilter`, `IdentityFieldRegistry`, `CompletedByListener`, `CaseNumberProcessEnginePlugin` | `VariablePolicyFilesTest`, `IdentityFieldRegistryTest`, `CaseNumberPolicyTest`, `VariableWritePolicyFilterTest` |
+| `cib7/src/main/resources/processes/<service>/schemas/*.json` | JSON Schema 2020-12 with `x-process` and `x-form`; may `$ref` the [shared value rules](#shared-value-rules). `<form-id>.json` is the form's full value schema; a [record-backed form](#case-records) also has `<form-id>.engine.json`, marked `"x-scope": "engine"`, the same shape over its engine fields only | `FormSchemaRegistry` (the engine-scope schema where there is one), the backend's form gateway, the MCP sidecar and `SubmissionExamplesTest` (the full schema) | `FormSchemaRegistryTest`, `FormDescriptorsTest` |
 | `cib7/src/main/resources/templates/*.json.ftl` | FreeMarker producing JSON; every string `?json_string`; no `<#include>` | the engine's FreeMarker script engine (BPMN `resource=`) | `PackConformanceTest`, `ServiceSpecsTest` |
 | `cib7/src/main/resources/documents/` | `pdf/<name>.ftlh` (HTML, escaped), `email/<name>.ftl` (text), subject documents `email/<name>-subject.ftl`, partials named `_*` (shared `_brand.ftlh`). The base file is English. Each language other than `en` has `<name>_<lang>` with the same extension; a partial may stay one shared file, but once it has a variant it needs all of them; no variant for an undeclared language or without its base file | `DocumentRenderer` (`documents` bean), with `LanguageLookupStrategy` | `PackConformanceTest`; `PackDocumentsTest` (the variants, per file and language) |
-| `domain-registry/db/migration/V1.<n>__<entity>.sql` | PostgreSQL, part of the V1 baseline and rewritten in place: table `data.<name>` (`<name>` is the entity id with `-` as `_`), its seed, and `SECURITY DEFINER` functions `api.list_<name>()`, `api.lookup_<name>(<key>)`, and the writes `api.upsert_<name>(<key>, row jsonb)` and `api.increment_<name>(<key>, by integer)`; each function's PUBLIC execute revoked, `registry_anon` granted only a public list, `registry_engine` every function | PostgREST (`domain-registry` container), Flyway one-shot `domain-registry-migrate` | `DomainRegistrySpecsTest` (functions, grants and seed against the spec); `domain-registry/test/run-tests.sh` (SQL and live HTTP, the anonymous refusals included) |
-| `backend/src/main/resources/consent/<purpose>.yaml` | co-signing descriptor, `platform: 3`: process, variables, messages, wording | `ConsentCatalog`, `ConsentController` | `ConsentCatalogTest`; `ConsentTextsTest` (the page texts in `frontend/public/content/locales/<lang>/consent.json` for every purpose, detail and document) |
-| `backend/src/main/resources/payment/<service>.yaml` | state fee, `platform: 3`: process, fee name, recipient, currency, `amount` flat or tiered by one engine-set variable | `FeeCatalog`, `FeeSchedule` (checkout, callback, `/api/internal/payments/quote/<id>`) | `FeeCatalogTest`; `PackConformanceTest` (tier variable not client-writable) |
+| `domain-registry/db/migration/V1.<n>__<entity>.sql` | PostgreSQL, part of the V1 baseline and rewritten in place: table `data.<name>` (`<name>` is the entity id with `-` as `_`), its seed, and `SECURITY DEFINER` functions `api.list_<name>()`, `api.lookup_<name>(<key>)`, and the writes `api.upsert_<name>(<key>, row jsonb)` and `api.increment_<name>(<key>, by integer)`; each function's PUBLIC execute revoked, `registry_anon` granted only a public list, `registry_engine` every function. A [case record](#case-records) has no seed and the six functions `get_`, `save_draft_`, `submit_`, `delete_draft_`, `facts_` and `update_<name>` instead, split between `registry_backend` and `registry_engine` | PostgREST (`domain-registry` container), Flyway one-shot `domain-registry-migrate` | `DomainRegistrySpecsTest` (functions, grants and seed against the spec); `domain-registry/test/run-tests.sh` (SQL and live HTTP, the anonymous refusals included) |
+| `backend/src/main/resources/consent/<purpose>.yaml` | co-signing descriptor, `platform: 3`: process, variables, messages, wording; `platform: 4` adds `record: <entity>`, and then the applicant name fields, each detail's `variable` and the party names (looked up by `partyId` in the record list named like `variables.parties`) are case-record fields | `ConsentCatalog`, `ConsentController` | `ConsentCatalogTest`; `ConsentTextsTest` (the page texts in `frontend/public/content/locales/<lang>/consent.json` for every purpose, detail and document) |
+| `backend/src/main/resources/payment/<service>.yaml` | state fee, `platform: 3`: process, fee name, recipient, currency, `version` (optional, the fee rule's version as text, returned by the quote), `amount` flat or tiered by one engine-set variable | `FeeCatalog`, `FeeSchedule` (checkout, callback, `/api/internal/payments/quote/<id>`) | `FeeCatalogTest`; `PackConformanceTest` (tier variable not client-writable) |
+| `backend/src/main/resources/forms/<service>.yaml` | form descriptor, `platform: 1`: `process`, `record` (the case record's entity; omitted without one), `start: {engine: [...]}`, and per form `record`, `identity`, `engine` and `reads` (field lists; an empty list is left out). See [Case records](#case-records) | the backend's form gateway (`/api/forms/**`) | `FormDescriptorsTest` (each list against the schemas, the policy and the data spec) |
 | `backend/src/main/resources/documents.json` | document categories, `platform: 3`: `by: applicant` (a signed-in user may upload) or `by: system` (only the engine files it; name starts `generated-`); the core adds `generated-certificate` | `DocumentCategories` (user endpoints accept only applicant categories, `server-upload` only system ones) | `DocumentCategoriesTest`; `PackConformanceTest` and `src/pack/pack.test.ts` (every category used is declared and labelled) |
 | `keycloak/<realm>-users-0.json` | Keycloak users file (`realm`, `users`), imported after the core realm `keycloak/openregistry-realm.json` from the same directory, only when the realm is created on an empty `keycloak` database; users join core groups only (`/applicant`, `/civil-servant`, `/openregistry-admin`) and get their roles from them | Keycloak (`--import-realm`) | `RealmFilesTest` |
 | `frontend/public/content/catalog.json` | catalog v1: namespaces, services (category, issuer), issuers (tone), `languages` (the same list as `openregistry.languages`), optional `dateFormat` (`dd/mm/yyyy`, `mm/dd/yyyy` or `yyyy-mm-dd`: every date shown and typed in it, values stay ISO `YYYY-MM-DD`). Without a readable catalog the SPA offers `en` only | `src/pack/catalog.ts` (`parseCatalog`, `loadPack`), then `src/i18n/languages.ts` restricts the portal to the list | `src/pack/pack.test.ts` (parses the catalog); `src/pack/catalog.test.ts` (the `languages` rules); the engine's language agreement test |
@@ -80,7 +84,7 @@ of it.
 | `frontend/public/branding/tokens.json` | brand v1: [brand tokens](#brand-tokens) per scheme (hex), `fonts.display` / `fonts.body` (family names) | `src/pack/brand.ts`, `DocumentBrand`, the login theme, the mobile app (`mobile/lib/pack.dart`) | `src/pack/brand.test.ts` (with WCAG AA contrast) |
 | `frontend/public/branding/locales/<lang>/brand.json` | `name`, `sub`, `portal`; one per declared language | `loadBrand()`, `DocumentBrand` (per declared language, English as fallback), the login theme, the mobile app (`mobile/lib/pack.dart`) | `src/pack/brand.test.ts`: `brand.json` for exactly the declared languages (the login theme reads them), a folder for an undeclared language refused, the core keys in each (`<lang>/brand.json lacks <key>`) |
 | `patchbay/packages/<nn>-<name>/` | the unpacked content of a Patchbay export: `manifest.json` (`format: "patchbay-package"`, `formatVersion: 1`), `entities/` (payload definitions), `services/<slug>.json` with `services/<slug>.versions/<version>.json`, `contracts/`; no `connections/` or `secrets/`. Changed only by publishing in a Patchbay console and exporting over the folder, never by editing a version file | Patchbay (`MAPPER_IMPORT_DIR`, in folder-name order) | Patchbay's import at start (an integration that does not load is listed as broken in the console) |
-| `docs/business/services/<service>/build/mcp-service.json` | MCP manifest, `version: 2`: `key` (the process), texts, `start.fields` and per user task `fields` (offered field to its description for the agent), `notOffered` (the policy's other fields, written only by the portal form), `requiredDocuments`; no value rules: those are the engine's `schemas/<form-id>.json` | `mcp/src/services/manifest.ts` | `mcp/src/services/pack.test.ts` (every field in the form schema, every required field offered, every form covered); `VariablePolicyFilesTest` (policy = `fields` + `notOffered`) |
+| `docs/business/services/<service>/build/mcp-service.json` | MCP manifest, `version: 2`: `key` (the process), texts, `start.fields` and per user task `fields` (offered field to its description for the agent), `notOffered` (the form's other fields, written only by the portal form), `requiredDocuments`; no value rules: those are the engine's full `schemas/<form-id>.json` | `mcp/src/services/manifest.ts` | `mcp/src/services/pack.test.ts` (every field in the form schema, every required field offered, every form covered); `VariablePolicyFilesTest` (`fields` + `notOffered` = the policy's list, or for a record-backed form the descriptor's `record`, `identity` and `engine` lists together) |
 | `docs/business/services/<service>/build/mcp-training.md`, `docs/business/services/build/services.json` | Markdown guidance for the agent; the services index | `mcp/src/server.ts` | none (generated by the service-builder, served as is) |
 
 The details of each format sit with its reader: the Javadoc or JSDoc of the
@@ -135,14 +139,18 @@ The form model v1 the `openregistry` keys describe: 3.3 adds conditions, rules, 
 | `backendBaseUrl` | BPMN, templates | the backend, for the [backend paths](#backend-paths) a service may call |
 | `frontendBaseUrl` | BPMN, templates, documents | the portal's public URL, for links in emails |
 | `links` | templates, documents | mints capability tokens: `consent(execution, purpose, partyId)` for a purpose in `backend/consent/`, `payment(execution)` |
-| `pdf` | BPMN, templates | `decode(base64)` to `byte[]`, `encode(byte[])` to base64 |
+| `pdf` | BPMN, templates | `decode(base64)` to `byte[]`, `encode(byte[])` to base64; `transientBytes(base64)` and `transientName(text)` give the same as a transient value (below) |
+| `records` | templates | `get(execution)`: the calling case's [case record](#case-records) as a map (camelCase fields, a list as a list of maps), from `get_<name>` of the policy's `record`; it takes no key, so a template reads only its own case |
+| `caseOwner` | templates | `of(execution)`: the case owner's `givenName`, `familyName` and `email` as a map, a key absent when unknown; from Keycloak, or from `personSnapshot` in an assisted case |
+| `record` | documents | the case record, the same map as `records.get(execution)`, loaded on first access, so a document that does not use it makes no call |
 | `documents` | templates | `html("<name>", execution)`, `html("<name>", "<lang>", execution)` (a fixed language instead of the case's), `text("<name>", execution)`; `text("<name>-subject", execution)` comes back collapsed to one line |
 | `brand` | documents | `name` (in the document's language), `primary`, `logo` (data URI or null) |
 | `caseLanguage` | BPMN, templates, documents | the case language (below) |
 | `S(…)` | BPMN, templates | Spin JSON |
 
-The beans `patchbayBaseUrl`, `backendBaseUrl`, `frontendBaseUrl`, `links`,
-`pdf` and `documents` win over case variables of the same name
+The beans `patchbayBaseUrl`, `backendBaseUrl`, `registryBaseUrl`,
+`frontendBaseUrl`, `links`, `pdf`, `documents`, `records` and `caseOwner` win
+over case variables of the same name
 (`ReservedBeansPlugin.RESERVED_NAMES`), so a client cannot redirect a
 connector or a link by writing a variable. No other
 Spring bean resolves by name in an expression or a template
@@ -166,6 +174,18 @@ refuses to start: "'caseLanguage' is reserved and can never be written by a
 client"; `VariablePolicyFilesTest`), and the policy filter refuses it in a
 start or completion from anyone outside the administrator group
 (`openregistry-admin`); the backend's account may not write it either (`BusinessAccountFilter`).
+
+**Transient PDF outputs.** A generated PDF whose content is case data is
+not kept: its connector maps the bytes with
+`${pdf.transientBytes(S(response).prop('base64').stringValue())}` and a
+filename that carries case data with
+`${pdf.transientName(S(response).prop('filename').stringValue())}`. A
+transient value is readable by the following tasks and templates of the same
+transaction and never reaches `ACT_RU_VARIABLE` or history, so there is no
+asynchronous boundary (`asyncBefore`, `asyncAfter`, a wait state) between the
+connector that produces it and its last reader; the generator refuses one. A
+retry after a failure renders the PDF again. Only the store task's attachment
+id is a variable.
 
 **Subject documents.** An email's subject is a document of its own,
 `email/<name>-subject.ftl` with its language variants, and the payload
@@ -332,7 +352,7 @@ the snapshot's primary email.
 `/api/internal/documents/move-pending` and
 `/api/internal/documents/server-upload` (case documents),
 `/api/internal/payments/quote/<processInstanceId>` (the case's state fee, as
-`amount` and `currency`).
+`amount`, `currency` and, when the payment descriptor has one, `version`).
 
 ### Registry functions
 
@@ -346,6 +366,117 @@ after one atomic update). A bad body answers 400 `invalid_row`,
 `invalid_key` or `invalid_increment`. The connector raises nothing on an
 error status, so a mapping without a default turns one into an incident.
 `PackIntegrationTest` refuses a function no generated file creates.
+
+For a [case record](#case-records) the engine calls only `facts_<name>`
+and `update_<name>`, both with `{"case_id": "<the process instance id>", ...}`.
+`facts_<name>` writes as well as reads: it marks the submission it answers as
+consumed, after which `submit_<name>` refuses that task's id with 409
+`consumed` ([One submission per read](#case-records));
+`get_<name>` is called by the `records` and `documents` beans, never by a
+connector.
+
+## Case records
+
+A service whose application must not live in engine variables declares it as
+a **case record**: a `data/<entity>.md` with
+``**Kind:** case record of `<process>` (key `caseId`, the process instance id)``.
+The record lives in the domain registry under the case's process instance id,
+so no variable binds case and record and no client can point a case at
+another record. The engine keeps only the facts it routes on, and reads those
+from the record itself. Opening the service starts the case with no data; the
+first user task is the form that writes the record.
+
+**Fields** have a **Written by** column:
+
+- `form <form-id>`: the backend writes it when that form is submitted. At
+  most one form per service writes record fields, and never the start.
+- `owner given name`, `owner family name`, `owner email`: the engine writes it
+  from the `caseOwner` bean in a generated task right after the start event.
+- `engine`: a service task writes it with `update_<name>`.
+
+Types are a registry's (string with max, integer, number, boolean) plus
+`list, max N, of <name> <type> [<max>], ...`, a list of objects stored as
+`jsonb` whose items are checked by the same rules. A list ending in
+`; parties` gets `partyId` `p1`, `p2`, ... by position on every submit,
+replacing any the client sent. Every field is a nullable column; `Required`
+`yes` is enforced on submit, not on a draft.
+
+**Fixed columns**, added by the generator and declared by no spec: `caseId`
+(at most 64 characters), `status` (`draft` or `submitted`), `operationId`
+(the task id of the last submit), `factsOperationId` (the `operationId` whose
+facts the engine last read), `processDefinitionKey`,
+`processDefinitionVersion`, `formId`, `submittedBy`, `submittedAt`, `draft`
+(jsonb), `createdAt`, `updatedAt`.
+
+**Facts** are what `facts_<name>` answers, derived from the submitted values
+only, and never a name, an email, a code or an age. The rules are a closed
+set:
+
+| Rule | Answers |
+|---|---|
+| `= <field>` | the field |
+| `= <field>, default <literal>` | the field, or the literal when it is null or empty |
+| `count of <list>` | the number of items, 0 when null |
+| `<field> is an email` | a boolean |
+| `party ids of <list>` | `[{"partyId": "p1"}, ...]` |
+| `<field> at least <n>` | a boolean, null when the field is |
+
+**Functions.** `domain-registry/test/fixtures/test-cases.sql` is the complete
+generated example.
+
+| Function | Does | Granted to |
+|---|---|---|
+| `get_<name>(case_id)` | the fields, the fixed columns and `draft`; 404 `not_found` | `registry_backend`, `registry_engine` |
+| `save_draft_<name>(case_id, row)` | checks the form-written fields sent (types and lengths only) and stores them as `draft` | `registry_backend` |
+| `submit_<name>(case_id, operation_id, meta, row)` | checks the form-written fields with the required ones, assigns party ids, replaces every form-written field (absent is null), marks the row `submitted` and clears `draft`; 409 `consumed` when the engine has already read the facts of this `operation_id` | `registry_backend` |
+| `delete_draft_<name>(case_id)` | deletes a row never submitted; 409 `submitted`, 404 `not_found` | `registry_backend` |
+| `facts_<name>(case_id)` | marks the submission consumed (`factsOperationId` becomes `operationId`) and answers `caseId` and the facts of the submitted values, in one statement; 404 before the first submit | `registry_engine` |
+| `update_<name>(case_id, row)` | inserts or updates the owner- and engine-written fields sent | `registry_engine` |
+
+`registry_anon` gets nothing, and a case record has no seed, no operations
+and no public access.
+
+**One submission per read.** The operation id is the task id. Two submits of
+one task can both pass the backend's check before either completes it, and a
+late one could replace the record after the engine has read the facts of the
+other: the decision would route on one application and the documents read
+another. So `facts_` stamps the operation id it read, and `submit_` refuses
+that id with 409 `consumed`, inside its upsert (the conflict branch locks
+and re-reads the row, so the check holds against a concurrent `facts_`). A
+send-back round is a new task, so a new id, and submits again.
+
+**Record-backed forms.** A form that writes record fields is record-backed.
+Its client sends every field to the backend (`POST /api/forms/tasks/{taskId}`),
+which checks the body against the full `schemas/<form-id>.json`, refuses an
+identity field that differs from the record, submits the record fields with
+`submit_<name>` and then completes the task with the caller's own token and
+only the engine fields. The engine checks those against
+`schemas/<form-id>.engine.json` and the policy, which lists only them. The
+generated `backend/src/main/resources/forms/<service>.yaml` says which field
+is which:
+
+```yaml
+# Generated from docs/business/services/<service>. Do not hand-edit.
+platform: 1
+process: <process>
+record: <entity>
+start: { engine: [] }
+forms:
+  <form-id>:
+    record:   [<fields the form writes to the record>]
+    identity: [<owner-written fields the form shows>]
+    engine:   [<every other complete-with field>]
+    reads:    [<the record and identity fields the form shows, its Summary's included>]
+```
+
+A form no descriptor lists passes the gateway unchanged: all its fields are
+engine fields.
+
+**After the form.** A generated service task right after the record-backed
+user task (`asyncBefore`) calls `facts_<name>` and maps each fact to a
+variable; decisions and gateways route on those. Payload templates read the
+record with `records.get(execution)`, documents with `record`, and the owner
+with `caseOwner.of(execution)`; none of it is copied into a variable.
 
 ## Brand tokens
 
@@ -366,11 +497,11 @@ service's expected behaviour holds on every change:
 |---|---|---|
 | `decisions/<id>.md` `## Examples` (and `## Examples without \`<rule id>\``) | `DecisionExamplesTest` (engine) | the DMN, each row matching exactly one rule; a literal decision (3.2, `` **Kind:** `literal` ``) evaluated as one expression, its `## Expression` block equal to the DMN |
 | README `### Fee examples` under `## State fee` | `FeeExamplesTest` (backend) | the backend's `FeeSchedule` on `payment/<service>.yaml`, plus the section's recipient and currency |
-| `data/<entity>.md` `## Seed` | `RegistrySeedTest` (backend) | every row read back through the registry endpoint class each operation declares |
+| `data/<entity>.md` `## Seed` (a registry, not a case record) | `DomainRegistrySpecsTest` (engine) | the seed rows of the generated SQL |
 | `forms/<id>.md` `## Submission examples` | `SubmissionExamplesTest` (engine) | the form's value schema, the one the engine checks completions with |
 | `forms/<id>.md` `## Behaviour examples` | `src/pack/behaviour.test.ts` (frontend) | the portal's form renderer on `processes/<service>/<id>.form`: what an action sends, or the errors it shows; `(initial)` the starting inputs |
-| README `## Flow scenarios`, one `### Scenario: <name>` each | `FlowScenariosTest` (engine) | the deployed process with the job executor off: start, complete tasks, expected tasks, variables and the step the case waits at; since 3.2 also `runJobs` (run due jobs, connectors answered by a loopback stub or the scenario's `http`), `fireTimer`, `expectCalls` and `as` (start or complete as a user); `http` and `expectCalls` keys are `<METHOD> <path>`, since 3.6 `<METHOD> <path>?<raw query>` for a call with a query (matched exactly), and an `expectCalls` key ending in `*` counts every call whose `<METHOD> <path>` starts with the rest |
-| `service-tasks/<task>.md` `## Example` (and `## Example: <case>`) | `TemplateExamplesTest` (engine) | the payload template with the engine's beans, expectations by JSON pointer; again with a hostile suffix on every string of text, which must still give a JSON object |
+| README `## Flow scenarios`, one `### Scenario: <name>` each | `FlowScenariosTest` (engine) | the deployed process with the job executor off: start, complete tasks, expected tasks, variables and the step the case waits at; since 3.2 also `runJobs` (run due jobs, connectors answered by a loopback stub or the scenario's `http`), `fireTimer`, `expectCalls` and `as` (start or complete as a user); `http` and `expectCalls` keys are `<METHOD> <path>`, since 3.6 `<METHOD> <path>?<raw query>` for a call with a query (matched exactly), and an `expectCalls` key ending in `*` counts every call whose `<METHOD> <path>` starts with the rest. A step completing a [record-backed form](#case-records) is `{"complete": "<task>", "variables": {<engine fields only, may be {}>}, "record": {<the facts_ answer>}}`: the test serves `record` as the answer of `facts_<name>` from a stub registry and runs the facts job itself |
+| `service-tasks/<task>.md` `## Example` (and `## Example: <case>`) | `TemplateExamplesTest` (engine) | the payload template with the engine's beans, expectations by JSON pointer; again with a hostile suffix on every string of text, which must still give a JSON object. Two top-level keys of an example are not case variables: `"$record"` is what `records.get(execution)` (and a document's `record`) answers, and `"$caseOwner"` what `caseOwner.of(execution)` answers |
 
 Cells are JSON literals in backticks. Examples are required wherever the
 section exists; flow scenarios are recommended, not required.

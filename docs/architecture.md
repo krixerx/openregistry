@@ -37,9 +37,15 @@ a separate Spring Boot 4 microservice that reaches the engine exclusively
 over `/engine-rest` using the `openregistry-business` Keycloak service account.
 
 **Domain data.** The platform's own domain data (the registries a service
-declares) lives in the domain registry (`domain-registry/`): PostgREST over
-its own database, with SQL generated from each `data/<entity>.md`. The
-backend holds none of it and has no network to it.
+declares, and the case records that hold an application such as
+business-registration's) lives in the domain registry (`domain-registry/`):
+PostgREST over its own database, with SQL generated from each
+`data/<entity>.md`. The backend stores none of it. Its generic form gateway
+(`/api/forms/**`) writes a submitted form's record fields there with its own
+role (`registry_backend`, network `registry-backend`) before it completes the
+task with the caller's Bearer, so the application never becomes an engine
+variable; the engine reads only derived facts back, and its documents read
+the record through the `records` bean.
 
 **Outbound rule.** The engine reaches external systems only through Patchbay
 integrations, the backend only at its own address, and the domain registry
@@ -68,8 +74,8 @@ front of it.
    │                     │     case events for the case history;
    │                     │     the engine adds X-Internal-Token on /api/internal/ only)
    │                     │
-   │                     └─ ${registryBaseUrl}/rpc/<op>_<entity>   (vehicle lookup;
-   │                           the engine adds Authorization: Bearer on /rpc/ only)
+   │                     └─ ${registryBaseUrl}/rpc/<op>_<entity>   (vehicle lookup, case
+   │                           record update_/facts_/get_; Bearer on /rpc/ only)
    │                                ▼
    │                           domain registry: PostgREST ──▶ Postgres openregistry_registry
    │                                (model in domain-registry/)
@@ -83,11 +89,14 @@ front of it.
                           │  case history (JPA; one record per case from the
                           │  engine's case events; every case list, case page,
                           │  access check and statistic reads it)
-                          ├──▶ /engine-rest  (openregistry-business service account)
+                          │  form gateway /api/forms (caller's Bearer to the engine)
+                          ├──▶ /engine-rest  (openregistry-business service account,
+                          │                   or the caller's Bearer for /api/forms)
+                          ├──▶ domain registry /rpc/ (registry_backend: case records)
                           └──▶ RustFS (S3)   ◀── browser presigned PUT/GET
 
                        mcp sidecar ◀── Claude Desktop / Cursor / Codex
-                       (Bearer-proxy → /engine-rest, documents → backend /api)
+                       (Bearer-proxy → /engine-rest, forms and documents → backend /api)
 
   cib7 · backend · mcp · pdf-renderer ──GELF 12201──▶ graylog
                                                      (loopback-only UI,
@@ -224,19 +233,21 @@ A single "Vehicle Registration" process instance:
 1. User opens Services page (anonymous)
      SPA → GET /api/public/services          (backend reads the engine as openregistry-business)
 2. User picks "Vehicle Registration", clicks Start
-     SPA → POST /engine-rest/process-definition/key/vehicleRegistration/start
+     SPA → POST /api/forms/processes/vehicleRegistration/start   (backend starts it with the caller's Bearer)
      SPA → GET  /engine-rest/task?processInstanceId={id}    (find first task)
      SPA navigates to /tasks/{taskId}
-3. TaskDetail loads the task + variables and the Camunda form deployed with it
+3. TaskDetail loads the task + values and the Camunda form deployed with it
      SPA → GET /engine-rest/task/{taskId}          (camundaFormRef.key "owner-vehicle")
-     SPA → GET /engine-rest/task/{taskId}/form-variables
+     SPA → GET /api/forms/tasks/{taskId}           (form variables, plus record fields for a record-backed form)
      SPA → GET /engine-rest/task/{taskId}/deployed-form   (owner-vehicle.form, with its texts)
 4. The form fetches the vehicle dropdown (browser → domain registry, anonymous)
      SPA → GET /registry/vehicles        (ingress → PostgREST /rpc/list_vehicles)
    and stages the ID upload (browser → backend → RustFS)
      SPA → POST /api/documents/upload-url → presigned PUT direct to RustFS
-5. User submits → SPA completes the task with typed variables
-     SPA → POST /engine-rest/task/{taskId}/complete
+5. User submits → SPA submits the typed variables through the form gateway
+     SPA → POST /api/forms/tasks/{taskId}
+     Backend → (record-backed forms only) POST {registry}/rpc/submit_<entity>, then
+     Backend → POST /engine-rest/task/{taskId}/complete   (caller's Bearer, engine fields only)
      ↓
 6. Engine promotes the staged upload + looks the vehicle up (job executor)
      Engine → POST {backendBaseUrl}/api/internal/documents/move-pending   (engine adds X-Internal-Token)
@@ -341,7 +352,7 @@ so it reaches the compose Patchbay through that loopback binding.
 | Graylog GELF inputs (`12201` UDP) | shippers are sibling containers | docker networks only (one `gelf-<shipper>` network each, see [Networks](#networks)), no host port |
 | Backend `/api/internal/**` | engine-only endpoints, called by the engine with `X-Internal-Token` | the `app` network, token checked in constant time; nginx and Traefik answer 404 |
 | Patchbay console and admin API | HTTP Basic, no lockout; the Test button calls any host Patchbay reaches | published on `127.0.0.1:8090` only (`PATCHBAY_HTTP_PORT`) — `ssh -N -L 8090:127.0.0.1:8090 <user>@<host>` |
-| Domain registry API (PostgREST) | the platform's registries; only public lists are routed (`GET /registry/<entity>`, anonymous) | the engine over `registry` with `REGISTRY_TOKEN`; administrators on `127.0.0.1:9911` only (`REGISTRY_PORT`), with a one-hour token from `deploy/domain-registry-token.sh` |
+| Domain registry API (PostgREST) | the platform's registries; only public lists are routed (`GET /registry/<entity>`, anonymous) | the engine over `registry` with `REGISTRY_TOKEN`, the backend's form gateway over `registry-backend` with `REGISTRY_BACKEND_TOKEN` (case records only); administrators on `127.0.0.1:9911` only (`REGISTRY_PORT`), with a one-hour token from `deploy/domain-registry-token.sh` |
 | Person registry API (PostgREST) | every person's personal code, names and contacts | Patchbay over `persons`; administrators on `127.0.0.1:9910` only (`PERSON_REGISTRY_PORT`): `ssh -N -L 9910:127.0.0.1:9910 <user>@<host>`, with a one-hour token from `deploy/person-registry-token.sh`; no request without a token |
 | Patchbay integration API, Gotenberg, pdf-renderer, Mailpit API | integration plumbing | only from the services that call each (Patchbay: the engine and the backend), see [Networks](#networks) |
 | Mailpit web UI | unauthenticated inbox | opt-in `dev` compose profile |
@@ -510,6 +521,7 @@ networks have explicit names (`openregistry-<name>`), so
 | `persons-db` (internal) | postgres, person-registry, person-registry-migrate | the person registry's database; no route off the host, and nothing on `db` reaches PostgREST |
 | `registry-db` (internal) | postgres, domain-registry, domain-registry-migrate | the domain registry's database; no route off the host |
 | `registry` (internal) | cib7, domain-registry | the engine calling the domain registry's `/rpc/` with its token; no route off the host |
+| `registry-backend` (internal) | backend, domain-registry | the backend's form gateway writing case records with `REGISTRY_BACKEND_TOKEN`; no route off the host |
 | `registry-public` | frontend, traefik, domain-registry | the ingress's public lists (`GET /registry/<entity>`); not internal, because Docker publishes no port of a container whose networks are all internal |
 | `persons` | patchbay, person-registry | Patchbay's person integrations calling PostgREST; not internal, because Docker publishes no port of a container whose networks are all internal |
 | `idp-mail` (internal) | keycloak, mailpit | Keycloak's account mail (password reset) to Mailpit's SMTP while no relay is set; no route off the host |

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "x-process": "testCases",
+  "x-form": "case-form",
+  "x-scope": "engine",
+  "type": "object",
+  "properties": {
+    "pendingDoc": {"$ref": "https://companylab.ai/schemas/core/v1.json#/$defs/pendingUploadOrNull"},
+    "sendBackReason": {"const": ""}
+  }
+}

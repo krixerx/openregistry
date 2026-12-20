@@ -1,0 +1,2 @@
+{"x-process": "p", "x-form": "f", "x-scope": "engine", "type": "object",
+ "properties": {"note": {"type": "string"}}, "required": ["note"]}

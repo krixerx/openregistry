@@ -222,7 +222,7 @@ wiring.
 | `price` | `Task_GetPrice` | Double | Read from the REST response. |
 | `autoDecision` | `Task_AutoDecide` (DMN) | String | `"approve"` or `"review"`. |
 | `decision` | `Task_Review` | String | `"approve"` or `"sendback"`. |
-| `sendBackReason` | `Task_Review` OR `ConsentController (owner)` (reject) | String | Reason for the loop-back. Owner-reject path writes `"Owner <name> rejected the application: <reason>"` so the existing `Task_SendBackEmail` can render both kinds of send-back without a separate template. |
+| `sendBackReason` | `Task_Review` OR `ConsentController (owner)` (reject) | String | Reason for the loop-back. Owner-reject path writes `"Owner rejected the application: <reason>"` (no name, so no personal data reaches the engine) so the existing `Task_SendBackEmail` can render both kinds of send-back without a separate template. |
 | `approvalPdfBytes` | `Task_GeneratePdf` | byte[] | Raw PDF bytes. Bytes-typed so the engine spills it to `ACT_GE_BYTEARRAY` instead of the 4000-char `TEXT_` column. |
 | `approvalPdfFilename` | `Task_GeneratePdf` | String | Suggested attachment filename (e.g. `approval-<objectId>.pdf`). |
 

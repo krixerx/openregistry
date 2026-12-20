@@ -9,7 +9,7 @@
 
 | Input | Type | Source variable |
 |---|---|---|
-| Applicant age | `integer` | `applicantAge` |
+| Applicant adult | `boolean` | `applicantAdult` |
 | Share capital | `double` | `shareCapital` |
 | Applicant residency | `string` | `applicantResidency` |
 
@@ -26,13 +26,13 @@ output is returned (mapped to `autoDecision` via `singleEntry`).
 
 ## Rules
 
-| # | Rule id | Applicant age | Share capital | Residency | Decision |
+| # | Rule id | Applicant adult | Share capital | Residency | Decision |
 |---|---|---|---|---|---|
 | 0 | `Rule_DemoAlwaysReview` | `-` | `-` | `-` | `"review"` |
 | 1 | `Rule_BelowMinimumCapital` | `-` | `< 2500` | `-` | `"review"` |
-| 2 | `Rule_UnderageFounder` | `< 18` | `-` | `-` | `"review"` |
+| 2 | `Rule_UnderageFounder` | `false` | `-` | `-` | `"review"` |
 | 3 | `Rule_ForeignFounder` | `-` | `-` | `"foreign"` | `"review"` |
-| 4 | `Rule_CitizenOrEResidentAdult` | `>= 18` | `>= 2500` | `"citizen", "e-resident"` | `"approve"` |
+| 4 | `Rule_CitizenOrEResidentAdult` | `true` | `>= 2500` | `"citizen", "e-resident"` | `"approve"` |
 | 5 | `Rule_DefaultReview` | `-` | `-` | `-` | `"review"` |
 
 **Demo mode:** rule 0 matches every case, so with hit policy `FIRST` every
@@ -41,7 +41,12 @@ fire. It exists so the PartB review step can be shown in every demo. Delete
 rule 0 to restore auto-approval; rules 1 to 5 are the real policy.
 
 Rule 5 is the catch-all for anything rules 1 to 4 do not cover (an
-unexpected or missing residency value). Without it, hit policy `FIRST`
+unexpected or missing residency value, or an unknown age).
+
+The inputs are facts the engine reads from the case record
+(`Task_LoadApplicationFacts`): `applicantAdult` is whether the applicant's
+age is at least 18, so the age itself never reaches the engine, and
+`applicantResidency` is already `"citizen"` when the applicant gave none. Without it, hit policy `FIRST`
 yields an empty result for unmatched inputs instead of a decision.
 
 ## Examples
@@ -50,25 +55,26 @@ Run against the DMN by the core's pack checks (`DecisionExamplesTest`):
 inputs by source variable, the expected output, values as JSON literals.
 In demo mode every case is reviewed:
 
-| applicantAge | shareCapital | applicantResidency | autoDecision |
+| applicantAdult | shareCapital | applicantResidency | autoDecision |
 |---|---|---|---|
-| `30` | `5000.0` | `"citizen"` | `"review"` |
-| `25` | `2500.0` | `"e-resident"` | `"review"` |
+| `true` | `5000.0` | `"citizen"` | `"review"` |
+| `true` | `2500.0` | `"e-resident"` | `"review"` |
 
 ## Examples without `Rule_DemoAlwaysReview`
 
 The real policy, evaluated with the demo rule removed, so it is right the
 moment rule 0 goes:
 
-| applicantAge | shareCapital | applicantResidency | autoDecision |
+| applicantAdult | shareCapital | applicantResidency | autoDecision |
 |---|---|---|---|
-| `30` | `2500.0` | `"citizen"` | `"approve"` |
-| `25` | `5000.0` | `"e-resident"` | `"approve"` |
-| `17` | `5000.0` | `"citizen"` | `"review"` |
-| `30` | `1000.0` | `"citizen"` | `"review"` |
-| `40` | `10000.0` | `"foreign"` | `"review"` |
-| `30` | `5000.0` | `"martian"` | `"review"` |
-| `30` | `5000.0` | `null` | `"review"` |
+| `true` | `2500.0` | `"citizen"` | `"approve"` |
+| `true` | `5000.0` | `"e-resident"` | `"approve"` |
+| `false` | `5000.0` | `"citizen"` | `"review"` |
+| `true` | `1000.0` | `"citizen"` | `"review"` |
+| `true` | `10000.0` | `"foreign"` | `"review"` |
+| `true` | `5000.0` | `"martian"` | `"review"` |
+| `true` | `5000.0` | `null` | `"review"` |
+| `null` | `5000.0` | `"citizen"` | `"review"` |
 
 ## Why these rules
 

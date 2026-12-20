@@ -5,5 +5,6 @@ process: businessRegistration
 service: OÜ registration state fee
 recipient: Äriregister (Justiitsministeerium)
 currency: EUR
+version: "2026-01"
 amount:
   flat: 265

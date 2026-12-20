@@ -35,6 +35,15 @@ const ENGINE_SCHEMAS: Record<string, unknown> = {
       age: { type: 'integer', minimum: 0, maximum: 130 },
     },
   },
+  // Sorts after toy-details.json, so only an explicit skip keeps the full schema in force.
+  'toy-details.zz.engine.json': {
+    'x-process': 'toyRegistration',
+    'x-form': 'toy-details',
+    'x-scope': 'engine',
+    type: 'object',
+    properties: { fragile: { type: 'boolean' } },
+    additionalProperties: false,
+  },
   'toy-details.json': {
     'x-process': 'toyRegistration',
     'x-form': 'toy-details',
@@ -272,6 +281,15 @@ describe('validateTaskVariables', () => {
       expect(result.data).toEqual({ toyName: 'Teddy' });
       expect(result.task.descriptor.formId).toBe('toy-details');
     }
+  });
+
+  it('checks a form against its full schema, never the engine-scope one', () => {
+    const result = manifest.validateTaskVariables('toy-details', {
+      toyName: 'Teddy',
+      fragile: true,
+    });
+    expect(result.ok).toBe(true);
+    expect(manifest.validateTaskVariables('toy-details', { fragile: true }).ok).toBe(false);
   });
 
   it('rejects a field the engine accepts but the manifest does not offer', () => {

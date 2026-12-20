@@ -61,6 +61,16 @@ class FeeCatalogTest {
   }
 
   @Test
+  void aVersionNamesTheFeeRuleAndAMalformedOneIsRefused() {
+    assertThat(FeeCatalog.parse(yaml(HEAD + "version: '2026-1'\namount: { flat: 1 }\n")).version())
+        .isEqualTo("2026-1");
+    assertThat(FeeCatalog.parse(yaml(HEAD + "amount: { flat: 1 }\n")).version()).isNull();
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> FeeCatalog.parse(yaml(HEAD + "version: '../x y'\namount: { flat: 1 }\n")));
+  }
+
+  @Test
   void anotherPlatformOrCurrencyShapeIsRefused() {
     assertThrows(
         IllegalArgumentException.class,

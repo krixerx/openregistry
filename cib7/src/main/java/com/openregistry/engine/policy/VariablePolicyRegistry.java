@@ -175,7 +175,28 @@ public class VariablePolicyRegistry {
     Map<String, Map<String, String>> completedBy =
         completedBy(root.get("completedBy"), source, start, forms, identity);
     return new VariablePolicy(
-        key.asText(), start, forms, identity, completedBy, caseNumber(root, source));
+        key.asText(),
+        start,
+        forms,
+        identity,
+        completedBy,
+        caseNumber(root, source),
+        record(root, source));
+  }
+
+  private static final java.util.regex.Pattern RECORD_ENTITY =
+      java.util.regex.Pattern.compile("^[a-z][a-z0-9-]{0,40}$");
+
+  /** The optional {@code record}: the entity of the case record, as its data spec names it. */
+  private static String record(JsonNode root, String source) {
+    JsonNode node = root.get("record");
+    if (node == null || node.isNull()) {
+      return null;
+    }
+    if (!node.isTextual() || !RECORD_ENTITY.matcher(node.asText()).matches()) {
+      throw new IllegalStateException(source + ": record must be an entity name");
+    }
+    return node.asText();
   }
 
   private static final java.util.regex.Pattern CASE_PREFIX =

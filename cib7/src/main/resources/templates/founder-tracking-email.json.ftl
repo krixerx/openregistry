@@ -8,19 +8,19 @@
   and can click "Submit to register" once the round of signatures
   completes.
 
-  Scope: process variables applicantFirstName, applicantLastName,
-  applicantEmail, additionalFounders, companyName; reserved beans
-  frontendBaseUrl and links. The token is minted by
+  The applicant's name and email come from the case record (records.get);
+  reserved beans frontendBaseUrl and links are in scope. The token is minted by
   links.consent(execution, "founder", "applicant") and never stored (docs/security.md
   rule 3).
 
   The body is the pack document documents/email/business-founder-tracking.ftl;
   the subject is documents/email/business-founder-tracking-subject.ftl.
 -->
-<#assign fullName = (applicantFirstName!"") + " " + (applicantLastName!"")>
+<#assign record = records.get(execution)>
+<#assign fullName = (record.applicantFirstName!"") + " " + (record.applicantLastName!"")>
 {
   "from": { "email": "process@openregistry.local", "name": "Äriregister" },
-  "to": [ { "email": "${(applicantEmail!"")?json_string}", "name": "${fullName?json_string}" } ],
+  "to": [ { "email": "${(record.applicantEmail!"")?json_string}", "name": "${fullName?json_string}" } ],
   "subject": "${documents.text("business-founder-tracking-subject", execution)?json_string}",
   "text": "${documents.text("business-founder-tracking", execution)?json_string}"
 }

@@ -116,6 +116,8 @@ describe('the pack', () => {
       if (!existsSync(at)) continue;
       for (const file of readdirSync(at).filter((f) => f.endsWith('.json'))) {
         const schema = json(resolve(at, file));
+        // A record-backed form's rules are backed by its full schema, not the engine-scope one.
+        if (schema['x-scope'] === 'engine') continue;
         if (typeof schema['x-form'] === 'string') schemas.set(schema['x-form'], schema);
       }
     }

@@ -117,14 +117,6 @@ export function getProcessDefinitionXml(key: string): Promise<{ id: string; bpmn
   return request(`/process-definition/key/${key}/xml`);
 }
 
-/** Starts a new instance of the given process definition. */
-export function startProcess(key: string): Promise<{ id: string }> {
-  return request(`/process-definition/key/${key}/start`, {
-    method: 'POST',
-    body: JSON.stringify({}),
-  });
-}
-
 /** Lists all open user tasks, newest first. */
 export function listTasks(): Promise<CamundaTask[]> {
   return request('/task?sortBy=created&sortOrder=desc');
@@ -143,31 +135,6 @@ export function getTask(id: string): Promise<CamundaTask> {
 /** The Camunda form deployed with the task's process, checked against the caller's task grant. */
 export function getDeployedForm(id: string): Promise<unknown> {
   return request(`/task/${encodeURIComponent(id)}/deployed-form`);
-}
-
-/** Fetches the process variables visible to a task's form. */
-export function getTaskVariables(id: string): Promise<CamundaVariables> {
-  return request(`/task/${id}/form-variables?deserializeValues=false`);
-}
-
-/** Completes a task, writing the given typed variables into the process. */
-export function completeTask(id: string, variables: CamundaVariables): Promise<void> {
-  return request(`/task/${id}/complete`, {
-    method: 'POST',
-    body: JSON.stringify({ variables }),
-  });
-}
-
-/**
- * Saves values the form holds so far as the task's local variables (a draft,
- * not checked for completeness); the form opens prefilled with them.
- */
-export async function saveTaskDraft(id: string, variables: CamundaVariables): Promise<void> {
-  if (Object.keys(variables).length === 0) return;
-  await request(`/task/${id}/localVariables`, {
-    method: 'POST',
-    body: JSON.stringify({ modifications: variables }),
-  });
 }
 
 /**

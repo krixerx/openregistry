@@ -71,6 +71,20 @@ class ApiEndpointClassesTest {
         .andExpect(status().isNotFound());
   }
 
+  /** The form gateway is a JWT path: the engine's internal token does not open it. */
+  @Test
+  void formGatewayNeedsAUserJwtAndNotTheInternalToken() throws Exception {
+    mvc.perform(get("/api/forms/tasks/t-1").header("X-Internal-Token", TOKEN))
+        .andExpect(status().isUnauthorized());
+    mvc.perform(
+            post("/api/forms/tasks/t-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}")
+                .header("X-Internal-Token", TOKEN))
+        .andExpect(status().isUnauthorized());
+    mvc.perform(get("/api/public/forms/tasks/t-1")).andExpect(status().isNotFound());
+  }
+
   @Test
   void internalEndpointWithWrongTokenIs401() throws Exception {
     mvc.perform(
