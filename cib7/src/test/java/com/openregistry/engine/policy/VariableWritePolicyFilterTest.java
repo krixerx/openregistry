@@ -250,7 +250,13 @@ class VariableWritePolicyFilterTest {
     String pi = start("bart", "policyTest", "{}");
     Task task = openTask(pi);
     for (String forbidden :
-        List.of("backendBaseUrl", "patchbayBaseUrl", "decision", "autoDecision", "initiator")) {
+        List.of(
+            "backendBaseUrl",
+            "patchbayBaseUrl",
+            "registryBaseUrl",
+            "decision",
+            "autoDecision",
+            "initiator")) {
       HttpResponse<String> response =
           post(
               "bart",

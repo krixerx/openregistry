@@ -39,7 +39,7 @@ class ApiExceptionHandlerLoggingTest {
 
   private List<Level> levelsAfter(HttpStatus status) throws Exception {
     var request =
-        new ServletWebRequest(new MockHttpServletRequest("GET", "/api/public/registry/x/y"));
+        new ServletWebRequest(new MockHttpServletRequest("GET", "/api/public/nothing/here"));
     assertEquals(
         status,
         handler.handleException(new ResponseStatusException(status), request).getStatusCode());

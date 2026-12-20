@@ -17,7 +17,7 @@
   <packaging>jar</packaging>
   <name>openregistry-backend</name>
   <description>Business microservice for the CIB seven React POC — owns every /api/** surface
-    (owner confirmations, founder signatures, payments, vehicle registry, documents).
+    (owner confirmations, founder signatures, payments, documents).
     Talks to the engine exclusively over /engine-rest; the cib7 module stays a clean
     engine (plugins + connectors only).</description>
 
@@ -74,8 +74,8 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-flyway</artifactId>
     </dependency>
-    <!-- Reads the registry descriptors with its SafeConstructor
-         (com.openregistry.backend.registry.RegistryCatalog). Version from the Boot parent. -->
+    <!-- Reads the consent, payment and document descriptors with its SafeConstructor
+         (ConsentCatalog, FeeCatalog, DocumentCategories). Version from the Boot parent. -->
     <dependency>
       <groupId>org.yaml</groupId>
       <artifactId>snakeyaml</artifactId>

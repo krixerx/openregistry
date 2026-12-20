@@ -6,7 +6,6 @@ lists it in its vehicle dropdown, and `Task_GetPrice` looks one vehicle up by
 VIN.
 
 **Entity:** `vehicles`
-**Table:** `reg_vehicles`
 **Key:** `vin`
 **List order:** `make`
 
@@ -31,13 +30,15 @@ VIN.
 
 | Operation | Access | Notes |
 |---|---|---|
-| list | public | The owner form's dropdown. |
-| lookup by `vin` | internal | `Task_GetPrice`, called by the engine, which adds the internal token. A missing VIN answers 404, which raises an incident. |
+| list | public | The owner form's dropdown, read anonymously through the ingress at `/registry/vehicles`. |
+| lookup by `vin` | internal | `Task_GetPrice`, called by the engine, which adds its registry token. A missing VIN answers 404, which raises an incident. |
 
-`public` is allowed only because the data is harmless reference data
-(docs/security.md rule 5); with real registry data the list must not be
-public. The lookup has no caller outside the engine, so it is `internal`
-and the ingress never routes it.
+Served by the domain registry (`domain-registry/`, PostgREST), not by the
+backend. `public` is allowed only because the data is harmless reference
+data (docs/security.md rule 5); with real registry data the list must not
+be public. The lookup has no caller outside the engine, so it is
+`internal`: only the engine's token may call it, and the ingress routes
+nothing but the public lists.
 
 ## Seed
 

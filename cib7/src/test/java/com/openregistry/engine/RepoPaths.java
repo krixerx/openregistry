@@ -22,8 +22,11 @@ public final class RepoPaths {
   /** The service specs, {@code docs/business/services/<service>/}. */
   public static final Path SPECS = existing("../docs/business/services");
 
-  /** The backend's resources: {@code registry/}, {@code consent/}, {@code payment/}, ... */
+  /** The backend's resources: {@code consent/}, {@code payment/}, {@code documents.json}. */
   public static final Path BACKEND = existing("../backend/src/main/resources");
+
+  /** The domain registry's baseline: {@code V1__baseline.sql} and one generated file per entity. */
+  public static final Path DOMAIN_REGISTRY = existing("../domain-registry/db/migration");
 
   /** The SPA's service content: {@code catalog.json} and {@code locales/}. */
   public static final Path FRONTEND_CONTENT = existing("../frontend/public/content");

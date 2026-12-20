@@ -20,7 +20,8 @@
           "docker-compose.yml",
           "deploy/docker-compose.yml",
           "docker-compose.prod.yml",
-          "patchbay/packages/"
+          "patchbay/packages/",
+          "domain-registry/db/"
         ],
         "backend": [
           "backend/",
@@ -53,6 +54,10 @@
     "person-registry": {
       "output": "person_registry",
       "paths": ["person-registry/", "postgres/init/"]
+    },
+    "domain-registry": {
+      "output": "domain_registry",
+      "paths": ["domain-registry/", "postgres/init/", "deploy/domain-registry-token.sh"]
     },
     "keycloak-persistence": {
       "output": "persistence",

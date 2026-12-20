@@ -328,7 +328,7 @@ Every `/api/**` path belongs to exactly one class, chosen by its prefix:
 
 | Prefix | Who calls it | Authentication |
 |---|---|---|
-| `/api/public/**` | a citizen following a capability link, or anonymous read-only reference data (public registries, the service list) | the capability token (rule 3); read-only reference data only if it holds no personal data |
+| `/api/public/**` | a citizen following a capability link, or anonymous read-only reference data (the service list) | the capability token (rule 3); read-only reference data only if it holds no personal data |
 | `/api/internal/**` | the engine, directly | `X-Internal-Token`, which the engine attaches only to its calls to the backend's `/api/internal/`; never routed by the ingress |
 | everything else | the SPA, the mobile app, MCP | Keycloak JWT with the `openregistry-rest-api` audience |
 
@@ -420,7 +420,6 @@ The internal paths, all under `SecurityConfig`'s internal chain:
 | Path | What the engine sends |
 |---|---|
 | `/api/internal/documents/**` | staged upload promotion and server-generated documents |
-| `/api/internal/registry/**` | registry reads and the declared writes |
 | `/api/internal/payments/quote/{id}` | the fee quote of a case |
 | `/api/internal/case-history/events` | one case's batch of case events for the case history |
 
@@ -448,16 +447,40 @@ JWT path, the deny-all chain's included, answers the `{code, message}`
 envelope, and a 500 never carries the exception text (`ApiErrorEnvelopeTest`). An endpoint that writes data
 or returns personal data is never public unless it verifies a capability.
 
-Registry writes (`upsert`, `increment`) are the only write surface a
-registry descriptor can declare. `RegistryCatalog` refuses a descriptor that offers either on
-any class but `internal`, and `RegistryController` maps them only under
-`/api/internal/registry/`, so a public PUT or POST reaches no write
-(`RegistryCatalogTest`, `RegistryWritesTest`). The body is strict: only
-declared fields, each of its type, strings within `maxLength`, the key from
-the path; SQL identifiers come from the checked descriptor, always quoted,
-and every value is a bound parameter. An increment is one `update ... set f =
-f + :by` in a transaction with the read of the row, so parallel callers get
-distinct values (`RegistryWritesTest.parallelIncrementsNeverHandOutTheSameNumber`).
+The backend serves no registry: `/api/public/registry/**` and
+`/api/internal/registry/**` answer 404 (`ApiEndpointClassesTest.theBackendServesNoRegistry`).
+
+### The domain registry
+
+The registries a service declares (`data/<entity>.md`) live in the domain
+registry (`domain-registry/`), PostgREST over `openregistry_registry`, outside
+`/api/`. Its classes are roles, not prefixes:
+
+| Role | Who | What it may run |
+|---|---|---|
+| `registry_anon` | anyone, through the ingress's `GET /registry/<entity>` | `api.list_<entity>()` of a registry whose spec marks the list `public` (rule 5: harmless reference data only) |
+| `registry_engine` | the engine, with `REGISTRY_TOKEN` | every generated `api` function: list, lookup, upsert, increment |
+
+Only a list may be public; a public lookup or a public write is a spec gap
+the generator refuses (`DomainRegistrySpecsTest`). Every generated function is
+SECURITY DEFINER with an empty `search_path`, has its PUBLIC execute revoked,
+and is granted by name; the tables and helpers in the `data` schema are
+reachable by no API role. PostgREST serves only the `api` schema, with no
+OpenAPI document. A write checks its body in SQL: only declared fields, each
+of its type, strings within their length, the key from the parameter
+(`invalid_row`, `invalid_key`, 400); an increment is one `UPDATE ... SET f = f
++ by` and returns the new value, so parallel callers get distinct values; a
+lookup that finds nothing raises `not_found` (404). All of it is checked
+against a live PostgREST by `domain-registry/test/run-tests.sh`: anonymous
+lookups, writes, internal lists, the `data` schema and the root document are
+refused, a forged or owner-role token too.
+
+The engine's `OutboundCredentialsInterceptor` adds `Authorization: Bearer
+<REGISTRY_TOKEN>` only when the target has the origin of `registryBaseUrl` and
+a path under `/rpc/`, and removes `Authorization` from every other request, a
+header the BPMN set included (`OutboundCredentialsInterceptorTest`,
+`OutboundRedirectTest`). The token names `registry_engine` and is signed with
+`REGISTRY_JWT_SECRET`; `DefaultSecretsGuard` refuses the committed dev token.
 
 ## 6. Object references need an ownership check
 
@@ -507,15 +530,20 @@ the caller's own grant on the task.
   tokens live in URL paths). Keycloak and the Mailpit inbox get `SAMEORIGIN`
   instead: both frame their own pages, and Keycloak's admin console fails
   under `DENY`.
-- `/api/public/**` and the Keycloak login endpoints are rate limited.
-  `/api/public/**` (10 r/s, burst 20 per IP) and `/mcp` (5 r/s) are limited
-  in nginx and in Traefik. Keycloak is not routed by this stack's ingress
+- `/api/public/**`, `/registry/` and the Keycloak login endpoints are rate limited.
+  `/api/public/**` and `/registry/` (10 r/s, burst 20 per IP, one shared
+  zone in nginx) and `/mcp` (5 r/s) are limited in nginx and in Traefik. Keycloak is not routed by this stack's ingress
   by default (it is published on its own port), so its login limit exists
   only as the commented `keycloak-login` router in `routes.yml.example`;
   until a deployment routes Keycloak through Traefik, the realm's
   brute-force detection is the only throttle there.
 - The ingress routes only the paths the SPA needs. `/api/internal/**` returns
-  404 at the edge.
+  404 at the edge. Of the domain registry it routes only `GET
+  /registry/<entity>`, rewritten to `/rpc/list_<entity>` with the caller's
+  `Authorization` and cookies removed, so a request from outside always runs
+  as `registry_anon`; any other method is refused and any other `/registry/`
+  path 404. nginx also drops the query; Traefik keeps it, which reaches only
+  the same public list (PostgREST filters, or a 404 for unknown arguments).
 - Where these headers are set: the frontend and mobile nginx for everything
   they answer (`frontend/nginx.conf`, `frontend/docker/snippets/`), Traefik's
   `security-headers` / `api-headers` middlewares on every TLS router (HSTS is
@@ -526,8 +554,11 @@ the caller's own grant on the task.
 
 - Containers that have no reason to talk share no network. The engine
   reaches external systems only through Patchbay (network `integration`,
-  engine and Patchbay only), and the backend directly over `app`, which
-  they already shared. The backend calls Patchbay for the `person-*`
+  engine and Patchbay only), the backend directly over `app`, which
+  they already shared, and the domain registry over `registry` (engine and
+  domain registry only, internal). The frontend nginx and Traefik reach the
+  domain registry over `registry-public` for the public lists; the backend
+  and Patchbay have no network to it. The backend calls Patchbay for the `person-*`
   integrations only, over `persons-integration` (backend and Patchbay only,
   internal); see the exception below. Patchbay reaches
   Mailpit (`mail`) and the PDF renderer (`pdf`); only the PDF renderer reaches
@@ -546,6 +577,12 @@ the caller's own grant on the task.
   (`PERSON_REGISTRY_TOKEN`, rotated by rotating the secret), an
   administrator's expires after an hour (`deploy/person-registry-token.sh`).
   Its port is published on `127.0.0.1` only, for an SSH tunnel.
+- The domain registry's PostgREST reaches Postgres only over `registry-db`,
+  and logs in as `registry_authenticator`, which can only switch to
+  `registry_anon` or `registry_engine`. Unlike the person registry it has an
+  anonymous role, limited to the public list functions (§5, The domain
+  registry). Its port is published on `127.0.0.1:9911` only; an
+  administrator's token expires after an hour (`deploy/domain-registry-token.sh`).
 - Keycloak reaches Mailpit's SMTP only over `idp-mail` (Keycloak and Mailpit,
   internal), not over `mail`, so it shares no network with Patchbay. It meets
   `mailpit-auth` only on `ingress-idp`, which that proxy needs for its OIDC

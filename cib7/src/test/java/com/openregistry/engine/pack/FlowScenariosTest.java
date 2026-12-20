@@ -72,15 +72,16 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  * </ul>
  *
  * The job executor is off, so without {@code runJobs} the case stops at the first asynchronous
- * step. Connectors call a stub on loopback, never a real system: {@code patchbayBaseUrl} and {@code
- * backendBaseUrl} point at it. It answers {@code pdf-render} with a small PDF, {@code mail-send}
- * and {@code documents/server-upload} with an id, a registry {@code PUT} (an upsert, 3.2) with its
- * own body, and every other call 404 (a registry read finds nobody), unless the scenario's {@code
- * "http": {"<METHOD> <path>": {"status": 200, "body": {...}}}} says otherwise; the key carries the
- * raw query when the request has one, so two calls differing only in the query answer differently.
- * A start or a {@code complete} step may carry {@code "as": {"id", "firstName", "lastName",
- * "email"}}: the case is started or the task completed as that user (created in the engine's
- * identity tables), so the identity and {@code completedBy} listeners see a user.
+ * step. Connectors call a stub on loopback, never a real system: {@code patchbayBaseUrl}, {@code
+ * backendBaseUrl} and {@code registryBaseUrl} point at it. It answers {@code pdf-render} with a
+ * small PDF, {@code mail-send} and {@code documents/server-upload} with an id, a registry {@code
+ * POST /rpc/upsert_<entity>} (3.2) with its own body, and every other call 404 (a registry lookup
+ * finds nobody), unless the scenario's {@code "http": {"<METHOD> <path>": {"status": 200, "body":
+ * {...}}}} says otherwise; the key carries the raw query when the request has one, so two calls
+ * differing only in the query answer differently. A start or a {@code complete} step may carry
+ * {@code "as": {"id", "firstName", "lastName", "email"}}: the case is started or the task completed
+ * as that user (created in the engine's identity tables), so the identity and {@code completedBy}
+ * listeners see a user.
  */
 @Tag("pack")
 @SpringBootTest(properties = "camunda.bpm.job-execution.enabled=false")
@@ -112,6 +113,7 @@ class FlowScenariosTest {
     String base = "http://127.0.0.1:" + STUB.getAddress().getPort();
     registry.add("PATCHBAY_URL", () -> base);
     registry.add("BACKEND_URL", () -> base);
+    registry.add("REGISTRY_URL", () -> base);
   }
 
   @AfterAll
@@ -530,7 +532,7 @@ class FlowScenariosTest {
     } else if (call.equals("POST /api/internal/documents/server-upload")) {
       status = 200;
       body = "{\"attachmentId\": \"stub-attachment-" + CALLS.size() + "\"}";
-    } else if (call.startsWith("PUT /api/internal/registry/")) {
+    } else if (call.startsWith("POST /rpc/upsert_")) {
       // A registry upsert (3.2) answers the stored row; the stub stores nothing and echoes the
       // body, so an output mapping that reads the key back sees it.
       status = 200;

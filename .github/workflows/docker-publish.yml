@@ -61,6 +61,11 @@ jobs:
           - image: openregistry-person-registry
             context: ./person-registry
             dockerfile: ./person-registry/Dockerfile
+          # The domain registry's migrations (Flyway, the generated registries);
+          # PostgREST runs from its official image.
+          - image: openregistry-domain-registry
+            context: ./domain-registry
+            dockerfile: ./domain-registry/Dockerfile
           # The pinned Patchbay release plus the integration packages.
           - image: openregistry-patchbay
             context: ./patchbay

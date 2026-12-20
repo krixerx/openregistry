@@ -13,6 +13,7 @@ const NONE = {
   frontend: false,
   mcp: false,
   person_registry: false,
+  domain_registry: false,
   persistence: [],
 };
 const ALL = {
@@ -21,6 +22,7 @@ const ALL = {
   frontend: true,
   mcp: true,
   person_registry: true,
+  domain_registry: true,
   persistence: ['docker-compose.yml', 'deploy/docker-compose.yml'],
 };
 
@@ -137,11 +139,20 @@ describe('selection', () => {
     });
   });
 
-  test('the database init script runs the person registry checks and the root persistence leg', () => {
+  test('the database init script runs both registries\' checks and the root persistence leg', () => {
     assert.deepEqual(pr('postgres/init/01-databases.sh').outputs, {
       ...NONE,
       person_registry: true,
+      domain_registry: true,
       persistence: ['docker-compose.yml'],
+    });
+  });
+
+  test('a generated registry file runs the domain registry checks and the cib7 pack checks', () => {
+    assert.deepEqual(pr('domain-registry/db/migration/V1.1__vehicles.sql').outputs, {
+      ...NONE,
+      java: ['cib7'],
+      domain_registry: true,
     });
   });
 

@@ -46,6 +46,29 @@ http:
       rateLimit:
         average: 5
         burst: 20
+    # The domain registry's public lists: GET /registry/<entity> becomes
+    # PostgREST's /rpc/list_<entity>, run as the anonymous role, with the
+    # caller's Authorization removed (an empty value deletes the header), so
+    # no token reaches PostgREST from outside.
+    registry-anonymous:
+      headers:
+        customRequestHeaders:
+          Authorization: ""
+          Cookie: ""
+    registry-list:
+      replacePathRegex:
+        regex: "^/registry/(.*)$"
+        replacement: "/rpc/list_$1"
+    # Every 4xx PostgREST answers (an internal list's 401, an unknown one's 404
+    # with a hint naming the api functions) becomes the frontend nginx's fixed
+    # 404 for /registry/, so a caller learns nothing about what exists.
+    registry-errors:
+      errors:
+        status: ["400-499"]
+        statusRewrites:
+          "400-499": 404
+        service: frontend
+        query: "/registry/"
     # Keycloak frames its own pages (the 3p-cookies check, the session
     # iframe); DENY makes the admin console time out. Keycloak sends its own CSP.
     keycloak-headers:
@@ -120,6 +143,16 @@ http:
       priority: 30
       tls: true
 
+    registry-public:
+      # GET only, one plain segment; every other /registry/ request falls
+      # through to the frontend, whose nginx answers 404.
+      rule: "Method(`GET`) && PathRegexp(`^/registry/[a-z][a-z0-9_]{0,62}$`)"
+      entryPoints: ["websecure"]
+      service: domain-registry
+      middlewares: [public-ratelimit, api-headers, registry-errors, registry-anonymous, registry-list]
+      priority: 30
+      tls: true
+
     mcp:
       rule: "PathPrefix(`/mcp`) || Path(`/.well-known/oauth-protected-resource`) || Path(`/.well-known/mcp.json`) || Path(`/.well-known/mcp/services.json`) || Path(`/llms.txt`)"
       entryPoints: ["websecure"]
@@ -175,6 +208,10 @@ http:
       loadBalancer:
         servers:
           - url: "http://mcp:8090"
+    domain-registry:
+      loadBalancer:
+        servers:
+          - url: "http://domain-registry:3000"
     keycloak:
       loadBalancer:
         servers:

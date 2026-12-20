@@ -4,6 +4,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -144,6 +145,21 @@ class ApiEndpointClassesTest {
 
   @Test
   void publicReferenceDataStaysPublic() throws Exception {
-    mvc.perform(get("/api/public/registry/vehicles")).andExpect(status().isOk());
+    mvc.perform(get("/api/public/services")).andExpect(status().isOk());
+  }
+
+  @Test
+  void theBackendServesNoRegistry() throws Exception {
+    mvc.perform(get("/api/public/registry/vehicles")).andExpect(status().isNotFound());
+    mvc.perform(
+            get("/api/internal/registry/vehicles/WP0AB2A91KS123456")
+                .header("X-Internal-Token", TOKEN))
+        .andExpect(status().isNotFound());
+    mvc.perform(
+            put("/api/internal/registry/test-books/BOOK-A")
+                .header("X-Internal-Token", TOKEN)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"x\"}"))
+        .andExpect(status().isNotFound());
   }
 }

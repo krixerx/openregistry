@@ -39,8 +39,8 @@
 #   2. Counts the realm's accounts in the running Keycloak (bootstrap admin
 #      from .env; a failed login stops the deploy here), then backs up the
 #      persistent data into this directory: pg_dump -Fc of the openregistry_cib7, openregistry_backend,
-#      openregistry_keycloak and openregistry_persons databases (cases, documents' metadata, every
-#      account, the person registry) and
+#      openregistry_keycloak, openregistry_persons and openregistry_registry databases (cases,
+#      documents' metadata, every account, the person registry, the domain registry) and
 #      a tar of the rustfs volume (the documents). Skip the backup with
 #      --no-backup; the count always runs.
 #   3. docker compose pull + up -d (asks first unless --yes). Containers whose
@@ -258,9 +258,10 @@ host_checks() {
       case "$(env_get APP_REQUIRE_REAL_SECRETS)" in
         [Ff][Aa][Ll][Ss][Ee]) ;;
         *) local v
-           for v in PATCHBAY_API_KEY INTERNAL_TASK_TOKEN; do
+           # REGISTRY_TOKEN's dev default is a token signed with the dev secret: no change-me in it.
+           for v in PATCHBAY_API_KEY INTERNAL_TASK_TOKEN REGISTRY_TOKEN; do
              case "$(env_get "$v")" in
-               ""|*change-me*)
+               ""|*change-me*|"$(grep -oE '\$\{REGISTRY_TOKEN:-[^}]*\}' docker-compose.yml | head -n 1 | sed 's/^[^-]*-//; s/}$//')")
                  echo "FAIL  $v is unset or its dev default, and the engine refuses that; set it in .env,"
                  echo "      or put APP_REQUIRE_REAL_SECRETS=false there for a local evaluation"
                  bad=1 ;;
@@ -515,7 +516,7 @@ kc_dump=""
 if [ "$DO_BACKUP" = 1 ]; then
   stamp=$(date +%Y%m%d-%H%M%S)
   if [ -n "$(docker compose "${PROFILES[@]}" ps -q postgres 2>/dev/null || true)" ]; then
-    for db in openregistry_cib7 openregistry_backend openregistry_keycloak openregistry_persons; do
+    for db in openregistry_cib7 openregistry_backend openregistry_keycloak openregistry_persons openregistry_registry; do
       if [ "$(docker compose "${PROFILES[@]}" exec -T postgres psql -U postgres -d postgres -tAc \
             "SELECT 1 FROM pg_database WHERE datname = '$db'")" != 1 ]; then
         echo "no $db database yet: nothing to dump"; continue
@@ -760,12 +761,16 @@ check "services        " "$base/api/public/services" '"key"'
 # The engine REST API takes no anonymous call, the former service list included.
 code=$(curl -s -o /dev/null --max-time 10 -w '%{http_code}' "$base/engine-rest/process-definition" || echo 000)
 if [ "$code" = 401 ]; then echo "PASS  engine REST closed"; else echo "FAIL  engine REST closed (anonymous -> $code, expected 401)"; fail=1; fi
-# The backend has no anonymous endpoint that every pack has (registries,
-# co-signing and payments are the pack's, or need a token). An unknown
-# registry is answered by the backend itself with 404; with the backend down
-# the ingress answers 502/503/504 instead. So 404 here means "up".
-code=$(curl -s -o /dev/null --max-time 10 -w '%{http_code}' "$base/api/public/registry/smoke-test-unknown" || echo 000)
-if [ "$code" = 404 ]; then echo "PASS  backend API"; else echo "FAIL  backend API       (unknown registry -> $code, expected the backend's 404)"; fail=1; fi
+# The backend has no anonymous endpoint that every pack has (co-signing and
+# payments are the pack's, or need a token). An unknown public path is
+# answered by the backend itself with 404; with the backend down the ingress
+# answers 502/503/504 instead. So 404 here means "up".
+code=$(curl -s -o /dev/null --max-time 10 -w '%{http_code}' "$base/api/public/smoke-test-unknown" || echo 000)
+if [ "$code" = 404 ]; then echo "PASS  backend API"; else echo "FAIL  backend API       (unknown public path -> $code, expected the backend's 404)"; fail=1; fi
+# The ingress answers an unknown registry with its fixed 404 (with the domain
+# registry down it is 502/504).
+code=$(curl -s -o /dev/null --max-time 10 -w '%{http_code}' "$base/registry/smoke_test_unknown" || echo 000)
+if [ "$code" = 404 ]; then echo "PASS  registry route"; else echo "FAIL  registry route    (unknown registry -> $code, expected 404)"; fail=1; fi
 check "frontend        " "$base/"
 check "mobile app      " "$base/mobile/"
 check "MCP manifest    " "$base/.well-known/mcp.json" "mcp"

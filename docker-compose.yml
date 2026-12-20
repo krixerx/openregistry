@@ -139,7 +139,8 @@ services:
     profiles: ["traefik"]
     image: traefik:v3.8.0
     container_name: openregistry-traefik
-    networks: [edge]
+    # registry-public: the anonymous registry lists (domain-registry's labels).
+    networks: [edge, registry-public]
     command:
       - --providers.docker=true
       - --providers.docker.exposedbydefault=false
@@ -499,16 +500,16 @@ services:
     restart: "no"
 
   postgres:
-    # Persistent databases for the engine, the backend, Keycloak and the
-    # person registry (openregistry_cib7, _backend, _keycloak, _persons), one
-    # login role each (postgres/init/01-databases.sh, run on the first start
-    # of an empty volume and by postgres-setup on every up). Flyway owns the
-    # engine's, the backend's and the person registry's tables, Keycloak its
-    # own. Reachable only on the internal `db`, `idp-db` and `persons-db`
-    # networks: nothing off the host can open a connection.
+    # Persistent databases for the engine, the backend, Keycloak, the person
+    # registry and the domain registry (openregistry_cib7, _backend, _keycloak,
+    # _persons, _registry), one login role each (postgres/init/01-databases.sh,
+    # run on the first start of an empty volume and by postgres-setup on every
+    # up). Flyway owns every schema but Keycloak's. Reachable only on the
+    # internal `db`, `idp-db`, `persons-db` and `registry-db` networks: nothing
+    # off the host can open a connection.
     image: postgres:17.11-alpine3.24
     container_name: openregistry-postgres
-    networks: [db, idp-db, persons-db]
+    networks: [db, idp-db, persons-db, registry-db]
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres-change-me}
       ENGINE_DB_PASSWORD: ${ENGINE_DB_PASSWORD:-cib7-db-change-me}
@@ -516,6 +517,8 @@ services:
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak-db-change-me}
       PERSONS_DB_PASSWORD: ${PERSONS_DB_PASSWORD:-persons-db-change-me}
       PERSONS_AUTHENTICATOR_PASSWORD: ${PERSONS_AUTHENTICATOR_PASSWORD:-persons-authenticator-change-me}
+      REGISTRY_DB_PASSWORD: ${REGISTRY_DB_PASSWORD:-registry-db-change-me}
+      REGISTRY_AUTHENTICATOR_PASSWORD: ${REGISTRY_AUTHENTICATOR_PASSWORD:-registry-authenticator-change-me}
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
@@ -547,6 +550,8 @@ services:
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak-db-change-me}
       PERSONS_DB_PASSWORD: ${PERSONS_DB_PASSWORD:-persons-db-change-me}
       PERSONS_AUTHENTICATOR_PASSWORD: ${PERSONS_AUTHENTICATOR_PASSWORD:-persons-authenticator-change-me}
+      REGISTRY_DB_PASSWORD: ${REGISTRY_DB_PASSWORD:-registry-db-change-me}
+      REGISTRY_AUTHENTICATOR_PASSWORD: ${REGISTRY_AUTHENTICATOR_PASSWORD:-registry-authenticator-change-me}
     volumes:
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
     depends_on:
@@ -600,11 +605,84 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
+  domain-registry-migrate:
+    # One-shot: applies the domain registry's data model (domain-registry/db/migration:
+    # the baseline plus one generated file per registry) to openregistry_registry as its
+    # owner, then exits. PostgREST starts after it.
+    build:
+      context: ./domain-registry
+    container_name: openregistry-domain-registry-migrate
+    networks: [registry-db]
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/openregistry_registry
+      FLYWAY_USER: registry
+      FLYWAY_PASSWORD: ${REGISTRY_DB_PASSWORD:-registry-db-change-me}
+    depends_on:
+      postgres-setup:
+        condition: service_completed_successfully
+    restart: "no"
+
+  domain-registry:
+    # The domain registry's API: PostgREST serving the functions of the `api` schema
+    # (domain-registry/README.md). The engine calls it directly with a registry_engine
+    # token (REGISTRY_TOKEN); the ingress routes only GET /registry/<entity> to the
+    # public list functions, as the anonymous role registry_anon. No OpenAPI document.
+    # Administrators reach it through an SSH tunnel to the loopback port, with a token
+    # from deploy/domain-registry-token.sh. The backend has no network to it.
+    image: postgrest/postgrest:v16.7@sha256:0afce71736e4864fddcfe3c77b8cea5861e62252dba3639dc449ebfea6c643b4
+    container_name: openregistry-domain-registry
+    # registry: called by the engine. registry-public: from the ingress (frontend
+    # nginx, Traefik); not internal, or the admin port could not be published.
+    # registry-db: its database.
+    networks: [registry, registry-public, registry-db]
+    read_only: true
+    environment:
+      PGRST_DB_URI: postgres://registry_authenticator@postgres:5432/openregistry_registry
+      # libpq reads the password from here, so it needs no URL escaping in the URI.
+      PGPASSWORD: ${REGISTRY_AUTHENTICATOR_PASSWORD:-registry-authenticator-change-me}
+      PGRST_DB_SCHEMAS: api
+      PGRST_DB_ANON_ROLE: registry_anon
+      PGRST_OPENAPI_MODE: disabled
+      PGRST_JWT_SECRET: ${REGISTRY_JWT_SECRET:-registry-jwt-secret-change-me-0123456789abcdef}
+      PGRST_SERVER_PORT: "3000"
+    ports:
+      - "127.0.0.1:${REGISTRY_PORT:-9911}:3000"
+    labels:
+      # The dev Traefik (docker provider). The prod overlay and the deploy kit route it
+      # from routes.yml.example instead.
+      traefik.enable: "true"
+      traefik.docker.network: "openregistry-registry-public"
+      traefik.http.routers.registry-public.rule: 'Method(`GET`) && PathRegexp(`^/registry/[a-z][a-z0-9_]{0,62}$$`)'
+      traefik.http.routers.registry-public.entrypoints: "web"
+      traefik.http.routers.registry-public.priority: "30"
+      traefik.http.routers.registry-public.service: "domain-registry"
+      traefik.http.routers.registry-public.middlewares: "public-ratelimit@docker,api-headers@docker,registry-errors,registry-anonymous,registry-list"
+      traefik.http.middlewares.registry-errors.errors.status: "400-499"
+      traefik.http.middlewares.registry-errors.errors.statusrewrites.400-499: "404"
+      traefik.http.middlewares.registry-errors.errors.service: "frontend@docker"
+      traefik.http.middlewares.registry-errors.errors.query: "/registry/"
+      # Anonymous on purpose: a caller's token never reaches PostgREST from outside.
+      traefik.http.middlewares.registry-anonymous.headers.customrequestheaders.Authorization: ""
+      traefik.http.middlewares.registry-anonymous.headers.customrequestheaders.Cookie: ""
+      traefik.http.middlewares.registry-list.replacepathregex.regex: "^/registry/(.*)$$"
+      traefik.http.middlewares.registry-list.replacepathregex.replacement: "/rpc/list_$$1"
+      traefik.http.services.domain-registry.loadbalancer.server.port: "3000"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    depends_on:
+      domain-registry-migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
 
   backend:
     # Business microservice (Spring Boot 4). Owns every /api/** surface:
-    # public owner-confirmation / founder-signature / payment endpoints,
-    # the curated vehicle registry, and document storage (S3 + JPA metadata).
+    # public owner-confirmation / founder-signature / payment endpoints and
+    # document storage (S3 + JPA metadata). The registries are the domain
+    # registry's; the backend has no network to it.
     # Talks to the engine exclusively via /engine-rest using the
     # openregistry-business Keycloak service account — the engine itself stays a
     # clean CIB seven distribution of plugins and connectors.
@@ -711,8 +789,9 @@ services:
     container_name: openregistry-cib7
     # edge: from the ingress (and the frontend/mobile nginx). app: keycloak,
     # the backend it calls, and called by backend + mcp. integration: Patchbay,
-    # its only way to an external system. gelf-cib7: its own line to Graylog.
-    networks: [edge, app, integration, gelf-cib7, db]
+    # its only way to an external system. registry: the domain registry, called
+    # directly. gelf-cib7: its own line to Graylog.
+    networks: [edge, app, integration, registry, gelf-cib7, db]
     # No published port — the engine is reachable only through Traefik on
     # :3000. Routes below cover the three engine surfaces (the /api business
     # endpoints moved to the `backend` service above):
@@ -768,17 +847,23 @@ services:
       KEYCLOAK_BACKEND_CLIENT_ID: openregistry-backend
       KEYCLOAK_BACKEND_CLIENT_SECRET: ${KEYCLOAK_BACKEND_CLIENT_SECRET:-openregistry-backend-secret}
       KEYCLOAK_REST_AUDIENCE: openregistry-rest-api
-      # The engine's two outbound addresses (OutboundConfiguration): Patchbay
+      # The engine's three outbound addresses (OutboundConfiguration): Patchbay
       # (${patchbayBaseUrl}) for every external system, the backend
-      # (${backendBaseUrl}) for its own API. It calls nothing else.
+      # (${backendBaseUrl}) for its own API, the domain registry
+      # (${registryBaseUrl}) for the platform's own data. It calls nothing else.
       PATCHBAY_URL: http://patchbay:8080
       BACKEND_URL: http://backend:8085
+      REGISTRY_URL: http://domain-registry:3000
       # OutboundCredentialsInterceptor sends these by destination only:
       # X-API-Key on ${patchbayBaseUrl}/api/v1/integrations/ (must equal
       # Patchbay's INBOUND_API_KEY), X-Internal-Token on
       # ${backendBaseUrl}/api/internal/ (must equal the backend's).
       PATCHBAY_API_KEY: ${PATCHBAY_API_KEY:-patchbay-api-key-change-me}
       INTERNAL_TASK_TOKEN: ${INTERNAL_TASK_TOKEN:-internal-task-token-change-me}
+      # Authorization: Bearer on ${registryBaseUrl}/rpc/ only: a registry_engine
+      # token signed with REGISTRY_JWT_SECRET (deploy/domain-registry-token.sh
+      # --no-expiry); the default matches the dev secret.
+      REGISTRY_TOKEN: ${REGISTRY_TOKEN:-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoicmVnaXN0cnlfZW5naW5lIn0.iPPYkF1pfrZCFMY-d4s_jO3nzsLkdgsnmWgMLu5QY4g}
       # HMAC key for the capability links (co-owner, founder and payment) the engine
       # mints; the backend verifies them with the same value.
       LINK_SIGNING_SECRET: ${LINK_SIGNING_SECRET:-link-signing-secret-change-me}
@@ -824,8 +909,9 @@ services:
       - "3000:8080"
     expose:
       - "8080"
-    # nginx proxies to cib7, backend, mcp and mobile, all on `edge`.
-    networks: [edge]
+    # nginx proxies to cib7, backend, mcp and mobile, all on `edge`, and the
+    # public registry lists to the domain registry on `registry-public`.
+    networks: [edge, registry-public]
     environment:
       # Browser-visible RustFS origin for the SPA's Content-Security-Policy
       # (frontend/docker/40-runtime-env.sh); presigned uploads go there.
@@ -1055,6 +1141,14 @@ networks:
     internal: true
   persons:      # patchbay -> person-registry; not internal, or the admin port could not be published
     name: openregistry-persons
+  registry-db:  # domain-registry, domain-registry-migrate -> postgres; internal: no route off the host
+    name: openregistry-registry-db
+    internal: true
+  registry:     # cib7 -> domain-registry; internal: no route off the host
+    name: openregistry-registry
+    internal: true
+  registry-public:  # frontend nginx, traefik -> domain-registry (public lists); not internal, or the admin port could not be published
+    name: openregistry-registry-public
   idp-mail:     # keycloak -> mailpit (account mail when no relay is set); internal: no route off the host
     name: openregistry-idp-mail
     internal: true

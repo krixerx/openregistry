@@ -61,5 +61,5 @@ inputs by source variable, the expected output, values as JSON literals.
 - **Cheap, old, adult owner (rule 3):** the routine "cheap second car",
   where extra scrutiny adds no signal.
 - **Everything else (rule 4):** mid-value or newer vehicles go to review, the
-  safe side. A vehicle missing from the registry gets `price` 9999 from
-  `look-up-vehicle` and lands here.
+  safe side. A vehicle missing from the registry never reaches this
+  decision: `look-up-vehicle` stops the case with an incident.

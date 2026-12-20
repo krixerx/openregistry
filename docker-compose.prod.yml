@@ -82,10 +82,13 @@ services:
       # INBOUND_API_KEY below. `:?` because an empty key would turn Patchbay's
       # key check off (measured on 0.1.0: no header at all is then accepted).
       PATCHBAY_API_KEY: ${PATCHBAY_API_KEY:?set PATCHBAY_API_KEY in .env}
+      # Authorization: Bearer on the domain registry's /rpc/ only; a registry_engine
+      # token signed with REGISTRY_JWT_SECRET (deploy/domain-registry-token.sh --no-expiry).
+      REGISTRY_TOKEN: ${REGISTRY_TOKEN:?set REGISTRY_TOKEN in .env}
       # Signs capability links (co-owner, founder and payment); the backend verifies.
       LINK_SIGNING_SECRET: ${LINK_SIGNING_SECRET}
-      # Refuse to start while PATCHBAY_API_KEY or INTERNAL_TASK_TOKEN is still
-      # its committed dev default (DefaultSecretsGuard).
+      # Refuse to start while PATCHBAY_API_KEY, INTERNAL_TASK_TOKEN or REGISTRY_TOKEN
+      # is still its committed dev default (DefaultSecretsGuard).
       APP_REQUIRE_REAL_SECRETS: "true"
     restart: unless-stopped
 
@@ -181,6 +184,12 @@ services:
     environment:
       PGRST_JWT_SECRET: ${PERSON_REGISTRY_JWT_SECRET:?set PERSON_REGISTRY_JWT_SECRET in .env}
 
+  domain-registry:
+    # Routed by routes.yml (registry-public: GET /registry/<entity> only); the
+    # engine calls it directly; administrators use the loopback binding.
+    environment:
+      PGRST_JWT_SECRET: ${REGISTRY_JWT_SECRET:?set REGISTRY_JWT_SECRET in .env}
+
   gotenberg:
     restart: unless-stopped
 
@@ -274,8 +283,8 @@ services:
       # only published ports are 80 (HTTP→HTTPS redirect) and 443 (TLS).
       - "80:80"
       - "443:443"
-    # edge from the base file, plus the two optional ingress networks.
-    networks: [edge, ingress-idp, ingress-s3]
+    # edge and registry-public from the base file, plus the two optional ingress networks.
+    networks: [edge, registry-public, ingress-idp, ingress-s3]
     volumes: !override
       # /opt/volumes/traefik/ layout — created and populated by the
       # deployment host operator (see docs/deployment.md and

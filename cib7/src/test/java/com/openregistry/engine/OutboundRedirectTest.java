@@ -1,6 +1,7 @@
 package com.openregistry.engine;
 
 import static com.openregistry.engine.OutboundCredentialsInterceptor.API_KEY_HEADER;
+import static com.openregistry.engine.OutboundCredentialsInterceptor.AUTHORIZATION_HEADER;
 import static com.openregistry.engine.OutboundCredentialsInterceptor.INTERNAL_TOKEN_HEADER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -31,18 +32,21 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
  * {@link OutboundCredentialsInterceptor} picks the credential on the first request only, so a 3xx
- * from the backend or Patchbay must neither be followed to another host nor pass as an answer.
+ * from the backend, Patchbay or the domain registry must neither be followed to another host nor
+ * pass as an answer.
  */
 @SpringBootTest(
     properties = {
       "app.backend.internal-token=redirect-test-token",
-      "app.patchbay.api-key=redirect-test-key"
+      "app.patchbay.api-key=redirect-test-key",
+      "app.registry.token=redirect-test-registry-token"
     })
 @ActiveProfiles("test")
 class OutboundRedirectTest {
 
   private static final String TOKEN = "redirect-test-token";
   private static final String KEY = "redirect-test-key";
+  private static final String REGISTRY_TOKEN = "redirect-test-registry-token";
 
   /** Headers of every request the foreign host received, one map per request. */
   private static final List<Map<String, List<String>>> FOREIGN = new CopyOnWriteArrayList<>();
@@ -54,9 +58,10 @@ class OutboundRedirectTest {
 
   @DynamicPropertySource
   static void destinations(DynamicPropertyRegistry registry) {
-    // Backend and Patchbay share the redirecting server on different paths.
+    // Backend, Patchbay and the domain registry share the redirecting server on different paths.
     registry.add("BACKEND_URL", () -> base(redirecting));
     registry.add("PATCHBAY_URL", () -> base(redirecting));
+    registry.add("REGISTRY_URL", () -> base(redirecting));
   }
 
   @AfterAll
@@ -74,10 +79,13 @@ class OutboundRedirectTest {
   @CsvSource(
       delimiter = '|',
       value = {
-        "GET  | /api/internal/registry/vehicles | 302",
-        "GET  | /api/internal/registry/vehicles | 307",
-        "POST | /api/internal/registry/vehicles | 302",
-        "POST | /api/internal/registry/vehicles | 307",
+        "GET  | /api/internal/documents/move-pending | 302",
+        "GET  | /api/internal/documents/move-pending | 307",
+        "POST | /api/internal/documents/move-pending | 302",
+        "POST | /api/internal/documents/move-pending | 307",
+        "GET  | /rpc/list_vehicles              | 302",
+        "POST | /rpc/lookup_vehicles            | 307",
+        "POST | /rpc/lookup_vehicles            | 308",
         "GET  | /api/v1/integrations/mail-send  | 301",
         "GET  | /api/v1/integrations/mail-send  | 308",
         "POST | /api/v1/integrations/mail-send  | 303",
@@ -107,7 +115,11 @@ class OutboundRedirectTest {
     for (Map<String, List<String>> headers : FOREIGN) {
       assertFalse(headers.containsKey(INTERNAL_TOKEN_HEADER), "foreign host got " + headers);
       assertFalse(headers.containsKey(API_KEY_HEADER), "foreign host got " + headers);
-      assertFalse(headers.toString().contains(TOKEN) || headers.toString().contains(KEY));
+      assertFalse(headers.containsKey(AUTHORIZATION_HEADER), "foreign host got " + headers);
+      assertFalse(
+          headers.toString().contains(TOKEN)
+              || headers.toString().contains(KEY)
+              || headers.toString().contains(REGISTRY_TOKEN));
     }
     assertEquals(0, FOREIGN.size(), "the redirect was followed to the foreign host");
     assertNotNull(failure, method + " " + path + " answered " + answered + " without failing");

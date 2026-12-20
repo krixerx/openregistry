@@ -109,7 +109,7 @@ capability links included. That is a deliberate demo exemption, see
 
 ```bash
 curl -s  http://localhost:3000/api/public/services | head -c 200              # → JSON array
-curl -s  http://localhost:3000/api/public/registry/vehicles | head -c 200   # → JSON
+curl -s  http://localhost:3000/registry/vehicles | head -c 200              # → JSON array
 curl -sI http://localhost:8180/realms/openregistry/.well-known/openid-configuration     # → 200
 ```
 
@@ -128,7 +128,7 @@ docker compose up -d        # recreates only the affected containers
 
 | Variable | Default | What it does |
 |---|---|---|
-| `IMAGE_PREFIX` | `docker.io/krixerx/openregistry` | The images: `<prefix>-frontend`, `-engine`, `-backend`, `-mcp`, `-mobile`, `-patchbay`, `-pdf-renderer`. |
+| `IMAGE_PREFIX` | `docker.io/krixerx/openregistry` | The images: `<prefix>-frontend`, `-engine`, `-backend`, `-mcp`, `-mobile`, `-patchbay`, `-pdf-renderer`, `-person-registry`, `-domain-registry`. |
 | `TAG` | `latest` | The image tag (the deployed commit's 7-char SHA; the Deploy to VM workflow pins it). |
 | `PUBLIC_KEYCLOAK_URL` | `http://localhost:8180` | Browser-visible Keycloak URL. Stamped into every JWT — must match the address bar exactly. |
 | `PUBLIC_FRONTEND_URL` | `http://localhost:3000` | Browser-visible app URL. Embedded in confirmation-email links. |
@@ -138,7 +138,7 @@ docker compose up -d        # recreates only the affected containers
 | `FRONTEND_HTTP_PORT` | `3000` | Host port (or `ip:port` binding) for the plain-HTTP front door. |
 | `MOBILE_HTTP_PORT` | `3001` | Same, for the mobile app's direct door (it is also served at `/mobile` through the front door and Traefik). |
 | `KEYCLOAK_ADMIN` / `KEYCLOAK_ADMIN_PASSWORD` | `admin` / `admin` | Keycloak's master admin. Created only when Keycloak's database has none, so a later change here changes nothing in Keycloak; `keycloak-config` and `deploy.sh` log in with these values, so change the password in Keycloak and here together. |
-| `POSTGRES_PASSWORD`, `ENGINE_DB_PASSWORD`, `BACKEND_DB_PASSWORD`, `KEYCLOAK_DB_PASSWORD`, `PERSONS_DB_PASSWORD`, `PERSONS_AUTHENTICATOR_PASSWORD` | dev values | The Postgres superuser and the `cib7`, `backend`, `keycloak`, `persons` and `persons_authenticator` (PostgREST's) login roles. Each role's password is set only when the role is created; a later change also needs `ALTER ROLE` in Postgres. |
+| `POSTGRES_PASSWORD`, `ENGINE_DB_PASSWORD`, `BACKEND_DB_PASSWORD`, `KEYCLOAK_DB_PASSWORD`, `PERSONS_DB_PASSWORD`, `PERSONS_AUTHENTICATOR_PASSWORD`, `REGISTRY_DB_PASSWORD`, `REGISTRY_AUTHENTICATOR_PASSWORD` | dev values | The Postgres superuser and the `cib7`, `backend`, `keycloak`, `persons`, `persons_authenticator`, `registry` and `registry_authenticator` (the two PostgRESTs') login roles. Each role's password is set only when the role is created; a later change also needs `ALTER ROLE` in Postgres. |
 | `KEYCLOAK_BACKEND_CLIENT_SECRET` | dev value | OAuth client secret. Written into the realm on every `up` by `keycloak-config`, so this file is its only home. |
 | `KEYCLOAK_WEBAPPS_CLIENT_SECRET` | dev value | Same, for the Cockpit/Tasklist SSO client. |
 | `KEYCLOAK_BUSINESS_CLIENT_SECRET` | dev value | Same, for the backend's service account. |
@@ -147,7 +147,7 @@ docker compose up -d        # recreates only the affected containers
 | `MAILPIT_PROXY_COOKIE_SECRET` | dev value | Encrypts `mailpit-auth`'s session cookie. Exactly 32 characters: `openssl rand -hex 16`. |
 | `RUSTFS_ACCESS_KEY` / `RUSTFS_SECRET_KEY` | dev values | Object-storage root credentials. |
 | `INTERNAL_TASK_TOKEN` | dev value | Shared secret for the backend's `/api/internal/**` calls; the engine sends it as `X-Internal-Token` on those paths only, the backend verifies it. |
-| `APP_REQUIRE_REAL_SECRETS` | `true` | The engine refuses to start while `PATCHBAY_API_KEY` or `INTERNAL_TASK_TOKEN` is its dev default. `false` only for a single-machine evaluation. |
+| `APP_REQUIRE_REAL_SECRETS` | `true` | The engine refuses to start while `PATCHBAY_API_KEY`, `INTERNAL_TASK_TOKEN` or `REGISTRY_TOKEN` is its dev default. `false` only for a single-machine evaluation. |
 | `PATCHBAY_API_KEY` | dev value | The key the engine and the backend send as `X-API-Key` to Patchbay's integrations; Patchbay's `INBOUND_API_KEY`. |
 | `PATCHBAY_ADMIN_USER` / `PATCHBAY_ADMIN_PASSWORD` | `admin` / dev value | Patchbay console and admin API login (HTTP Basic, no lockout). `deploy.sh` wants at least 20 characters on a public host. |
 | `PATCHBAY_CALL_LOG` | `off` | `on` keeps the last payloads per integration in memory for the console's Calls view: names, addresses, capability links, whole PDFs. Only while debugging. |
@@ -156,6 +156,9 @@ docker compose up -d        # recreates only the affected containers
 | `PERSON_REGISTRY_TOKEN` | dev token | The token Patchbay sends to the person registry: `./person-registry-token.sh --no-expiry`, minted from `PERSON_REGISTRY_JWT_SECRET`, so mint it again after rotating that. |
 | `PERSONS_WRITES` | `true` | `false` when the person registry behind Patchbay accepts no writes: the back-office then refuses a create or an edit with 501 `not_supported` without calling Patchbay. |
 | `PERSON_REGISTRY_PORT` | `127.0.0.1:9910` | The person registry API's `ip:port` binding, for administrators over an SSH tunnel with a one-hour token from `./person-registry-token.sh`. Keep it on loopback. |
+| `REGISTRY_JWT_SECRET` | dev value | Signs every token the domain registry (PostgREST) accepts; at least 32 characters. Rotating it invalidates every token. |
+| `REGISTRY_TOKEN` | dev token | The token the engine sends to the domain registry's `/rpc/`: `./domain-registry-token.sh --no-expiry`, minted from `REGISTRY_JWT_SECRET`, so mint it again after rotating that. |
+| `REGISTRY_PORT` | `127.0.0.1:9911` | The domain registry API's `ip:port` binding, for administrators over an SSH tunnel with a one-hour token from `./domain-registry-token.sh`. Keep it on loopback. |
 | `GRAYLOG_PASSWORD_SECRET` | dev value | Encrypts secrets Graylog stores in MongoDB. At least 16 characters; must NOT change once there is data. |
 | `GRAYLOG_ROOT_PASSWORD` | `admin` | Graylog web UI password for `admin`, in plaintext. Used by the `graylog-init` sidecar, which calls the REST API. |
 | `GRAYLOG_ROOT_PASSWORD_SHA2` | sha256 of `admin` | The same password as a SHA-256 hash, which is the only form Graylog itself takes. |

@@ -29,3 +29,5 @@ networks:
     name: !reset null
   persons-db:
     name: !reset null
+  registry-db:
+    name: !reset null

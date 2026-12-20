@@ -95,7 +95,8 @@ class CaseEventDispatcherTest {
     elsewhere = server(receivedElsewhere, false);
     String base = "http://127.0.0.1:" + backend.getAddress().getPort();
     OutboundCredentialsInterceptor credentials =
-        new OutboundCredentialsInterceptor(base, base, "patchbay-key", TOKEN);
+        new OutboundCredentialsInterceptor(
+            base, base, base, "patchbay-key", TOKEN, "registry-token");
     transactions = new TransactionTemplate(transactionManager);
     dispatcher =
         new CaseEventDispatcher(
@@ -300,7 +301,13 @@ class CaseEventDispatcherTest {
   void theTokenGoesOnlyToTheBackendsInternalPath() throws Exception {
     String base = "http://127.0.0.1:" + backend.getAddress().getPort();
     OutboundCredentialsInterceptor credentials =
-        new OutboundCredentialsInterceptor("http://patchbay:8080", base, "patchbay-key", TOKEN);
+        new OutboundCredentialsInterceptor(
+            "http://patchbay:8080",
+            base,
+            "http://registry:3000",
+            "patchbay-key",
+            TOKEN,
+            "registry-token");
 
     assertThat(credentials.credentialFor(java.net.URI.create(base + CaseEventClient.PATH)))
         .contains(Map.entry("X-Internal-Token", TOKEN));
@@ -320,7 +327,9 @@ class CaseEventDispatcherTest {
     events("case-a", 1);
     CaseEventClient client =
         new CaseEventClient(
-            other, new OutboundCredentialsInterceptor(base, base, "patchbay-key", TOKEN));
+            other,
+            new OutboundCredentialsInterceptor(
+                base, base, base, "patchbay-key", TOKEN, "registry-token"));
 
     client.post("case-a", outbox.claim("case-a", 10));
 
@@ -336,7 +345,9 @@ class CaseEventDispatcherTest {
         new CaseEventDispatcher(
             outbox,
             new CaseEventClient(
-                base, new OutboundCredentialsInterceptor(base, base, "patchbay-key", TOKEN)),
+                base,
+                new OutboundCredentialsInterceptor(
+                    base, base, base, "patchbay-key", TOKEN, "registry-token")),
             transactions,
             true,
             Duration.ofHours(1),

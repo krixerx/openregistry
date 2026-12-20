@@ -18,7 +18,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -32,15 +31,13 @@ import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
-import org.yaml.snakeyaml.LoaderOptions;
-import org.yaml.snakeyaml.Yaml;
-import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 /**
  * What a service's BPMN may call (docs/service-files.md). The engine reaches outside only through
- * Patchbay integrations and the backend's own paths, and adds each credential itself; these rules
- * keep the BPMN on those destinations. Every rule has a negative case on an inline fixture below,
- * so a rule that stopped firing fails here rather than passing silently.
+ * Patchbay integrations, the backend's own paths and the domain registry's generated functions, and
+ * adds each credential itself; these rules keep the BPMN on those destinations. Every rule has a
+ * negative case on an inline fixture below, so a rule that stopped firing fails here rather than
+ * passing silently.
  */
 @Tag("pack")
 class PackIntegrationTest {
@@ -54,6 +51,16 @@ class PackIntegrationTest {
   private static final String BACKEND = "${backendBaseUrl}";
 
   private static final String PATCHBAY = "${patchbayBaseUrl}";
+
+  private static final String REGISTRY_RPC = "${registryBaseUrl}/rpc/";
+
+  /** A function the generator names: {@code <list|lookup|upsert|increment>_<entity>}. */
+  private static final Pattern REGISTRY_FUNCTION =
+      Pattern.compile("(list|lookup|upsert|increment)_[a-z][a-z0-9_]*");
+
+  /** The API functions a generated registry file creates. */
+  private static final Pattern CREATED_FUNCTION =
+      Pattern.compile("(?m)^CREATE FUNCTION api\\.([a-z][a-z0-9_]*)\\(");
 
   private static final String INTEGRATIONS = PATCHBAY + "/api/v1/integrations/";
 
@@ -77,16 +84,13 @@ class PackIntegrationTest {
           "/api/internal/documents/server-upload",
           "/api/internal/payments/quote/${execution.processInstanceId}");
 
-  private static final Pattern REGISTRY =
-      Pattern.compile("^/api/(public|internal)/registry/([a-z][a-z0-9-]*)(/.*)?$");
-
   private static final ObjectMapper JSON = new ObjectMapper();
 
   /**
-   * What a service offers its connectors: the declared registries with the access classes of their
-   * operations, and further integrations a fixture declares.
+   * What a service offers its connectors: the functions the declared registries generate, and
+   * further integrations a fixture declares.
    */
-  record Service(Map<String, Set<String>> registries, Set<String> packSlugs) {}
+  record Service(Set<String> registryFunctions, Set<String> packSlugs) {}
 
   // ---------------------------------------------------------------------------------------------
   // Connector URLs in the pack's BPMN
@@ -94,11 +98,11 @@ class PackIntegrationTest {
 
   /**
    * Why a connector URL is refused, or empty when the platform API offers that destination to a
-   * pack. {@code registries} maps each declared registry entity to the access classes its
-   * operations use; {@code packSlugs} are further integrations a fixture declares.
+   * pack. {@code registryFunctions} are the API functions the generated registry files create;
+   * {@code packSlugs} are further integrations a fixture declares.
    */
   static Optional<String> connectorUrlProblem(
-      String url, Map<String, Set<String>> registries, Set<String> packSlugs) {
+      String url, Set<String> registryFunctions, Set<String> packSlugs) {
     if (url.contains("${busBaseUrl}")) {
       return Optional.of(
           "uses ${busBaseUrl}, which platform API 3.0 removed: the pack needs platform API 3.0"
@@ -138,25 +142,27 @@ class PackIntegrationTest {
       if (FIXED_PATHS.contains(path)) {
         return Optional.empty();
       }
-      Matcher registry = REGISTRY.matcher(path);
-      if (registry.matches()) {
-        Set<String> access = registries.get(registry.group(2));
-        if (access == null) {
-          return Optional.of("registry '" + registry.group(2) + "' is not declared in the pack");
-        }
-        return access.contains(registry.group(1))
-            ? Optional.empty()
-            : Optional.of(
-                "registry '" + registry.group(2) + "' has no " + registry.group(1) + " operation");
-      }
       return Optional.of("is not a backend path the platform API offers a pack");
+    }
+    if (url.startsWith(REGISTRY_RPC)) {
+      String function = url.substring(REGISTRY_RPC.length());
+      if (!REGISTRY_FUNCTION.matcher(function).matches()) {
+        return Optional.of("registry function '" + function + "' is not one generated name");
+      }
+      if (!registryFunctions.contains(function)) {
+        return Optional.of(
+            "registry function '" + function + "' is not generated for a declared registry");
+      }
+      return Optional.empty();
     }
     return Optional.of(
         "must start with "
             + INTEGRATIONS
-            + " or "
+            + ", "
             + BACKEND
-            + "/: a connector calls no other host");
+            + "/ or "
+            + REGISTRY_RPC
+            + ": a connector calls no other host");
   }
 
   /** Every connector rule a BPMN document breaks, each line naming the file's connector. */
@@ -189,7 +195,7 @@ class PackIntegrationTest {
         continue;
       }
       String value = url.getTextContent().strip();
-      connectorUrlProblem(value, service.registries(), service.packSlugs())
+      connectorUrlProblem(value, service.registryFunctions(), service.packSlugs())
           .ifPresent(p -> problems.add(at + ": " + value + " " + p));
     }
     return problems;
@@ -202,7 +208,8 @@ class PackIntegrationTest {
     return factory.newDocumentBuilder().parse(new InputSource(new StringReader(bpmnXml)));
   }
 
-  private static final Set<String> CREDENTIAL_HEADERS = Set.of("x-internal-token", "x-api-key");
+  private static final Set<String> CREDENTIAL_HEADERS =
+      Set.of("x-internal-token", "x-api-key", "authorization");
 
   /** All attribute values and text under an element: a header name may be a key or a script. */
   private static String allText(Node node) {
@@ -235,20 +242,16 @@ class PackIntegrationTest {
     return null;
   }
 
-  private static Map<String, Set<String>> declaredRegistries() throws IOException {
-    Map<String, Set<String>> out = new TreeMap<>();
-    Yaml yaml = new Yaml(new SafeConstructor(new LoaderOptions()));
-    for (Path file : files(RepoPaths.BACKEND.resolve("registry"), ".yaml")) {
-      Map<?, ?> descriptor = yaml.load(Files.readString(file));
-      Set<String> access = new TreeSet<>();
-      if (descriptor.get("operations") instanceof Map<?, ?> operations) {
-        for (Object operation : operations.values()) {
-          if (operation instanceof Map<?, ?> op && op.get("access") != null) {
-            access.add(op.get("access").toString());
-          }
+  /** The API functions the generated registry files create ({@code V1.<n>__<entity>.sql}). */
+  static Set<String> declaredRegistryFunctions() throws IOException {
+    Set<String> out = new TreeSet<>();
+    for (Path file : files(RepoPaths.DOMAIN_REGISTRY, ".sql")) {
+      if (file.getFileName().toString().startsWith("V1.")) {
+        Matcher created = CREATED_FUNCTION.matcher(Files.readString(file));
+        while (created.find()) {
+          out.add(created.group(1));
         }
       }
-      out.put(String.valueOf(descriptor.get("entity")), access);
     }
     return out;
   }
@@ -275,9 +278,9 @@ class PackIntegrationTest {
 
   @Test
   void connectorsCallOnlyTheDestinationsOfferedToAPack() throws Exception {
-    Map<String, Set<String>> registries = declaredRegistries();
+    Set<String> functions = declaredRegistryFunctions();
     Set<String> slugs = declaredSlugs(PATCHBAY_PACKAGES);
-    Service service = new Service(registries, slugs);
+    Service service = new Service(functions, slugs);
     List<String> problems = new ArrayList<>();
     for (Path bpmn : files(ENGINE.resolve("processes"), ".bpmn")) {
       problems.addAll(
@@ -314,7 +317,7 @@ class PackIntegrationTest {
   }
 
   private static Service fixtureService() {
-    return new Service(Map.of("vehicles", Set.of("public")), Set.of("pack-land-registry"));
+    return new Service(Set.of("list_vehicles", "lookup_vehicles"), Set.of("pack-land-registry"));
   }
 
   @Test
@@ -326,7 +329,8 @@ class PackIntegrationTest {
             INTEGRATIONS + "pack-land-registry",
             BACKEND + "/api/internal/documents/server-upload",
             BACKEND + "/api/internal/documents/move-pending",
-            BACKEND + "/api/public/registry/vehicles/${objectId}",
+            REGISTRY_RPC + "lookup_vehicles",
+            REGISTRY_RPC + "list_vehicles",
             BACKEND + "/api/internal/payments/quote/${execution.processInstanceId}")) {
       assertEquals(List.of(), connectorProblemsOf(allowed, ""), allowed);
     }
@@ -389,15 +393,25 @@ class PackIntegrationTest {
     refused.put(INTEGRATIONS + "../../admin/integrations", "plain path");
     refused.put(INTEGRATIONS + "%2e%2e/admin", "plain path");
     refused.put(BACKEND + "/api/internal/documents/%2e%2e/cases", "plain path");
-    refused.put(BACKEND + "/api/public/registry/vehicles/../../internal/case-index", "plain path");
-    // Backend paths the platform API does not offer, or a registry the pack does not declare.
+    refused.put(REGISTRY_RPC + "lookup_vehicles/../../internal", "plain path");
+    refused.put(REGISTRY_RPC + "lookup_vehicles?vin=${objectId}", "plain path");
+    // Backend paths the platform API does not offer.
     refused.put(BACKEND + "/api/internal/case-index", "not a backend path");
     refused.put(BACKEND + "/api/internal/documents/server-upload/extra", "not a backend path");
     refused.put(BACKEND + "/engine-rest/process-definition", "not a backend path");
     refused.put(BACKEND + "/pack/land-registry/parcels/1", "not a backend path");
-    refused.put(BACKEND + "/api/internal/registry/vehicles", "has no internal operation");
-    refused.put(BACKEND + "/api/public/registry/people/${id}", "not declared");
+    refused.put(BACKEND + "/api/internal/registry/vehicles", "not a backend path");
+    refused.put(BACKEND + "/api/public/registry/vehicles", "not a backend path");
     refused.put(BACKEND + "api/internal/documents/server-upload", "must start with");
+    // Registry functions that are not generated, or not generated for a declared registry.
+    refused.put(REGISTRY_RPC + "upsert_vehicles", "not generated for a declared registry");
+    refused.put(REGISTRY_RPC + "lookup_people", "not generated for a declared registry");
+    refused.put(REGISTRY_RPC + "check_row", "not one generated name");
+    refused.put(REGISTRY_RPC + "lookup_vehicles/", "not one generated name");
+    refused.put(REGISTRY_RPC, "not one generated name");
+    refused.put("${registryBaseUrl}/vehicles", "must start with");
+    refused.put("${registryBaseUrl}/", "must start with");
+    refused.put("${registryBaseUrl}.evil.example/rpc/lookup_vehicles", "must start with");
     refused.forEach(
         (url, reason) -> {
           List<String> problems = connectorProblemsOf(url, "");
@@ -419,7 +433,13 @@ class PackIntegrationTest {
   @Test
   void aConnectorThatSetsACredentialHeaderIsRefused() {
     for (String header :
-        List.of("X-Internal-Token", "x-internal-token", "X-API-Key", "X-Api-Key")) {
+        List.of(
+            "X-Internal-Token",
+            "x-internal-token",
+            "X-API-Key",
+            "X-Api-Key",
+            "Authorization",
+            "authorization")) {
       String headers =
           "<camunda:inputParameter name=\"headers\"><camunda:map>"
               + "<camunda:entry key=\"Content-Type\">application/json</camunda:entry>"

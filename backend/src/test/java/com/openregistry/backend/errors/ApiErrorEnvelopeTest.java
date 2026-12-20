@@ -68,10 +68,10 @@ class ApiErrorEnvelopeTest {
   }
 
   @Test
-  void unknownRegistryEntityAndKeyAreNotFound() throws Exception {
-    refused(mvc.perform(get("/api/public/registry/no-such")), HttpStatus.NOT_FOUND, "not_found");
+  void theFormerRegistryPathsAreNotFound() throws Exception {
+    refused(mvc.perform(get("/api/public/registry/vehicles")), HttpStatus.NOT_FOUND, "not_found");
     refused(
-        mvc.perform(get("/api/public/registry/vehicles/no-such-key-999")),
+        mvc.perform(get("/api/public/registry/vehicles/WP0AB2A91KS123456")),
         HttpStatus.NOT_FOUND,
         "not_found");
   }

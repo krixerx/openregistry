@@ -138,7 +138,7 @@ Vehicle Registration (BPMN + DMN)
     ▼  Co-owner signatures        multi-instance subprocess (email links,  │
     │    public /consent/<purpose>/{token} pages, message correlation)     │
     ▼  Look up vehicle in registry  service task (http-connector)          │
-    │    GET {backendBaseUrl}/api/internal/registry/vehicles/{vin}         │
+    │    POST {registryBaseUrl}/rpc/lookup_vehicles  (domain registry)     │
     │    → price, vehicleAgeYears, make/model/year/fuelType                │
     ▼  Auto-approval policy       business rule task (DMN)                 │
     │    age + price + vehicleAgeYears → autoDecision                      │
@@ -195,15 +195,16 @@ For the step-by-step workflow see
    │  proxy)             plugins + connectors only, no business endpoints)
    │                            │
    │                            ├──▶  http-connector → backend /api
-   │                            │      (vehicle registry lookup, document
-   │                            │       move-pending / server-upload)
+   │                            │      (document move-pending / server-upload)
+   │                            ├──▶  http-connector → domain registry
+   │                            │      (PostgREST; vehicle lookup)
    │                            ├──▶  http-connector → Mailpit  (notifications
    │                            │                       + PDF attachments)
    │                            └──▶  http-connector → pdf-renderer → Gotenberg
    │                                                   (HTML → PDF, internal)
    ▼
   /api/*  ────────▶  backend business microservice  (backend/ — Spring Boot 4)
-                       public confirmations · payments · vehicle registry ·
+                       public confirmations · payments ·
                        documents (JPA metadata + RustFS S3 presigned URLs)
                        └──▶ /engine-rest  (openregistry-business service account)
 ```
@@ -216,17 +217,21 @@ For the step-by-step workflow see
   **CIB seven Keycloak Identity Provider Plugin** (`cibseven-keycloak` 2.2.1)
   reads users and groups from Keycloak's Admin REST API. Engine authorization
   is on, so `candidateGroups` on user tasks is enforced.
-- The **backend** owns every business endpoint: the public token-link pages
-  (owner confirmations, founder signing, state-fee payments), the curated
-  vehicle registry, and document storage (presigned RustFS uploads, JPA
+- The **backend** owns every `/api` endpoint: the public token-link pages
+  (owner confirmations, founder signing, state-fee payments) and document storage (presigned RustFS uploads, JPA
   `Document` metadata). It talks to the engine only via `/engine-rest`,
   authenticated as the `openregistry-business` Keycloak service account.
+- The **domain registry** (`domain-registry/`, PostgREST) holds the
+  registries the services declare, such as the curated vehicle registry. The
+  engine calls it directly with its own token; the browser reads only the
+  public lists, anonymously, at `/registry/<entity>`.
 - The BPMN/DMN files live in the engine module under
   `processes/<service>/` and are deployed on startup as **one named engine
   deployment per service** (`ServiceDeployments.java`), so each service
   versions and rolls back independently.
-- The **Look up vehicle in registry** service task calls the backend's
-  registry server-side via the official `http-connector`. The email service
+- The **Look up vehicle in registry** service task calls the domain
+  registry's `/rpc/lookup_vehicles` directly via the official
+  `http-connector`, with the engine's registry token. The email service
   tasks reuse the same connector against Mailpit's `/api/v1/send` JSON
   endpoint; the PDF tasks call a tiny Node sidecar (`pdf-renderer/`) that
   fronts Gotenberg, then store the result through the backend's
@@ -418,10 +423,11 @@ openregistry/
 │       │   ├── storage/                      S3 client + presigner + bucket bootstrap (RustFS)
 │       │   ├── documents/                    Document JPA entity + repository + /api/documents
 │       │   ├── consent/                      /api/public/consent/<purpose> (co-signing)
-│       │   ├── payment/                      /api/public/payments
-│       │   └── registry/                     /api/{public,internal}/registry/<entity> (registries)
-│       └── resources/                        application.yaml; registry/, db/registry/, consent/,
-│                                             payment/, documents.json (generated service files)
+│       │   └── payment/                      /api/public/payments
+│       └── resources/                        application.yaml; consent/, payment/,
+│                                             documents.json (generated service files)
+├── domain-registry/                PostgREST registries: db/migration (V1 baseline + one
+│                                   generated V1.<n>__<entity>.sql each), test/run-tests.sh
 ├── pdf-renderer/                   Node sidecar (JSON-in/JSON-out over Gotenberg)
 │   ├── server.js                   ~25 LOC Express wrapper
 │   ├── gelf.js                     GELF UDP logger (service / level / no user)
@@ -456,7 +462,7 @@ openregistry/
         │   ├── camundaClient.ts        typed /engine-rest client
         │   ├── bpmn.ts                 BPMN XML parsing (tasks, names, flow graph)
         │   ├── documentsApi.ts         /api/documents client (uploads, downloads)
-        │   └── *Api.ts                 payments / confirmations / vehicle registry
+        │   └── *Api.ts                 payments / confirmations
         ├── pages/                      role-aware pages
         │   ├── ServicesPage.tsx        PartA — start a service
         │   ├── MyProcessesPage.tsx     PartA — applicant's instances + status
@@ -701,21 +707,25 @@ It is wired in two places:
   registers the connector itself through the Connect SPI.
 - **BPMN** — the service task carries the connector config inline. The
   response body comes back as the `response` variable; Spin (bundled with the
-  CIB seven engine) parses it inline — with per-property fallbacks so a
-  malformed response degrades to "review" instead of crashing:
+  CIB seven engine) parses it inline. `price` has no fallback, so a missing
+  VIN (404) or a refused call becomes an incident in Cockpit:
 
   ```xml
   <camunda:connector>
     <camunda:connectorId>http-connector</camunda:connectorId>
     <camunda:inputOutput>
-      <camunda:inputParameter name="url">${backendBaseUrl}/api/internal/registry/vehicles/${objectId}</camunda:inputParameter>
-      <camunda:inputParameter name="method">GET</camunda:inputParameter>
+      <camunda:inputParameter name="url">${registryBaseUrl}/rpc/lookup_vehicles</camunda:inputParameter>
+      <camunda:inputParameter name="method">POST</camunda:inputParameter>
       <camunda:inputParameter name="headers">
         <camunda:map>
+          <camunda:entry key="Content-Type">application/json</camunda:entry>
           <camunda:entry key="Accept">application/json</camunda:entry>
         </camunda:map>
       </camunda:inputParameter>
-      <camunda:outputParameter name="price">${!S(response).hasProp('value') ? 9999 : S(response).prop('value').numberValue()}</camunda:outputParameter>
+      <camunda:inputParameter name="payload">
+        <camunda:script scriptFormat="freemarker" resource="templates/look-up-vehicle.json.ftl" />
+      </camunda:inputParameter>
+      <camunda:outputParameter name="price">${S(response).prop('value').numberValue()}</camunda:outputParameter>
     </camunda:inputOutput>
   </camunda:connector>
   ```
@@ -961,8 +971,8 @@ A BFF can still be added in front of the engine without changing the forms.
   (`keycloak/openregistry-realm.json`) is applied on every `up`; the seeded
   users file only when the realm is first created.
 - The vehicle catalog is a ten-entry stand-in declared in the vehicle registration spec
-  (`data/vehicles.md`) and served by the backend's registry module
-  (`/api/public/registry/vehicles`) — no real Liiklusregister behind it.
+  (`data/vehicles.md`) and served by the domain registry
+  (`/registry/vehicles`) — no real Liiklusregister behind it.
 - The DMN's `PT2M` timer cycle is a demo value — switch to `PT8H` / `PT1D`
   for anything real, otherwise Mailpit fills up fast.
 - Mailpit's storage is non-persistent (no volume mounted); restarting the

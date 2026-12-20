@@ -12,21 +12,49 @@ Reads the chosen vehicle from the vehicle registry and stores its value and deta
 
 | Field | Value |
 |---|---|
-| Method | `GET` |
-| URL | `${backendBaseUrl}/api/internal/registry/vehicles/${objectId}` |
-| Headers | `Accept: application/json` |
+| Method | `POST` |
+| URL | `${registryBaseUrl}/rpc/lookup_vehicles` |
+| Headers | `Content-Type: application/json`, `Accept: application/json` |
 
-Downstream: backend registry module, internal lookup of the `vehicles` registry (the engine adds `X-Internal-Token` on `/api/internal/`).
+Downstream: domain registry (PostgREST), internal lookup of the `vehicles` registry (the engine adds its registry token as `Authorization: Bearer` on `/rpc/`).
 
 ## Payload (request body)
 
-None: a `GET` carries no body.
+```
+payload-template: look-up-vehicle.json.ftl
+```
+
+```ftl
+<#--
+  lookup_vehicles payload for Task_GetPrice: the key, by name.
+  objectId is held to the shared vin rule by the form schema; it is still
+  ?json_string-escaped, as every value in a payload is.
+-->
+{
+  "vin": "${objectId?json_string}"
+}
+```
+
+## Example
+
+Rendered with these case variables by the core's pack checks
+(`TemplateExamplesTest`), also with a hostile suffix on every string.
+
+```json
+{
+  "objectId": "WP0AB2A91KS123456"
+}
+```
+
+| Path | Expected |
+|---|---|
+| `/vin` | `"WP0AB2A91KS123456"` |
 
 ## Response mapping
 
 | Output process variable | Type | Expression |
 |---|---|---|
-| `price` | number | `${!S(response).hasProp('value') ? 9999 : S(response).prop('value').numberValue()}` |
+| `price` | number | `${S(response).prop('value').numberValue()}` |
 | `vehicleMake` | `String` | `${!S(response).hasProp('make') ? '' : S(response).prop('make').stringValue()}` |
 | `vehicleModel` | `String` | `${!S(response).hasProp('model') ? '' : S(response).prop('model').stringValue()}` |
 | `vehicleYear` | number | `${!S(response).hasProp('year') ? 0 : S(response).prop('year').numberValue()}` |
@@ -35,6 +63,6 @@ None: a `GET` carries no body.
 
 ## Notes
 
-- The registry is declared in [`data/vehicles.md`](../data/vehicles.md); this call uses its internal lookup, which only the engine reaches, with the `X-Internal-Token` it adds itself.
-- `${objectId}` goes into the URL path unencoded. That is safe only because the engine accepts nothing but a VIN there: the form schema holds `objectId` to the shared `vin` rule (17 characters, `A-Z0-9`, docs/security.md rule 2). Keep that rule if this changes.
-- Every mapping has a default, so a response without a field still yields a value; `price` defaults to 9999, which the decision neither auto-approves nor treats as luxury, so the case goes to review.
+- The registry is declared in [`data/vehicles.md`](../data/vehicles.md); this call uses its internal lookup, `lookup_vehicles`, which only the engine's token may call.
+- The http-connector raises nothing on a non-2xx answer, so `price` has no default: a refused or failed lookup (a VIN not in the registry answers 404 with `{"message": "not_found"}`) has no `value`, and reading it fails the task, which becomes an incident in Cockpit. The other fields keep a default, so a found vehicle with a missing detail still goes on.
+- The VIN travels in the JSON body, not the URL: a connector URL holds no query, and PostgREST takes a function's parameters from the query or the body.

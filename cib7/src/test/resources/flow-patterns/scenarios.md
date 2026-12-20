@@ -11,7 +11,7 @@ Run by `FlowScenariosTest.theFlowPatternsRunWithJobsAndTimers` on `flow-patterns
     {"runJobs": true},
     {"expectVariables": {"personFound": "no", "personName": ""}},
     {"expectWaitingAt": "Timer_Wait"},
-    {"expectCalls": {"GET /api/internal/registry/persons/90072800217": 1, "POST /api/v1/integrations/pdf-render": 0}},
+    {"expectCalls": {"POST /rpc/lookup_persons": 1, "POST /api/v1/integrations/pdf-render": 0}},
     {"fireTimer": "Timer_Wait"},
     {"expectWaitingAt": "Task_Render"},
     {"runJobs": true},
@@ -28,7 +28,7 @@ Run by `FlowScenariosTest.theFlowPatternsRunWithJobsAndTimers` on `flow-patterns
 {
   "start": {"waitFor": "PT1H", "personCode": "84022500208", "items": []},
   "http": {
-    "GET /api/internal/registry/persons/84022500208": {"status": 200, "body": {"firstName": "Liber Luis"}}
+    "POST /rpc/lookup_persons": {"status": 200, "body": {"firstName": "Liber Luis"}}
   },
   "steps": [
     {"runJobs": true},

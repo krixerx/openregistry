@@ -32,15 +32,22 @@ listed with their formats in [`service-files.md`](service-files.md).
 **Module split.** `cib7/` is a *clean engine*: CIB seven 3.0 + plugins +
 connectors + BPMN/DMN/FreeMarker resources, no business endpoints. Every
 `/api/**` surface (public owner-confirmation / founder-signature / payment
-links, the registry module, document storage) lives in `backend/`,
+links, document storage) lives in `backend/`,
 a separate Spring Boot 4 microservice that reaches the engine exclusively
 over `/engine-rest` using the `openregistry-business` Keycloak service account.
 
+**Domain data.** The platform's own domain data (the registries a service
+declares) lives in the domain registry (`domain-registry/`): PostgREST over
+its own database, with SQL generated from each `data/<entity>.md`. The
+backend holds none of it and has no network to it.
+
 **Outbound rule.** The engine reaches external systems only through Patchbay
-integrations, and the backend only at its own address; it calls nothing
-else. "External" means anything that is not one of our own core services:
-Mailpit and the pdf-renderer count as external, because they are the
-stand-ins for systems a real deployment swaps out.
+integrations, the backend only at its own address, and the domain registry
+directly; it calls nothing else. "External" means anything that is not one of
+our own core services: Mailpit, the pdf-renderer and the person registry
+count as external, because they are the stand-ins for systems a real
+deployment swaps out. The domain registry is our own, so no Patchbay sits in
+front of it.
 
 ```
   Browser (React SPA) ──OIDC login──▶ Keycloak
@@ -56,13 +63,22 @@ stand-ins for systems a real deployment swaps out.
    │                     │     └──▶ person registry: PostgREST /rpc/<function> (persons_api token)
    │                     │            └──▶ Postgres openregistry_persons (model in person-registry/)
    │                     │
-   │                     └─ ${backendBaseUrl}/api/...   (vehicle lookup, document
-   │                           move-pending/server-upload,
-   │                           case events for the case history;
-   │                           the engine adds X-Internal-Token on /api/internal/ only)
+   │                     ├─ ${backendBaseUrl}/api/...   (document
+   │                     │     move-pending/server-upload, fee quote,
+   │                     │     case events for the case history;
+   │                     │     the engine adds X-Internal-Token on /api/internal/ only)
+   │                     │
+   │                     └─ ${registryBaseUrl}/rpc/<op>_<entity>   (vehicle lookup;
+   │                           the engine adds Authorization: Bearer on /rpc/ only)
+   │                                ▼
+   │                           domain registry: PostgREST ──▶ Postgres openregistry_registry
+   │                                (model in domain-registry/)
+   │
+   ├─ GET /registry/<entity> ─▶ domain registry, as registry_anon (public lists only:
+   │                            the vehicle dropdown; token and query dropped)
    │
    └─ /api/... ───────▶  backend — business microservice  (backend/, Spring Boot 4)
-                          │  public confirmations / payments / vehicle registry,
+                          │  public confirmations / payments,
                           │  documents (JPA metadata + S3 presigned URLs),
                           │  case history (JPA; one record per case from the
                           │  engine's case events; every case list, case page,
@@ -86,8 +102,9 @@ The runtime pieces:
   identity provider plugin.
 - **React SPA** — single-page app, talks to Keycloak directly for login (via
   `keycloak-js`, PKCE), then to the same-origin paths `/engine-rest/...`
-  (Bearer JWT on every call) and `/api/...` (backend — Bearer for documents,
-  public for token-link pages and the vehicle dropdown).
+  (Bearer JWT on every call), `/api/...` (backend — Bearer for documents,
+  public for token-link pages) and `/registry/<entity>` (the domain
+  registry's public lists, such as the vehicle dropdown, anonymous).
 - **Engine service (`cib7/`)** — Spring Boot 4 app embedding the CIB seven
   3.0 process engine, exposing `/engine-rest` and the legacy `/camunda`
   webapps. Auto-deploys every BPMN/DMN on the classpath at startup. Validates
@@ -99,10 +116,7 @@ The runtime pieces:
   (`/api/public/consent/<purpose>` for co-owner confirmation and co-founder
   signature, configured per purpose by `backend/src/main/resources/consent/<purpose>.yaml`,
   `/api/public/payments`), the anonymous service list
-  (`/api/public/services`, read from the engine), the registry module
-  (`/api/{public,internal}/registry/<entity>`, which serves the
-  declared registries such as the `vehicles` Liiklusregister stand-in
-  the engine calls via http-connector), `/api/documents` (S3 presigned upload /
+  (`/api/public/services`, read from the engine), `/api/documents` (S3 presigned upload /
   download against RustFS; metadata as a JPA `Document` entity in its own
   Postgres database), the case history read API (`/api/cases`,
   `/api/cases/count`, `/api/cases/{id}/history`, `/api/cases/search`,
@@ -178,7 +192,7 @@ The runtime pieces:
 | HTTP server (prod) | nginx | `frontend/nginx.conf` | Serves the built SPA: `index.html` and `env.js` `no-store`, hashed `/assets/` cacheable for a year and a 404 when missing, everything else falls back to `index.html`. In single-machine mode it also proxies the same-origin paths (`/api`, `/engine-rest`, `/camunda`, `/mcp`, `/mobile`); upstreams are variables resolved per request through Docker's DNS, so a recreated container is found again. Behind Traefik those paths are routed directly. |
 | Dev server | Vite | `frontend/vite.config.ts` | Serves SPA in dev, proxies `/engine-rest` to `localhost:8080`. (Vite-dev does not use Traefik; the engine still binds 8080 when run via `mvn spring-boot:run`.) |
 | Engine app | Spring Boot 4, CIB seven 3.0 starters | `cib7/` | Embedded engine + REST API; no business endpoints |
-| Business microservice | Spring Boot 4 (webmvc + data-jpa + security) | `backend/` | All `/api/**`: public confirmation/payment links, vehicle registry, documents (JPA `Document` metadata + S3 presigner), case history (JPA `CaseHistory` and `CaseHistoryStep`, one record per case from the engine's case events; the case lists, case pages, access checks, statistics and the keyword search behind the `search_cases` MCP tool read it); engine access via `/engine-rest` with the `openregistry-business` service account |
+| Business microservice | Spring Boot 4 (webmvc + data-jpa + security) | `backend/` | All `/api/**`: public confirmation/payment links, documents (JPA `Document` metadata + S3 presigner), case history (JPA `CaseHistory` and `CaseHistoryStep`, one record per case from the engine's case events; the case lists, case pages, access checks, statistics and the keyword search behind the `search_cases` MCP tool read it); engine access via `/engine-rest` with the `openregistry-business` service account |
 | Object storage | RustFS (S3-compatible) | compose service | Applicant uploads + generated PDFs under `process/{piId}/…`; presigned URLs minted by the backend |
 | Process engine | CIB seven 3.0 (Camunda 7 fork) | starter dep | Executes BPMN, exposes `/engine-rest` |
 | Connect plugin | `cibseven-engine-plugin-connect` | registered by the CIB seven Spring Boot starter | Enables `<camunda:connector>` service tasks |
@@ -217,8 +231,8 @@ A single "Vehicle Registration" process instance:
      SPA → GET /engine-rest/task/{taskId}          (camundaFormRef.key "owner-vehicle")
      SPA → GET /engine-rest/task/{taskId}/form-variables
      SPA → GET /engine-rest/task/{taskId}/deployed-form   (owner-vehicle.form, with its texts)
-4. The form fetches the vehicle dropdown (browser → backend)
-     SPA → GET /api/public/registry/vehicles
+4. The form fetches the vehicle dropdown (browser → domain registry, anonymous)
+     SPA → GET /registry/vehicles        (ingress → PostgREST /rpc/list_vehicles)
    and stages the ID upload (browser → backend → RustFS)
      SPA → POST /api/documents/upload-url → presigned PUT direct to RustFS
 5. User submits → SPA completes the task with typed variables
@@ -226,7 +240,7 @@ A single "Vehicle Registration" process instance:
      ↓
 6. Engine promotes the staged upload + looks the vehicle up (job executor)
      Engine → POST {backendBaseUrl}/api/internal/documents/move-pending   (engine adds X-Internal-Token)
-     Engine → GET  {backendBaseUrl}/api/public/registry/vehicles/{vin}
+     Engine → POST {registryBaseUrl}/rpc/lookup_vehicles {"vin": ...}   (engine adds its registry token)
      Spin reads value/age inline; engine writes `price`, `vehicleAgeYears`
      ↓
 7. DMN auto-approval policy decides: auto-approve, or create the
@@ -327,6 +341,7 @@ so it reaches the compose Patchbay through that loopback binding.
 | Graylog GELF inputs (`12201` UDP) | shippers are sibling containers | docker networks only (one `gelf-<shipper>` network each, see [Networks](#networks)), no host port |
 | Backend `/api/internal/**` | engine-only endpoints, called by the engine with `X-Internal-Token` | the `app` network, token checked in constant time; nginx and Traefik answer 404 |
 | Patchbay console and admin API | HTTP Basic, no lockout; the Test button calls any host Patchbay reaches | published on `127.0.0.1:8090` only (`PATCHBAY_HTTP_PORT`) — `ssh -N -L 8090:127.0.0.1:8090 <user>@<host>` |
+| Domain registry API (PostgREST) | the platform's registries; only public lists are routed (`GET /registry/<entity>`, anonymous) | the engine over `registry` with `REGISTRY_TOKEN`; administrators on `127.0.0.1:9911` only (`REGISTRY_PORT`), with a one-hour token from `deploy/domain-registry-token.sh` |
 | Person registry API (PostgREST) | every person's personal code, names and contacts | Patchbay over `persons`; administrators on `127.0.0.1:9910` only (`PERSON_REGISTRY_PORT`): `ssh -N -L 9910:127.0.0.1:9910 <user>@<host>`, with a one-hour token from `deploy/person-registry-token.sh`; no request without a token |
 | Patchbay integration API, Gotenberg, pdf-renderer, Mailpit API | integration plumbing | only from the services that call each (Patchbay: the engine and the backend), see [Networks](#networks) |
 | Mailpit web UI | unauthenticated inbox | opt-in `dev` compose profile |
@@ -493,6 +508,9 @@ networks have explicit names (`openregistry-<name>`), so
 | `db` (internal) | postgres, cib7, backend, postgres-setup | the engine's and the backend's databases; postgres-setup creating missing ones |
 | `idp-db` (internal) | postgres, keycloak | Keycloak's database; no route off the host |
 | `persons-db` (internal) | postgres, person-registry, person-registry-migrate | the person registry's database; no route off the host, and nothing on `db` reaches PostgREST |
+| `registry-db` (internal) | postgres, domain-registry, domain-registry-migrate | the domain registry's database; no route off the host |
+| `registry` (internal) | cib7, domain-registry | the engine calling the domain registry's `/rpc/` with its token; no route off the host |
+| `registry-public` | frontend, traefik, domain-registry | the ingress's public lists (`GET /registry/<entity>`); not internal, because Docker publishes no port of a container whose networks are all internal |
 | `persons` | patchbay, person-registry | Patchbay's person integrations calling PostgREST; not internal, because Docker publishes no port of a container whose networks are all internal |
 | `idp-mail` (internal) | keycloak, mailpit | Keycloak's account mail (password reset) to Mailpit's SMTP while no relay is set; no route off the host |
 | `storage` | backend, rustfs | the backend's S3 client |
@@ -571,9 +589,11 @@ URL), `KEYCLOAK_URL` (engine + backend, internal URL), and
   existing role, so a changed password needs `ALTER ROLE`. The passwords
   come from `.env` (`ENGINE_DB_PASSWORD`, `BACKEND_DB_PASSWORD`,
   `KEYCLOAK_DB_PASSWORD`, `PERSONS_DB_PASSWORD`, `PERSONS_AUTHENTICATOR_PASSWORD`,
+  `REGISTRY_DB_PASSWORD`, `REGISTRY_AUTHENTICATOR_PASSWORD`,
   `POSTGRES_PASSWORD`). The container sits only on internal networks: `db`,
   shared with `cib7`, `backend` and `postgres-setup`; `idp-db`, shared with
-  `keycloak`; and `persons-db`, shared with the person registry.
+  `keycloak`; `persons-db`, shared with the person registry; and
+  `registry-db`, shared with the domain registry.
 - **Spring profile `postgres`** (set by docker-compose next to `graylog`)
   switches each service from Boot's in-memory H2 to its database. Without it,
   as in tests and `mvn spring-boot:run`, both modules run in-memory H2 through
@@ -591,30 +611,34 @@ URL), `KEYCLOAK_URL` (engine + backend, internal URL), and
   unchanged service is not re-versioned. `docker compose down -v` wipes
   everything. Backups: see `docs/deployment.md`, Day-2 operations.
 
-## Registry module
+## Domain registry
 
-Registries a service needs (reference data, lookups the engine makes) are
-declared in files, not written as Java. The spec's
+Registries a service needs (reference data, lookups and writes the engine
+makes) are declared in files, not written as code. The spec's
 `docs/business/services/<service>/data/<entity>.md` becomes, through the
-service builder, a descriptor `backend/src/main/resources/registry/<entity>.yaml`
-and a Flyway migration `backend/src/main/resources/db/registry/V<n>__*.sql`
-(table plus seed rows), both on the backend's classpath.
+service builder, one SQL file `domain-registry/db/migration/V1.<n>__<entity>.sql`
+in the domain registry's Flyway baseline: the table `data.<name>` with its
+seed, and the `api` functions its operations name (`list_<name>`,
+`lookup_<name>`, `upsert_<name>`, `increment_<name>`), each with its grants.
+`<name>` is the entity id with `-` as `_`. The file is rewritten in place,
+so a changed registry needs a fresh database (`docker compose down -v`).
 
-- `RegistryMigrations` runs the registry migrations in their own `registry`
-  schema with their own Flyway history table, apart from the backend's own
-  tables.
-- `RegistryCatalog` loads the descriptors and refuses to start on anything
-  outside the closed set: names that are not plain identifiers, a table not
-  starting with `reg_`, types other than string / integer / number /
-  boolean, operations other than list / lookup, endpoint classes other than
-  `public` / `internal`, derived fields other than `yearsSince`, or a column
-  the database does not have.
-- `RegistryController` serves every entity at
-  `/api/public/registry/<entity>[/<key>]` or
-  `/api/internal/registry/<entity>[/<key>]`, whichever class the descriptor
-  names per operation; the other class answers 404, like an unknown entity.
-  Identifiers come from the checked descriptor and are quoted, the key is a
-  bound parameter, a list returns at most 1,000 rows.
+- PostgREST serves only the `api` schema, logs in as `registry_authenticator`
+  and runs each request as `registry_anon` (no token) or `registry_engine`
+  (the engine's token). The functions are `SECURITY DEFINER` with an empty
+  `search_path`; the `data` schema is reachable by no API role, and there is
+  no OpenAPI document.
+- A list returns at most 1,000 rows, ordered as the spec says; derived fields
+  (`ageYears`) are computed in SQL when read. A lookup that finds nothing
+  answers 404 `not_found`; a write checks its body against the declared fields
+  in SQL (`data.check_row`) and answers 400 on anything else.
+- Only a list may be public. The ingress maps `GET /registry/<entity>` to
+  `/rpc/list_<entity>` without the caller's token, so the anonymous role
+  decides; every other function needs the engine's token
+  (`docs/security.md` §5).
+- Checks: `DomainRegistrySpecsTest` (cib7, tagged `pack`) compares each file
+  with its spec; `domain-registry/test/run-tests.sh` runs the SQL and a live
+  PostgREST, the anonymous refusals included.
 
 ## Co-signing (consent)
 

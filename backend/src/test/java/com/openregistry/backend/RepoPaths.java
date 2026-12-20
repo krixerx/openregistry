@@ -17,7 +17,7 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
  */
 public final class RepoPaths {
 
-  /** This module's resources: {@code registry/}, {@code consent/}, {@code payment/}, ... */
+  /** This module's resources: {@code consent/}, {@code payment/}, ... */
   public static final Path RESOURCES = existing("src/main/resources");
 
   /** The service specs, {@code docs/business/services/<service>/}. */

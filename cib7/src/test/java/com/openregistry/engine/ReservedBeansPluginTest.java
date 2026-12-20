@@ -17,9 +17,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 /**
  * A process variable named like a reserved configuration bean must not change what BPMN expressions
  * and FreeMarker templates resolve (docs/security.md rule 2). The test process resolves {@code
- * backendBaseUrl} through JUEL and {@code patchbayBaseUrl}/{@code backendBaseUrl}/{@code
- * frontendBaseUrl} through an inline FreeMarker script after the start variables tried to overwrite
- * all three.
+ * backendBaseUrl} and {@code registryBaseUrl} through JUEL and every base URL through an inline
+ * FreeMarker script after the start variables tried to overwrite all four.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -38,6 +37,10 @@ class ReservedBeansPluginTest {
   @Autowired
   @Qualifier("backendBaseUrl")
   private String backendBaseUrl;
+
+  @Autowired
+  @Qualifier("registryBaseUrl")
+  private String registryBaseUrl;
 
   @Autowired
   @Qualifier("frontendBaseUrl")
@@ -62,6 +65,7 @@ class ReservedBeansPluginTest {
     Map<String, Object> hostile = new HashMap<>();
     hostile.put("patchbayBaseUrl", EVIL);
     hostile.put("backendBaseUrl", EVIL);
+    hostile.put("registryBaseUrl", EVIL);
     hostile.put("frontendBaseUrl", EVIL);
     String pi =
         processEngine
@@ -71,9 +75,12 @@ class ReservedBeansPluginTest {
 
     assertNotEquals(EVIL, patchbayBaseUrl);
     assertNotEquals(EVIL, backendBaseUrl);
+    assertNotEquals(EVIL, registryBaseUrl);
     assertEquals(backendBaseUrl, processEngine.getRuntimeService().getVariable(pi, "viaJuel"));
     assertEquals(
-        patchbayBaseUrl + "|" + backendBaseUrl + "|" + frontendBaseUrl,
+        registryBaseUrl, processEngine.getRuntimeService().getVariable(pi, "registryViaJuel"));
+    assertEquals(
+        patchbayBaseUrl + "|" + backendBaseUrl + "|" + registryBaseUrl + "|" + frontendBaseUrl,
         processEngine.getRuntimeService().getVariable(pi, "viaFreemarker"));
   }
 }

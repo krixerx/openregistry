@@ -24,11 +24,17 @@ public class DefaultSecretsGuard implements InitializingBean {
 
   private static final Logger log = LoggerFactory.getLogger(DefaultSecretsGuard.class);
 
+  /** The engine's registry token signed with the committed dev REGISTRY_JWT_SECRET. */
+  static final String REGISTRY_DEV_TOKEN =
+      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoicmVnaXN0cnlfZW5naW5lIn0"
+          + ".iPPYkF1pfrZCFMY-d4s_jO3nzsLkdgsnmWgMLu5QY4g";
+
   /** Effective-config property → the committed dev default it must not equal in prod. */
   static final Map<String, String> DEV_DEFAULTS =
       Map.of(
           "app.patchbay.api-key", "patchbay-api-key-change-me",
-          "app.backend.internal-token", "internal-task-token-change-me");
+          "app.backend.internal-token", "internal-task-token-change-me",
+          "app.registry.token", REGISTRY_DEV_TOKEN);
 
   private final Environment env;
 

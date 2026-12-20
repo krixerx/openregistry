@@ -7,9 +7,10 @@ investigating a startup failure or a service-task execution issue.
 This module is the embedded CIB seven 3.0 process engine + REST API — and
 deliberately nothing else: engine, plugins, connectors, security wiring, and
 the BPMN/DMN/FreeMarker resources. Every business REST endpoint (`/api/**` —
-public confirmation/payment links, the vehicle registry, documents) lives in
-the separate `backend/` microservice; the engine reaches it via the
-http-connector like any other external REST service.
+public confirmation/payment links, documents) lives in the separate
+`backend/` microservice, and the registries live in the domain registry
+(`domain-registry/`, PostgREST); the engine reaches both via the
+http-connector like any other REST service.
 
 **Contents**
 1. [Stack](#stack)
@@ -51,7 +52,7 @@ cib7/
     ├── java/com/openregistry/engine/
     │   ├── EngineApplication.java        — @SpringBootApplication entry point
     │   ├── OutboundCredentialsInterceptor.java — X-API-Key to Patchbay, X-Internal-Token to the backend's /api/internal/, nothing elsewhere
-    │   ├── OutboundConfiguration.java     — exposes ${patchbayBaseUrl} and ${backendBaseUrl}, the two outbound addresses
+    │   ├── OutboundConfiguration.java     — exposes ${patchbayBaseUrl}, ${backendBaseUrl} and ${registryBaseUrl}, the three outbound addresses
     │   ├── FrontendConfiguration.java     — exposes ${frontendBaseUrl} (links in emails)
     │   ├── PdfHelper.java                 — @Component("pdf") — base64 ↔ byte[] bridge
     │   ├── ReservedBeansPlugin.java       — only the reserved beans reach expressions, and they win over same-named variables
@@ -108,15 +109,16 @@ plugins by itself whenever they are on the classpath
 (`CamundaBpmPluginConfiguration`), so there is no configuration class for
 them. `OutboundCredentialsInterceptor` is a small engine plugin of its own: in
 `postInit`, after Connect has loaded the http-connector, it adds itself as a
-request interceptor. For every request it first removes `X-API-Key` and
-`X-Internal-Token`, whatever the BPMN set, then compares the parsed target
-(scheme, host, effective port, path with dot segments removed) with the two
-configured addresses (`credentialFor`, which the case event client reuses):
+request interceptor. For every request it first removes `X-API-Key`,
+`X-Internal-Token` and `Authorization`, whatever the BPMN set, then compares
+the parsed target (scheme, host, effective port, path with dot segments
+removed) with the three configured addresses (`credentialFor`, which the case event client reuses):
 
 | Target | Header added | Value from |
 |---|---|---|
 | `${patchbayBaseUrl}` origin, path under `/api/v1/integrations/` | `X-API-Key` | `app.patchbay.api-key` (`PATCHBAY_API_KEY`), equal to Patchbay's `INBOUND_API_KEY` |
 | `${backendBaseUrl}` origin, path under `/api/internal/` | `X-Internal-Token` | `app.backend.internal-token` (`INTERNAL_TASK_TOKEN`), which the backend checks |
+| `${registryBaseUrl}` origin, path under `/rpc/` | `Authorization: Bearer <token>` | `app.registry.token` (`REGISTRY_TOKEN`), a `registry_engine` token signed with the domain registry's `REGISTRY_JWT_SECRET` |
 | anything else, the backend's `/api/public/**` included | none | |
 
 Origins are compared as parsed values, never by string prefix, so
@@ -153,10 +155,12 @@ templates reach a bean by name only when it is in
 |---|---|---|
 | `patchbayBaseUrl` | `PATCHBAY_URL` (default `http://localhost:8090`) | `${patchbayBaseUrl}/api/v1/integrations/<slug>` for every external system: `mail-send` and `pdf-render`. Patchbay holds each system's address, mapping and secrets |
 | `backendBaseUrl` | `BACKEND_URL` (default `http://localhost:8085`) | `${backendBaseUrl}/api/...` for the backend paths a service may call (`/api/internal/**`, `/api/public/**`) |
+| `registryBaseUrl` | `REGISTRY_URL` (default `http://localhost:9911`) | `${registryBaseUrl}/rpc/<op>_<entity>` for the domain registry functions generated from a service's `data/<entity>.md` (`lookup_vehicles`) |
 | `frontendBaseUrl` | `FRONTEND_BASE_URL` | links embedded in confirmation / payment emails |
 
-The engine reaches external systems only through Patchbay integrations, and
-the backend only at its own address; it calls nothing else.
+The engine reaches external systems only through Patchbay integrations, the
+backend only at its own address, and the domain registry directly; it calls
+nothing else.
 
 Defaults target `localhost` ports for `mvn spring-boot:run`; docker-compose
 overrides them to docker-network aliases (`mailpit`, `pdf-renderer`,
@@ -316,7 +320,7 @@ open applicant tasks (`docs/security.md` §5).
 ### `ReservedBeansPlugin.java`
 
 Configuration beans used in BPMN expressions and FreeMarker templates
-(`patchbayBaseUrl`, `backendBaseUrl`, `frontendBaseUrl`, `pdf`, `links`,
+(`patchbayBaseUrl`, `backendBaseUrl`, `registryBaseUrl`, `frontendBaseUrl`, `pdf`, `links`,
 `documents`, listed once in `ReservedBeansPlugin.RESERVED_NAMES`) are the only
 Spring beans expressions and templates can reach, and they resolve before
 process variables of the same name.
@@ -719,7 +723,7 @@ StartEvent_1 (camunda:initiator="initiator")
                                                     correlation from the public confirm page)
   → Task_WaitSendToProcess        receiveTask      "owner submits to process" message
   → Task_GetPrice                 serviceTask      asyncBefore, http-connector →
-                                                    backend /api/public/registry/vehicles
+                                                    domain registry /rpc/lookup_vehicles
   → Task_AutoDecide               businessRuleTask decisionRef="vehicle-auto-approval"
                                                     → autoDecision (singleEntry)
   → Gateway_AutoApproval          exclusiveGateway
@@ -835,21 +839,27 @@ BPMNs: registry lookup (`Task_GetPrice`), document promotion and storage
 `/api/internal/documents/move-pending`; the `Task_Store*Pdf` tasks → backend
 `/api/internal/documents/server-upload`), email sends (Patchbay `mail-send`),
 and PDF renders (Patchbay `pdf-render`). For `Task_GetPrice` the response body is parsed with Spin
-(bundled with the CIB seven engine), with per-property fallbacks so a
-malformed response degrades to "review" instead of crashing the activity:
+(bundled with the CIB seven engine). `price` has no fallback: the connector
+raises nothing on a non-2xx answer, so a missing VIN (404), a refused token
+or an outage fails that mapping and becomes an incident; the other fields
+keep per-property fallbacks:
 
 ```xml
 <camunda:connector>
   <camunda:connectorId>http-connector</camunda:connectorId>
   <camunda:inputOutput>
-    <camunda:inputParameter name="url">${backendBaseUrl}/api/internal/registry/vehicles/${objectId}</camunda:inputParameter>
-    <camunda:inputParameter name="method">GET</camunda:inputParameter>
+    <camunda:inputParameter name="url">${registryBaseUrl}/rpc/lookup_vehicles</camunda:inputParameter>
+    <camunda:inputParameter name="method">POST</camunda:inputParameter>
     <camunda:inputParameter name="headers">
       <camunda:map>
+        <camunda:entry key="Content-Type">application/json</camunda:entry>
         <camunda:entry key="Accept">application/json</camunda:entry>
       </camunda:map>
     </camunda:inputParameter>
-    <camunda:outputParameter name="price">${!S(response).hasProp('value') ? 9999 : S(response).prop('value').numberValue()}</camunda:outputParameter>
+    <camunda:inputParameter name="payload">
+      <camunda:script scriptFormat="freemarker" resource="templates/look-up-vehicle.json.ftl" />
+    </camunda:inputParameter>
+    <camunda:outputParameter name="price">${S(response).prop('value').numberValue()}</camunda:outputParameter>
     <!-- + vehicleMake / vehicleModel / vehicleYear / vehicleFuelType / vehicleAgeYears -->
   </camunda:inputOutput>
 </camunda:connector>

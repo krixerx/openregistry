@@ -43,7 +43,14 @@ public class ReservedBeansPlugin extends AbstractProcessEnginePlugin {
 
   /** Spring bean names that a process variable may never shadow. */
   public static final Set<String> RESERVED_NAMES =
-      Set.of("patchbayBaseUrl", "backendBaseUrl", "frontendBaseUrl", "pdf", "links", "documents");
+      Set.of(
+          "patchbayBaseUrl",
+          "backendBaseUrl",
+          "registryBaseUrl",
+          "frontendBaseUrl",
+          "pdf",
+          "links",
+          "documents");
 
   private final ApplicationContext applicationContext;
 

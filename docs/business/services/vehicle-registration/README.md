@@ -153,14 +153,14 @@ endpoint configured by [`consent.md`](consent.md)
 
 ## Service tasks (integrations)
 
-One spec per BPMN service task; each gives the request, the payload template and the response mapping. Mail and PDF calls go to the core Patchbay integrations `mail-send` and `pdf-render` at `${patchbayBaseUrl}/api/v1/integrations/<slug>`; backend calls go to `${backendBaseUrl}/api/...`, and the engine adds `X-Internal-Token` on `/api/internal/` itself. Email bodies and PDFs are hand-designed pack documents under `cib7/src/main/resources/documents/`, which the payload templates only wrap.
+One spec per BPMN service task; each gives the request, the payload template and the response mapping. Mail and PDF calls go to the core Patchbay integrations `mail-send` and `pdf-render` at `${patchbayBaseUrl}/api/v1/integrations/<slug>`; backend calls go to `${backendBaseUrl}/api/...`, and the engine adds `X-Internal-Token` on `/api/internal/` itself; the vehicle lookup goes to the domain registry at `${registryBaseUrl}/rpc/lookup_vehicles`, where the engine adds its registry token. Email bodies and PDFs are hand-designed pack documents under `cib7/src/main/resources/documents/`, which the payload templates only wrap.
 
 | BPMN task | Name | Kind | Spec |
 |---|---|---|---|
 | `Task_AttachIdDocument` | Attach owner ID document | case document (backend) | [`service-tasks/attach-id-document.md`](service-tasks/attach-id-document.md) |
 | `Task_GenerateCertificatePdf` | Generate vehicle registration certificate | PDF (`pdf-render`) | [`service-tasks/generate-certificate-pdf.md`](service-tasks/generate-certificate-pdf.md) |
 | `Task_GeneratePdf` | Generate state fee invoice | PDF (`pdf-render`) | [`service-tasks/generate-fee-invoice-pdf.md`](service-tasks/generate-fee-invoice-pdf.md) |
-| `Task_GetPrice` | Look up vehicle in registry | registry read (backend) | [`service-tasks/look-up-vehicle.md`](service-tasks/look-up-vehicle.md) |
+| `Task_GetPrice` | Look up vehicle in registry | registry read (domain registry) | [`service-tasks/look-up-vehicle.md`](service-tasks/look-up-vehicle.md) |
 | `Task_QuoteFee` | Quote state fee | fee quote (backend) | [`service-tasks/quote-state-fee.md`](service-tasks/quote-state-fee.md) |
 | `Task_SendApprovalEmail` | Send state fee invoice email | email (`mail-send`) | [`service-tasks/send-fee-invoice-email.md`](service-tasks/send-fee-invoice-email.md) |
 | `Task_SendOwnerConfirmEmail` | Send co-owner signing email | email (`mail-send`) | [`service-tasks/send-owner-signing-email.md`](service-tasks/send-owner-signing-email.md) |
@@ -192,13 +192,16 @@ confirmations, 30 for payment). The token is never stored; the backend's
 round equals the case's current `consentRound`. Any failure is the same 404
 (docs/security.md rule 3).
 
-`patchbayBaseUrl` (Patchbay, the integration service) and `backendBaseUrl` are
-exposed as JUEL variables by `OutboundConfiguration`, `frontendBaseUrl` by
-`FrontendConfiguration`. Email and PDF calls go to the core integrations
-`mail-send` and `pdf-render` at `${patchbayBaseUrl}/api/v1/integrations/<slug>`;
-backend calls go to `${backendBaseUrl}/api/...`. The engine adds `X-API-Key`
-on Patchbay's integrations and `X-Internal-Token` on the backend's
-`/api/internal/` itself, so no connector sets either header. The
+`patchbayBaseUrl` (Patchbay, the integration service), `backendBaseUrl` and
+`registryBaseUrl` (the domain registry) are exposed as JUEL variables by
+`OutboundConfiguration`, `frontendBaseUrl` by `FrontendConfiguration`. Email
+and PDF calls go to the core integrations `mail-send` and `pdf-render` at
+`${patchbayBaseUrl}/api/v1/integrations/<slug>`; backend calls go to
+`${backendBaseUrl}/api/...`; the vehicle lookup goes to
+`${registryBaseUrl}/rpc/lookup_vehicles`. The engine adds `X-API-Key` on
+Patchbay's integrations, `X-Internal-Token` on the backend's `/api/internal/`
+and its registry token as `Authorization: Bearer` on the registry's `/rpc/`
+itself, so no connector sets any of these headers. The
 `pdf` bean is `PdfHelper`, the `links` bean `CapabilityLinks`. See [`docs/cib7.md`](../../../../docs/cib7.md) for the
 wiring.
 
@@ -427,6 +430,15 @@ vehicle lookup results, `autoDecision`, PDF and attachment variables.
   confirmation links return 404 once the applicant resubmits, so a
   leaked-but-stale link can't be used to spoof a signature on a later
   round. Rotating `LINK_SIGNING_SECRET` invalidates every link at once.
+- The vehicle list is public: the owner form reads it anonymously from the
+  domain registry through the ingress (`GET /registry/vehicles`), which is
+  acceptable only because it is harmless reference data with no owner in it
+  (docs/security.md rule 5). The lookup by VIN is not public: only the
+  engine's registry token may call it.
+- A VIN the registry does not hold stops the case with an incident at
+  `Task_GetPrice` rather than routing it to review: the form only offers
+  VINs from the list, so a missing one means a tampered or stale value, and
+  an incident is where an officer looks at it.
 - Treat the `FRONTEND_BASE_URL` env var like a secret-bearing redirect:
   the links it prefixes are credentials, so only set it to a host you
   control.

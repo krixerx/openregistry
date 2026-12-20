@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 OpenRegistry (POC): a CIB seven 3.0 process engine that runs
 BPMN e-government services, a React SPA that renders each human task, a business
-backend, an integration service (Patchbay), a person registry (PostgREST), a Flutter applicant app
+backend, an integration service (Patchbay), a person registry and a domain registry (both PostgREST), a Flutter applicant app
 and an MCP sidecar. Auth is
 Keycloak OIDC throughout; the same deployment is also driveable over MCP.
 
@@ -102,13 +102,15 @@ browser ──OIDC PKCE──▶ Keycloak (:8180, realm openregistry)
    ├─ /engine-rest,
    │  /camunda/*       → cib7/ (Spring Boot 4 + CIB seven 3.0 engine, Postgres)
    ├─ /api/*           → backend/ (Spring Boot 4 business microservice, Postgres)
+   ├─ GET /registry/<entity> → domain-registry/ (PostgREST list_<entity>, anonymous, public lists only)
    └─ /mcp             → mcp/ (stateless Bearer-proxy MCP sidecar, 16 tools)
 
 cib7 engine ─┬─ X-API-Key ──▶ patchbay/ (Patchbay: mail-send, pdf-render)
              │                  ├─▶ mailpit  (notification emails)
              │                  ├─▶ pdf-renderer/ ──▶ gotenberg (HTML → PDF)
              │                  └─▶ person-registry/ (PostgREST, /rpc/<function>, persons_api token)
-             └─ X-Internal-Token on /api/internal/ ──▶ backend (registry, documents)
+             ├─ X-Internal-Token on /api/internal/ ──▶ backend (documents, payments, case index)
+             └─ Bearer registry_engine on /rpc/ ──▶ domain-registry/ (PostgREST, generated registries)
 backend ── X-API-Key, person-* only ──▶ patchbay ──▶ person-registry/
 
 cib7 · backend · mcp · pdf-renderer ──GELF 12201──▶ graylog (+ opensearch, mongodb)
@@ -129,19 +131,24 @@ Module responsibilities are strict and worth preserving:
 - **`backend/` owns every `/api/**` surface**: public token-link pages
   (co-signing at `/api/public/consent/<purpose>` from
   `src/main/resources/consent/<purpose>.yaml`, payments), the anonymous service list
-  (`/api/public/services`; `/engine-rest` takes no anonymous call), the registry module that
-  serves the declared registries (`src/main/resources/registry/`) (`/api/{public,internal}/registry/<entity>`),
-  document metadata plus RustFS S3 presigned URLs. It reaches the engine only
+  (`/api/public/services`; `/engine-rest` takes no anonymous call) and
+  document metadata plus RustFS S3 presigned URLs. It holds no domain data: the
+  registries are the domain registry's, and it has no network to it. It reaches the engine only
   through `/engine-rest` as the `openregistry-business` service account, and calls
   Patchbay only for the `person-*` integrations (`PersonDirectory`, over
   `persons-integration`; the exception is in `docs/security.md` §9).
 - **The engine reaches external systems only through Patchbay integrations,
-  and the backend only at its own address; it calls nothing else.** Mailpit
-  and the pdf-renderer count as external. `OutboundConfiguration` exposes
-  `${patchbayBaseUrl}` (`PATCHBAY_URL`, `http://patchbay:8080`) and
-  `${backendBaseUrl}` (`BACKEND_URL`) to BPMN; `OutboundCredentialsInterceptor`
-  adds `X-API-Key` only on `/api/v1/integrations/` and `X-Internal-Token` only
-  on the backend's `/api/internal/`. Patchbay (`patchbay/`) holds each external
+  the backend only at its own address, and the platform's own domain data
+  directly in the domain registry; it calls nothing else.** Mailpit, the
+  pdf-renderer and the person registry count as external; the domain registry
+  does not, so no Patchbay sits in front of it. `OutboundConfiguration` exposes
+  `${patchbayBaseUrl}` (`PATCHBAY_URL`, `http://patchbay:8080`),
+  `${backendBaseUrl}` (`BACKEND_URL`) and `${registryBaseUrl}` (`REGISTRY_URL`,
+  `http://domain-registry:3000`) to BPMN; `OutboundCredentialsInterceptor`
+  strips every credential header a BPMN sets, then adds `X-API-Key` only on
+  `/api/v1/integrations/`, `X-Internal-Token` only on the backend's
+  `/api/internal/` and `Authorization: Bearer <REGISTRY_TOKEN>` only on the
+  domain registry's `/rpc/`. Patchbay (`patchbay/`) holds each external
   system's address; its integrations are packages in git, imported at every
   start (`/config` is a tmpfs, so console changes are lost on restart). A new
   integration is a new package, not a new config class in the engine.
@@ -162,8 +169,8 @@ The SPA always calls same-origin paths (`/engine-rest/...`, `/api/...`), so ther
 is no CORS config on either Java service. The only cross-origin browser call is
 document upload/download straight to RustFS with presigned URLs.
 
-Both Java modules, Keycloak and the person registry keep their state in **Postgres** (one `postgres`
-container, a login role each (`cib7`, `backend`, `keycloak`, `persons`) owning a database
+Both Java modules, Keycloak and the two registries keep their state in **Postgres** (one `postgres`
+container, a login role each (`cib7`, `backend`, `keycloak`, `persons`, `registry`) owning a database
 with the `openregistry_` prefix (`openregistry_cib7` and so on),
 created if missing by `postgres/init/01-databases.sh` on a fresh volume and by
 the `postgres-setup` one-shot on every `up`; volume `postgres-data`). Flyway
@@ -174,13 +181,17 @@ only validating. Tests and `mvn spring-boot:run` use in-memory H2 through the
 same migrations. The person registry is SQL only: its model and API functions are
 `person-registry/db/migration`, applied by a Flyway one-shot and served by PostgREST on
 loopback `:9910` for administrators (token from `deploy/person-registry-token.sh`); its checks
-are `sh person-registry/test/run-tests.sh`. `docker compose down -v` wipes the data.
+are `sh person-registry/test/run-tests.sh`. The domain registry (`domain-registry/`,
+`openregistry_registry`) works the same way: a hand-written `V1__baseline.sql` plus one
+generated `V1.<n>__<entity>.sql` per registry, PostgREST on loopback `:9911` (token from
+`deploy/domain-registry-token.sh`), an anonymous role that may run only the public list
+functions, and checks in `sh domain-registry/test/run-tests.sh`. `docker compose down -v` wipes the data.
 
 ## Images and deployment
 
 **Images.** Every push to `main` publishes `openregistry-<module>`
 (`frontend`, `mobile`, `engine`, `backend`, `mcp`, `pdf-renderer`,
-`patchbay`, `person-registry`), tagged with the commit's short SHA (`docker-publish.yml`). An
+`patchbay`, `person-registry`, `domain-registry`), tagged with the commit's short SHA (`docker-publish.yml`). An
 image whose scan failed is not pushed, so a commit with a red publish run
 cannot be deployed.
 
@@ -206,8 +217,8 @@ Generated from the spec:
 - `cib7/src/main/resources/templates/<task>.json.ftl`
 - `cib7/src/main/resources/processes/<service>/variable-policy.json` and
   `schemas/<form-id>.json` (which variables a client may write, and their values)
-- `backend/src/main/resources/registry/<entity>.yaml` and
-  `db/registry/V<n>__*.sql` from `data/<entity>.md`
+- `domain-registry/db/migration/V1.<n>__<entity>.sql` (table, seed, `api` functions and
+  grants) from `data/<entity>.md`
 - `backend/src/main/resources/consent/<purpose>.yaml` from `consent.md`
 - `backend/src/main/resources/payment/<service>.yaml` from the README's State fee
 - `backend/src/main/resources/documents.json` and the `documents.*` catalog texts from the READMEs' Documents sections

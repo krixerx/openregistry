@@ -20,12 +20,16 @@
         <camunda:connector>
           <camunda:connectorId>http-connector</camunda:connectorId>
           <camunda:inputOutput>
-            <camunda:inputParameter name="url">${backendBaseUrl}/api/internal/registry/persons/${personCode}</camunda:inputParameter>
-            <camunda:inputParameter name="method">GET</camunda:inputParameter>
+            <camunda:inputParameter name="url">${registryBaseUrl}/rpc/lookup_persons</camunda:inputParameter>
+            <camunda:inputParameter name="method">POST</camunda:inputParameter>
             <camunda:inputParameter name="headers">
               <camunda:map>
+                <camunda:entry key="Content-Type">application/json</camunda:entry>
                 <camunda:entry key="Accept">application/json</camunda:entry>
               </camunda:map>
+            </camunda:inputParameter>
+            <camunda:inputParameter name="payload">
+              <camunda:script scriptFormat="freemarker"><![CDATA[<#-- FreeMarker -->{ "personCode": "${personCode?json_string}" }]]></camunda:script>
             </camunda:inputParameter>
             <camunda:outputParameter name="personFound">${statusCode == 200 ? 'yes' : 'no'}</camunda:outputParameter>
             <camunda:outputParameter name="personName">${statusCode == 200 &amp;&amp; S(response).hasProp('firstName') &amp;&amp; S(response).prop('firstName').isString() ? S(response).prop('firstName').stringValue() : ''}</camunda:outputParameter>

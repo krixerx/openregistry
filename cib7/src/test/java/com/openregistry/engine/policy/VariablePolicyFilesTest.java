@@ -224,6 +224,7 @@ class VariablePolicyFilesTest {
         List.of(
             "patchbayBaseUrl",
             "backendBaseUrl",
+            "registryBaseUrl",
             "frontendBaseUrl",
             "pdf",
             "initiator",

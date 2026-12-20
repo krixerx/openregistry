@@ -117,7 +117,7 @@ and ask** rather than guessing.
 | `<service>/consent.md` | `backend/src/main/resources/consent/<purpose>.yaml` (co-signing descriptor; step 9c) and the error overrides `<purpose>.errors.<code>` in `frontend/public/content/locales/<lang>/consent.json` |
 | Every `<service>/README.md` § Documents | `backend/src/main/resources/documents.json` (`platform: 3`, `categories: { <name>: { by: applicant \| system } }`, without the core's `generated-certificate`; read by the backend's `DocumentCategories`) and the labels as `documents.<category>` in `frontend/public/content/locales/<lang>/catalog.json` |
 | `<service>/README.md` § State fee | `backend/src/main/resources/payment/<service>.yaml`: `platform: 3`, `process`, `service` (fee name), `recipient`, `currency`, and `amount: { flat: N }` or `amount: { tiers: { variable, below: [{limit, amount}, ...] ascending, otherwise } }`; read by the backend's `FeeCatalog` |
-| `<service>/data/<entity>.md` | `backend/src/main/resources/registry/<entity>.yaml` (descriptor) and `backend/src/main/resources/db/registry/V<n>__<entity>.sql` (table + seed; step 9b) |
+| `<service>/data/<entity>.md` | `domain-registry/db/migration/V1.<n>__<entity>.sql` (table, seed, API functions and grants, part of the domain registry's V1 baseline; step 9b) |
 | `<service>/forms/<id>.md` (Fields `Validation`, Conditional rules) | `cib7/src/main/resources/processes/<service>/schemas/<id>.json` and `schemas/start.json` (value rules the engine enforces on every client; step 9a) |
 
 The three `build/`-typed outputs above are the contract with the `mcp/` Node
@@ -313,95 +313,118 @@ generated files get rewritten in place; idempotent runs are a no-op.
     variables). `VariableWritePolicyFilter` enforces the files through
     `FormSchemaRegistry` and answers 400 with the failed rules.
 9b. **Emit the registries** for every `<service>/data/<entity>.md`. The
-    backend's registry module serves them; never write Java for a registry.
-    Descriptor at `backend/src/main/resources/registry/<entity>.yaml`:
-    ```yaml
-    # Generated from docs/business/services/<service>/data/<entity>.md. Do not hand-edit.
-    platform: 3
-    entity: <entity>            # [a-z][a-z0-9-]*, the URL segment
-    table: reg_<name>           # must start with reg_
-    key: <field>
-    sort: <field>               # optional, "List order"; default the key
-    fields:
-      <field>: { type: string|integer|number|boolean, maxLength: N }
-    derived:                    # optional
-      <field>: { yearsSince: <integer field> }
-    operations:
-      list: { access: public|internal }
-      lookup: { access: public|internal }
-      upsert: { access: internal }                     # writes
-      increment: { access: internal, field: <integer field> }   # writes
-    ```
-    Field names are camelCase; the column is their snake_case
-    (`fuelType` → `fuel_type`). `public` is only for harmless reference data
-    (docs/security.md rule 5); anything about a person is `internal` at most.
-    An access level, type, operation or derived rule outside this list is a
-    spec gap: stop and ask. `RegistryCatalog` refuses to start on it anyway.
+    domain registry (`domain-registry/`, PostgREST over its own database)
+    serves them; never write Java or a backend file for a registry. Each
+    entity is one generated SQL file in the domain registry's V1 baseline,
+    `domain-registry/db/migration/V1.<n>__<entity>.sql`, beside the
+    hand-written `V1__baseline.sql` (schemas `data` and `api`, the shared
+    checks `data.check_row` and `data.check_increment`). `<n>` is the next
+    free number the first time an entity is generated and stays the
+    entity's number after that. A later spec change **rewrites the file in
+    place**: the registry has no upgrade migrations, so a changed file
+    needs a fresh database (`docker compose down -v`); say so in the
+    summary. `domain-registry/test/fixtures/test-books.sql` is a complete
+    example of the output with every operation.
 
-    **Writes.** An Operations row `upsert by <key> |
-    internal` becomes `upsert: { access: internal }`, and `increment
-    <field> | internal` becomes `increment: { access: internal, field:
-    <field> }` (an integer field, not the key). Writes are never `public`;
-    `RegistryCatalog` refuses that at startup. The service task calls:
-    - upsert: `PUT ${backendBaseUrl}/api/internal/registry/<entity>/<key>`
-      with `Content-Type: application/json` and a payload template whose
-      body holds only declared fields, each of its type (`?json_string`,
-      `?c`); the key comes from the path (a body key must equal it). The
-      backend inserts the row or updates only the fields sent, in one
-      transaction, and answers 400 on an unknown field, a wrong type, a
-      string over `maxLength` or a missing required column (the field's
-      `not null`). The http-connector raises nothing on a non-2xx answer,
-      so map one output that reads the key back from the answered row,
-      `${S(response).prop('<key>').stringValue()}`: an error answer has no
-      such property, so a failed write becomes an incident (put the key in
-      the body for that; inside a multi-instance subprocess the output is
-      one of its `local=` variables).
-    - increment: `POST ${backendBaseUrl}/api/internal/registry/<entity>/<key>/increment`
-      with body `{"by": <1..1000>}`; the answer is the whole row after the
-      increment, so read the new value (and the row's other fields, e.g.
-      the book next to the number) from it. Use it for every counter a
-      service hands out (sequence numbers): a lookup followed by an upsert is a race.
-      A missing row is a 404 (an incident: seed the row).
-    - The key is a URL path segment the engine builds by plain
-      interpolation, with no encoding: key a registry the flow writes by an
-      ASCII code (`[A-Za-z0-9-]`), and map a display name to its code with a
-      decision table when needed. Never put a user-typed name in the path
-      (docs/security.md rule 7).
-    - Column `not null` for every field the spec marks required, nullable
-      otherwise, so a missing required value is the backend's 400.
+    **Names.** The entity id is `[a-z][a-z0-9-]*`; its SQL name is the id
+    with `-` turned into `_` (`test-books` → `test_books`), used for the
+    table `data.<name>` and the functions `api.<op>_<name>`. Field names
+    are camelCase in the spec and in every JSON answer; the column is
+    their snake_case (`fuelType` → `fuel_type`). The spec has no **Table:**
+    line any more; one found is a leftover to delete.
 
-    Migration at `backend/src/main/resources/db/registry/V<n>__<entity>.sql`,
-    the next free version across the folder. The first one creates the table
-    and inserts the Seed rows; every later spec change is a new file that
-    alters what is there, never an edit of an applied one. Quote every
-    identifier as lowercase (`"year"`, `"reg_vehicles"`): field names such as
-    `year` and `value` are reserved words in H2. Types: string →
-    `varchar(maxLength or 255)`, integer → `integer`, number →
-    `double precision`, boolean → `boolean`. Renaming, dropping or retyping a
-    column needs an explicit instruction in the spec (data loss), otherwise
-    stop and ask.
+    **The file**, in this order, with the header
+    `-- Generated from docs/business/services/<service>/data/<entity>.md by
+    the service-builder skill (step 9b). Do not hand-edit: ...`:
+    1. `CREATE TABLE data.<name>`: one column per field, string →
+       `varchar(maxLength or 255)`, integer → `integer`, number →
+       `double precision`, boolean → `boolean`; `NOT NULL` for every field
+       the spec marks required or key, nullable otherwise;
+       `PRIMARY KEY (<key column>)`.
+    2. `data.<name>_json(v data.<name>) RETURNS jsonb` (`LANGUAGE sql
+       STABLE SET search_path = ''`): `jsonb_build_object` of every field
+       under its camelCase name, then every derived field. The one derived
+       rule, "years since `<integer field>`", is
+       `CASE WHEN v.<col> IS NULL THEN NULL ELSE greatest(0,
+       extract(year FROM current_date)::integer - v.<col>) END`.
+    3. One `api` function per Operations row, each `SECURITY DEFINER SET
+       search_path = ''`, qualifying every name (parameters by function
+       name, `lookup_<name>.<key>`, so a parameter never shadows a column;
+       never name a plpgsql variable `found`):
+       - **list** → `api.list_<name>() RETURNS jsonb`, `LANGUAGE sql
+         STABLE`: `COALESCE(jsonb_agg(data.<name>_json(v) ORDER BY <list
+         order>, <key>), '[]'::jsonb)` over the first 1000 rows in that
+         order.
+       - **lookup by `<key>`** → `api.lookup_<name>(<key column> <text |
+         integer | double precision | boolean>) RETURNS jsonb`, plpgsql
+         `STABLE`: the row's JSON, or `RAISE SQLSTATE 'PT404' USING
+         MESSAGE = 'not_found'` (PostgREST answers 404 with that body).
+       - **upsert by `<key>`** → `api.upsert_<name>(<key column> <type>,
+         "row" jsonb) RETURNS jsonb`: `data.check_row(row, '<fields as
+         {"<field>": {"type": ..., "maxLength": N}}>')` (unknown field,
+         wrong type, too long → 400 `invalid_row`); a key out of its
+         `maxLength` → 400 `invalid_key`; a `row` key field that differs
+         from the key → 400 `invalid_row`. Then the loop of the fixture:
+         `UPDATE` setting each field to `CASE WHEN row ? '<field>' THEN
+         <typed value> ELSE <column> END`, else `INSERT`, retrying on
+         `unique_violation`; a `not_null_violation` or `check_violation`
+         → 400 `invalid_row`. Answers the stored row's JSON.
+       - **increment `<field>`** → `api.increment_<name>(<key column>
+         <type>, "by" integer) RETURNS jsonb`: `data.check_increment(by)`
+         (1 to 1000, else 400 `invalid_increment`), then one `UPDATE ...
+         SET <col> = COALESCE(<col>, 0) + step ... RETURNING *`: the row
+         lock queues parallel increments, so two cases never get the same
+         number. No row → 404 `not_found`. Answers the row's JSON.
+    4. `COMMENT ON FUNCTION` per API function: a title line, then what it
+       returns and its refusals.
+    5. Grants, every time in full, because PostgreSQL gives `PUBLIC`
+       `EXECUTE` on every new function and the baseline's revoke does not
+       reach later files: `REVOKE EXECUTE ON FUNCTION <the _json helper and
+       every api function> FROM PUBLIC;`, then `GRANT EXECUTE` on every
+       api function `TO registry_engine`, and on a `public` list also `TO
+       registry_anon`. Nothing else goes to `registry_anon`.
+    6. `INSERT INTO data.<name> (<columns>) VALUES` the Seed rows, in
+       order, as SQL literals.
+
+    **Access.** `list` may be `public` (harmless reference data only,
+    docs/security.md rule 5; anything about a person is `internal`) or
+    `internal`; `lookup`, `upsert` and `increment` are `internal` only,
+    because the ingress routes nothing but `GET /registry/<name>` →
+    `/rpc/list_<name>`. An access level, type, operation or derived rule
+    outside this list, a `public` lookup or a public write is a spec gap:
+    stop and ask. `domain-registry/test/run-tests.sh` and
+    `DomainRegistrySpecsTest` (cib7, tagged `pack`) refuse it anyway.
+
+    **Calling it from a service task.** The engine calls the registry
+    directly, never through Patchbay (the domain registry is the platform's
+    own data, not an external system): `POST
+    ${registryBaseUrl}/rpc/<op>_<name>` with `Content-Type:
+    application/json`, `Accept: application/json` and a payload template
+    whose body names the parameters, each `?json_string` or `?c`:
+    `{"<key column>": "..."}` for a lookup, `{"<key column>": "...", "row":
+    {<camelCase fields>}}` for an upsert, `{"<key column>": "...", "by":
+    1}` for an increment. The key travels in the body, never in the URL (a
+    connector URL holds no query). The engine adds its registry token
+    itself (`Authorization: Bearer`, only on `${registryBaseUrl}/rpc/`);
+    never set the header. The http-connector raises nothing on a non-2xx
+    answer, so at least one output mapping reads a field with no default,
+    e.g. `${S(response).prop('<key>').stringValue()}`: an error answer has
+    no such property, so a failed call becomes an incident (inside a
+    multi-instance subprocess the output is one of its `local=`
+    variables). For an increment, read the new value and the row's other
+    fields from the answer; a lookup followed by an upsert is a race. A
+    lookup whose "not found" is a flag uses the pattern under "Registry
+    read whose 'not found' is a flag" (§ 5).
 
     **A removed registry.** The loop above never visits a deleted spec, so
-    look for one: a `registry/<entity>.yaml` whose header names a
-    `data/<entity>.md` of this service that no longer exists. Delete
-    `registry/<entity>.yaml` and keep every existing `V<n>` file exactly as
-    it is, byte for byte, the one that created the table included: Flyway
-    validates applied migrations on every start, so a deleted or edited one
-    stops the backend on any instance that applied it. Its header then names
-    a spec file that no longer exists; that is expected. Drop the table only
-    when the README's `## Registries` section has a removal line below its
-    table, ``Removed: `<entity>` (table `reg_<name>`); <why>. Dropping
-    the table and its data is accepted.``, which names the registry, its table
-    and that the data loss is accepted. Then write
-    `V<next>__drop-<entity>.sql` (the next free version across the folder)
-    with the usual generated header, its "Generated from" naming the
-    README (the data spec is gone), and
-    `drop table if exists "reg_<name>";`, unqualified like every registry
-    migration. Without that line, stop and ask, as for a dropped column.
-    The line stays in the README, so a later run that finds the drop
-    migration already there writes nothing more.
-    Nothing else may still read the registry: a service task or a `select`
-    source naming it is a spec gap.
+    look for one: a `V1.<n>__<entity>.sql` whose header names a
+    `data/<entity>.md` of this service that no longer exists. Delete the
+    file (the baseline is rebuilt on a fresh database, so no drop migration
+    is written) only when the README's `## Registries` section has a
+    removal line below its table, ``Removed: `<entity>`; <why>. Dropping
+    its data is accepted.``; without it, stop and ask. Nothing else may
+    still read the registry: a service task or a `select` source naming it
+    is a spec gap.
 9c. **Emit the co-signing descriptor** when the service has a `consent.md`
     (other parties confirm or sign through emailed capability links), at
     `backend/src/main/resources/consent/<purpose>.yaml`. Copy the spec's tables
@@ -490,14 +513,14 @@ short-circuit on the first one.
 | Service task ↔ spec file | Each service task in the README flow has a matching `service-tasks/<id>.md`. |
 | Decision ↔ spec file | Each business rule task in the README flow has a matching `decisions/<id>.md` and the BPMN emits `camunda:decisionRef="<id>"` with `camunda:decisionRefBinding="deployment"` (the DMN ships in the same per-service deployment). |
 | Literal decision | A `decisions/<id>.md` with `` **Kind:** `literal` `` has a `## Expression` `feel` block equal to the DMN's `<literalExpression>` text, a scalar output type, and no `external`, Java name or other expression language (§ 6). |
-| Service examples | Each `decisions/<id>.md` has an `## Examples` table (and `## Examples without \`<rule>\`` for a demo rule), each README with a State fee a `### Fee examples` table, each `data/<entity>.md` a `## Seed`, each form with a value schema `## Submission examples`, each form definition `## Behaviour examples`, each service task with a payload template an `## Example`, and a README may carry `## Flow scenarios`. They are the services' tests: `DecisionExamplesTest`, `FeeExamplesTest`, `RegistrySeedTest`, `SubmissionExamplesTest`, `TemplateExamplesTest`, `FlowScenariosTest` and the frontend's `src/pack/behaviour.test.ts` run them (tagged `pack`). A missing examples table fails those checks; never write examples by reading the generated output back, write what the policy says. |
+| Service examples | Each `decisions/<id>.md` has an `## Examples` table (and `## Examples without \`<rule>\`` for a demo rule), each README with a State fee a `### Fee examples` table, each `data/<entity>.md` a `## Seed`, each form with a value schema `## Submission examples`, each form definition `## Behaviour examples`, each service task with a payload template an `## Example`, and a README may carry `## Flow scenarios`. They are the services' tests: `DecisionExamplesTest`, `FeeExamplesTest`, `DomainRegistrySpecsTest`, `SubmissionExamplesTest`, `TemplateExamplesTest`, `FlowScenariosTest` and the frontend's `src/pack/behaviour.test.ts` run them (tagged `pack`). A missing examples table fails those checks; never write examples by reading the generated output back, write what the policy says. |
 | Initiator pattern | User tasks owned by the initiator carry `camunda:assignee="${initiator}"`, not `candidateGroups`. The start event carries `camunda:initiator="initiator"`. |
 | FreeMarker JSON safety | Generated `.json.ftl` files escape string values with `?json_string`. |
 | MCP manifest fields | Every name in `mcp-service.json`'s `start.fields` and each `userTasks[].fields` is a property of the matching engine form schema, and every required property is offered (`mcp/src/services/pack.test.ts`). A manifest that fails this is refused at load and its service disappears from the agent's view. |
 | MCP manifest user-task coverage | Every user task with a `camunda:formRef="<id>"` in the emitted BPMN has a matching `userTasks[]` entry in `mcp-service.json` with the same `formId` (`mcp/src/services/pack.test.ts`, for every form with a schema). |
 | Security: escaping | Every user-supplied value in a `.json.ftl` uses `?json_string`; in HTML bodies (PDF, email) `?html` as well. User values never go into a connector URL path unvalidated (docs/security.md rule 7). |
 | Security: no client-minted secrets | Forms never generate tokens, link ids, payment references or any other credential in the browser (`crypto.randomUUID()` for a link token is a violation). Capability links are minted server-side (docs/security.md rule 3). |
-| Security: system-owned variables | A form's `onComplete` variables and its MCP `userTasks[].fields` contain only the fields the form spec declares. DMN outputs, connector outputs, payment/consent state and config bean names (`ReservedBeansPlugin.RESERVED_NAMES`: `patchbayBaseUrl`, `backendBaseUrl`, `frontendBaseUrl`, `pdf`, `links`, `documents`) are never form output; a decision (`decision`, `medicalResult`, ...) is output only of the reviewer form that owns it; identity fields only of an applicant form whose process binds them in `IdentityFieldRegistry` (docs/security.md rule 2). |
+| Security: system-owned variables | A form's `onComplete` variables and its MCP `userTasks[].fields` contain only the fields the form spec declares. DMN outputs, connector outputs, payment/consent state and config bean names (`ReservedBeansPlugin.RESERVED_NAMES`: `patchbayBaseUrl`, `backendBaseUrl`, `registryBaseUrl`, `frontendBaseUrl`, `pdf`, `links`, `documents`) are never form output; a decision (`decision`, `medicalResult`, ...) is output only of the reviewer form that owns it; identity fields only of an applicant form whose process binds them in `IdentityFieldRegistry` (docs/security.md rule 2). |
 | Variable policy coverage | `variable-policy.json` exists, its `processDefinitionKey` is the BPMN process id, and its `forms` keys equal the set of `camunda:formRef` ids in the emitted BPMN, no more and no fewer. `VariablePolicyFilesTest` fails the cib7 build otherwise. |
 | Variable policy matches form and MCP | Each `forms.<id>` list equals the names derived from that form's Actions table (step 9), and equals the matching MCP `userTasks[].fields` plus its `notOffered`; `start` equals the MCP `start.fields` plus `start.notOffered`. `VariablePolicyFilesTest` holds them equal. A field the MCP manifest offers but the policy lacks makes `complete_task` fail with 403; a field the policy has but neither the form nor the README names is an open write. |
 | Security: no wildcard grants | The spec never asks for engine grants; access comes from `camunda:assignee="${initiator}"` and `candidateGroups`. If a spec needs a new role, stop and ask (docs/security.md rule 1). |
@@ -625,7 +648,7 @@ routes on the flag):
 ```
 
 `statusCode` and `response` are the http-connector's own outputs. Every
-answer other than 200 (a backend outage too) reads as "not found"; say so
+answer other than 200 (a registry outage or a refused token too) reads as "not found"; say so
 in the README's trade-offs. Flow line: a normal `service-task`; the
 service-task spec's Response mapping lists the flag.
 
@@ -695,13 +718,13 @@ Flow scenarios (README `## Flow scenarios`, `FlowScenariosTest`) pass the
 asynchronous steps with `{"runJobs": true}` (runs every due job until none
 is left; connectors call a loopback stub that answers `pdf-render`,
 `mail-send` and `documents/server-upload`, echoes the body of a registry
-`PUT` (an upsert) with a 200, and answers 404 to everything else
+upsert (`POST /rpc/upsert_<name>`) with a 200, and answers 404 to everything else
 unless the scenario's `"http"` says otherwise, e.g. an `increment`'s row),
 fire a timer with
 `{"fireTimer": "<event id>"}`, count calls with `{"expectCalls":
 {"POST /api/v1/integrations/pdf-render": 2}}` (a key ending in `*` counts
-every call starting with the rest: `"PUT /api/internal/registry/vehicles/*": 2`,
-for keys the case computes; an `http` or `expectCalls` key is
+every call starting with the rest: `"POST /rpc/upsert_*": 2`; registry calls
+carry the key in the body, so one path counts every key; an `http` or `expectCalls` key is
 `<METHOD> <path>`; `expectVariables` on a finished case reads its
 process-scope variables from history), and start or complete as a
 user with `"as": {"id", "firstName", "lastName", "email"}` (for identity
@@ -712,12 +735,13 @@ JUEL variables exposed by the engine (use these in URLs; don't hard-code):
 | JUEL | Source | Pattern |
 |---|---|---|
 | `${patchbayBaseUrl}` | `OutboundConfiguration.java` | Patchbay, the integration service: every external system (mail, PDF and any other) |
-| `${backendBaseUrl}` | `OutboundConfiguration.java` | the backend: registry, documents, payments, case index |
+| `${backendBaseUrl}` | `OutboundConfiguration.java` | the backend: documents, payments, case index |
+| `${registryBaseUrl}` | `OutboundConfiguration.java` | the domain registry (PostgREST): the registries of `data/<entity>.md` (step 9b) |
 | `${frontendBaseUrl}` | `FrontendConfiguration.java` | browser links embedded in emails |
 | `${pdf}` | `PdfHelper.java` bean | `${pdf.decode(...)}`, `${pdf.encode(...)}` |
 | `${links}`, `${documents}` | `CapabilityLinks`, `DocumentRenderer` | capability links; service documents (§ 7) |
 
-These six are `ReservedBeansPlugin.RESERVED_NAMES`, the only beans an
+These seven are `ReservedBeansPlugin.RESERVED_NAMES`, the only beans an
 expression or template can name (docs/service-files.md).
 
 **A connector URL has one of these shapes** (`PackIntegrationTest` refuses any
@@ -728,18 +752,20 @@ other, and any query, fragment, `..` or escape such as `%2f` or `%3f`):
 | `${patchbayBaseUrl}/api/v1/integrations/mail-send` | integration `mail-send` v1 (Mailpit here) | send email |
 | `${patchbayBaseUrl}/api/v1/integrations/pdf-render` | integration `pdf-render` v1 (pdf-renderer) | render a PDF |
 | `${patchbayBaseUrl}/api/v1/integrations/<slug>` | another integration declared by a package in `patchbay/packages/` | another external system |
-| `${backendBaseUrl}/api/public/**` | backend | public reference data (vehicle catalog) |
-| `${backendBaseUrl}/api/internal/**` | backend | documents (move-pending, server-upload), payments quote, registry lookups, case index |
+| `${backendBaseUrl}/api/internal/documents/move-pending`, `.../server-upload`, `.../payments/quote/${execution.processInstanceId}` | backend | case documents, the fee quote |
+| `${registryBaseUrl}/rpc/<op>_<name>` | domain registry | a function step 9b generated for a declared registry: `list_`, `lookup_`, `upsert_`, `increment_` |
 
 The service-task spec's "Downstream:" line names the integration
-(`Patchbay integration mail-send (v1)`) or the backend module.
+(`Patchbay integration mail-send (v1)`), the backend module or the domain
+registry.
 
 Rules when generating service tasks:
-- **Never** set an `X-Internal-Token` or `X-API-Key` header. The engine's
-  `OutboundCredentialsInterceptor` adds `X-API-Key` on Patchbay's
-  `/api/v1/integrations/` and `X-Internal-Token` on the backend's
-  `/api/internal/`, and removes both everywhere else; the engine's checks refuse a
-  connector that sets either.
+- **Never** set an `X-Internal-Token`, `X-API-Key` or `Authorization` header.
+  The engine's `OutboundCredentialsInterceptor` adds `X-API-Key` on
+  Patchbay's `/api/v1/integrations/`, `X-Internal-Token` on the backend's
+  `/api/internal/` and `Authorization: Bearer` with the registry token on
+  the domain registry's `/rpc/`, and removes all three everywhere else; the
+  engine's checks refuse a connector that sets any of them.
 - A backend endpoint the engine calls that writes data or returns personal data
   goes under `/api/internal/**`, never `/api/public/**` (docs/security.md rule 5).
 - If the spec needs a NEW external system, it is a Patchbay integration in a
@@ -1240,10 +1266,11 @@ When the analyst edits a spec, this skill is run again. Idempotency rules:
   generated artifact (ask first) — both the source-tree files (BPMN, `.form`,
   FreeMarker) AND the corresponding `userTasks[]` entry in
   `mcp-service.json`.
-- Removing a `data/<entity>.md` deletes `registry/<entity>.yaml`, never an
-  applied `db/registry/V<n>__*.sql`, and adds `V<next>__drop-<entity>.sql`
-  only when the README's `## Registries` has the removal line of step 9b
-  (registry, table, data loss accepted); without it, stop and ask.
+- Removing a `data/<entity>.md` deletes its
+  `domain-registry/db/migration/V1.<n>__<entity>.sql` only when the
+  README's `## Registries` has the removal line of step 9b (registry, data
+  loss accepted); without it, stop and ask. A changed or removed registry
+  needs a fresh registry database; the summary says so.
 - Adding a new service touches no other service's files. The new
   service's `mcp-service.json` is generated fresh; `services.json` is
   rewritten to include the new entry alphabetically.

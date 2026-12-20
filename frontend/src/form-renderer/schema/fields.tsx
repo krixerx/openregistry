@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { CalendarDays } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import FileUpload from '../../components/FileUpload';
-import { ApiError, call } from '../../api/apiError';
+import { readRegistry, type RegistryEntry } from '../../api/registryApi';
 import { errorReason } from '../../i18n/errorText';
 import { formatCurrency, formatNumber } from '../../i18n/format';
 import { dateFormat, displayToIso, isoToDisplay, maskDate, packDate } from '../../i18n/dateFormat';
@@ -29,9 +29,6 @@ import {
   type UploadValue,
 } from './values';
 import { TabList, tabIds } from './tabs';
-
-/** Where the backend serves registries (`RegistryController`). */
-const REGISTRY_PATH = '/api/public/registry';
 
 /** A variable as displayed: `—` when absent, otherwise per format. */
 export function formatted(value: unknown, format: Format, t: TFunction): string {
@@ -432,14 +429,7 @@ function FixedLengthInput({
   );
 }
 
-type Entry = Record<string, unknown>;
-
-async function readRegistry(registry: string): Promise<Entry[]> {
-  const res = await call(ApiError, `${REGISTRY_PATH}/${encodeURIComponent(registry)}`, {
-    headers: { Accept: 'application/json' },
-  });
-  return (await res.json()) as Entry[];
-}
+type Entry = RegistryEntry;
 
 /**
  * The entries of a cascading select that belong to the parent's choice:

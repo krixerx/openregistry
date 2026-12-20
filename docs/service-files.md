@@ -26,9 +26,9 @@ cib7/src/main/resources/                 on the engine's classpath
 │   └── schemas/<form-id>.json, schemas/start.json
 ├── templates/*.json.ftl                 connector payloads
 └── documents/                           _brand.ftlh, pdf/*.ftlh, email/*.ftl
+domain-registry/db/migration/            the domain registry's Flyway baseline
+└── V1.<n>__<entity>.sql                 one per registry (V1__baseline.sql is core)
 backend/src/main/resources/              on the backend's classpath
-├── registry/<entity>.yaml
-├── db/registry/V<n>__*.sql
 ├── consent/<purpose>.yaml
 ├── payment/<service>.yaml
 └── documents.json
@@ -68,8 +68,7 @@ of it.
 | `cib7/src/main/resources/processes/<service>/schemas/*.json` | JSON Schema 2020-12 with `x-process` and `x-form`; may `$ref` the [shared value rules](#shared-value-rules) | `FormSchemaRegistry` | `FormSchemaRegistryTest` |
 | `cib7/src/main/resources/templates/*.json.ftl` | FreeMarker producing JSON; every string `?json_string`; no `<#include>` | the engine's FreeMarker script engine (BPMN `resource=`) | `PackConformanceTest`, `ServiceSpecsTest` |
 | `cib7/src/main/resources/documents/` | `pdf/<name>.ftlh` (HTML, escaped), `email/<name>.ftl` (text), subject documents `email/<name>-subject.ftl`, partials named `_*` (shared `_brand.ftlh`). The base file is English. Each language other than `en` has `<name>_<lang>` with the same extension; a partial may stay one shared file, but once it has a variant it needs all of them; no variant for an undeclared language or without its base file | `DocumentRenderer` (`documents` bean), with `LanguageLookupStrategy` | `PackConformanceTest`; `PackDocumentsTest` (the variants, per file and language) |
-| `backend/src/main/resources/registry/<entity>.yaml` | registry descriptor, `platform: 3`: entity, table, key, sort, typed fields (`type`, string `maxLength`), derived fields, operations `list` / `lookup` with access `public` or `internal`; since 3.2 the writes `upsert` and `increment` (with `field`, an integer field other than the key), `internal` only | `RegistryCatalog`, `RegistryController` | `BackendApplicationSmokeTest`, `RegistryCatalogTest`, `RegistryWritesTest` |
-| `backend/src/main/resources/db/registry/V<n>__*.sql` | Flyway migrations in the `registry` schema, own history table | `RegistryMigrations` | `BackendApplicationSmokeTest` (columns against descriptors) |
+| `domain-registry/db/migration/V1.<n>__<entity>.sql` | PostgreSQL, part of the V1 baseline and rewritten in place: table `data.<name>` (`<name>` is the entity id with `-` as `_`), its seed, and `SECURITY DEFINER` functions `api.list_<name>()`, `api.lookup_<name>(<key>)`, and the writes `api.upsert_<name>(<key>, row jsonb)` and `api.increment_<name>(<key>, by integer)`; each function's PUBLIC execute revoked, `registry_anon` granted only a public list, `registry_engine` every function | PostgREST (`domain-registry` container), Flyway one-shot `domain-registry-migrate` | `DomainRegistrySpecsTest` (functions, grants and seed against the spec); `domain-registry/test/run-tests.sh` (SQL and live HTTP, the anonymous refusals included) |
 | `backend/src/main/resources/consent/<purpose>.yaml` | co-signing descriptor, `platform: 3`: process, variables, messages, wording | `ConsentCatalog`, `ConsentController` | `ConsentCatalogTest`; `ConsentTextsTest` (the page texts in `frontend/public/content/locales/<lang>/consent.json` for every purpose, detail and document) |
 | `backend/src/main/resources/payment/<service>.yaml` | state fee, `platform: 3`: process, fee name, recipient, currency, `amount` flat or tiered by one engine-set variable | `FeeCatalog`, `FeeSchedule` (checkout, callback, `/api/internal/payments/quote/<id>`) | `FeeCatalogTest`; `PackConformanceTest` (tier variable not client-writable) |
 | `backend/src/main/resources/documents.json` | document categories, `platform: 3`: `by: applicant` (a signed-in user may upload) or `by: system` (only the engine files it; name starts `generated-`); the core adds `generated-certificate` | `DocumentCategories` (user endpoints accept only applicant categories, `server-upload` only system ones) | `DocumentCategoriesTest`; `PackConformanceTest` and `src/pack/pack.test.ts` (every category used is declared and labelled) |
@@ -332,12 +331,21 @@ the snapshot's primary email.
 
 `/api/internal/documents/move-pending` and
 `/api/internal/documents/server-upload` (case documents),
-`/api/{public,internal}/registry/<entity>` (the registries; since 3.2 also
-`PUT /api/internal/registry/<entity>/<key>`, a strict typed insert-or-update
-of the fields sent, and `POST /api/internal/registry/<entity>/<key>/increment`
-with `{"by": n}`, 1 to 1000, answering the row after one atomic update),
 `/api/internal/payments/quote/<processInstanceId>` (the case's state fee, as
-`amount` and `currency`). A registry path names a declared registry, in an access class one of its operations has.
+`amount` and `currency`).
+
+### Registry functions
+
+`${registryBaseUrl}/rpc/<function>`, always `POST` with a JSON body, for a
+function generated from a declared registry: `list_<name>` (`{}`),
+`lookup_<name>` (`{"<key>": ...}`, 404 `not_found` when missing),
+`upsert_<name>` (`{"<key>": ..., "row": {...}}`, a strict typed
+insert-or-update of the fields sent, answering the row) and
+`increment_<name>` (`{"<key>": ..., "by": n}`, 1 to 1000, answering the row
+after one atomic update). A bad body answers 400 `invalid_row`,
+`invalid_key` or `invalid_increment`. The connector raises nothing on an
+error status, so a mapping without a default turns one into an incident.
+`PackIntegrationTest` refuses a function no generated file creates.
 
 ## Brand tokens
 

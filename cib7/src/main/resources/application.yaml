@@ -137,6 +137,11 @@ app:
     # Sent as X-Internal-Token on calls to ${backendBaseUrl}/api/internal/;
     # must equal the backend's INTERNAL_TASK_TOKEN.
     internal-token: ${INTERNAL_TASK_TOKEN:internal-task-token-change-me}
+  registry:
+    # Sent as Authorization: Bearer on calls to ${registryBaseUrl}/rpc/; a
+    # registry_engine token signed with the domain registry's REGISTRY_JWT_SECRET
+    # (deploy/domain-registry-token.sh --no-expiry). The default matches the dev secret.
+    token: ${REGISTRY_TOKEN:eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoicmVnaXN0cnlfZW5naW5lIn0.iPPYkF1pfrZCFMY-d4s_jO3nzsLkdgsnmWgMLu5QY4g}
   # Case events (docs/cib7.md, "Case events"): the outbox dispatcher posts them to
   # ${backendBaseUrl}/api/internal/case-history/events, one thread, a round per
   # interval plus one after each commit, per-case back-off up to max-backoff.

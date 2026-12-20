@@ -26,14 +26,15 @@ import org.springframework.stereotype.Component;
 /**
  * Attaches each outbound credential only to the destination it belongs to (docs/cib7.md,
  * docs/security.md rule 9): {@code X-API-Key} to Patchbay's integration API, {@code
- * X-Internal-Token} to the backend's {@code /api/internal/}, and neither anywhere else.
+ * X-Internal-Token} to the backend's {@code /api/internal/}, {@code Authorization: Bearer} with the
+ * engine's token to the domain registry's {@code /rpc/}, and none of them anywhere else.
  *
  * <p>Applied centrally rather than as a BPMN header so no template ever holds a secret and no pack
- * can point one at a host of its choosing. Both headers are removed from every request first, so a
- * header a BPMN connector set is replaced on the right destination and dropped on every other one.
- * Destinations are compared as parsed origins (scheme, host, effective port) and a path with its
- * dot segments removed, never as string prefixes: {@code http://backend:8085.evil/} has no valid
- * port and so no host, and {@code http://backend:8085@evil/} has the host {@code evil}.
+ * can point one at a host of its choosing. All three headers are removed from every request first,
+ * so a header a BPMN connector set is replaced on the right destination and dropped on every other
+ * one. Destinations are compared as parsed origins (scheme, host, effective port) and a path with
+ * its dot segments removed, never as string prefixes: {@code http://backend:8085.evil/} has no
+ * valid port and so no host, and {@code http://backend:8085@evil/} has the host {@code evil}.
  *
  * <p>The choice is made on the first request only, and HttpClient 5 copies a request's headers onto
  * a redirect it follows, so this plugin also gives the http-connector a client that follows no
@@ -49,24 +50,35 @@ public class OutboundCredentialsInterceptor extends AbstractProcessEnginePlugin
 
   public static final String API_KEY_HEADER = "X-API-Key";
   public static final String INTERNAL_TOKEN_HEADER = "X-Internal-Token";
+  public static final String AUTHORIZATION_HEADER = "Authorization";
+
+  /** Every header that carries one of the engine's credentials. */
+  public static final List<String> CREDENTIAL_HEADERS =
+      List.of(API_KEY_HEADER, INTERNAL_TOKEN_HEADER, AUTHORIZATION_HEADER);
 
   private static final CloseableHttpClient NO_REDIRECTS =
       HttpClients.custom().useSystemProperties().disableRedirectHandling().build();
 
   private final Destination patchbay;
   private final Destination backend;
+  private final Destination registry;
   private final String apiKey;
   private final String internalToken;
+  private final String registryToken;
 
   public OutboundCredentialsInterceptor(
       @Qualifier("patchbayBaseUrl") String patchbayBaseUrl,
       @Qualifier("backendBaseUrl") String backendBaseUrl,
+      @Qualifier("registryBaseUrl") String registryBaseUrl,
       @Value("${app.patchbay.api-key}") String apiKey,
-      @Value("${app.backend.internal-token}") String internalToken) {
+      @Value("${app.backend.internal-token}") String internalToken,
+      @Value("${app.registry.token}") String registryToken) {
     this.patchbay = Destination.of(patchbayBaseUrl, "/api/v1/integrations/");
     this.backend = Destination.of(backendBaseUrl, "/api/internal/");
+    this.registry = Destination.of(registryBaseUrl, "/rpc/");
     this.apiKey = apiKey;
     this.internalToken = internalToken;
+    this.registryToken = registryToken;
   }
 
   @Override
@@ -96,8 +108,7 @@ public class OutboundCredentialsInterceptor extends AbstractProcessEnginePlugin
   @Override
   public Object handleInvocation(ConnectorInvocation invocation) throws Exception {
     if (invocation.getTarget() instanceof HttpRequest request) {
-      request.removeHeaders(API_KEY_HEADER);
-      request.removeHeaders(INTERNAL_TOKEN_HEADER);
+      CREDENTIAL_HEADERS.forEach(request::removeHeaders);
       credentialFor(target(request)).ifPresent(h -> request.setHeader(h.getKey(), h.getValue()));
     }
     Object response = invocation.proceed();
@@ -117,7 +128,7 @@ public class OutboundCredentialsInterceptor extends AbstractProcessEnginePlugin
 
   /**
    * The one credential header a request to {@code target} carries, or none. Every outbound client
-   * of the engine removes both headers first and then adds only this one.
+   * of the engine removes all {@link #CREDENTIAL_HEADERS} first and then adds only this one.
    */
   public Optional<Map.Entry<String, String>> credentialFor(URI target) {
     URI normalized = target == null ? null : target.normalize();
@@ -126,6 +137,9 @@ public class OutboundCredentialsInterceptor extends AbstractProcessEnginePlugin
     }
     if (backend.matches(normalized)) {
       return Optional.of(Map.entry(INTERNAL_TOKEN_HEADER, internalToken));
+    }
+    if (registry.matches(normalized)) {
+      return Optional.of(Map.entry(AUTHORIZATION_HEADER, "Bearer " + registryToken));
     }
     return Optional.empty();
   }

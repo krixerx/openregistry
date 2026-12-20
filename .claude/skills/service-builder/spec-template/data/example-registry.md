@@ -1,9 +1,10 @@
 <!--
   Registry spec — one file per registry entity the service needs (reference
-  data, lookups the engine makes). The service-builder skill (step 9b) emits:
-    backend/src/main/resources/registry/<entity>.yaml        (descriptor)
-    backend/src/main/resources/db/registry/V<n>__<entity>.sql (table + seed)
-  The backend's registry module serves it; no Java is written per registry.
+  data, lookups the engine makes). The service-builder skill (step 9b) emits
+    domain-registry/db/migration/V1.<n>__<entity>.sql
+  (table, seed, API functions and grants), part of the domain registry's V1
+  baseline. The domain registry (PostgREST) serves it; nothing else is
+  written per registry.
 
   Replace ALL `<…>` placeholders. Only the types, operations, access levels
   and derived rules shown here exist; anything else is a spec gap.
@@ -13,8 +14,7 @@
 
 <What the data is, where the real system would be, who reads it.>
 
-**Entity:** `<entity>` (URL segment: `/api/<public|internal>/registry/<entity>`)
-**Table:** `reg_<name>`
+**Entity:** `<entity>` (`[a-z][a-z0-9-]*`; functions `api.<op>_<entity with - as _>`)
 **Key:** `<field>`
 **List order:** `<field>` (optional; default the key)
 
@@ -37,12 +37,14 @@
 
 | Operation | Access | Notes |
 |---|---|---|
-| list | public \| internal | |
-| lookup by `<key>` | public \| internal | A missing key answers 404. |
+| list | public \| internal | A public list is read anonymously at `/registry/<entity>`. |
+| lookup by `<key>` | internal | A missing key answers 404. |
+| upsert by `<key>` | internal | (optional) Inserts or changes the fields sent. |
+| increment `<integer field>` | internal | (optional) Hands out numbers without a race. |
 
-`public` only for harmless reference data with nothing about a person in it
-(docs/security.md rule 5); everything else is `internal`, which only the
-engine reaches with its internal token.
+`public` only for a list of harmless reference data with nothing about a
+person in it (docs/security.md rule 5); everything else is `internal`,
+which only the engine reaches with its registry token.
 
 ## Seed
 
@@ -53,4 +55,6 @@ engine reaches with its internal token.
 ## Changes
 
 <Only for a change to an existing registry: what to rename, drop or retype,
-and that the data loss is accepted. Without it the builder stops and asks.>
+and that the data loss is accepted. Without it the builder stops and asks.
+Any change needs a fresh registry database: the registry has a V1 baseline
+only.>

@@ -416,26 +416,26 @@
         <camunda:connector>
           <camunda:connectorId>http-connector</camunda:connectorId>
           <camunda:inputOutput>
-            <camunda:inputParameter name="url">${backendBaseUrl}/api/internal/registry/vehicles/${objectId}</camunda:inputParameter>
-            <camunda:inputParameter name="method">GET</camunda:inputParameter>
+            <camunda:inputParameter name="url">${registryBaseUrl}/rpc/lookup_vehicles</camunda:inputParameter>
+            <camunda:inputParameter name="method">POST</camunda:inputParameter>
             <camunda:inputParameter name="headers">
               <camunda:map>
+                <camunda:entry key="Content-Type">application/json</camunda:entry>
                 <camunda:entry key="Accept">application/json</camunda:entry>
               </camunda:map>
             </camunda:inputParameter>
+            <camunda:inputParameter name="payload">
+              <camunda:script scriptFormat="freemarker" resource="templates/look-up-vehicle.json.ftl" />
+            </camunda:inputParameter>
             <!--
-              'response' is the raw JSON body from the backend's registry module
-              (docs/business/services/vehicle-registration/data/vehicles.md).
-              Schema: {vin, make, model, year, ageYears, value, fuelType}.
-              The PartA form only lets the applicant pick a VIN that's already
-              in the catalog, so the controller returns 200; if a tampered
-              objectId ever reaches the engine, the controller returns 404 and
-              the http-connector raises an incident (visible on IncidentsPage).
-              Each outputParameter falls back to a safe default that routes the
-              case to Rule_DefaultReview in auto-approval.dmn so a malformed
-              response degrades to "review" instead of crashing the activity.
+              'response' is the JSON body of the domain registry's lookup_vehicles
+              (docs/business/services/vehicle-registration/data/vehicles.md):
+              {vin, make, model, year, value, fuelType, ageYears}. The connector
+              raises nothing on a non-2xx answer, so price has no default: a 404
+              (not_found) or any other refusal has no 'value', and reading it
+              fails the task into an incident. The other fields keep a default.
             -->
-            <camunda:outputParameter name="price">${!S(response).hasProp('value') ? 9999 : S(response).prop('value').numberValue()}</camunda:outputParameter>
+            <camunda:outputParameter name="price">${S(response).prop('value').numberValue()}</camunda:outputParameter>
             <camunda:outputParameter name="vehicleMake">${!S(response).hasProp('make') ? '' : S(response).prop('make').stringValue()}</camunda:outputParameter>
             <camunda:outputParameter name="vehicleModel">${!S(response).hasProp('model') ? '' : S(response).prop('model').stringValue()}</camunda:outputParameter>
             <camunda:outputParameter name="vehicleYear">${!S(response).hasProp('year') ? 0 : S(response).prop('year').numberValue()}</camunda:outputParameter>

@@ -26,7 +26,7 @@ to skip. **INFO** is advice. `/review` uses these levels.
 | D3 | BLOCKER P1 | A `location` with its own `add_header` includes a complete header snippet | `frontend/nginx.conf` header comment; `docs/security.md` §8 |
 | D4 | BLOCKER P1 | The CSP allows no inline script; per-deployment origins are written at container start | `frontend/docker/40-runtime-env.sh`; F2 |
 | D5 | BLOCKER P1 | `/api/internal/**` answers 404 at every ingress | `docs/security.md` §5, §8 |
-| D6 | BLOCKER P1 | The engine sends `X-Internal-Token` only to the backend's `/api/internal/`; Patchbay requires `X-API-Key`; connector calls follow no redirect | `docs/security.md` §5, §9; `OutboundCredentialsInterceptorTest`, `OutboundRedirectTest` |
+| D6 | BLOCKER P1 | The engine sends `X-Internal-Token` only to the backend's `/api/internal/` and `Authorization: Bearer` only on `${registryBaseUrl}/rpc/`; Patchbay requires `X-API-Key`; connector calls follow no redirect | `docs/security.md` §5, §9; `OutboundCredentialsInterceptorTest`, `OutboundRedirectTest` |
 | D7 | BLOCKER P1 | A port published by the deploy kit is a configurable binding or profile-gated | [D7](#d7) |
 | D8 | BLOCKER P1 | No secret literal in the realm export or compose files; realm placeholders are `${VAR}` | [D8](#d8); `docs/security.md` §12 |
 | D9 | BLOCKER P2 | `frontendUrl` and `KC_HOSTNAME` are placeholders; a realm or `.env` change takes effect on the next `up`, not on `restart` | [D9](#d9) |
@@ -218,6 +218,7 @@ token endpoint still answers, every admin call returns 401, and the engine fails
 Docker publishes no port of a container whose networks are all `internal`: the container starts, the
 `ports:` entry shows in `docker compose config`, and the host port refuses every connection. The person
 registry's PostgREST needs its admin port on loopback, so its Patchbay network `persons` is not internal,
-while its database network `persons-db` is. Give a new service's database its own internal network, as
-`idp-db` and `persons-db` do, rather than joining `db`: a service on `db` could otherwise reach every
+while its database network `persons-db` is; the domain registry likewise keeps `registry-public` (the
+ingress) not internal and `registry` (the engine) and `registry-db` internal. Give a new service's
+database its own internal network, as `idp-db`, `persons-db` and `registry-db` do, rather than joining `db`: a service on `db` could otherwise reach every
 other service there.

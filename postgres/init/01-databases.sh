@@ -1,11 +1,14 @@
 #!/bin/sh
 # Creates one database and one login role per service (cib7, backend,
-# keycloak, persons), so no service can read another's tables (docs/security.md:
+# keycloak, persons, registry), so no service can read another's tables (docs/security.md:
 # internal services share only what they must). Each role owns its database;
-# Flyway (cib7, backend, person-registry-migrate) or Keycloak itself creates the
-# tables in it. The person registry has two more roles: PostgREST logs in as
-# persons_authenticator, which can do nothing but switch to persons_api, the
-# role its tokens name and the only one allowed to call the registry's API.
+# Flyway (cib7, backend, person-registry-migrate, domain-registry-migrate) or
+# Keycloak itself creates the tables in it. The person registry has two more
+# roles: PostgREST logs in as persons_authenticator, which can do nothing but
+# switch to persons_api, the role its tokens name and the only one allowed to
+# call the registry's API. The domain registry has three: its PostgREST logs in
+# as registry_authenticator, which can only switch to registry_anon (a request
+# without a token: the public lists) or registry_engine (the engine's token).
 #
 # Runs twice over, and is safe to: once when the postgres container
 # initialises an empty data volume (docker-entrypoint-initdb.d, over the
@@ -31,7 +34,9 @@ psql -v ON_ERROR_STOP=1 --username "${POSTGRES_USER:-postgres}" --dbname postgre
   -v backend_pw="$BACKEND_DB_PASSWORD" \
   -v keycloak_pw="$KEYCLOAK_DB_PASSWORD" \
   -v persons_pw="$PERSONS_DB_PASSWORD" \
-  -v persons_authenticator_pw="$PERSONS_AUTHENTICATOR_PASSWORD" <<'SQL'
+  -v persons_authenticator_pw="$PERSONS_AUTHENTICATOR_PASSWORD" \
+  -v registry_pw="$REGISTRY_DB_PASSWORD" \
+  -v registry_authenticator_pw="$REGISTRY_AUTHENTICATOR_PASSWORD" <<'SQL'
 SELECT format('CREATE ROLE cib7 LOGIN PASSWORD %L', :'engine_pw')
   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'cib7') \gexec
 SELECT 'CREATE DATABASE openregistry_cib7 OWNER cib7'
@@ -61,4 +66,18 @@ SELECT 'CREATE DATABASE openregistry_persons OWNER persons'
   WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'openregistry_persons') \gexec
 REVOKE ALL ON DATABASE openregistry_persons FROM PUBLIC;
 GRANT CONNECT ON DATABASE openregistry_persons TO persons_authenticator;
+
+SELECT format('CREATE ROLE registry LOGIN PASSWORD %L', :'registry_pw')
+  WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'registry') \gexec
+SELECT 'CREATE ROLE registry_anon NOLOGIN'
+  WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'registry_anon') \gexec
+SELECT 'CREATE ROLE registry_engine NOLOGIN'
+  WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'registry_engine') \gexec
+SELECT format('CREATE ROLE registry_authenticator LOGIN NOINHERIT PASSWORD %L', :'registry_authenticator_pw')
+  WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'registry_authenticator') \gexec
+GRANT registry_anon, registry_engine TO registry_authenticator;
+SELECT 'CREATE DATABASE openregistry_registry OWNER registry'
+  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'openregistry_registry') \gexec
+REVOKE ALL ON DATABASE openregistry_registry FROM PUBLIC;
+GRANT CONNECT ON DATABASE openregistry_registry TO registry_authenticator;
 SQL

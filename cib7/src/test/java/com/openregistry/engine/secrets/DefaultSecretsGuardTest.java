@@ -18,13 +18,15 @@ class DefaultSecretsGuardTest {
   private static MockEnvironment realSecrets() {
     return new MockEnvironment()
         .withProperty("app.patchbay.api-key", "a-real-generated-api-key")
-        .withProperty("app.backend.internal-token", "a-real-generated-internal-token");
+        .withProperty("app.backend.internal-token", "a-real-generated-internal-token")
+        .withProperty("app.registry.token", "a.real.token");
   }
 
   @ParameterizedTest
   @CsvSource({
     "app.patchbay.api-key, patchbay-api-key-change-me",
-    "app.backend.internal-token, internal-task-token-change-me"
+    "app.backend.internal-token, internal-task-token-change-me",
+    "app.registry.token, " + DefaultSecretsGuard.REGISTRY_DEV_TOKEN
   })
   void devDefaultIsRefusedWhenRealSecretsAreRequired(String property, String devDefault) {
     MockEnvironment env =
@@ -46,7 +48,8 @@ class DefaultSecretsGuardTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"app.patchbay.api-key", "app.backend.internal-token"})
+  @ValueSource(
+      strings = {"app.patchbay.api-key", "app.backend.internal-token", "app.registry.token"})
   void blankSecretIsRefusedWhenRealSecretsAreRequired(String property) {
     MockEnvironment env =
         realSecrets().withProperty("app.require-real-secrets", "true").withProperty(property, " ");
@@ -64,7 +67,8 @@ class DefaultSecretsGuardTest {
     MockEnvironment env =
         new MockEnvironment()
             .withProperty("app.patchbay.api-key", "patchbay-api-key-change-me")
-            .withProperty("app.backend.internal-token", "internal-task-token-change-me");
+            .withProperty("app.backend.internal-token", "internal-task-token-change-me")
+            .withProperty("app.registry.token", DefaultSecretsGuard.REGISTRY_DEV_TOKEN);
     assertDoesNotThrow(new DefaultSecretsGuard(env)::afterPropertiesSet);
   }
 
@@ -76,5 +80,6 @@ class DefaultSecretsGuardTest {
             java.nio.charset.StandardCharsets.UTF_8);
     assertTrue(yaml.contains("${PATCHBAY_API_KEY:patchbay-api-key-change-me}"));
     assertTrue(yaml.contains("${INTERNAL_TASK_TOKEN:internal-task-token-change-me}"));
+    assertTrue(yaml.contains("${REGISTRY_TOKEN:" + DefaultSecretsGuard.REGISTRY_DEV_TOKEN + "}"));
   }
 }

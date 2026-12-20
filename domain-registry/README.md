@@ -1,0 +1,74 @@
+# domain-registry
+
+The domain registry: the platform's own registers, one table per entity a service declares in
+`docs/business/services/<service>/data/<entity>.md` (today `vehicles`). Its data model is the SQL in
+`db/migration`; the official PostgREST image serves it as an HTTP API (`docker-compose.yml`,
+service `domain-registry`). Unlike the person registry, which stands in for an external national
+registry and is reached only through Patchbay, this data is ours: the engine calls it directly,
+and the ingress routes the public lists to it. The backend does not reach it.
+
+## The model
+
+Schema `data`, private: no API role can read it. `V1__baseline.sql` creates the schemas and the
+shared checks; every entity is a generated `V1.<n>__<entity>.sql` (the `service-builder` skill,
+step 9b) holding its table, seed rows and API functions. All of them together are the V1
+baseline: a changed spec rewrites its file, so a changed registry needs a fresh database
+(`docker compose down -v`), never an upgrade migration.
+
+## The API
+
+Schema `api`, the only one PostgREST serves. Per entity (its id with `-` turned into `_`, so
+`test-books` is `test_books`), one function per operation its spec declares, each answering JSON
+with the spec's camelCase field names and the derived fields computed when read:
+
+| Function | Call | Does |
+|---|---|---|
+| `list_<entity>()` | `GET` or `POST /rpc/list_<entity>` | every row, in the spec's list order, at most 1000, as a JSON array |
+| `lookup_<entity>(<key>)` | `POST /rpc/lookup_<entity>` with `{"<key>": ...}` | one row; `404 not_found` when no row has the key |
+| `upsert_<entity>(<key>, row)` | `POST /rpc/upsert_<entity>` with `{"<key>": ..., "row": {...}}` | inserts the row or changes only the fields sent; answers the stored row |
+| `increment_<entity>(<key>, by)` | `POST /rpc/increment_<entity>` with `{"<key>": ..., "by": 1..1000}` | adds `by` to the declared integer field in one statement and answers the row |
+
+A refused call answers with a status and a JSON body whose `message` is a fixed code:
+`not_found` (404), `invalid_row`, `invalid_key`, `invalid_increment` (400). The functions run as
+their owner (`SECURITY DEFINER`, empty `search_path`), so the API roles need nothing but
+`EXECUTE` on them, and every generated file revokes the `EXECUTE` that PostgreSQL gives `PUBLIC`.
+
+## Roles and tokens
+
+`postgres/init/01-databases.sh` creates the database `openregistry_registry` and four roles:
+`registry` owns it and runs the migrations; `registry_authenticator` is PostgREST's login and
+can do nothing but switch roles; `registry_anon` is the role of a request without a token and may
+execute only the lists a spec marks `public`; `registry_engine` may execute every function, and
+is the role of the token the engine sends (`REGISTRY_TOKEN`, signed with `REGISTRY_JWT_SECRET`).
+The OpenAPI document is off (`PGRST_OPENAPI_MODE=disabled`), so `GET /` answers 404 to everyone.
+
+The ingress routes only `GET /registry/<entity>` to `/rpc/list_<entity>`, without the caller's
+`Authorization` header, so from outside only the anonymous lists exist.
+`deploy/domain-registry-token.sh` mints an engine token: valid for an hour for an administrator,
+or without expiry (`--no-expiry`) for `REGISTRY_TOKEN`.
+
+Reaching it as an administrator, on a server:
+
+```bash
+ssh -N -L 9911:127.0.0.1:9911 <user>@<host>
+token=$(./domain-registry-token.sh)          # on the server, in the deploy folder
+curl -s -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+  -d '{"vin":"WP0AB2A91KS123456"}' http://127.0.0.1:9911/rpc/lookup_vehicles
+```
+
+## Changing the model
+
+Change the data spec and run `/service-builder`, which rewrites the entity's file; the baseline
+itself is hand-written. Then run the checks:
+
+```bash
+sh domain-registry/test/run-tests.sh
+```
+
+It migrates a throwaway Postgres with this module's image, applies `test/fixtures/test-books.sql`
+(a registry with every operation, written as the skill generates one, since no service declares
+writes yet), runs `test/registry_test.sql`, and then starts PostgREST and checks its answers over
+HTTP, the anonymous refusals included; CI runs it when this folder or `postgres/init/` changes.
+The pack check `DomainRegistrySpecsTest` (cib7) compares each generated file with its data spec,
+and runs with the cib7 checks when a spec or this folder's SQL changes. The image `openregistry-domain-registry` is the pinned Flyway image with
+the SQL baked in; the `domain-registry-migrate` one-shot runs it before PostgREST starts.

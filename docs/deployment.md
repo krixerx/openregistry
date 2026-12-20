@@ -161,11 +161,14 @@ Minimum fields: `PUBLIC_KEYCLOAK_URL`, `PUBLIC_FRONTEND_URL`,
 `PATCHBAY_ADMIN_PASSWORD`, `LINK_SIGNING_SECRET`,
 `PAYMENT_PROVIDER_SECRET`, `PERSON_REGISTRY_JWT_SECRET` (at least 32
 characters) and `PERSON_REGISTRY_TOKEN`, which is not random but minted from
-that secret with `deploy/person-registry-token.sh --no-expiry`. The overlay has no
+that secret with `deploy/person-registry-token.sh --no-expiry`, and likewise
+`REGISTRY_JWT_SECRET` and `REGISTRY_TOKEN` for the domain registry
+(`deploy/domain-registry-token.sh --no-expiry`). The overlay has no
 defaults for the secrets, so an unset one reaches the service as an empty
 string; generate each with `openssl rand -hex 32`. The database passwords
 (`POSTGRES_PASSWORD`, `ENGINE_DB_PASSWORD`, `BACKEND_DB_PASSWORD`,
-`KEYCLOAK_DB_PASSWORD`, `PERSONS_DB_PASSWORD`, `PERSONS_AUTHENTICATOR_PASSWORD`) come from the base file, whose defaults are the
+`KEYCLOAK_DB_PASSWORD`, `PERSONS_DB_PASSWORD`, `PERSONS_AUTHENTICATOR_PASSWORD`,
+`REGISTRY_DB_PASSWORD`, `REGISTRY_AUTHENTICATOR_PASSWORD`) come from the base file, whose defaults are the
 published `-change-me` values, so set them too. Each role's password is set
 only when the role is created; changing one later needs `ALTER ROLE` in
 Postgres as well as the new value in `.env`. The overlay sets
@@ -266,13 +269,14 @@ docker compose logs -f
 | `curl -sI http://app.example.com/` | `308`, `Location: https://app.example.com/` (Traefik :80→:443 redirect) |
 | `curl -sI https://app.example.com/` | `200`, with `strict-transport-security`, `content-security-policy` (naming your Keycloak and S3 origins), `x-frame-options: DENY`, `x-content-type-options: nosniff`, `referrer-policy: no-referrer` and `permissions-policy` |
 | `curl -s -o /dev/null -w '%{http_code}\n' https://app.example.com/api/internal/documents/index-case` | `404` (engine-only paths are never routed from outside) |
-| `for i in $(seq 40); do curl -s -o /dev/null -w '%{http_code} ' https://app.example.com/api/public/registry/vehicles; done` | `200`s, then `429`s once the burst of 20 is spent |
+| `for i in $(seq 40); do curl -s -o /dev/null -w '%{http_code} ' https://app.example.com/registry/vehicles; done` | `200`s, then `429`s once the burst of 20 is spent |
 | `openssl s_client -connect app.example.com:443 -servername app.example.com </dev/null 2>/dev/null \| openssl x509 -noout -subject -dates` | Your cert's subject + validity window |
 | Open `https://app.example.com/` in a browser | Redirects to `https://kc.example.com/realms/openregistry/...` |
 | Log in with a Keycloak user | Lands on the SPA |
 | `curl -s https://app.example.com/api/public/services` | `200`, JSON array naming the services' process keys (the backend reads them from the engine) |
 | `curl -s -o /dev/null -w '%{http_code}' https://app.example.com/engine-rest/process-definition` | `401`: no `/engine-rest` path answers an unauthenticated call |
-| `curl -s https://app.example.com/api/public/registry/vehicles` | `200`, JSON array of ten vehicles (Traefik routes `/api` to `backend:8085`) |
+| `curl -s https://app.example.com/registry/vehicles` | `200`, JSON array of ten vehicles (Traefik's `registry-public` router rewrites it to the domain registry's `/rpc/list_vehicles`) |
+| `curl -s -o /dev/null -w '%{http_code}' https://app.example.com/registry/rpc/lookup_vehicles` | `404`: of the domain registry only `GET /registry/<entity>` is routed |
 | Open `https://app.example.com/camunda/app/cockpit/` | Cockpit login page (OAuth2 round-trip through Keycloak) |
 | `curl -sI https://kc.example.com/realms/openregistry/.well-known/openid-configuration` | `200`, `issuer: https://kc.example.com/realms/openregistry` |
 | Open MCP from Claude Desktop / Cursor at `https://app.example.com/mcp` | OAuth pop, then `list_services` returns the two services |
@@ -486,10 +490,9 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml \
 ```
 
 The images build with `mvn clean package`, so a pull never leaves stale
-files in them. A local `mvn spring-boot:run` or test run does not clean:
-after a pull that removes a registry descriptor, run `mvn -f backend/pom.xml
-clean` first, or the copy left in `backend/target/classes/registry/` names a
-table a migration has dropped and the backend refuses to start.
+files in them. A changed `data/<entity>.md` rewrites its file in the domain
+registry's V1 baseline, which Flyway does not apply to an existing
+database: run `docker compose down -v` (it wipes all data) before `up`.
 
 **View logs for one service:**
 
@@ -541,6 +544,23 @@ Rotating the signing secret: set a new `PERSON_REGISTRY_JWT_SECRET`, mint
 `PERSON_REGISTRY_TOKEN` from it with `--no-expiry`, put both in `.env` and run
 `docker compose up -d`, which recreates PostgREST and Patchbay with the pair.
 Every older token, the administrators' included, stops working.
+
+**Domain registry.** The domain registry's API (PostgREST,
+[`domain-registry/README.md`](../domain-registry/README.md)) is published on
+the host's loopback only (`127.0.0.1:${REGISTRY_PORT:-9911}`). Traefik and the
+frontend nginx route only `GET /registry/<entity>` to it, as the anonymous
+role, for the lists a spec marks public; everything else needs a token naming
+`registry_engine`. Mint a one-hour one on the host and call it over a tunnel:
+
+```bash
+ssh -N -L 9911:127.0.0.1:9911 <user>@<host>
+token=$(deploy/domain-registry-token.sh)     # on the host
+# POST /rpc/lookup_vehicles with {"vin": "..."} finds a vehicle; there is no OpenAPI document
+```
+
+Rotating its secret works like the person registry's: a new
+`REGISTRY_JWT_SECRET`, `REGISTRY_TOKEN` minted from it with `--no-expiry`, both
+in `.env`, then `docker compose up -d`, which recreates PostgREST and the engine.
 
 **Patchbay console.** Patchbay's console and admin API are published on the host's loopback only
 (`127.0.0.1:${PATCHBAY_HTTP_PORT:-8090}`) and never through Traefik. Reach
@@ -655,7 +675,7 @@ you have to make before exposing the stack to real users.
 | **Webapps client secrets in YAML defaults** | `application.yaml` has `${KEYCLOAK_*_CLIENT_SECRET:openregistry-*-secret}` defaults that match the dev realm export. Forgetting to set the env var falls back to the dev secret silently. | Remove the defaults, fail-fast on missing env vars, manage secrets via Docker secrets or your platform's secret store. |
 | **No BFF** | The SPA calls `/engine-rest` directly with a Bearer JWT. JWT is validated and authorization runs against `IdentityService`, but every engine REST endpoint is reachable from the browser. | Add a backend-for-frontend that exposes only the calls the SPA needs (the spec calls for this — see [`human-role-react-forms-spec.md`](human-role-react-forms-spec.md)). |
 | **Bart/Homer demo users** | Seeded by the users file (`keycloak/openregistry-users-0.json`, `deploy/keycloak/` on a host) with username-equals-password. | Remove or disable them before going live. |
-| **Curated vehicle registry** | The "Look up vehicle in registry" service task calls the backend's registry module, which serves the ten-vehicle seed (`/api/public/registry/vehicles`, from `data/vehicles.md`) — a stand-in for the real Liiklusregister. | Point the backend (or the BPMN connector) at the real registry API, with retry / circuit-breaker handling. |
+| **Curated vehicle registry** | The "Look up vehicle in registry" service task calls the domain registry, which serves the ten-vehicle seed (`/rpc/lookup_vehicles`, and the public list at `/registry/vehicles`, from `data/vehicles.md`) — a stand-in for the real Liiklusregister. | Move the lookup behind a Patchbay integration to the real registry API, with retry / circuit-breaker handling. |
 | **Mock payment provider** | Fees are paid through `MockPaymentProvider` (`backend/.../payment/mockprovider`), a demo bank that signs its callback with `PAYMENT_PROVIDER_SECRET`. The merchant side already verifies a signed callback for the server-computed amount. | Replace only the `mockprovider` package with a client for a real provider (implementing `PaymentProvider`) and point the provider's webhook at `POST /api/public/payments/callback` with its own signing secret. |
 | **Document read authorization** | Any authenticated user who knows a process-instance id can list/download its documents — the engine's per-instance permission check was dropped when documents moved to the backend (documented in `DocumentsController`). | Forward the caller's Bearer to `/engine-rest` and require READ_INSTANCE on the case before serving metadata or presigned URLs. |
 

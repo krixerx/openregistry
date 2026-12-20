@@ -1,5 +1,5 @@
 # The backend image: the business microservice and every service's backend
-# files (registry/, db/registry/, consent/, payment/, documents.json).
+# files (consent/, payment/, documents.json).
 #
 # Build context is the repo root (see docker-compose.yml);
 # backend/Dockerfile.dockerignore limits it to backend/. The tests are skipped

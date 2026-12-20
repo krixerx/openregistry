@@ -56,8 +56,8 @@ public class CaseEventClient {
             .requestFactory(factory)
             .requestInterceptor(
                 (request, body, execution) -> {
-                  request.getHeaders().remove(OutboundCredentialsInterceptor.API_KEY_HEADER);
-                  request.getHeaders().remove(OutboundCredentialsInterceptor.INTERNAL_TOKEN_HEADER);
+                  OutboundCredentialsInterceptor.CREDENTIAL_HEADERS.forEach(
+                      request.getHeaders()::remove);
                   credentials
                       .credentialFor(request.getURI())
                       .ifPresent(h -> request.getHeaders().set(h.getKey(), h.getValue()));
