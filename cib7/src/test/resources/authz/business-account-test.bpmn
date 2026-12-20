@@ -26,4 +26,12 @@
     <bpmn:sequenceFlow id="BaF3" sourceRef="BaTask" targetRef="BaEnd" />
     <bpmn:endEvent id="BaEnd" />
   </bpmn:process>
+  <bpmn:process id="businessReviewTest" name="Business review test" isExecutable="true"
+                camunda:historyTimeToLive="P1D">
+    <bpmn:startEvent id="BrStart" camunda:initiator="initiator" />
+    <bpmn:sequenceFlow id="BrF1" sourceRef="BrStart" targetRef="BrReview" />
+    <bpmn:userTask id="BrReview" name="Review" camunda:candidateGroups="civil-servant" />
+    <bpmn:sequenceFlow id="BrF2" sourceRef="BrReview" targetRef="BrEnd" />
+    <bpmn:endEvent id="BrEnd" />
+  </bpmn:process>
 </bpmn:definitions>

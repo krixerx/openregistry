@@ -114,14 +114,14 @@ class ApiEndpointClassesTest {
 
   @Test
   void unmatchedApiPathIsDenied() throws Exception {
-    mvc.perform(get("/api/admin/anything")).andExpect(status().isForbidden());
+    mvc.perform(get("/api/unclassified/anything")).andExpect(status().isForbidden());
     mvc.perform(get("/api/internalx/cases")).andExpect(status().isForbidden());
     mvc.perform(get("/error")).andExpect(status().isForbidden());
   }
 
   @Test
   void unmatchedPathIsDeniedEvenWithAUserJwt() throws Exception {
-    mvc.perform(get("/api/admin/anything").with(jwt())).andExpect(status().isForbidden());
+    mvc.perform(get("/api/unclassified/anything").with(jwt())).andExpect(status().isForbidden());
   }
 
   @Test

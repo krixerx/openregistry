@@ -46,6 +46,8 @@
     "loadServices": "Could not load the services: {{reason}}",
     "startService": "Could not start the service: {{reason}}",
     "loadStatistics": "Could not load the statistics: {{reason}}",
+    "saveAssignment": "Could not save the assignment setting: {{reason}}",
+    "loadAssignment": "Could not load the assignment settings: {{reason}}",
     "loadTasks": "Could not load the tasks: {{reason}}",
     "loadTask": "Could not load the task: {{reason}}",
     "loadForm": "Could not load the form: {{reason}}",

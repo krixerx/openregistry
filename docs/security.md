@@ -178,8 +178,11 @@ credential) is listed in `docs/service-files.md`, "What a service cannot do".
   `ConsentPartiesListener` names; a message carries only the payment facts or
   that listener's sent flag; an assisted start sets only the case owner
   variables; `initiator` and a task's assignee are moved only away from a
-  `person:` owner; and a grant gives one named user (never `*`) READ on one
-  running case or case history. A member of the group whose token
+  `person:` owner; a task is claimed for a reviewer only while it is
+  unassigned and only for a member of one of its candidate groups listed in
+  `app.business-account.reviewer-groups` (automatic assignment; the engine's
+  claim refuses a task someone took meanwhile); and a grant gives one named
+  user (never `*`) READ on one running case or case history. A member of the group whose token
   was not issued to the `openregistry-business` client is refused every call
   (`BusinessAccountFilterTest`).
 - `AuthorizationBootstrap` is the only place grants are created at startup.
@@ -331,12 +334,12 @@ Every `/api/**` path belongs to exactly one class, chosen by its prefix:
 
 Inside the JWT class, `/api/statistics/**` additionally requires the
 `statistics-viewer` realm role, `/api/review/**` the `civil-servant` or
-`openregistry-admin` one, and `/api/backoffice/**` the `civil-servant` one
-(403 otherwise), all read from `realm_access.roles` by
+`openregistry-admin` one, `/api/backoffice/**` the `civil-servant` one and
+`/api/admin/**` the `openregistry-admin` one (403 otherwise), all read from `realm_access.roles` by
 `RealmRoleAuthorities`. Other JWT endpoints decide access per object (rule 6)
 rather than by role. The JWT chain matches `/api/documents/**`,
-`/api/cases/**`, `/api/review/**`, `/api/statistics/**` and
-`/api/backoffice/**`; the case paths read the backend's case history:
+`/api/cases/**`, `/api/review/**`, `/api/statistics/**`, `/api/backoffice/**`
+and `/api/admin/**`; the case paths read the backend's case history:
 
 | Path | Who gets what |
 |---|---|
@@ -346,6 +349,7 @@ rather than by role. The JWT chain matches `/api/documents/**`,
 | `GET /api/cases/drafts`, `DELETE /api/cases/{id}` | the caller's own drafts; delete only by the starter (rule 6) |
 | `GET /api/cases/{id}/last-form`, `GET /api/cases/{id}/payment-link` | as before, after `CaseAccessService` |
 | `GET /api/review/cases` | every case, for the reviewer roles only |
+| `GET /api/admin/assignment`, `PUT /api/admin/assignment/services/{key}`, `PUT /api/admin/assignment/reviewers/{username}` | automatic reviewer assignment, for `openregistry-admin` only: the per-service switch, each reviewer's availability and maximum, the latest decisions with their reasons; an unknown service is 404, a value out of range 400 (`AssignmentAdminControllerTest`) |
 
 The back-office person paths call the person registry through Patchbay
 (`PersonDirectory`, rule 9) for `civil-servant` only (`BackofficePersonsControllerTest`):

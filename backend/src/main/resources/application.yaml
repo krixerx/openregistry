@@ -55,6 +55,13 @@ openregistry:
   languages: [en, es]
 
 app:
+  # Automatic reviewer assignment (ReviewerAssignment), switched on per service on the admin
+  # page: the candidate group whose new tasks it assigns, the days a reviewer's pace is
+  # measured over, and the most open tasks a reviewer gets unless the admin sets another.
+  assignment:
+    reviewer-group: civil-servant
+    window-days: 14
+    default-max-open: 20
   # Engine REST base URL (docker-network alias in compose, localhost for a
   # bare `mvn spring-boot:run` next to a locally running engine).
   engine-url: ${ENGINE_URL:http://localhost:8080}

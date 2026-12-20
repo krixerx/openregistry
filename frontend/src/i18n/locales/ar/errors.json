@@ -46,6 +46,8 @@
     "loadServices": "تعذّر تحميل الخدمات: {{reason}}",
     "startService": "تعذّر بدء الخدمة: {{reason}}",
     "loadStatistics": "تعذّر تحميل الإحصاءات: {{reason}}",
+    "saveAssignment": "تعذّر حفظ إعداد التوزيع: {{reason}}",
+    "loadAssignment": "تعذّر تحميل إعدادات التوزيع: {{reason}}",
     "loadTasks": "تعذّر تحميل المهام: {{reason}}",
     "loadTask": "تعذّر تحميل المهمة: {{reason}}",
     "loadForm": "تعذّر تحميل النموذج: {{reason}}",

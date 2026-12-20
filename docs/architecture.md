@@ -114,7 +114,11 @@ The runtime pieces:
   correct, through Patchbay's `person-*` integrations), the assisted start
   (`/api/backoffice/cases`, a case started for a person who stays its owner,
   moved to their account when they first sign in with their personal code),
-  and the engine-only
+  automatic reviewer assignment (`/api/admin/assignment`: per service an
+  administrator turns it on; each new unassigned review task is then claimed
+  for the available reviewer expected to finish it soonest, by open tasks and
+  pace over the last 14 days from the case history, and the decision is
+  recorded with its reason; `ReviewerAssignment`), and the engine-only
   `/api/internal/**` endpoints (document filing, case history events). Talks to the engine only over `/engine-rest`, authenticated
   with the `openregistry-business` Keycloak service account (client_credentials; the
   service account is in `/openregistry-business`, whose engine grants and
@@ -719,7 +723,8 @@ End-to-end Keycloak authentication, authorization, and a single seeded user:
   `X-Internal-Token` header, which the engine sends on that prefix only
   (the ingress never routes it);
   `/api/documents/**`, `/api/cases/**`, `/api/review/**`,
-  `/api/statistics/**` and `/api/backoffice/**` (civil-servant role) are a JWT resource server
+  `/api/statistics/**`, `/api/backoffice/**` (civil-servant role) and `/api/admin/**`
+  (openregistry-admin role) are a JWT resource server
   validating the same issuer + `openregistry-rest-api` audience as the engine. A
   final deny-all chain refuses any other path. Storage keys a client hands
   in are accepted only under its own `pending/<user>/` prefix or the case's

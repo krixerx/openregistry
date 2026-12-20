@@ -37,8 +37,9 @@ import org.springframework.stereotype.Component;
  *       an assisted case, whose applicant tasks {@code AssistedTaskListener} routes to them too.
  *   <li><b>openregistry-business</b>: the backend's service account. It reads definitions,
  *       deployments, cases and incidents, starts assisted cases, deletes drafts, sets consent,
- *       payment and owner state, assigns tasks and grants a user READ on one case. {@code
- *       BusinessAccountFilter} narrows each of these to the calls and bodies the backend sends.
+ *       payment and owner state, assigns tasks (and claims review tasks for a reviewer) and grants
+ *       a user READ on one case. {@code BusinessAccountFilter} narrows each of these to the calls
+ *       and bodies the backend sends.
  *   <li><b>openregistry-admin</b>: handled by the {@code cibseven-keycloak} plugin's {@code
  *       administratorGroupName}, not here.
  * </ul>
@@ -136,7 +137,8 @@ public class AuthorizationBootstrap {
         ProcessDefinitionPermissions.UPDATE_INSTANCE,
         ProcessDefinitionPermissions.DELETE_INSTANCE,
         ProcessDefinitionPermissions.READ_TASK,
-        ProcessDefinitionPermissions.TASK_ASSIGN);
+        ProcessDefinitionPermissions.TASK_ASSIGN,
+        ProcessDefinitionPermissions.TASK_WORK);
     grant(auth, BUSINESS_GROUP, Resources.PROCESS_INSTANCE, "*", Permissions.CREATE);
     grant(auth, BUSINESS_GROUP, Resources.DEPLOYMENT, "*", Permissions.READ);
     grant(auth, BUSINESS_GROUP, Resources.AUTHORIZATION, "*", Permissions.READ, Permissions.CREATE);

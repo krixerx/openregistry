@@ -146,9 +146,11 @@ class ApiErrorEnvelopeTest {
 
   @Test
   void pathOutsideTheClassesIsForbidden() throws Exception {
-    refused(mvc.perform(get("/api/admin/anything")), HttpStatus.FORBIDDEN, "forbidden");
+    refused(mvc.perform(get("/api/unclassified/anything")), HttpStatus.FORBIDDEN, "forbidden");
     refused(
-        mvc.perform(get("/api/admin/anything").with(user())), HttpStatus.FORBIDDEN, "forbidden");
+        mvc.perform(get("/api/unclassified/anything").with(user())),
+        HttpStatus.FORBIDDEN,
+        "forbidden");
   }
 
   @Test

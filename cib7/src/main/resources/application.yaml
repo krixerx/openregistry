@@ -107,6 +107,9 @@ app:
   business-account:
     group: openregistry-business
     client-id: openregistry-business
+    # Candidate groups whose unassigned tasks the backend may claim for a member
+    # (automatic reviewer assignment).
+    reviewer-groups: civil-servant
   keycloak:
     # The token claim that names the log's user_id (MdcUserFilter); the same
     # claim as resourceserver.jwt.principal-claim-name, which names the

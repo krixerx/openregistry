@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -23,6 +24,8 @@ import org.cibseven.bpm.engine.RuntimeService;
 import org.cibseven.bpm.engine.TaskService;
 import org.cibseven.bpm.engine.impl.identity.Authentication;
 import org.cibseven.bpm.engine.runtime.ProcessInstance;
+import org.cibseven.bpm.engine.task.IdentityLink;
+import org.cibseven.bpm.engine.task.IdentityLinkType;
 import org.cibseven.bpm.engine.task.Task;
 import org.cibseven.bpm.model.bpmn.BpmnModelInstance;
 import org.cibseven.bpm.model.bpmn.instance.cibseven.CamundaField;
@@ -77,6 +80,7 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
       Pattern.compile("^/process-instance/([^/]+)/variables/([^/]+)$");
   private static final Pattern START = Pattern.compile("^/process-definition/key/([^/]+)/start$");
   private static final Pattern TASK_ASSIGNEE = Pattern.compile("^/task/([^/]+)/assignee$");
+  private static final Pattern TASK_CLAIM = Pattern.compile("^/task/([^/]+)/claim$");
 
   private record Route(String method, Pattern path) {
     boolean matches(String method, String path) {
@@ -103,6 +107,7 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
   private final TaskService taskService;
   private final String group;
   private final String clientId;
+  private final Set<String> reviewerGroups;
   private final Map<String, Map<String, String>> consentVariables = new ConcurrentHashMap<>();
 
   public BusinessAccountFilter(
@@ -111,13 +116,15 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
       RepositoryService repositoryService,
       TaskService taskService,
       String group,
-      String clientId) {
+      String clientId,
+      Set<String> reviewerGroups) {
     this.identityService = identityService;
     this.runtimeService = runtimeService;
     this.repositoryService = repositoryService;
     this.taskService = taskService;
     this.group = group;
     this.clientId = clientId;
+    this.reviewerGroups = Set.copyOf(reviewerGroups);
   }
 
   @Override
@@ -168,7 +175,8 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
             && (path.equals("/message")
                 || START.matcher(path).matches()
                 || path.equals("/authorization/create")
-                || TASK_ASSIGNEE.matcher(path).matches());
+                || TASK_ASSIGNEE.matcher(path).matches()
+                || TASK_CLAIM.matcher(path).matches());
     if (!withBody) {
       return method + " " + path + " is not an engine call the backend makes";
     }
@@ -192,6 +200,9 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
     }
     if (method.equals("POST") && (m = TASK_ASSIGNEE.matcher(path)).matches()) {
       return assigneeRefusal(m.group(1), root);
+    }
+    if (method.equals("POST") && (m = TASK_CLAIM.matcher(path)).matches()) {
+      return claimRefusal(m.group(1), root);
     }
     return method + " " + path + " is not an engine call the backend makes";
   }
@@ -239,6 +250,55 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
       return "only a person's case may be given an owner";
     }
     return null;
+  }
+
+  /**
+   * Automatic assignment: an unassigned task goes to a member of one of its reviewer candidate
+   * groups. The engine's claim refuses a task someone took in the meantime.
+   */
+  private String claimRefusal(String taskId, JsonNode root) {
+    String extra = firstOther(root, Set.of("userId"));
+    String userId = root.path("userId").asString("");
+    if (extra != null || userId.isBlank() || userId.contains("*")) {
+      return "a task may only be claimed for one user";
+    }
+    Task task;
+    List<IdentityLink> links;
+    try {
+      task = taskService.createTaskQuery().taskId(taskId).singleResult();
+      links = task == null ? List.of() : taskService.getIdentityLinksForTask(taskId);
+    } catch (ProcessEngineException e) {
+      task = null;
+      links = List.of();
+    }
+    if (task == null) {
+      return null;
+    }
+    if (task.getAssignee() != null) {
+      return "only an unassigned task may be claimed";
+    }
+    Set<String> groups = new HashSet<>();
+    for (IdentityLink link : links) {
+      if (IdentityLinkType.CANDIDATE.equals(link.getType())
+          && link.getGroupId() != null
+          && reviewerGroups.contains(link.getGroupId())) {
+        groups.add(link.getGroupId());
+      }
+    }
+    return groups.stream().anyMatch(group -> isMember(userId, group))
+        ? null
+        : "a task may only be claimed for a member of its reviewer group";
+  }
+
+  /** Asked without the caller's authentication, so the account needs no grant on users. */
+  private boolean isMember(String userId, String group) {
+    Authentication caller = identityService.getCurrentAuthentication();
+    identityService.clearAuthentication();
+    try {
+      return identityService.createUserQuery().userId(userId).memberOfGroup(group).count() > 0;
+    } finally {
+      identityService.setAuthentication(caller);
+    }
   }
 
   /** Only a task waiting for a person without an account may be handed to an account. */

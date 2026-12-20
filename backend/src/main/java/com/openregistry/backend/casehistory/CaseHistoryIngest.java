@@ -44,6 +44,10 @@ public class CaseHistoryIngest {
   /** Published when a batch records an assisted start; handled after the batch commits. */
   public record AssistedCaseRecorded(String processInstanceId) {}
 
+  /** Published when an unassigned task for a candidate group opens; handled after commit. */
+  public record ReviewStepOpened(
+      String processInstanceId, String stepId, String serviceKey, String candidateGroup) {}
+
   public CaseHistoryIngest(
       CaseHistoryRepository cases,
       CaseHistoryStepRepository steps,
@@ -142,6 +146,12 @@ public class CaseHistoryIngest {
                 clip(event.candidateGroup()),
                 clip(event.assignee()),
                 event.occurredAt()));
+        if ("user".equals(event.kind())
+            && event.candidateGroup() != null
+            && event.assignee() == null) {
+          publisher.publishEvent(
+              new ReviewStepOpened(id, stepId, record.getServiceKey(), event.candidateGroup()));
+        }
       }
       case CaseEventBatch.STEP_ASSIGNED ->
           step(id, stepId, event)

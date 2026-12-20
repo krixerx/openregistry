@@ -46,6 +46,8 @@
     "loadServices": "No se pudieron cargar los servicios: {{reason}}",
     "startService": "No se pudo iniciar el servicio: {{reason}}",
     "loadStatistics": "No se pudieron cargar las estadísticas: {{reason}}",
+    "saveAssignment": "No se pudo guardar la configuración de asignación: {{reason}}",
+    "loadAssignment": "No se pudo cargar la configuración de asignación: {{reason}}",
     "loadTasks": "No se pudieron cargar las tareas: {{reason}}",
     "loadTask": "No se pudo cargar la tarea: {{reason}}",
     "loadForm": "No se pudo cargar el formulario: {{reason}}",

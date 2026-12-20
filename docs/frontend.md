@@ -98,6 +98,7 @@ frontend/src/
 │   ├── PersonsPage.tsx            — PartB route "/persons" (person registry: search, add, edit contacts)
 │   ├── StartCasePage.tsx          — PartB route "/start" (start a case for a person)
 │   ├── StatisticsPage.tsx         — route "/statistics" for the statistics-viewer role
+│   ├── AssignmentPage.tsx         — route "/assignment" for the openregistry-admin role
 │   ├── statisticsRange.ts         — date-range presets and duration formatting for it
 │   ├── TaskDetailPage.tsx         — shared route "/tasks/:taskId" (thin route wrapper)
 │   ├── TaskDetailView.tsx         — embeddable form host (route page + worklist right pane)
@@ -164,6 +165,7 @@ route sets. The TaskDetail and CompletedProcess pages are shared.
 | `/start` | `StartCasePage` | Civil servants only. Service picker, person search by personal code, the person's contacts, and a Start button; opens the first task of the new case. |
 | `/persons` | `PersonsPage` | Civil servants only. Search a person by personal code, add one the registry lacks, edit names and contacts. `?code=` runs the search on arrival. |
 | `/incidents` | `IncidentsPage` | Open engine incidents across all services; retry (the worklist also shows incidents inline; this page is the cross-service overview) |
+| `/assignment` | `AssignmentPage` | Administrators only (`canAdminister`, the `openregistry-admin` realm role). Per service manual or automatic assignment of review tasks, each reviewer's availability and maximum of open tasks, and the latest automatic decisions with their reasons, through `/api/admin/assignment` (`api/assignmentApi.ts`). |
 | `/statistics` | `StatisticsPage` | Case indicators against the previous period, case flow, per-service comparison, back-office team figures and open failures. Follows the `statistics-viewer` realm role (`canViewStatistics`), not `isCivilServant`; all PartB users have it through their group. See [`statistics.md`](statistics.md). |
 
 ### Shared

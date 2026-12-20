@@ -28,6 +28,8 @@ interface AuthContextValue {
   isCivilServant: boolean;
   /** `statistics-viewer` realm role; all of PartB get it through the civil-servant group. */
   canViewStatistics: boolean;
+  /** `openregistry-admin` realm role. */
+  canAdminister: boolean;
   login: () => void;
   register: () => void;
   logout: () => void;
@@ -116,6 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // civil servant — admins (Homer) carry both roles in dev seeds.
   const isApplicant = realmRoles.includes('applicant') && !isCivilServant;
   const canViewStatistics = realmRoles.includes('statistics-viewer');
+  const canAdminister = realmRoles.includes('openregistry-admin');
 
   // Carry the SPA's chosen language into Keycloak. keycloak-js maps `locale`
   // to the OIDC `ui_locales` auth param, so the login/register pages render in
@@ -143,6 +146,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isApplicant,
         isCivilServant,
         canViewStatistics,
+        canAdminister,
         login,
         register,
         logout,

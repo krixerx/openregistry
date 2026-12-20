@@ -99,3 +99,33 @@ create table case_history_step (
   constraint fk_case_history_step_case foreign key (process_instance_id)
     references case_history (process_instance_id)
 );
+
+-- Automatic reviewer assignment (ReviewerAssignment): per service whether new review tasks are
+-- assigned by the rule, per reviewer whether they take work and how many open tasks at most, and
+-- one record per decided task with its reason.
+create table assignment_service (
+  service_key varchar(255) not null,
+  automatic boolean not null,
+  changed_by varchar(255) not null,
+  changed_at timestamp(6) with time zone not null,
+  primary key (service_key)
+);
+
+create table assignment_reviewer (
+  username varchar(255) not null,
+  available boolean not null,
+  max_open integer not null,
+  changed_by varchar(255) not null,
+  changed_at timestamp(6) with time zone not null,
+  primary key (username)
+);
+
+create table assignment_record (
+  step_id varchar(255) not null,
+  process_instance_id varchar(255) not null,
+  assignee varchar(255),
+  reason varchar(2000) not null,
+  decided_at timestamp(6) with time zone not null,
+  primary key (step_id)
+);
+create index ix_assignment_record_decided_at on assignment_record (decided_at);

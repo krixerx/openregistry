@@ -114,6 +114,8 @@ class BusinessAccountFilterTest {
     processEngine.getIdentityService().clearAuthentication();
     member(ACCOUNT, "openregistry-business");
     member("bart", "applicant");
+    member("homer", "civil-servant");
+    member("marge", "civil-servant");
     if (processEngine
             .getRepositoryService()
             .createProcessDefinitionQuery()
@@ -338,6 +340,45 @@ class BusinessAccountFilterTest {
   }
 
   @Test
+  void anUnassignedReviewTaskIsClaimedOnlyForAMemberOfItsGroup() throws Exception {
+    String review = reviewTask();
+    for (String body : List.of("{\"userId\":\"*\"}", "{\"userId\":\"homer\",\"x\":1}", "{}")) {
+      assertRefused(
+          call("POST", "/task/" + review + "/claim", body),
+          "a task may only be claimed for one user");
+    }
+    assertRefused(
+        call("POST", "/task/" + review + "/claim", "{\"userId\":\"bart\"}"),
+        "a task may only be claimed for a member of its reviewer group");
+    assertNull(
+        processEngine
+            .getTaskService()
+            .createTaskQuery()
+            .taskId(review)
+            .singleResult()
+            .getAssignee());
+
+    assertOk(call("POST", "/task/" + review + "/claim", "{\"userId\":\"homer\"}"));
+    assertRefused(
+        call("POST", "/task/" + review + "/claim", "{\"userId\":\"marge\"}"),
+        "only an unassigned task may be claimed");
+    assertEquals(
+        "homer",
+        processEngine
+            .getTaskService()
+            .createTaskQuery()
+            .taskId(review)
+            .singleResult()
+            .getAssignee());
+
+    String pi = assistedStart();
+    String owners = paidTask(pi);
+    assertRefused(
+        call("POST", "/task/" + owners + "/claim", "{\"userId\":\"homer\"}"),
+        "only an unassigned task may be claimed");
+  }
+
+  @Test
   void eachVariableIsWrittenOnlyTheWayTheBackendWritesIt() throws Exception {
     String pi = assistedStart();
     assertRefused(
@@ -406,6 +447,18 @@ class BusinessAccountFilterTest {
                 + "\"personSnapshot\":{\"value\":\"{}\",\"type\":\"Json\"}}}");
     assertOk(started);
     return firstId(started.body());
+  }
+
+  /** An open review task for the civil-servant group, started by an applicant. */
+  private String reviewTask() {
+    String pi =
+        processEngine.getRuntimeService().startProcessInstanceByKey("businessReviewTest").getId();
+    return processEngine
+        .getTaskService()
+        .createTaskQuery()
+        .processInstanceId(pi)
+        .singleResult()
+        .getId();
   }
 
   /** Pays the case so it reaches its task, as the payment callback does. */

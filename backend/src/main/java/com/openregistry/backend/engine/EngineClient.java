@@ -7,6 +7,7 @@ import java.util.Map;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -400,6 +401,48 @@ public class EngineClient {
         .body(Map.of("userId", userId))
         .retrieve()
         .toBodilessEntity();
+  }
+
+  // --- automatic reviewer assignment -------------------------------------------
+
+  /** How a claim for a reviewer ended. */
+  public enum ClaimOutcome {
+    CLAIMED,
+    /** The engine refused this reviewer, for example because they left the group. */
+    REFUSED,
+    /** Someone holds the task already, or it is no longer open. */
+    TAKEN
+  }
+
+  /**
+   * Claims the open, unassigned task {@code taskId} for {@code userId}. The engine's claim refuses
+   * a task that someone took in the meantime, so a manual claim is never overwritten.
+   */
+  public ClaimOutcome claimTask(String taskId, String userId) {
+    try {
+      rest.post()
+          .uri("/task/{id}/claim", taskId)
+          .body(Map.of("userId", userId))
+          .retrieve()
+          .toBodilessEntity();
+      return ClaimOutcome.CLAIMED;
+    } catch (HttpClientErrorException.Forbidden e) {
+      return isUnassigned(taskId) ? ClaimOutcome.REFUSED : ClaimOutcome.TAKEN;
+    } catch (RestClientResponseException e) {
+      if (isUnassigned(taskId)) {
+        throw e;
+      }
+      return ClaimOutcome.TAKEN;
+    }
+  }
+
+  private boolean isUnassigned(String taskId) {
+    JsonNode tasks =
+        rest.post().uri("/task").body(Map.of("taskId", taskId)).retrieve().body(JsonNode.class);
+    return tasks != null
+        && tasks.isArray()
+        && tasks.size() == 1
+        && !tasks.get(0).hasNonNull("assignee");
   }
 
   // --- message correlation ------------------------------------------------

@@ -1,0 +1,41 @@
+{
+  "heading": "Reviewer assignment",
+  "services": {
+    "heading": "Services",
+    "service": "Service",
+    "mode": "Automatic assignment",
+    "automatic": "Automatic",
+    "manual": "Manual",
+    "switch": "Automatic assignment for {{service}}",
+    "none": "No services."
+  },
+  "reviewers": {
+    "heading": "Reviewers",
+    "explain": "The engine assigns each new review task of an automatic service to the available reviewer expected to finish it soonest. It skips anyone who is away or at their maximum, and leaves the task with the group {{group}} when nobody fits.",
+    "username": "Username",
+    "available": "Available",
+    "availableSwitch": "{{username}} is available",
+    "maxOpen": "Maximum open tasks",
+    "maxOpenInput": "Maximum open tasks of {{username}}",
+    "openTasks": "Open tasks",
+    "done": "Done in the last {{days}} days",
+    "unconfigured": "Not set up yet",
+    "none": "No reviewers."
+  },
+  "add": {
+    "heading": "Add a reviewer",
+    "username": "Username",
+    "submit": "Add"
+  },
+  "decisions": {
+    "heading": "Latest decisions",
+    "time": "Time",
+    "case": "Case",
+    "service": "Service",
+    "task": "Task",
+    "assignee": "Assigned to",
+    "reason": "Reason",
+    "leftWithGroup": "Left with the group",
+    "none": "No decisions yet."
+  }
+}

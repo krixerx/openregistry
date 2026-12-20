@@ -1744,3 +1744,43 @@
 .assisted-contacts {
   margin-bottom: 12px;
 }
+
+/* ---- reviewer assignment page --------------------------------------------- */
+.assignment-section {
+  margin-top: 28px;
+}
+
+.assignment-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.assignment-page input[type='checkbox'] {
+  accent-color: var(--primary);
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+.assignment-max {
+  inline-size: 96px;
+  padding-block: 6px;
+}
+
+.assignment-note {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.assignment-add {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  margin-block-start: 16px;
+  max-inline-size: 420px;
+}
+
+.assignment-add .field {
+  flex: 1;
+  margin: 0;
+}

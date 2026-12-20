@@ -14,6 +14,7 @@ import IncidentsPage from './pages/IncidentsPage';
 import MyProcessesPage from './pages/MyProcessesPage';
 import MyFilesPage from './pages/MyFilesPage';
 import StatisticsPage from './pages/StatisticsPage';
+import AssignmentPage from './pages/AssignmentPage';
 import PersonsPage from './pages/PersonsPage';
 import StartCasePage from './pages/StartCasePage';
 import { useAuth } from './auth/AuthProvider';
@@ -34,6 +35,7 @@ export default function App() {
     displayName,
     isCivilServant,
     canViewStatistics,
+    canAdminister,
     login,
     register,
     logout,
@@ -77,6 +79,10 @@ export default function App() {
     <NavLink to="/statistics">{t('app.nav.statistics')}</NavLink>
   );
 
+  const assignmentLink = canAdminister && (
+    <NavLink to="/assignment">{t('app.nav.assignment')}</NavLink>
+  );
+
   const navLinks = !authenticated ? (
     <NavLink to="/" end>
       {t('app.nav.services')}
@@ -90,6 +96,7 @@ export default function App() {
       <NavLink to="/persons">{t('app.nav.persons')}</NavLink>
       <NavLink to="/incidents">{t('app.nav.incidents')}</NavLink>
       {statisticsLink}
+      {assignmentLink}
     </>
   ) : (
     <>
@@ -102,6 +109,7 @@ export default function App() {
       </NavLink>
       <NavLink to="/my-files">{t('app.nav.myFiles')}</NavLink>
       {statisticsLink}
+      {assignmentLink}
     </>
   );
 
@@ -181,6 +189,7 @@ export default function App() {
             </>
           )}
           {canViewStatistics && <Route path="/statistics" element={<StatisticsPage />} />}
+          {canAdminister && <Route path="/assignment" element={<AssignmentPage />} />}
           <Route path="/tasks/:taskId" element={<TaskDetailPage />} />
           <Route path="/processes/:processInstanceId" element={<CompletedProcessPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

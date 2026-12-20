@@ -1,5 +1,6 @@
 package com.openregistry.engine.policy;
 
+import java.util.Set;
 import org.cibseven.bpm.engine.IdentityService;
 import org.cibseven.bpm.engine.RepositoryService;
 import org.cibseven.bpm.engine.RuntimeService;
@@ -55,11 +56,18 @@ public class VariableWritePolicyConfig {
       RepositoryService repositoryService,
       TaskService taskService,
       @Value("${app.business-account.group:openregistry-business}") String group,
-      @Value("${app.business-account.client-id:openregistry-business}") String clientId) {
+      @Value("${app.business-account.client-id:openregistry-business}") String clientId,
+      @Value("${app.business-account.reviewer-groups:civil-servant}") Set<String> reviewerGroups) {
     FilterRegistrationBean<BusinessAccountFilter> registration =
         new FilterRegistrationBean<>(
             new BusinessAccountFilter(
-                identityService, runtimeService, repositoryService, taskService, group, clientId));
+                identityService,
+                runtimeService,
+                repositoryService,
+                taskService,
+                group,
+                clientId,
+                reviewerGroups));
     registration.setOrder(SecurityFilterProperties.DEFAULT_FILTER_ORDER + 2);
     registration.addUrlPatterns(applicationPath.getPath() + "/*");
     return registration;
