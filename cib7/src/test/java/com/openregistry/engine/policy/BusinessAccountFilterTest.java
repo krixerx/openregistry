@@ -272,6 +272,7 @@ class BusinessAccountFilterTest {
   @Test
   void onlyAUsersReadGrantOnOneCaseMayBeCreated() throws Exception {
     String pi = assistedStart();
+    String narrowOnly = "only a user's READ grant on one case may be created";
     for (String wider :
         List.of(
             grant("8", "*", "[\"READ\"]", ""),
@@ -279,21 +280,102 @@ class BusinessAccountFilterTest {
             grant("8", pi, "[\"READ\",\"UPDATE\"]", ""),
             grant("6", pi, "[\"READ\"]", ""),
             grant("4", "*", "[\"ALL\"]", ""),
-            grant("8", pi, "[\"READ\"]", ",\"groupId\":\"applicant\""),
-            "{\"type\":0,\"permissions\":[\"READ\"],\"userId\":\"*\",\"resourceType\":8,"
-                + "\"resourceId\":\""
-                + pi
-                + "\"}")) {
-      assertRefused(call("POST", "/authorization/create", wider), "may");
+            grantTo("*", "1", pi),
+            grantTo("*", "0", pi))) {
+      assertRefused(call("POST", "/authorization/create", wider), narrowOnly);
     }
+    assertRefused(
+        call(
+            "POST",
+            "/authorization/create",
+            grant("8", pi, "[\"READ\"]", ",\"groupId\":\"applicant\"")),
+        "a grant may not set 'groupId'");
+    for (String user : List.of("bart", "*")) {
+      assertEquals(
+          0,
+          processEngine
+              .getAuthorizationService()
+              .createAuthorizationQuery()
+              .userIdIn(user)
+              .resourceId(pi)
+              .count(),
+          user);
+    }
+  }
+
+  @Test
+  void anOwnerOrTaskIsMovedOnlyFromAPersonWithoutAnAccount() throws Exception {
+    String pi = assistedStart();
+    String taskId = paidTask(pi);
+    assertRefused(
+        call("POST", "/task/" + taskId + "/assignee", "{\"userId\":\"*\"}"),
+        "a task may only be assigned to one user");
+    assertRefused(
+        call(
+            "POST",
+            "/task/" + taskId + "/assignee",
+            "{\"userId\":\"bart\",\"groupId\":\"applicant\"}"),
+        "a task may only be assigned to one user");
+    assertOk(put(pi, "initiator", "{\"value\":\"bart\",\"type\":\"String\"}"));
+    assertOk(call("POST", "/task/" + taskId + "/assignee", "{\"userId\":\"bart\"}"));
+
+    assertRefused(
+        put(pi, "initiator", "{\"value\":\"homer\",\"type\":\"String\"}"),
+        "only a person's case may be given an owner");
+    assertRefused(
+        call("POST", "/task/" + taskId + "/assignee", "{\"userId\":\"homer\"}"),
+        "only a person's task may be assigned");
+    assertEquals("bart", processEngine.getRuntimeService().getVariable(pi, "initiator"));
     assertEquals(
-        0,
+        "bart",
         processEngine
-            .getAuthorizationService()
-            .createAuthorizationQuery()
-            .userIdIn("bart")
-            .resourceId(pi)
-            .count());
+            .getTaskService()
+            .createTaskQuery()
+            .taskId(taskId)
+            .singleResult()
+            .getAssignee());
+  }
+
+  @Test
+  void eachVariableIsWrittenOnlyTheWayTheBackendWritesIt() throws Exception {
+    String pi = assistedStart();
+    assertRefused(
+        put(pi, "paymentReceived", "{\"value\":true,\"type\":\"Boolean\"}"),
+        "variable 'paymentReceived' is not written by the backend");
+    assertRefused(
+        put(pi, "sentToTest", "{\"value\":true,\"type\":\"Boolean\"}"),
+        "variable 'sentToTest' is not written by the backend");
+    assertRefused(
+        message(pi, "\"testConfirmations\":{\"value\":\"{}\",\"type\":\"Json\"}"),
+        "variable 'testConfirmations' is not written by the backend");
+    assertRefused(
+        message(pi, "\"initiator\":{\"value\":\"bart\",\"type\":\"String\"}"),
+        "variable 'initiator' is not written by the backend");
+    assertNull(processEngine.getRuntimeService().getVariable(pi, "paymentReceived"));
+    assertEquals("person:p-1", processEngine.getRuntimeService().getVariable(pi, "initiator"));
+  }
+
+  @Test
+  void anotherSpellingOfAPathOrABodyIsRefusedToo() throws Exception {
+    String pi = assistedStart();
+    assertRefused(
+        call(
+            "PUT",
+            "/engine/default/process-instance/" + pi + "/variables/decision",
+            "{\"value\":\"approve\",\"type\":\"String\"}"),
+        "variable 'decision' is not written by the backend");
+    assertRefused(
+        call("POST", "/message/", "{\"messageName\":\"PaymentReceived\",\"all\":true}"),
+        "a message may not carry 'all'");
+    assertRefused(
+        call(
+            "POST",
+            "/message",
+            "{\"messageName\":\"PaymentReceived\",\"processInstanceId\":\""
+                + pi
+                + "\",\"processInstanceId\":\"other\"}"),
+        "request body is not valid JSON");
+    assertNull(processEngine.getRuntimeService().getVariable(pi, "decision"));
   }
 
   @Test
@@ -323,6 +405,36 @@ class BusinessAccountFilterTest {
                 + "\"personSnapshot\":{\"value\":\"{}\",\"type\":\"Json\"}}}");
     assertOk(started);
     return firstId(started.body());
+  }
+
+  /** Pays the case so it reaches its task, as the payment callback does. */
+  private String paidTask(String pi) throws Exception {
+    assertOk(message(pi, "\"paymentReceived\":{\"value\":true,\"type\":\"Boolean\"}"));
+    HttpResponse<String> tasks =
+        call("POST", "/task", "{\"processInstanceId\":\"" + pi + "\",\"assignee\":\"person:p-1\"}");
+    assertOk(tasks);
+    return firstId(tasks.body());
+  }
+
+  private HttpResponse<String> message(String pi, String variables) throws Exception {
+    return call(
+        "POST",
+        "/message",
+        "{\"messageName\":\"PaymentReceived\",\"processInstanceId\":\""
+            + pi
+            + "\",\"processVariables\":{"
+            + variables
+            + "}}");
+  }
+
+  private static String grantTo(String userId, String type, String resourceId) {
+    return "{\"type\":"
+        + type
+        + ",\"permissions\":[\"READ\"],\"userId\":\""
+        + userId
+        + "\",\"resourceType\":8,\"resourceId\":\""
+        + resourceId
+        + "\"}";
   }
 
   private ProcessDefinition definition() {

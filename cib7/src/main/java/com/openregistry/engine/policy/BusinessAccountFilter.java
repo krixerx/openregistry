@@ -7,10 +7,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
@@ -19,8 +20,10 @@ import org.cibseven.bpm.engine.IdentityService;
 import org.cibseven.bpm.engine.ProcessEngineException;
 import org.cibseven.bpm.engine.RepositoryService;
 import org.cibseven.bpm.engine.RuntimeService;
+import org.cibseven.bpm.engine.TaskService;
 import org.cibseven.bpm.engine.impl.identity.Authentication;
 import org.cibseven.bpm.engine.runtime.ProcessInstance;
+import org.cibseven.bpm.engine.task.Task;
 import org.cibseven.bpm.model.bpmn.BpmnModelInstance;
 import org.cibseven.bpm.model.bpmn.instance.cibseven.CamundaField;
 import org.cibseven.bpm.model.bpmn.instance.cibseven.CamundaTaskListener;
@@ -30,11 +33,12 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Limits the backend's service account to the engine calls the backend makes (docs/security.md §2):
+ * Limits the backend's service account to the engine calls the backend makes (docs/security.md §1):
  * a fixed list of methods and paths, and for the writes among them the variables, grants and start
  * variables it may send. A member of the business group whose token was not issued to the business
  * client is refused outright, so a person put in that group by mistake gains nothing.
@@ -43,18 +47,28 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
 
   private static final Logger LOG = LoggerFactory.getLogger(BusinessAccountFilter.class);
 
-  private static final JsonMapper JSON = JsonMapper.builder().build();
+  private static final JsonMapper JSON =
+      JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
 
   /** Set on a request this filter allowed, so {@link VariableWritePolicyFilter} lets it pass. */
   static final String CHECKED = BusinessAccountFilter.class.getName() + ".checked";
 
-  /** Written by the backend on every case: account linking and the payment callback. */
-  static final Set<String> CORE_VARIABLES =
-      Set.of("initiator", "sendBackReason", "paymentReceived", "paymentReference", "paidAmount");
+  /** Set one by one: the owner when an account is linked, the reason when a party rejects. */
+  private static final Set<String> PUT_VARIABLES = Set.of("initiator", "sendBackReason");
 
-  /** The {@code ConsentPartiesListener} fields that name variables the backend writes. */
-  private static final Set<String> CONSENT_FIELDS =
-      Set.of("confirmationsVariable", "rejectedVariable", "sentVariable");
+  /** Sent with a message: the payment callback's facts. */
+  private static final Set<String> MESSAGE_VARIABLES =
+      Set.of("paymentReceived", "paymentReference", "paidAmount");
+
+  /** The {@code ConsentPartiesListener} fields naming variables the backend sets one by one. */
+  private static final Set<String> CONSENT_PUT_FIELDS =
+      Set.of("confirmationsVariable", "rejectedVariable");
+
+  /** The {@code ConsentPartiesListener} field naming the variable the send message carries. */
+  private static final String CONSENT_MESSAGE_FIELD = "sentVariable";
+
+  /** A case owner without an account; only such an owner or task is handed to an account. */
+  private static final String PERSON = "person:";
 
   private static final String CONSENT_LISTENER =
       "com.openregistry.engine.consent.ConsentPartiesListener";
@@ -62,6 +76,7 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
   private static final Pattern INSTANCE_VARIABLE =
       Pattern.compile("^/process-instance/([^/]+)/variables/([^/]+)$");
   private static final Pattern START = Pattern.compile("^/process-definition/key/([^/]+)/start$");
+  private static final Pattern TASK_ASSIGNEE = Pattern.compile("^/task/([^/]+)/assignee$");
 
   private record Route(String method, Pattern path) {
     boolean matches(String method, String path) {
@@ -80,25 +95,27 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
           new Route("GET", INSTANCE_VARIABLE),
           new Route("DELETE", Pattern.compile("^/process-instance/[^/]+$")),
           new Route("GET", Pattern.compile("^/authorization/count$")),
-          new Route("POST", Pattern.compile("^/task$")),
-          new Route("POST", Pattern.compile("^/task/[^/]+/assignee$")));
+          new Route("POST", Pattern.compile("^/task$")));
 
   private final IdentityService identityService;
   private final RuntimeService runtimeService;
   private final RepositoryService repositoryService;
+  private final TaskService taskService;
   private final String group;
   private final String clientId;
-  private final Map<String, Set<String>> consentVariables = new ConcurrentHashMap<>();
+  private final Map<String, Map<String, String>> consentVariables = new ConcurrentHashMap<>();
 
   public BusinessAccountFilter(
       IdentityService identityService,
       RuntimeService runtimeService,
       RepositoryService repositoryService,
+      TaskService taskService,
       String group,
       String clientId) {
     this.identityService = identityService;
     this.runtimeService = runtimeService;
     this.repositoryService = repositoryService;
+    this.taskService = taskService;
     this.group = group;
     this.clientId = clientId;
   }
@@ -143,7 +160,7 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
     }
     Matcher m;
     if (method.equals("PUT") && (m = INSTANCE_VARIABLE.matcher(path)).matches()) {
-      return notAllowed(m.group(1), Set.of(m.group(2)));
+      return putRefusal(m.group(1), m.group(2));
     }
     JsonNode root = body.length == 0 ? JSON.createObjectNode() : JSON.readTree(body);
     if (!root.isObject()) {
@@ -163,6 +180,9 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
     if (method.equals("POST") && path.equals("/authorization/create")) {
       return grantRefusal(root);
     }
+    if (method.equals("POST") && (m = TASK_ASSIGNEE.matcher(path)).matches()) {
+      return assigneeRefusal(m.group(1), root);
+    }
     return method + " " + path + " is not an engine call the backend makes";
   }
 
@@ -178,9 +198,58 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
     if (instance.isBlank()) {
       return "a message must name its process instance";
     }
-    Set<String> names = new HashSet<>();
-    root.path("processVariables").propertyNames().forEach(names::add);
-    return notAllowed(instance, names);
+    Optional<ProcessInstance> found = instance(instance);
+    if (found.isEmpty()) {
+      return null;
+    }
+    String sent = consentVariables(found.get()).get(CONSENT_MESSAGE_FIELD);
+    for (String name : root.path("processVariables").propertyNames()) {
+      if (!MESSAGE_VARIABLES.contains(name) && !name.equals(sent)) {
+        return "variable '" + name + "' is not written by the backend";
+      }
+    }
+    return null;
+  }
+
+  /** The owner may only move from a person without an account to an account. */
+  private String putRefusal(String processInstanceId, String name) {
+    Optional<ProcessInstance> found = instance(processInstanceId);
+    if (found.isEmpty()) {
+      return null;
+    }
+    Map<String, String> consent = consentVariables(found.get());
+    boolean consentPut =
+        CONSENT_PUT_FIELDS.stream().anyMatch(field -> name.equals(consent.get(field)));
+    if (!PUT_VARIABLES.contains(name) && !consentPut) {
+      return "variable '" + name + "' is not written by the backend";
+    }
+    if (name.equals("initiator")
+        && !(runtimeService.getVariable(processInstanceId, "initiator") instanceof String owner
+            && owner.startsWith(PERSON))) {
+      return "only a person's case may be given an owner";
+    }
+    return null;
+  }
+
+  /** Only a task waiting for a person without an account may be handed to an account. */
+  private String assigneeRefusal(String taskId, JsonNode root) {
+    String extra = firstOther(root, Set.of("userId"));
+    String userId = root.path("userId").asString("");
+    if (extra != null || userId.isBlank() || userId.contains("*")) {
+      return "a task may only be assigned to one user";
+    }
+    Task task;
+    try {
+      task = taskService.createTaskQuery().taskId(taskId).singleResult();
+    } catch (ProcessEngineException e) {
+      task = null;
+    }
+    if (task == null) {
+      return null;
+    }
+    return task.getAssignee() != null && task.getAssignee().startsWith(PERSON)
+        ? null
+        : "only a person's task may be assigned";
   }
 
   /** Only a user's READ on one running case or one case history. */
@@ -199,54 +268,46 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
             && permissions.size() == 1
             && permissions.get(0).asString("").equals("READ")
             && !root.path("userId").asString("").isBlank()
+            && !root.path("userId").asString("").contains("*")
             && (resourceType == 8 || resourceType == 20)
             && !resourceId.isBlank()
             && !resourceId.contains("*");
     return narrow ? null : "only a user's READ grant on one case may be created";
   }
 
-  /**
-   * The first name not in the instance's writable set; an unknown instance is left to the engine.
-   */
-  private String notAllowed(String processInstanceId, Set<String> names) {
-    ProcessInstance instance;
+  /** The running instance; an unknown one is left to the engine, which answers 404. */
+  private Optional<ProcessInstance> instance(String processInstanceId) {
     try {
-      instance =
+      return Optional.ofNullable(
           runtimeService
               .createProcessInstanceQuery()
               .processInstanceId(processInstanceId)
-              .singleResult();
+              .singleResult());
     } catch (ProcessEngineException e) {
-      instance = null;
+      return Optional.empty();
     }
-    if (instance == null) {
-      return null;
-    }
-    Set<String> consent =
-        consentVariables.computeIfAbsent(
-            instance.getProcessDefinitionId(), this::consentVariablesOf);
-    return names.stream()
-        .filter(name -> !CORE_VARIABLES.contains(name) && !consent.contains(name))
-        .findFirst()
-        .map(name -> "variable '" + name + "' is not written by the backend")
-        .orElse(null);
   }
 
-  private Set<String> consentVariablesOf(String processDefinitionId) {
+  /** The case's {@code ConsentPartiesListener} fields, by field name. */
+  private Map<String, String> consentVariables(ProcessInstance instance) {
+    return consentVariables.computeIfAbsent(
+        instance.getProcessDefinitionId(), this::consentVariablesOf);
+  }
+
+  private Map<String, String> consentVariablesOf(String processDefinitionId) {
     BpmnModelInstance model = repositoryService.getBpmnModelInstance(processDefinitionId);
-    Set<String> names = new HashSet<>();
+    Map<String, String> names = new HashMap<>();
     for (CamundaTaskListener listener : model.getModelElementsByType(CamundaTaskListener.class)) {
       if (!CONSENT_LISTENER.equals(listener.getCamundaClass())) {
         continue;
       }
       for (CamundaField field : listener.getCamundaFields()) {
-        if (CONSENT_FIELDS.contains(field.getCamundaName())
-            && field.getCamundaStringValue() != null) {
-          names.add(field.getCamundaStringValue());
+        if (field.getCamundaStringValue() != null) {
+          names.put(field.getCamundaName(), field.getCamundaStringValue());
         }
       }
     }
-    return Set.copyOf(names);
+    return Map.copyOf(names);
   }
 
   /** The first field of {@code node} not spelled exactly as one in {@code allowed}. */

@@ -53,12 +53,13 @@ public class VariableWritePolicyConfig {
       IdentityService identityService,
       RuntimeService runtimeService,
       RepositoryService repositoryService,
+      TaskService taskService,
       @Value("${app.business-account.group:openregistry-business}") String group,
       @Value("${app.business-account.client-id:openregistry-business}") String clientId) {
     FilterRegistrationBean<BusinessAccountFilter> registration =
         new FilterRegistrationBean<>(
             new BusinessAccountFilter(
-                identityService, runtimeService, repositoryService, group, clientId));
+                identityService, runtimeService, repositoryService, taskService, group, clientId));
     registration.setOrder(SecurityFilterProperties.DEFAULT_FILTER_ORDER + 2);
     registration.addUrlPatterns(applicationPath.getPath() + "/*");
     return registration;

@@ -172,11 +172,14 @@ credential) is listed in `docs/service-files.md`, "What a service cannot do".
   assisted cases, delete drafts, set consent, payment and owner state, assign
   tasks, grant a user READ on one case. Some of those permissions are wider in
   the engine than that use (`UPDATE_INSTANCE`, `AUTHORIZATION CREATE`), so
-  `BusinessAccountFilter` allows the group only the calls `EngineClient` makes:
-  variable writes and message variables only from a fixed list plus the
-  consent variables the case's `ConsentPartiesListener` names, an assisted
-  start only with the case owner variables, and a grant only as one user's
-  READ on one running case or case history. A member of the group whose token
+  `BusinessAccountFilter` allows the group only the calls `EngineClient` makes,
+  each only the way the backend makes it: a variable set one by one is
+  `sendBackReason` or the consent confirmations or rejection the case's
+  `ConsentPartiesListener` names; a message carries only the payment facts or
+  that listener's sent flag; an assisted start sets only the case owner
+  variables; `initiator` and a task's assignee are moved only away from a
+  `person:` owner; and a grant gives one named user (never `*`) READ on one
+  running case or case history. A member of the group whose token
   was not issued to the `openregistry-business` client is refused every call
   (`BusinessAccountFilterTest`).
 - `AuthorizationBootstrap` is the only place grants are created at startup.
