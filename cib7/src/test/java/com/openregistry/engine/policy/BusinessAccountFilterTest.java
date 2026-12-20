@@ -212,7 +212,8 @@ class BusinessAccountFilterTest {
         call("DELETE", "/deployment/" + definition.getDeploymentId() + "?cascade=true", ""),
         "is not an engine call the backend makes");
     assertRefused(
-        call("POST", "/deployment/create", ""), "is not an engine call the backend makes");
+        call("POST", "/deployment/create", "--boundary\r\nContent-Disposition: form-data\r\n"),
+        "POST /deployment/create is not an engine call the backend makes");
     assertRefused(call("GET", "/user", ""), "is not an engine call the backend makes");
     assertRefused(
         call("GET", "/history/process-instance", ""), "is not an engine call the backend makes");

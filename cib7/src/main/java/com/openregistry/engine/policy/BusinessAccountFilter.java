@@ -162,6 +162,16 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
     if (method.equals("PUT") && (m = INSTANCE_VARIABLE.matcher(path)).matches()) {
       return putRefusal(m.group(1), m.group(2));
     }
+    boolean post = method.equals("POST");
+    boolean withBody =
+        post
+            && (path.equals("/message")
+                || START.matcher(path).matches()
+                || path.equals("/authorization/create")
+                || TASK_ASSIGNEE.matcher(path).matches());
+    if (!withBody) {
+      return method + " " + path + " is not an engine call the backend makes";
+    }
     JsonNode root = body.length == 0 ? JSON.createObjectNode() : JSON.readTree(body);
     if (!root.isObject()) {
       return "request body must be a JSON object";
