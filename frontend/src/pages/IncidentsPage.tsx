@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { DataGrid, type GridColDef, type GridRenderCellParams } from '@mui/x-data-grid';
 import { ThemeProvider } from '@mui/material/styles';
-import { listIncidents, setJobRetries, type Incident } from '../api/camundaClient';
+import { listIncidents, retryIncident, type Incident } from '../api/incidentsApi';
 import { getServiceModel, listProcessDefinitions, type ProcessDefinition } from '../api/tasksApi';
 import { activityNames } from '../api/bpmn';
 import { formatDateTime } from '../i18n/format';
@@ -25,8 +25,8 @@ interface IncidentRow {
   processId: string;
   timestamp: string;
   message: string;
-  /** Job id when the incident is a retryable failedJob, else null. */
-  jobId: string | null;
+  /** Whether the incident is a failed job the retry can restart. */
+  retryable: boolean;
 }
 
 function shortId(id: string): string {
@@ -77,13 +77,11 @@ export default function IncidentsPage() {
 
   const retry = useCallback(
     async (row: IncidentRow) => {
-      if (!row.jobId) return;
+      if (!row.retryable) return;
       setBusyId(row.id);
       setFailure(null);
       try {
-        // The engine increments the retry attempt count; 1 is enough to make the
-        // job executor pick up a job currently stuck at retries=0.
-        await setJobRetries(row.jobId, 1);
+        await retryIncident(row.id);
         await load();
       } catch (e) {
         setFailure({ action: 'retryIncident', cause: e });
@@ -111,7 +109,7 @@ export default function IncidentsPage() {
           processId: shortId(inc.processInstanceId),
           timestamp: inc.incidentTimestamp,
           message: inc.incidentMessage ?? '',
-          jobId: inc.incidentType === 'failedJob' && inc.configuration ? inc.configuration : null,
+          retryable: inc.retryable,
         };
       }),
     [incidents, defs, t],
@@ -137,7 +135,7 @@ export default function IncidentsPage() {
         sortable: false,
         filterable: false,
         renderCell: (params: GridRenderCellParams<unknown, IncidentRow>) =>
-          params.row.jobId ? (
+          params.row.retryable ? (
             <button
               type="button"
               className="btn btn-small"

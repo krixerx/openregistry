@@ -2,15 +2,13 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import type { ProxyOptions } from 'vite';
 
-// During `npm run dev`, /engine-rest is proxied to the CIB seven engine
-// (cib7/, port 8080) and /api to the business backend (backend/, port
-// 8085) so the browser always talks to a same-origin URL (no CORS
-// needed). In the Docker image, nginx performs the equivalent proxy
-// (see nginx.conf).
+// During `npm run dev`, /api is proxied to the business backend (backend/,
+// port 8085), the only gateway to the engine, so the browser always talks to
+// a same-origin URL (no CORS needed). In the Docker image, nginx performs the
+// equivalent proxy (see nginx.conf).
 //
 // /api/public/** carries the public, unauthenticated confirmation and
-// payment endpoints. /engine-rest/** is the CIB seven engine REST API
-// and is always bearer-token authenticated. /registry/<entity> is a public
+// payment endpoints. /registry/<entity> is a public
 // list of the domain registry (PostgREST on its loopback port 9911), as
 // nginx rewrites it: /rpc/list_<entity>, without the caller's token.
 //
@@ -38,7 +36,6 @@ export default defineConfig(({ mode }) => {
       port: backoffice ? 5174 : 5173,
       strictPort: true,
       proxy: {
-        '/engine-rest': { target: 'http://localhost:8080', configure: ingress },
         '/api': { target: 'http://localhost:8085', configure: ingress },
         '/registry': {
           target: 'http://localhost:9911',

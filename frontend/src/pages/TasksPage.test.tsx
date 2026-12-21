@@ -45,7 +45,7 @@ const followUp = {
 
 const listWorklist = vi.fn<() => Promise<WorklistRow[]>>();
 
-vi.mock('../api/camundaClient', () => ({ setJobRetries: vi.fn() }));
+vi.mock('../api/incidentsApi', () => ({ retryIncident: vi.fn() }));
 vi.mock('../api/worklist', () => ({ listWorklist: () => listWorklist() }));
 vi.mock('../auth/AuthProvider', () => ({ useAuth: () => ({ username: 'homer' }) }));
 vi.mock('./TaskDetailView', () => ({

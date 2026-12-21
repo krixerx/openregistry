@@ -105,8 +105,8 @@ browser ──OIDC PKCE──▶ Keycloak (:8180, realm openregistry)
    └─ /mcp             → mcp/ (stateless Bearer-proxy MCP sidecar, 16 tools)
 
 cib7/ (Spring Boot 4 + CIB seven 3.0 engine, Postgres) has no public route: /engine-rest and
-/camunda answer 404 at every public ingress. Only the backend and MCP (network `app`) and the
-back-office ingress (network `backoffice-engine`) reach it.
+/camunda answer 404 at every ingress, the back office's included. Only the backend and MCP
+(network `app`) reach it.
 
 cib7 engine ─┬─ X-API-Key ──▶ patchbay/ (Patchbay: mail-send, pdf-render)
              │                  ├─▶ mailpit  (notification emails)

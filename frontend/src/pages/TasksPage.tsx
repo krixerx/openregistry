@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import type { TFunction } from 'i18next';
-import { setJobRetries, type Incident } from '../api/camundaClient';
+import { retryIncident as retryIncidentJob, type Incident } from '../api/incidentsApi';
 import { listWorklist, type WorklistRow } from '../api/worklist';
 import { useAuth } from '../auth/AuthProvider';
 import { formatDate, formatDateTime, formatNumber } from '../i18n/format';
@@ -285,11 +285,11 @@ export default function TasksPage() {
   }
 
   async function retryIncident(inc: Incident) {
-    if (!inc.configuration) return;
+    if (!inc.retryable) return;
     setBusyIncidentId(inc.id);
     setFailure(null);
     try {
-      await setJobRetries(inc.configuration, 1);
+      await retryIncidentJob(inc.id);
       await load();
     } catch (e) {
       setFailure({ action: 'retryIncident', cause: e });
@@ -766,7 +766,7 @@ function IncidentBlock({
 
       <ul className="incident-list">
         {incidents.map((inc) => {
-          const canRetry = inc.incidentType === 'failedJob' && !!inc.configuration;
+          const canRetry = inc.retryable;
           const busy = busyIncidentId === inc.id;
           return (
             <li key={inc.id} className="incident">

@@ -27,6 +27,7 @@
   "engine_rejected": "El servidor no aceptó los valores enviados.",
   "not_writable": "Algunos de los valores enviados no se permiten en este formulario.",
   "engine_failed": "No se pudo continuar con la tarea. Intente de nuevo.",
+  "not_retryable": "Solo se puede reintentar un paso que falló.",
   "registry_unavailable": "El registro no está disponible. Intente de nuevo más tarde.",
   "submission_pending": "Es posible que este formulario ya se haya enviado. Vuelva a cargar el trámite para ver en qué estado está.",
   "submission_closed": "Este formulario ya se envió y se procesó. Vuelva a cargar el trámite para ver en qué estado está.",

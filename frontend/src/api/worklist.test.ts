@@ -185,12 +185,11 @@ describe('listWorklist', () => {
       id: 'inc-1',
       processDefinitionId: 'def-1',
       processInstanceId: 'pi-ended',
-      executionId: 'ex-1',
       incidentTimestamp: '2026-06-09T08:30:00.000+0000',
       incidentType: 'failedJob',
       activityId: 'Task_SendEmail',
       incidentMessage: 'SMTP down',
-      configuration: 'job-1',
+      retryable: true,
     },
   ];
 
@@ -207,7 +206,7 @@ describe('listWorklist', () => {
   function answer(waitKey = 'Wait_FounderSignatures') {
     fetchMock.mockImplementation(async (url: string) => {
       if (url.startsWith('/api/public/services')) return ok(definitions);
-      if (url.startsWith('/engine-rest/incident')) return ok(incidents);
+      if (url.startsWith('/api/backoffice/incidents')) return ok(incidents);
       if (url.startsWith('/api/tasks')) return ok(tasks);
       if (url.startsWith('/api/review/cases')) {
         const items = cases.map((c) =>

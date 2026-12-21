@@ -1089,11 +1089,9 @@ The engine listens on `http://localhost:8080/engine-rest` and the
 CIB seven webapps (Cockpit / Tasklist / Admin) on
 `http://localhost:8080/camunda` when run standalone (`mvn spring-boot:run`
 or the bare jar). Under `docker compose up` the engine publishes no port and
-no public ingress routes it: `http://localhost:3000/engine-rest` and
-`/camunda` answer 404. The backend and MCP call it over the `app` network,
-and the back office's nginx (`http://127.0.0.1:3002/engine-rest`) over the
-internal `backoffice-engine` network; the webapps are reachable only on a
-standalone run. `server.forward-headers-strategy: framework` honors
+no ingress routes it: `/engine-rest` and `/camunda` answer 404 on the
+citizen, mobile and back-office ingresses. Only the backend and MCP call it,
+over the `app` network; the webapps are reachable only on a standalone run. `server.forward-headers-strategy: framework` honors
 X-Forwarded-* so the OAuth2 redirect URI the engine generates uses the
 host the request came through. The webapp starter
 (`cibseven-bpm-spring-boot-starter-webapp`) transitively brings the REST

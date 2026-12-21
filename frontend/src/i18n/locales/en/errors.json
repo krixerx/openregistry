@@ -27,6 +27,7 @@
   "engine_rejected": "The server did not accept the submitted values.",
   "not_writable": "Some of the submitted values are not allowed for this form.",
   "engine_failed": "The task could not be passed on. Try again.",
+  "not_retryable": "Only a failed step can be retried.",
   "registry_unavailable": "The registry is not available. Try again later.",
   "submission_pending": "This form may already have been sent. Reload the case to see where it is.",
   "submission_closed": "This form has already been sent and processed. Reload the case to see where it is.",

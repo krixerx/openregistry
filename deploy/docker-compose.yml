@@ -381,16 +381,15 @@ services:
 
   cib7:
     # CIB seven 2.1 process engine + Cockpit/Tasklist/Admin webapps.
-    # Not public: only the back-office nginx reaches /engine-rest (network
-    # backoffice-engine); the backend and MCP call it on `app`.
+    # Not routed by any ingress: only the backend and MCP call it, on `app`.
     image: ${IMAGE_PREFIX:-docker.io/krixerx/openregistry}-engine:${TAG:-latest}
     container_name: openregistry-cib7
     restart: unless-stopped
-    # backoffice-engine: from the back-office nginx only. app: keycloak, the backend it
+    # app: keycloak, the backend it
     # calls, and called by backend + mcp. integration: Patchbay, its only way
     # to an external system. registry: the domain registry, called directly.
     # gelf-cib7: its own line to Graylog.
-    networks: [backoffice-engine, app, integration, registry, gelf-cib7, db]
+    networks: [app, integration, registry, gelf-cib7, db]
     expose:
       - "8080"
     environment:
@@ -774,7 +773,7 @@ services:
     restart: unless-stopped
     ports:
       - "${BACKOFFICE_HTTP_PORT:-127.0.0.1:3002}:8080"
-    networks: [edge, registry-public, backoffice-engine]
+    networks: [edge, registry-public]
     environment:
       KEYCLOAK_URL: ${PUBLIC_KEYCLOAK_URL:-}
       KEYCLOAK_REALM: openregistry
@@ -1066,9 +1065,6 @@ networks:
     internal: true
   edge:         # Traefik / frontend nginx -> frontend, mobile, backend, mcp
     name: openregistry-edge
-  backoffice-engine:  # back-office nginx -> cib7, the engine's only ingress; internal: no route off the host
-    name: openregistry-backoffice-engine
-    internal: true
   app:          # cib7, backend, mcp, keycloak, keycloak-config
     name: openregistry-app
   storage:      # backend -> rustfs

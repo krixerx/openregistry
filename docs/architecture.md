@@ -337,7 +337,7 @@ main source file names `/history/`.
 
 | Environment | SPA origin | Engine + backend | Keycloak | How `/engine-rest` reaches the engine |
 |---|---|---|---|---|
-| Docker (`docker compose up`) | `http://localhost:3000` (the frontend nginx, container port 8080; Traefik with `--profile traefik`); back office `http://127.0.0.1:3002` | network-internal (nginx, or Traefik, routes `/api` to `backend:8085`, except `/api/internal/**` and the staff APIs, which answer 404; `/engine-rest` and `/camunda` answer 404) | `http://localhost:8180` (exposed) | only from the back-office nginx (`frontend/nginx-backoffice.conf`) over the `backoffice-engine` network, and from the backend and MCP over `app` |
+| Docker (`docker compose up`) | `http://localhost:3000` (the frontend nginx, container port 8080; Traefik with `--profile traefik`); back office `http://127.0.0.1:3002` | network-internal (nginx, or Traefik, routes `/api` to `backend:8085`, except `/api/internal/**` and the staff APIs, which answer 404; `/engine-rest` and `/camunda` answer 404) | `http://localhost:8180` (exposed) | only from the backend and MCP over `app`; every ingress answers `/engine-rest` with 404 |
 | Local dev | `http://localhost:5173` (Vite) | `http://localhost:8080` (`mvn spring-boot:run`) | `http://localhost:8180` (run Keycloak separately or via `docker compose up keycloak`) | Vite `server.proxy['/engine-rest']` → `http://localhost:8080` |
 
 The SPA **always uses same-origin paths**: `/api/...`, and in the back-office
@@ -529,7 +529,6 @@ networks have explicit names (`openregistry-<name>`), so
 | Network | Members | Carries |
 |---|---|---|
 | `edge` | traefik, frontend, backoffice, mobile, backend, mcp | ingress (Traefik or the frontend/mobile/back-office nginx) to the services it routes |
-| `backoffice-engine` (internal) | backoffice, cib7 | the back-office nginx proxying `/engine-rest` with `X-Backoffice-Ingress`; the engine's only ingress |
 | `app` | cib7, backend, mcp, keycloak, keycloak-config | backend → cib7, mcp → cib7 / backend, all three → `keycloak:8080` (JWKS, tokens, admin API); keycloak-config → Keycloak's admin API |
 | `db` (internal) | postgres, cib7, backend, postgres-setup | the engine's and the backend's databases; postgres-setup creating missing ones |
 | `idp-db` (internal) | postgres, keycloak | Keycloak's database; no route off the host |
@@ -709,9 +708,8 @@ End-to-end Keycloak authentication, authorization, and a single seeded user:
   `keycloak.init({ onLoad: 'login-required', pkceMethod: 'S256' })`. Anonymous
   users are redirected to Keycloak's login form. There is no unauthenticated
   view of the app.
-- **Token attachment.** Every authenticated `/api/*` request (and, in the
-  back office, every `/engine-rest/*` request from
-  `frontend/src/api/camundaClient.ts`) carries `Authorization: Bearer <jwt>`.
+- **Token attachment.** Every authenticated `/api/*` request carries
+  `Authorization: Bearer <jwt>`.
   `keycloak-js` refreshes the access token if it expires within 30 seconds.
 - **JWT validation.** CIB seven's security starter
   (`cibseven-bpm-spring-boot-starter-security`) makes `/engine-rest` an

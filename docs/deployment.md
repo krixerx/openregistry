@@ -658,9 +658,8 @@ changing it (the rules themselves are in [`security.md`](security.md)):
 - **Internal paths.** `/api/internal/**` answers `404` at the edge; only
   the engine calls it, over the `app` network with `X-Internal-Token`.
 - **The engine is not public.** `/engine-rest` and `/camunda` answer `404`
-  at the citizen and mobile ingress and through Traefik, and the engine is
-  on no network they share; the backend and MCP reach it over `app`, the
-  back-office nginx over the internal `backoffice-engine` network.
+  at every ingress (citizen, mobile, back office, Traefik), and the engine is
+  on no network they share; only the backend and MCP reach it, over `app`.
   `deploy.sh` checks both paths for `404` after every deploy.
 - **The back office.** The `backoffice` container is the only door to the
   staff APIs and the only one that adds `X-Backoffice-Ingress`; the backend

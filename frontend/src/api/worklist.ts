@@ -1,4 +1,4 @@
-import { listIncidents, type Incident } from './camundaClient';
+import { listIncidents, type Incident } from './incidentsApi';
 import { listProcessDefinitions, listTasks, serviceNameFor } from './tasksApi';
 import { listReviewCases, type CaseSummary } from './caseHistoryApi';
 import type { Contact } from './personsApi';

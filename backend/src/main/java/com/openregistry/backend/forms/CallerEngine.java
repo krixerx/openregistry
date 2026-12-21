@@ -114,6 +114,29 @@ public class CallerEngine {
     post(bearer, "/task/{id}/claim", body, null, taskId);
   }
 
+  /** The open incidents the caller may see, newest first. */
+  public JsonNode incidents(String bearer) {
+    return get(bearer, "/incident?sortBy=incidentTimestamp&sortOrder=desc");
+  }
+
+  /** The incident, or empty when it does not exist or the caller may not see it. */
+  public Optional<JsonNode> incident(String bearer, String incidentId) {
+    try {
+      return Optional.of(get(bearer, "/incident/{id}", incidentId));
+    } catch (EngineException e) {
+      if (e.status() == 404 || e.status() == 403) {
+        return Optional.empty();
+      }
+      throw e;
+    }
+  }
+
+  public void setJobRetries(String bearer, String jobId, int retries) {
+    ObjectNode body = json.createObjectNode();
+    body.put("retries", retries);
+    put(bearer, "/job/{id}/retries", body, jobId);
+  }
+
   public JsonNode formVariables(String bearer, String taskId) {
     return get(bearer, "/task/{id}/form-variables?deserializeValues=false", taskId);
   }
@@ -174,6 +197,24 @@ public class CallerEngine {
       }
       String answer = request.body(json.writeValueAsString(body)).retrieve().body(String.class);
       return answer == null || answer.isBlank() ? json.createObjectNode() : json.readTree(answer);
+    } catch (RestClientResponseException e) {
+      throw EngineException.of(e, json);
+    } catch (RestClientException e) {
+      log.error("Engine call failed: {}", e.getClass().getSimpleName());
+      throw EngineException.unavailable();
+    }
+  }
+
+  private void put(String bearer, String uri, ObjectNode body, Object... vars) {
+    try {
+      RestClient.RequestBodySpec request =
+          rest.put()
+              .uri(uri, vars)
+              .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
+              .contentType(MediaType.APPLICATION_JSON)
+              .accept(MediaType.APPLICATION_JSON);
+      forwardBackofficeProof(request);
+      request.body(json.writeValueAsString(body)).retrieve().toBodilessEntity();
     } catch (RestClientResponseException e) {
       throw EngineException.of(e, json);
     } catch (RestClientException e) {

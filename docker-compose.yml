@@ -801,14 +801,13 @@ services:
       context: .
       dockerfile: cib7/Dockerfile
     container_name: openregistry-cib7
-    # backoffice-engine: from the back-office nginx only. app: keycloak,
+    # app: keycloak,
     # the backend it calls, and called by backend + mcp. integration: Patchbay,
     # its only way to an external system. registry: the domain registry, called
     # directly. gelf-cib7: its own line to Graylog.
-    networks: [backoffice-engine, app, integration, registry, gelf-cib7, db]
-    # No published port and no public route: only the back-office nginx reaches
-    # /engine-rest (network backoffice-engine); the backend and MCP call it on
-    # `app`. The citizen ingress answers /engine-rest and /camunda with 404.
+    networks: [app, integration, registry, gelf-cib7, db]
+    # No published port and no route at any ingress: only the backend and MCP
+    # call it, on `app`. Every ingress answers /engine-rest and /camunda with 404.
     expose:
       - "8080"
     environment:
@@ -969,7 +968,7 @@ services:
     container_name: openregistry-backoffice
     ports:
       - "${BACKOFFICE_HTTP_PORT:-127.0.0.1:3002}:8080"
-    networks: [edge, registry-public, backoffice-engine]
+    networks: [edge, registry-public]
     environment:
       S3_PUBLIC_URL: http://localhost:9000
       BACKOFFICE_INGRESS_TOKEN: ${BACKOFFICE_INGRESS_TOKEN:-backoffice-ingress-token-change-me}
@@ -1178,9 +1177,6 @@ networks:
     internal: true
   edge:         # ingress / frontend nginx -> frontend, mobile, backend, mcp
     name: openregistry-edge
-  backoffice-engine:  # back-office nginx -> cib7, the engine's only ingress; internal: no route off the host
-    name: openregistry-backoffice-engine
-    internal: true
   app:          # cib7, backend, mcp, keycloak, keycloak-config
     name: openregistry-app
   storage:      # backend -> rustfs

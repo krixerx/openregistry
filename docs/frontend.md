@@ -67,7 +67,7 @@ frontend/src/
 │   └── AuthProvider.tsx           — login gate, useAuth() context (exposes role flags)
 ├── api/
 │   ├── tasksApi.ts                — /api/tasks and /api/services/{key}/model client: the caller's tasks, a task's form, a service's flow model, the service list
-│   ├── camundaClient.ts           — back-office /engine-rest calls only (incidents, job retries, active-instance count; attaches Bearer JWT)
+│   ├── incidentsApi.ts            — back-office incidents and their retry (/api/backoffice/incidents)
 │   ├── caseHistoryApi.ts          — /api/cases and /api/review/cases client: the case history (summaries, steps, case data)
 │   ├── worklist.ts                — civil-servant worklist: review cases joined with the open tasks (/api/tasks) and incidents
 │   ├── bpmn.ts                    — over a service model (/api/services/{key}/model): activity names, flow graph + nextSteps()
@@ -326,7 +326,7 @@ full width; the open form keeps its state, and the choice is remembered in
     reads as confirmed; see the function's JSDoc)
 - Selection lives in `?case=<processInstanceId>`. Right pane renders one of:
   - `IncidentBlock` if the selected row has open incidents (Retry buttons
-    call `setJobRetries(incident.configuration, 1)`)
+    call `retryIncident(incident.id)` when the incident is `retryable`)
   - `TaskDetailView` if the row has an active user task (editable form)
   - `ProcessHistoryView` otherwise (read-only form populated from the case data)
 - After a successful `completeTask`, `clearCase()` + `load()` refresh the
@@ -363,9 +363,8 @@ other roles are redirected to `/`; the backend enforces the `civil-servant` role
 ### `IncidentsPage` (`src/pages/IncidentsPage.tsx`) — PartB
 
 - Cross-service overview. Lists open incidents via `listIncidents()`. For
-  `failedJob` incidents, surfaces a **Retry** button that calls
-  `setJobRetries(incident.configuration, 1)` so the job executor picks the
-  job up again. The worklist also folds incidents into each case's row —
+  `retryable` incidents (failed jobs), surfaces a **Retry** button that calls
+  `retryIncident(incident.id)`; the backend gives the job one more attempt. The worklist also folds incidents into each case's row —
   this page is the flat "what's stuck across the whole engine" view.
 
 ### `StatisticsPage` (`src/pages/StatisticsPage.tsx`) — `statistics-viewer`
@@ -563,7 +562,7 @@ passes it on and the engine takes the case language from it.
 
 ## Errors
 
-Every API client throws an `ApiError` (`src/api/apiError.ts`): `EngineError`,
+Every API client throws an `ApiError` (`src/api/apiError.ts`): `IncidentsApiError`, `TasksApiError`,
 `ConsentError`, `DocumentsApiError`, `PaymentError`, `StatisticsApiError` and
 the small clients for drafts, payment links and services. Its error keys name the
 core text in the `errors` namespace, chosen in this order: the backend's
@@ -684,14 +683,12 @@ refusal throws a `TasksApiError` keyed by the backend's `code` (`not_found`,
 `engine_failed`). `bpmn.ts` turns a `ServiceModel` into the flow graph
 (`flowGraph`) and the step names (`activityNames`).
 
-### `camundaClient.ts`
+### `incidentsApi.ts`
 
-The back office's direct engine calls, through its internal ingress only
-(`/engine-rest` answers 404 at the citizen ingress). All calls go through
-`request<T>(path, init)`.
-
-Exported: `Incident`, `EngineError`, `listIncidents`,
-`countActiveProcessInstances`, `setJobRetries`.
+The back office's incidents and their retry, through the backend
+(`/api/backoffice/incidents`). Exported: `Incident`, `IncidentsApiError`,
+`listIncidents`, `retryIncident`. An incident carries `retryable` instead of
+its job id; the retry names the incident and the backend finds the job.
 
 `api/formsApi.ts` is the client of the backend's generic form API (`/api/forms/**`, the user's
 own Bearer): `getTaskFormValues`, `saveTaskDraft`, `submitTask` (an `already_submitted` answer
@@ -702,15 +699,8 @@ The SPA never reads the engine's history. Cases come from the backend through
 `caseHistoryApi.ts` (below), and a test (`src/noEngineHistory.test.ts`) fails
 when a non-test source file contains an engine history path.
 
-Conventions:
-
-- Same-origin path: `const BASE = '/engine-rest'` (back-office ingress).
-- 204 No Content is treated as `undefined`.
-- Non-2xx, or no answer, throws an `EngineError` (an `ApiError`, see *Errors*) with the status, the engine's error `type` and the server's message.
-- `cache: 'no-store'` on every fetch — engine GETs don't set
-  Cache-Control: no-store, and the civil-servant worklist refetches
-  immediately after a task completes; without this, the browser would serve
-  the just-completed task as still pending until a full page reload.
+`incidentsApi.ts` fetches with `cache: 'no-store'`: the worklist refetches
+right after a retry, and a cached answer would still show the incident.
 
 ### `caseHistoryApi.ts`
 
@@ -758,7 +748,7 @@ There is no unauthenticated view of the app.
 | `src/auth/AuthProvider.tsx` | Calls `keycloak.init({ onLoad: 'login-required', pkceMethod: 'S256' })` once, renders a loading state until it resolves. Provides `useAuth()` which exposes `{ username, realmRoles, isApplicant, isCivilServant, logout }` — `realmRoles` is `realm_access.roles` from the access token; the booleans drive PartA/PartB routing in `App.tsx`. A user with both `applicant` and `civil-servant` roles (e.g. an admin) is treated as a civil servant. Idempotent against React 18 StrictMode double-invoke via `keycloak.didInitialize`. |
 | `src/main.tsx` | Wraps `<App />` in `<AuthProvider>`; nothing inside it renders until login succeeds. |
 | `src/App.tsx` | Reads `username`, `isCivilServant`, and `logout` from `useAuth()`; renders the Part A / Part B nav and route set accordingly. |
-| `src/api/tasksApi.ts`, `src/api/camundaClient.ts` and the other `/api` clients | Await `ensureFreshToken()` and attach `Authorization: Bearer <jwt>` to every authenticated call. |
+| `src/api/tasksApi.ts`, `src/api/incidentsApi.ts` and the other `/api` clients | Await `ensureFreshToken()` and attach `Authorization: Bearer <jwt>` to every authenticated call. |
 
 ### Flow
 
@@ -808,16 +798,14 @@ Through the backend (`tasksApi.ts`, the caller's Bearer forwarded to the engine)
 | `GET  /api/tasks/{id}` | `getTask` → TaskDetailView |
 | `GET  /api/tasks/{id}/form` | `getDeployedForm` → TaskDetailView |
 
-Directly at `/engine-rest`, back-office ingress only (`camundaClient.ts`):
+Back office only (`incidentsApi.ts`):
 
 | Method + path | Used by |
 |---|---|
-| `GET  /process-instance/count?…&active=true` | `countActiveProcessInstances` |
-| `GET  /incident?…` | `listIncidents` → IncidentsPage, TasksPage (via `listWorklist`) |
-| `PUT  /job/{id}/retries` | `setJobRetries` → IncidentsPage, TasksPage |
+| `GET  /api/backoffice/incidents` | `listIncidents` → IncidentsPage, TasksPage (via `listWorklist`) |
+| `POST /api/backoffice/incidents/{id}/retry` | `retryIncident` → IncidentsPage, TasksPage |
 
-A page the citizen build reaches calls only `/api`. A new engine read goes
-behind a backend endpoint, not into `camundaClient.ts`.
+No build calls the engine. A new engine read goes behind a backend endpoint.
 
 ## How to add a new form
 
@@ -847,7 +835,7 @@ of the same folder.
 ```bash
 cd frontend
 npm install
-npm run dev        # vite dev server on :5173, proxies /api → :8085 and /engine-rest → :8080
+npm run dev        # vite dev server on :5173, proxies /api → :8085
 npm run build      # production build to dist/
 npm run typecheck  # tsc --noEmit
 ```

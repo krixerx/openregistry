@@ -60,6 +60,10 @@ test.describe('Portal split', () => {
     const searched = page.waitForResponse((r) => r.url().includes('/api/backoffice/persons'));
     await page.getByRole('button', { name: 'Search' }).click();
     expect((await searched).status()).toBe(200);
+    const incidents = page.waitForResponse((r) => r.url().endsWith('/api/backoffice/incidents'));
+    await page.goto('/incidents');
+    expect((await incidents).status()).toBe(200);
+    await expect(page.locator('.form-error')).toHaveCount(0);
     await ctx.close();
   });
 });

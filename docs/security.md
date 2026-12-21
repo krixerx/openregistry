@@ -413,6 +413,15 @@ The back-office person paths call the person registry through Patchbay
 | `POST /api/backoffice/persons` | creates a person (201), 409 `person_exists` for a known code |
 | `PUT /api/backoffice/persons/{id}` | corrects the names and replaces the whole contact list, so a body without `contacts` is refused (400 `invalid_contacts`) |
 
+The back office's incidents page reads and retries engine incidents through
+`/api/backoffice/incidents` with the caller's own Bearer, so the engine's
+grants decide what a civil servant sees (`IncidentsControllerTest`).
+`GET` lists the open incidents without their job ids; `POST
+/api/backoffice/incidents/{id}/retry` looks the incident up as the caller and
+gives its failed job one more attempt, so a caller never names a job: an
+incident they cannot see is 404 `not_found`, one that is no failed job 409
+`not_retryable`.
+
 The acting user the registry records is always the caller's
 `preferred_username`, never a body field. Only a refusal whose status and
 `message` match one of the registry's published codes is passed on; any other
@@ -617,12 +626,10 @@ caller's grant on the task.
   as `registry_anon`; any other method is refused and any other `/registry/`
   path 404. nginx also drops the query; Traefik keeps it, which reaches only
   the same public list (PostgREST filters, or a 404 for unknown arguments).
-- The engine has no public route. The citizen and mobile nginx answer
-  `/engine-rest` and `/camunda` with 404, Traefik has no router for them (its
-  frontend catch-all answers 404), and the engine is on no network the public
-  ingresses share: only the back-office nginx reaches it, over the internal
-  `backoffice-engine` network, for incidents, job retries and the
-  active-instance count. The backend and MCP call it on `app`
+- The engine has no route at any ingress. The citizen, mobile and
+  back-office nginx answer `/engine-rest` and `/camunda` with 404, Traefik has
+  no router for them (its frontend catch-all answers 404), and the engine is
+  on no network an ingress shares. Only the backend and MCP call it, on `app`
   (`e2e/tests/engine-not-public.spec.ts`, the smoke checks in
   `deploy/deploy.sh`).
 - The citizen portal's ingresses (frontend and mobile nginx, Traefik) do not
@@ -641,10 +648,8 @@ caller's grant on the task.
   reaches external systems only through Patchbay (network `integration`,
   engine and Patchbay only), the backend directly over `app`, which
   they already shared, and the domain registry over `registry` (engine and
-  domain registry only, internal). Of the ingresses only the back-office
-  nginx reaches the engine, over `backoffice-engine` (the two only,
-  internal); the frontend and mobile nginx and Traefik share no network with
-  it. The frontend nginx and Traefik reach the
+  domain registry only, internal). No ingress (frontend, mobile or
+  back-office nginx, Traefik) shares a network with the engine. The frontend nginx and Traefik reach the
   domain registry over `registry-public` for the public lists; the backend
   reaches it over `registry-backend` (backend and domain registry only,
   internal), for its form gateway; Patchbay has no network to it. The backend calls Patchbay for the `person-*`
