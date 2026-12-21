@@ -41,7 +41,7 @@ Per-module dev loops:
 ```bash
 cd cib7 && mvn spring-boot:run        # engine on :8080 (auto-deploys BPMN/DMN)
 cd backend && mvn spring-boot:run     # business API on :8085
-cd frontend && npm install && npm run dev   # Vite on :5173, proxies /api (and /engine-rest for the back office)
+cd frontend && npm install && npm run dev   # Vite on :5173, proxies /api
 cd mcp && npm run dev                 # MCP sidecar
 ```
 
@@ -174,7 +174,7 @@ Module responsibilities are strict and worth preserving:
   `docs/business/services/*/build/mcp-service.json` and the aggregated
   `docs/business/services/build/services.json`.
 
-The SPA always calls same-origin paths (`/api/...`; the back office also `/engine-rest/...`), so there
+The SPA always calls same-origin paths (`/api/...`), so there
 is no CORS config on either Java service. The only cross-origin browser call is
 document upload/download straight to RustFS with presigned URLs.
 

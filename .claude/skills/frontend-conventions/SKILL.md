@@ -103,7 +103,7 @@ at submit because the uploader held the list itself.
 **BLOCKER P2.** A component reads only the route params its route declares.
 
 `useParams()` returns `undefined` for a param the matched path does not declare, and the page then
-calls `/engine-rest/task//form`. When one value needs a different component, keep the path
+calls `/api/tasks//form`. When one value needs a different component, keep the path
 parameterised and branch inside the element, not with a literal segment.
 
 *From roppoc.*

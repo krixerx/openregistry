@@ -116,8 +116,8 @@ The runtime pieces:
   identity provider plugin.
 - **React SPA** — single-page app, talks to Keycloak directly for login (via
   `keycloak-js`, PKCE), then to the same-origin paths `/api/...` (backend:
-  Bearer for tasks, forms and documents, public for token-link pages; the
-  back-office build also calls `/engine-rest/...` for incidents) and `/registry/<entity>` (the domain
+  Bearer for tasks, forms, documents and the back office's incidents, public
+  for token-link pages) and `/registry/<entity>` (the domain
   registry's public lists, such as the vehicle dropdown, anonymous).
 - **Engine service (`cib7/`)** — Spring Boot 4 app embedding the CIB seven
   3.0 process engine, exposing `/engine-rest` on internal networks only (no
@@ -206,7 +206,7 @@ The runtime pieces:
 | SPA auth client | `keycloak-js` | `frontend/src/auth/` | OIDC PKCE login + token refresh; gates every route |
 | Ingress (prod compose) | Traefik v3.4 | `docker-compose.yml` (`traefik` service) | Single public front door on `:3000`; path-routes `/api` → backend; `/mcp`, `/.well-known/oauth-protected-resource` → mcp; everything else → frontend. No route reaches the engine (`/engine-rest` and `/camunda` answer 404 from the frontend catch-all). The engine, backend, MCP, frontend, and Mailpit are network-internal; only Traefik, Keycloak, and RustFS publish host ports. |
 | HTTP server (prod) | nginx | `frontend/nginx.conf` | Serves the built SPA: `index.html` and `env.js` `no-store`, hashed `/assets/` cacheable for a year and a 404 when missing, everything else falls back to `index.html`. In single-machine mode it also proxies the same-origin paths (`/api`, `/mcp`, `/mobile`) and answers `/engine-rest` and `/camunda` with 404; upstreams are variables resolved per request through Docker's DNS, so a recreated container is found again. Behind Traefik those paths are routed directly. |
-| Dev server | Vite | `frontend/vite.config.ts` | Serves SPA in dev, proxies `/api` to `localhost:8085` and `/engine-rest` (back-office pages) to `localhost:8080`. (Vite-dev does not use Traefik; the engine still binds 8080 when run via `mvn spring-boot:run`.) |
+| Dev server | Vite | `frontend/vite.config.ts` | Serves SPA in dev, proxies `/api` to `localhost:8085`, the only gateway to the engine. (Vite-dev does not use Traefik.) |
 | Engine app | Spring Boot 4, CIB seven 3.0 starters | `cib7/` | Embedded engine + REST API; no business endpoints |
 | Business microservice | Spring Boot 4 (webmvc + data-jpa + security) | `backend/` | All `/api/**`: public confirmation/payment links, documents (JPA `Document` metadata + S3 presigner), case history (JPA `CaseHistory` and `CaseHistoryStep`, one record per case from the engine's case events; the case lists, case pages, access checks, statistics and the keyword search behind the `search_cases` MCP tool read it); engine access via `/engine-rest` with the `openregistry-business` service account |
 | Object storage | RustFS (S3-compatible) | compose service | Applicant uploads + generated PDFs under `process/{piId}/…`; presigned URLs minted by the backend |
@@ -783,11 +783,12 @@ End-to-end Keycloak authentication, authorization, and a single seeded user:
   `process/<piId>/` prefix, and the engine's `move-pending` only moves keys
   under the pending prefix of the case initiator, of the civil servant who
   started an assisted case, or of a user who completed one of the case's
-  tasks.
-- **The backend is the only public gateway to the engine.** No public ingress
-  routes `/engine-rest` or `/camunda`, and the engine shares no network with
-  them; the back-office ingress proxies `/engine-rest` on an internal network
-  (`docs/security.md` rule 8). The audit record is the backend's case history
+  tasks. `move-pending` names the moved file after its pending key, so a
+  retried job finds the document its first attempt filed instead of failing
+  on the pending upload it already deleted.
+- **The backend is the only gateway to the engine.** No ingress, the back
+  office's included, routes `/engine-rest` or `/camunda`, and the engine
+  shares no network with them (`docs/security.md` rule 8). The audit record is the backend's case history
   (who completed each step) and the services' logs in Graylog; the engine's
   own history and operation log cover only running cases and those ended in
   the last day.
