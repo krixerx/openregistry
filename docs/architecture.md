@@ -427,7 +427,12 @@ so it reaches the compose Patchbay through that loopback binding.
   port `8080`. Sets the security headers and the `/api/public` and `/mcp`
   rate limits; its CSP is generated at start from `KEYCLOAK_URL` and
   `S3_PUBLIC_URL`. `depends_on: cib7` (start ordering only — nginx does not
-  wait for the engine to be healthy). **mobile** is the same shape on
+  wait for the engine to be healthy). **backoffice** is the same Dockerfile
+  with `PORTAL=backoffice` (`openregistry-backoffice`): the back-office build
+  behind `frontend/nginx-backoffice.conf`, on `${BACKOFFICE_HTTP_PORT:-127.0.0.1:3002}`,
+  which adds `X-Backoffice-Ingress` and routes no `/mcp`, `/mobile` or engine
+  webapps; the citizen ingresses do not route the staff APIs
+  ([`security.md`](security.md) §14). **mobile** is the same shape on
   `3001` → `8080` (`mobile/Dockerfile`, which copies
   `frontend/public/branding` to `/mobile/branding/` and the service texts to
   `/mobile/content/locales/`; its start script also fills the page title and

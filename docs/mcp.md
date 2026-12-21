@@ -600,6 +600,12 @@ host requires going through nginx or `docker exec`.
 How the sidecar meets [security.md § 10](security.md#10-mcp-and-llm-agents).
 Every control has a negative test under `mcp/src/`.
 
+- **Applicants only.** A staff account's token is issued to `openregistry-mcp`,
+  not to the back office, so the engine and backend answer every call it makes
+  with 403 ([security.md § 14](security.md#14-the-back-office)). Tool
+  descriptions that mention reviewers describe what a back-office user can do
+  in the back office, not over MCP.
+
 - **Token checks.** Signature, expiry, issuer and audience. A token whose
   `aud` lacks `openregistry-rest-api` (or has no `aud` at all) gets 401 with
   `error_description="wrong_audience"`. Test: `auth/verify.test.ts`.

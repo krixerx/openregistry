@@ -97,7 +97,8 @@ node bpmn-to-mermaid.mjs ../cib7/src/main/resources/processes/<service>/<service
 ```
 browser ──OIDC PKCE──▶ Keycloak (:8180, realm openregistry)
    │
-   ├─ /                → frontend/ (React SPA; nginx in Docker, Vite in dev)
+   ├─ /                → frontend/ (React SPA, citizen build; nginx in Docker, Vite in dev)
+   │                       (the back-office build is its own ingress, internal network only, :3002)
    ├─ /mobile          → mobile/ (Flutter web applicant app)
    ├─ /engine-rest,
    │  /camunda/*       → cib7/ (Spring Boot 4 + CIB seven 3.0 engine, Postgres)
@@ -195,7 +196,7 @@ functions, and checks in `sh domain-registry/test/run-tests.sh`. `docker compose
 ## Images and deployment
 
 **Images.** Every push to `main` publishes `openregistry-<module>`
-(`frontend`, `mobile`, `engine`, `backend`, `mcp`, `pdf-renderer`,
+(`frontend`, `backoffice`, `mobile`, `engine`, `backend`, `mcp`, `pdf-renderer`,
 `patchbay`, `person-registry`, `domain-registry`), tagged with the commit's short SHA (`docker-publish.yml`). An
 image whose scan failed is not pushed, so a commit with a red publish run
 cannot be deployed.
@@ -249,6 +250,9 @@ containers. `docs/secure-coding.md` holds the security team's general secure
 coding rules (OWASP-based, per language and framework); follow them in all code
 you write or change. The short form of the project rules:
 
+- **Staff roles work only in the back office.** The backend and engine serve a
+  back-office role only with a token issued to `openregistry-backoffice` and the
+  `X-Backoffice-Ingress` token only the internal ingress adds (`docs/security.md` §14).
 - **No wildcard engine grants for applicants.** Grants only add access; there
   is no implicit "own tasks" filter. Applicants reach their own case through
   per-instance grants for the initiator and per-task assignee/candidate grants.

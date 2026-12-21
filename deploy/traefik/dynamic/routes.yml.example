@@ -43,6 +43,9 @@ http:
         frameDeny: true
         referrerPolicy: "no-referrer"
         permissionsPolicy: "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+        # The back office's proof of network never comes through a public router.
+        customRequestHeaders:
+          X-Backoffice-Ingress: ""
     api-headers:
       headers:
         stsSeconds: 31536000
@@ -51,6 +54,9 @@ http:
         frameDeny: true
         referrerPolicy: "no-referrer"
         permissionsPolicy: "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+        # The back office's proof of network never comes through a public router.
+        customRequestHeaders:
+          X-Backoffice-Ingress: ""
         contentSecurityPolicy: "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
     # Per client IP (Traefik is the edge here, so the TCP peer is the client).
     # Over the limit, Traefik answers 429.
@@ -153,7 +159,8 @@ http:
     backend-api:
       # /api/internal/** (engine-only, called directly with X-Internal-Token) is excluded:
       # it is never routed from outside (docs/security.md rule 5).
-      rule: "PathPrefix(`/api`) && !PathPrefix(`/api/internal`) && !PathPrefix(`/api/public`)"
+      # The staff-only APIs are left to the back-office ingress (docs/security.md §14).
+      rule: "PathPrefix(`/api`) && !PathPrefix(`/api/internal`) && !PathPrefix(`/api/public`) && !PathPrefix(`/api/backoffice`) && !PathPrefix(`/api/review`) && !PathPrefix(`/api/admin`) && !PathPrefix(`/api/statistics`)"
       entryPoints: ["websecure"]
       service: backend
       middlewares: [api-headers]

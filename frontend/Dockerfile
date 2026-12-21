@@ -21,6 +21,9 @@ COPY frontend/ .
 ARG VITE_KEYCLOAK_URL
 ARG VITE_KEYCLOAK_REALM
 ARG VITE_KEYCLOAK_CLIENT_ID
+# citizen (default) or backoffice: which portal's pages go into the bundle.
+ARG PORTAL=citizen
+ENV VITE_PORTAL=${PORTAL}
 ENV VITE_KEYCLOAK_URL=${VITE_KEYCLOAK_URL}
 ENV VITE_KEYCLOAK_REALM=${VITE_KEYCLOAK_REALM}
 ENV VITE_KEYCLOAK_CLIENT_ID=${VITE_KEYCLOAK_CLIENT_ID}
@@ -31,7 +34,9 @@ RUN npm run build
 # nginx-unprivileged runs as uid 101 and listens on 8080 (docs/security.md
 # rule 11: no image we build runs as root).
 FROM nginx/nginx-unprivileged:1.31.9-alpine
-COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
+ARG PORTAL=citizen
+ENV PORTAL=${PORTAL}
+COPY frontend/nginx.conf frontend/nginx-backoffice.conf /tmp/nginx/
 COPY frontend/docker/snippets/ /etc/nginx/snippets/
 COPY --from=build /app/dist /usr/share/nginx/html
 # Runtime config injection: regenerates /env.js and the SPA's CSP snippet from
@@ -50,8 +55,12 @@ ARG PACKAGES_REFRESH
 # writable by it. Running it once here also bakes a localhost-default
 # headers-spa.conf, so nginx starts even if the script were skipped.
 RUN apk upgrade --no-cache \
+ && if [ "$PORTAL" = backoffice ]; then conf=nginx-backoffice.conf; else conf=nginx.conf; fi \
+ && mv "/tmp/nginx/$conf" /etc/nginx/conf.d/default.conf && rm -rf /tmp/nginx \
  && chmod 755 /docker-entrypoint.d/40-runtime-env.sh \
  && /docker-entrypoint.d/40-runtime-env.sh \
- && chown 101:0 /usr/share/nginx/html/env.js /etc/nginx/snippets /etc/nginx/snippets/headers-spa.conf
+ && touch /etc/nginx/snippets/backoffice-ingress.conf \
+ && chown 101:0 /usr/share/nginx/html/env.js /etc/nginx/snippets /etc/nginx/snippets/headers-spa.conf \
+    /etc/nginx/snippets/backoffice-ingress.conf
 USER 101
 EXPOSE 8080

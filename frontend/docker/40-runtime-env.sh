@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs automatically via nginx's /docker-entrypoint.d/ hook before nginx
-# starts. Two jobs, both because one published image must serve any hostname
+# starts. Its jobs, all because one published image must serve any hostname
 # without a rebuild:
 #
 # 1. Overwrites the placeholder /env.js (see frontend/public/env.js) with the
@@ -11,6 +11,8 @@
 #    has to name the Keycloak origin (token calls, login redirects) and the
 #    public S3 origin (presigned uploads go straight from the browser to
 #    RustFS). The defaults match the SPA's own localhost defaults.
+# 3. In the back-office image only, writes the ingress token header
+#    (nginx-backoffice.conf, docs/security.md §14).
 #
 # Runs as the unprivileged nginx user; the Dockerfile makes both target files
 # writable for it.
@@ -40,6 +42,19 @@ S3_ORIGIN=$(origin_of "${S3_PUBLIC_URL:-http://localhost:9000}")
 # at runtime. Scripts stay 'self' — the Vite build emits no inline script and
 # env.js is a file. Google Fonts is the stylesheet index.html links.
 CSP="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: ${S3_ORIGIN}; connect-src 'self' ${KC_ORIGIN} ${S3_ORIGIN}; frame-src ${KC_ORIGIN}; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' ${KC_ORIGIN}; frame-ancestors 'none'"
+
+# The back-office image proves to the backend and engine that a request came through it. The
+# token is checked so that no value can add nginx directives; the citizen image never names it.
+if [ "${PORTAL:-citizen}" = backoffice ]; then
+  TOKEN="${BACKOFFICE_INGRESS_TOKEN:-backoffice-ingress-token-change-me}"
+  case "$TOKEN" in
+    *[!A-Za-z0-9._~+/=-]*) echo "BACKOFFICE_INGRESS_TOKEN has characters outside [A-Za-z0-9._~+/=-]" >&2; exit 1 ;;
+  esac
+  cat > /etc/nginx/snippets/backoffice-ingress.conf <<EOF
+# Generated at container start by 40-runtime-env.sh — do not edit.
+proxy_set_header X-Backoffice-Ingress "${TOKEN}";
+EOF
+fi
 
 cat > /etc/nginx/snippets/headers-spa.conf <<EOF
 # Generated at container start by 40-runtime-env.sh — do not edit.

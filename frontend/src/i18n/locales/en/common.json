@@ -19,7 +19,12 @@
       "logOut": "Log out",
       "register": "Register"
     },
-    "skipToContent": "Skip to main content"
+    "skipToContent": "Skip to main content",
+    "portal": {
+      "staffAccount": "This account works only in the back office. Log in here with a citizen account to apply for a service.",
+      "notStaff": "This account has no access to the back office. Use the citizen portal to apply for a service.",
+      "signIn": "Log in to work in the back office."
+    }
   },
   "demo": {
     "warning": "Public demo — please don't enter real personal data.",

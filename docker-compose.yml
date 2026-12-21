@@ -391,6 +391,7 @@ services:
       # defaults keep a bare `docker compose up` on localhost, and
       # docker-compose.prod.yml passes the real public URLs from .env.
       PUBLIC_FRONTEND_URL: ${PUBLIC_FRONTEND_URL:-http://localhost:3000}
+      PUBLIC_BACKOFFICE_URL: ${PUBLIC_BACKOFFICE_URL:-http://localhost:3002}
       PUBLIC_KEYCLOAK_URL: ${PUBLIC_KEYCLOAK_URL:-http://localhost:8180}
       # The confidential clients' secrets, resolved into the realm when it is
       # created and by keycloak-config on every up. They were literals in the JSON, so every value lived in two
@@ -478,6 +479,7 @@ services:
       IMPORT_VARSUBSTITUTION_PREFIX: "$${"
       IMPORT_VARSUBSTITUTION_SUFFIX: "}"
       PUBLIC_FRONTEND_URL: ${PUBLIC_FRONTEND_URL:-http://localhost:3000}
+      PUBLIC_BACKOFFICE_URL: ${PUBLIC_BACKOFFICE_URL:-http://localhost:3002}
       PUBLIC_KEYCLOAK_URL: ${PUBLIC_KEYCLOAK_URL:-http://localhost:8180}
       KEYCLOAK_BACKEND_CLIENT_SECRET: ${KEYCLOAK_BACKEND_CLIENT_SECRET:-openregistry-backend-secret}
       KEYCLOAK_WEBAPPS_CLIENT_SECRET: ${KEYCLOAK_WEBAPPS_CLIENT_SECRET:-openregistry-webapps-secret}
@@ -703,7 +705,8 @@ services:
       # /api/internal/** is engine-only (direct, with X-Internal-Token) and never routed: it
       # matches no backend router, so the frontend catch-all hands it to
       # nginx, which answers 404.
-      traefik.http.routers.backend-api.rule: 'PathPrefix(`/api`) && !PathPrefix(`/api/internal`) && !PathPrefix(`/api/public`)'
+      # The staff-only APIs are left to the back-office ingress (docs/security.md §14).
+      traefik.http.routers.backend-api.rule: 'PathPrefix(`/api`) && !PathPrefix(`/api/internal`) && !PathPrefix(`/api/public`) && !PathPrefix(`/api/backoffice`) && !PathPrefix(`/api/review`) && !PathPrefix(`/api/admin`) && !PathPrefix(`/api/statistics`)'
       traefik.http.routers.backend-api.entrypoints: "web"
       traefik.http.routers.backend-api.priority: "20"
       traefik.http.routers.backend-api.service: "backend-api"
@@ -759,6 +762,9 @@ services:
       # this in an X-Internal-Token header; the backend's internal
       # security chain checks it and bypasses JWT for those two paths.
       INTERNAL_TASK_TOKEN: ${INTERNAL_TASK_TOKEN:-internal-task-token-change-me}
+      # Proof that a staff request came through the back-office ingress, which
+      # sends it as X-Backoffice-Ingress (docs/security.md §14).
+      BACKOFFICE_INGRESS_TOKEN: ${BACKOFFICE_INGRESS_TOKEN:-backoffice-ingress-token-change-me}
       # HMAC key for the capability links (co-owner, founder and payment). Shared with
       # cib7, which mints the links the backend verifies (docs/security.md
       # rule 3), so both services must carry the same value.
@@ -766,8 +772,9 @@ services:
       # Key the (mock) payment provider signs its callbacks with; the backend
       # checks that HMAC before accepting a payment (docs/security.md rule 4).
       PAYMENT_PROVIDER_SECRET: ${PAYMENT_PROVIDER_SECRET:-payment-provider-secret-change-me}
-      # SPA origin allowed in the bucket's CORS policy.
+      # SPA origins allowed in the bucket's CORS policy.
       FRONTEND_BASE_URL: http://localhost:3000
+      BACKOFFICE_BASE_URL: ${PUBLIC_BACKOFFICE_URL:-http://localhost:3002}
       # Central logging. The `graylog` profile is what activates the GELF
       # appender in logback-spring.xml; without it the service logs to the
       # console only (which is what a local `mvn spring-boot:run` wants).
@@ -867,6 +874,9 @@ services:
       # ${backendBaseUrl}/api/internal/ (must equal the backend's).
       PATCHBAY_API_KEY: ${PATCHBAY_API_KEY:-patchbay-api-key-change-me}
       INTERNAL_TASK_TOKEN: ${INTERNAL_TASK_TOKEN:-internal-task-token-change-me}
+      # Proof that a staff request came through the back-office ingress, which
+      # sends it as X-Backoffice-Ingress (docs/security.md §14).
+      BACKOFFICE_INGRESS_TOKEN: ${BACKOFFICE_INGRESS_TOKEN:-backoffice-ingress-token-change-me}
       # Authorization: Bearer on ${registryBaseUrl}/rpc/ only: a registry_engine
       # token signed with REGISTRY_JWT_SECRET (deploy/domain-registry-token.sh
       # --no-expiry); the default matches the dev secret.
@@ -940,12 +950,14 @@ services:
       traefik.http.middlewares.security-headers.headers.frameDeny: "true"
       traefik.http.middlewares.security-headers.headers.referrerPolicy: "no-referrer"
       traefik.http.middlewares.security-headers.headers.permissionsPolicy: "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+      traefik.http.middlewares.security-headers.headers.customrequestheaders.X-Backoffice-Ingress: ""
       traefik.http.middlewares.api-headers.headers.stsSeconds: "31536000"
       traefik.http.middlewares.api-headers.headers.stsIncludeSubdomains: "true"
       traefik.http.middlewares.api-headers.headers.contentTypeNosniff: "true"
       traefik.http.middlewares.api-headers.headers.frameDeny: "true"
       traefik.http.middlewares.api-headers.headers.referrerPolicy: "no-referrer"
       traefik.http.middlewares.api-headers.headers.permissionsPolicy: "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+      traefik.http.middlewares.api-headers.headers.customrequestheaders.X-Backoffice-Ingress: ""
       traefik.http.middlewares.api-headers.headers.contentSecurityPolicy: "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
       traefik.http.middlewares.public-ratelimit.ratelimit.average: "10"
       traefik.http.middlewares.public-ratelimit.ratelimit.burst: "20"
@@ -962,6 +974,26 @@ services:
       # nginx proxies /mobile — the upstream name must resolve at startup.
       - mobile
 
+
+  # The back-office portal: the back-office build behind its own nginx, which
+  # adds the ingress token the backend and engine require of staff
+  # (docs/security.md §14). Bound to loopback; it belongs on an internal network.
+  backoffice:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        PORTAL: backoffice
+    container_name: openregistry-backoffice
+    ports:
+      - "${BACKOFFICE_HTTP_PORT:-127.0.0.1:3002}:8080"
+    networks: [edge, registry-public]
+    environment:
+      S3_PUBLIC_URL: http://localhost:9000
+      BACKOFFICE_INGRESS_TOKEN: ${BACKOFFICE_INGRESS_TOKEN:-backoffice-ingress-token-change-me}
+    depends_on:
+      - cib7
+      - backend
 
   mobile:
     build:

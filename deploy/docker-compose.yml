@@ -189,6 +189,7 @@ services:
       # to localhost it produced a login form that posted to localhost:8180 on
       # a public deployment whose every container was configured correctly.
       PUBLIC_FRONTEND_URL: ${PUBLIC_FRONTEND_URL:-http://localhost:3000}
+      PUBLIC_BACKOFFICE_URL: ${PUBLIC_BACKOFFICE_URL:-http://localhost:3002}
       PUBLIC_KEYCLOAK_URL: ${PUBLIC_KEYCLOAK_URL:-http://localhost:8180}
       # The confidential clients' secrets, likewise resolved into the realm when
       # it is created and by keycloak-config on every up. They used to be literals in the JSON, which meant
@@ -268,6 +269,7 @@ services:
       IMPORT_VARSUBSTITUTION_PREFIX: "$${"
       IMPORT_VARSUBSTITUTION_SUFFIX: "}"
       PUBLIC_FRONTEND_URL: ${PUBLIC_FRONTEND_URL:-http://localhost:3000}
+      PUBLIC_BACKOFFICE_URL: ${PUBLIC_BACKOFFICE_URL:-http://localhost:3002}
       PUBLIC_KEYCLOAK_URL: ${PUBLIC_KEYCLOAK_URL:-http://localhost:8180}
       KEYCLOAK_BACKEND_CLIENT_SECRET: ${KEYCLOAK_BACKEND_CLIENT_SECRET:-openregistry-backend-secret}
       KEYCLOAK_WEBAPPS_CLIENT_SECRET: ${KEYCLOAK_WEBAPPS_CLIENT_SECRET:-openregistry-webapps-secret}
@@ -416,6 +418,9 @@ services:
       # /api/internal/ (must equal the backend's INTERNAL_TASK_TOKEN).
       PATCHBAY_API_KEY: ${PATCHBAY_API_KEY:-patchbay-api-key-change-me}
       INTERNAL_TASK_TOKEN: ${INTERNAL_TASK_TOKEN:-internal-task-token-change-me}
+      # Proof that a staff request came through the back-office ingress, which
+      # sends it as X-Backoffice-Ingress (docs/security.md §14).
+      BACKOFFICE_INGRESS_TOKEN: ${BACKOFFICE_INGRESS_TOKEN:-backoffice-ingress-token-change-me}
       # Authorization: Bearer on the domain registry's /rpc/ only: a
       # registry_engine token signed with REGISTRY_JWT_SECRET, minted with
       # ./domain-registry-token.sh --no-expiry; the default matches the dev secret.
@@ -649,12 +654,16 @@ services:
       S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:-cib7admin-secret-change-me}
       S3_REGION: us-east-1
       INTERNAL_TASK_TOKEN: ${INTERNAL_TASK_TOKEN:-internal-task-token-change-me}
+      # Proof that a staff request came through the back-office ingress, which
+      # sends it as X-Backoffice-Ingress (docs/security.md §14).
+      BACKOFFICE_INGRESS_TOKEN: ${BACKOFFICE_INGRESS_TOKEN:-backoffice-ingress-token-change-me}
       # Verifies the capability links (co-owner, founder and payment) cib7 mints.
       LINK_SIGNING_SECRET: ${LINK_SIGNING_SECRET:-link-signing-secret-change-me}
       # Verifies the payment provider's signed callbacks.
       PAYMENT_PROVIDER_SECRET: ${PAYMENT_PROVIDER_SECRET:-payment-provider-secret-change-me}
-      # SPA origin allowed in the bucket's CORS policy.
+      # SPA origins allowed in the bucket's CORS policy.
       FRONTEND_BASE_URL: ${PUBLIC_FRONTEND_URL:-http://localhost:3000}
+      BACKOFFICE_BASE_URL: ${PUBLIC_BACKOFFICE_URL:-http://localhost:3002}
       # Central logging. The `graylog` profile activates the GELF appender
       # baked into the image's logback-spring.xml; without it the service logs
       # to the console only.
@@ -755,6 +764,27 @@ services:
       - mcp
       # nginx proxies /mobile — the upstream name must resolve at startup.
       - mobile
+
+  # The back-office portal (docs/security.md §14): the back-office build behind
+  # its own nginx, which adds the ingress token the backend and engine require
+  # of staff. Publish it only on an internal network: BACKOFFICE_HTTP_PORT
+  # takes an ip:port binding, loopback by default.
+  backoffice:
+    image: ${IMAGE_PREFIX:-docker.io/krixerx/openregistry}-backoffice:${TAG:-latest}
+    container_name: openregistry-backoffice
+    restart: unless-stopped
+    ports:
+      - "${BACKOFFICE_HTTP_PORT:-127.0.0.1:3002}:8080"
+    networks: [edge, registry-public]
+    environment:
+      KEYCLOAK_URL: ${PUBLIC_KEYCLOAK_URL:-}
+      KEYCLOAK_REALM: openregistry
+      KEYCLOAK_CLIENT_ID: openregistry-backoffice
+      S3_PUBLIC_URL: ${PUBLIC_S3_URL:-http://localhost:9000}
+      BACKOFFICE_INGRESS_TOKEN: ${BACKOFFICE_INGRESS_TOKEN:-backoffice-ingress-token-change-me}
+    depends_on:
+      - cib7
+      - backend
 
   mobile:
     # Flutter-web applicant app (POC) behind nginx, served physically under

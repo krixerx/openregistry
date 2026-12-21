@@ -17,7 +17,8 @@ Environment variables:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `E2E_BASE_URL` | `https://companylab.ai` | Deployment under test |
+| `E2E_BASE_URL` | `https://companylab.ai` | Deployment under test (its citizen portal) |
+| `E2E_BACKOFFICE_URL` | the base URL's host on `:3002`, for a localhost base only | The back office, where staff steps run |
 | `E2E_APPLICANT_USER` | `bart` | Applicant login |
 | `E2E_APPLICANT_PASSWORD` | `bart` | Applicant password |
 
@@ -46,10 +47,17 @@ E2E_BASE_URL=http://localhost:3000 E2E_ALLOW_WRITES=1 npm test
 
 The certificate check needs `pdftotext` (poppler or xpdf) on the `PATH`.
 
+## Portal split
+
+`tests/portal-split.spec.ts` checks that the citizen portal answers 404 for the staff APIs even with a
+forged `X-Backoffice-Ingress`, that `homer` in the citizen portal and `bart` in the back office get
+the text sending them to the other portal, and that `homer` works in the back office. It needs a
+back-office URL, so it is skipped against the public VM.
+
 ## Assisted-case journeys
 
 `tests/assisted-case.spec.ts` has two tests, both under the same rule as the Spanish journey
-(`E2E_ALLOW_WRITES=1`, localhost base URL, `vehicleRegistration` not hidden). In the first, `homer`
+(`E2E_ALLOW_WRITES=1`, localhost base URL, `vehicleRegistration` not hidden). `homer` works in the back office and Bart in the citizen portal. In the first, `homer`
 adds a person with a unique personal code on `/persons` (own mobile and primary email, plus a
 relative's phone with the relative's name), starts a vehicle registration for them on `/start`,
 submits the first form (the name and email come read-only from the registry), sends the case back

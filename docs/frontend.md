@@ -146,10 +146,19 @@ how did it get here" without opening Cockpit:
 
 ## Routing
 
-`App.tsx` reads `isCivilServant` from `useAuth()` and renders one of two
-route sets. The TaskDetail and CompletedProcess pages are shared.
+The SPA is built twice from one codebase. `VITE_PORTAL` (`src/portal.ts`, fixed at build time,
+`npm run build:backoffice` or the Dockerfile's `PORTAL` argument) picks the portal: the citizen
+build (`openregistry-frontend`) holds the PartA routes, the back-office build
+(`openregistry-backoffice`, for the internal network only) the PartB routes, and Vite leaves the
+other portal's pages out of the bundle. The back-office build signs in with the Keycloak client
+`openregistry-backoffice`. An account of the other portal gets a text instead of routes: staff
+(`civil-servant`, `statistics-viewer` or `openregistry-admin`) in the citizen portal, an applicant
+in the back office. The backend and engine refuse a staff role outside the back office anyway
+([`security.md`](security.md) §14). `npm run dev:backoffice` serves the back office on `:5174`
+and adds the ingress token, as its nginx does. The TaskDetail and CompletedProcess pages are in
+both builds.
 
-### PartA — applicant (`isCivilServant === false`)
+### PartA — applicant (citizen build)
 
 | Path | Component | Purpose |
 |---|---|---|
@@ -157,7 +166,7 @@ route sets. The TaskDetail and CompletedProcess pages are shared.
 | `/my-processes` | `MyProcessesPage` | The applicant's own instances + live status pill |
 | `/my-files` | `MyFilesPage` | Every document of the applicant's own cases, certificates first |
 
-### PartB — civil servant / back office (`isCivilServant === true`)
+### PartB — civil servant / back office (back-office build)
 
 | Path | Component | Purpose |
 |---|---|---|
@@ -166,7 +175,7 @@ route sets. The TaskDetail and CompletedProcess pages are shared.
 | `/persons` | `PersonsPage` | Civil servants only. Search a person by personal code, add one the registry lacks, edit names and contacts. `?code=` runs the search on arrival. |
 | `/incidents` | `IncidentsPage` | Open engine incidents across all services; retry (the worklist also shows incidents inline; this page is the cross-service overview) |
 | `/assignment` | `AssignmentPage` | Administrators only (`canAdminister`, the `openregistry-admin` realm role). Per service manual or automatic assignment of review tasks, each reviewer's availability and maximum of open tasks, and the latest automatic decisions with their reasons, through `/api/admin/assignment` (`api/assignmentApi.ts`). |
-| `/statistics` | `StatisticsPage` | Case indicators against the previous period, case flow, per-service comparison, back-office team figures and open failures. Follows the `statistics-viewer` realm role (`canViewStatistics`), not `isCivilServant`; all PartB users have it through their group. See [`statistics.md`](statistics.md). |
+| `/statistics` | `StatisticsPage` | Case indicators against the previous period, case flow, per-service comparison, back-office team figures and open failures. Follows the `statistics-viewer` realm role (`canViewStatistics`), not `isCivilServant`; all PartB users have it through their group, and a statistics viewer without the civil-servant role lands here. See [`statistics.md`](statistics.md). |
 
 ### Shared
 

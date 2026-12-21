@@ -23,6 +23,7 @@ vi.mock('./auth/AuthProvider', () => ({
 vi.mock('./pages/AssignmentPage', () => ({ default: () => <p>assignment-page</p> }));
 vi.mock('./pages/TasksPage', () => ({ default: () => <p>tasks-page</p> }));
 
+vi.mock('./portal', () => ({ BACKOFFICE: true }));
 const { default: App } = await import('./App');
 
 describe('App assignment gate', () => {

@@ -40,6 +40,11 @@ jobs:
           - image: openregistry-frontend
             context: .
             dockerfile: ./frontend/Dockerfile
+          # The same Dockerfile with the back-office pages and ingress.
+          - image: openregistry-backoffice
+            context: .
+            dockerfile: ./frontend/Dockerfile
+            portal: backoffice
           - image: openregistry-mobile
             context: .
             dockerfile: ./mobile/Dockerfile
@@ -108,7 +113,9 @@ jobs:
           push: false
           tags: scan/${{ matrix.image }}:${{ github.sha }}
           cache-from: type=gha,scope=${{ matrix.image }}
-          build-args: PACKAGES_REFRESH=${{ steps.refresh.outputs.date }}
+          build-args: |
+            PACKAGES_REFRESH=${{ steps.refresh.outputs.date }}
+            PORTAL=${{ matrix.portal || 'citizen' }}
 
       # Fails on HIGH/CRITICAL vulnerabilities that have a fix available.
       # Accepted findings go in a per-image ignore file (matrix.trivyignores)
@@ -134,5 +141,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.image }}
-          build-args: PACKAGES_REFRESH=${{ steps.refresh.outputs.date }}
+          build-args: |
+            PACKAGES_REFRESH=${{ steps.refresh.outputs.date }}
+            PORTAL=${{ matrix.portal || 'citizen' }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}

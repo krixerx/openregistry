@@ -19,13 +19,12 @@ import PersonsPage from './pages/PersonsPage';
 import StartCasePage from './pages/StartCasePage';
 import { useAuth } from './auth/AuthProvider';
 import { countMyCases } from './api/caseHistoryApi';
+import { BACKOFFICE } from './portal';
 
 /**
- * Role-based shell. Anonymous visitors see Services only (catalogue browsing).
- * Applicants (PartA) see Services, My cases and My files. Civil servants (PartB) see
- * Tasks + Incidents. Statistics follow the `statistics-viewer` role rather
- * than the PartB role, so Keycloak alone decides who sees them. The task-detail and completed-process pages are shared —
- * both roles open the same form pages, just for tasks they're allowed to touch.
+ * The portal shell. The citizen build serves anonymous visitors and applicants; the back-office
+ * build serves staff (civil servants, statistics viewers, administrators). An account that belongs
+ * to the other portal gets a text saying so, because the backend and engine refuse its calls here.
  */
 export default function App() {
   const { t } = useTranslation();
@@ -41,6 +40,8 @@ export default function App() {
     logout,
   } = useAuth();
   const location = useLocation();
+  const isStaff = isCivilServant || canViewStatistics || canAdminister;
+  const wrongPortal = authenticated && (BACKOFFICE ? !isStaff : isStaff);
 
   // "My processes" count badge. Refetched whenever the path changes so the
   // number stays in sync with the page: starting a new case from /, opening
@@ -49,7 +50,7 @@ export default function App() {
   // rather than blowing up the nav.
   const [myProcessCount, setMyProcessCount] = useState<number | null>(null);
   useEffect(() => {
-    if (!authenticated || isCivilServant || !username) {
+    if (BACKOFFICE || !authenticated || isStaff || !username) {
       setMyProcessCount(null);
       return;
     }
@@ -64,7 +65,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [authenticated, isCivilServant, username, location.pathname]);
+  }, [authenticated, isStaff, username, location.pathname]);
 
   // Scrolled state gives the floating header bar its shadow.
   const [scrolled, setScrolled] = useState(false);
@@ -83,38 +84,91 @@ export default function App() {
     <NavLink to="/assignment">{t('app.nav.assignment')}</NavLink>
   );
 
-  const navLinks = !authenticated ? (
-    <NavLink to="/" end>
-      {t('app.nav.services')}
-    </NavLink>
-  ) : isCivilServant ? (
+  const backofficeLinks = (
     <>
-      <NavLink to="/" end>
-        {t('app.nav.tasks')}
-      </NavLink>
-      <NavLink to="/start">{t('app.nav.startCase')}</NavLink>
-      <NavLink to="/persons">{t('app.nav.persons')}</NavLink>
-      <NavLink to="/incidents">{t('app.nav.incidents')}</NavLink>
-      {statisticsLink}
-      {assignmentLink}
-    </>
-  ) : (
-    <>
-      <NavLink to="/" end>
-        {t('app.nav.services')}
-      </NavLink>
-      <NavLink to="/my-processes">
-        {t('app.nav.myProcesses')}
-        {myProcessCount !== null && <span className="nav-badge">{myProcessCount}</span>}
-      </NavLink>
-      <NavLink to="/my-files">{t('app.nav.myFiles')}</NavLink>
+      {isCivilServant && (
+        <>
+          <NavLink to="/" end>
+            {t('app.nav.tasks')}
+          </NavLink>
+          <NavLink to="/start">{t('app.nav.startCase')}</NavLink>
+          <NavLink to="/persons">{t('app.nav.persons')}</NavLink>
+          <NavLink to="/incidents">{t('app.nav.incidents')}</NavLink>
+        </>
+      )}
       {statisticsLink}
       {assignmentLink}
     </>
   );
 
+  const navLinks =
+    wrongPortal || (BACKOFFICE && !authenticated) ? null : BACKOFFICE ? (
+      backofficeLinks
+    ) : !authenticated ? (
+      <NavLink to="/" end>
+        {t('app.nav.services')}
+      </NavLink>
+    ) : (
+      <>
+        <NavLink to="/" end>
+          {t('app.nav.services')}
+        </NavLink>
+        <NavLink to="/my-processes">
+          {t('app.nav.myProcesses')}
+          {myProcessCount !== null && <span className="nav-badge">{myProcessCount}</span>}
+        </NavLink>
+        <NavLink to="/my-files">{t('app.nav.myFiles')}</NavLink>
+      </>
+    );
+
+  const staffHome = isCivilServant ? '/' : canViewStatistics ? '/statistics' : '/assignment';
+
+  const routes = wrongPortal ? (
+    <Route
+      path="*"
+      element={
+        <p className="form-error">
+          {t(BACKOFFICE ? 'app.portal.notStaff' : 'app.portal.staffAccount')}
+        </p>
+      }
+    />
+  ) : BACKOFFICE && !authenticated ? (
+    <Route path="*" element={<p>{t('app.portal.signIn')}</p>} />
+  ) : BACKOFFICE ? (
+    <>
+      {isCivilServant ? (
+        <>
+          <Route path="/" element={<TasksPage />} />
+          <Route path="/incidents" element={<IncidentsPage />} />
+          <Route path="/start" element={<StartCasePage />} />
+          <Route path="/persons" element={<PersonsPage />} />
+        </>
+      ) : (
+        <Route path="/" element={<Navigate to={staffHome} replace />} />
+      )}
+      {canViewStatistics && <Route path="/statistics" element={<StatisticsPage />} />}
+      {canAdminister && <Route path="/assignment" element={<AssignmentPage />} />}
+      <Route path="/tasks/:taskId" element={<TaskDetailPage />} />
+      <Route path="/processes/:processInstanceId" element={<CompletedProcessPage />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </>
+  ) : (
+    <>
+      <Route path="/" element={<ServicesPage />} />
+      {authenticated && (
+        <>
+          <Route path="/my-processes" element={<MyProcessesPage />} />
+          <Route path="/my-files" element={<MyFilesPage />} />
+          <Route path="/tasks/:taskId" element={<TaskDetailPage />} />
+          <Route path="/processes/:processInstanceId" element={<CompletedProcessPage />} />
+        </>
+      )}
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </>
+  );
+
   return (
-    <div className={`app ${isCivilServant ? 'app-backoffice' : 'app-public'}`}>
+    <div className={`app ${BACKOFFICE ? 'app-backoffice' : 'app-public'}`}>
       <a className="skip-link" href="#main">
         {t('app.skipToContent')}
       </a>
@@ -127,7 +181,7 @@ export default function App() {
               <span className="brand-text">
                 <span className="brand-name">{t('brand:name')}</span>
                 <span className="brand-sub">
-                  {authenticated && isCivilServant ? t('app.roleBackOffice') : t('brand:sub')}
+                  {BACKOFFICE ? t('app.roleBackOffice') : t('brand:sub')}
                 </span>
               </span>
             </Link>
@@ -154,9 +208,11 @@ export default function App() {
                 </span>
               ) : (
                 <span className="app-user">
-                  <button type="button" className="btn btn-ghost app-register" onClick={register}>
-                    {t('app.auth.register')}
-                  </button>
+                  {!BACKOFFICE && (
+                    <button type="button" className="btn btn-ghost app-register" onClick={register}>
+                      {t('app.auth.register')}
+                    </button>
+                  )}
                   <button type="button" className="btn btn-primary" onClick={login}>
                     {t('app.auth.logIn')}
                   </button>
@@ -171,29 +227,7 @@ export default function App() {
       </header>
 
       <main className="app-main" id="main">
-        <Routes>
-          {!authenticated ? (
-            <Route path="/" element={<ServicesPage />} />
-          ) : isCivilServant ? (
-            <>
-              <Route path="/" element={<TasksPage />} />
-              <Route path="/incidents" element={<IncidentsPage />} />
-              <Route path="/start" element={<StartCasePage />} />
-              <Route path="/persons" element={<PersonsPage />} />
-            </>
-          ) : (
-            <>
-              <Route path="/" element={<ServicesPage />} />
-              <Route path="/my-processes" element={<MyProcessesPage />} />
-              <Route path="/my-files" element={<MyFilesPage />} />
-            </>
-          )}
-          {canViewStatistics && <Route path="/statistics" element={<StatisticsPage />} />}
-          {canAdminister && <Route path="/assignment" element={<AssignmentPage />} />}
-          <Route path="/tasks/:taskId" element={<TaskDetailPage />} />
-          <Route path="/processes/:processInstanceId" element={<CompletedProcessPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <Routes>{routes}</Routes>
       </main>
       <SiteFooter />
     </div>

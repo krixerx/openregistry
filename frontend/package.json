@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:backoffice": "vite --mode backoffice",
+    "build:backoffice": "vite build --mode backoffice",
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",

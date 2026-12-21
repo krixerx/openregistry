@@ -3,6 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { backofficeURL } from './portals';
 
 const mailpitUrl = process.env.E2E_MAILPIT_URL ?? 'http://localhost:8025';
 const vin = 'WP0AB2A91KS123456';
@@ -95,6 +96,10 @@ test.describe('Spanish portal', () => {
       !isLocalUrl(baseURL),
       `starts and approves a case; ${baseURL} is not localhost or 127.0.0.1, and a local port may be a tunnel to a live VM`,
     );
+    test.skip(
+      !isLocalUrl(backofficeURL()),
+      `approves a case in the back office ${backofficeURL()}, which is not localhost or 127.0.0.1`,
+    );
     const services = await (await page.request.get('/api/public/services')).json();
     test.skip(
       !(services as { key: string }[]).some((s) => s.key === 'vehicleRegistration'),
@@ -162,7 +167,7 @@ test.describe('Spanish portal', () => {
     await page.getByRole('button', { name: 'Confirmar' }).click();
 
     await test.step('the civil servant approves the case', async () => {
-      const ctx = await browser.newContext({ baseURL: test.info().project.use.baseURL });
+      const ctx = await browser.newContext({ baseURL: backofficeURL() });
       const homer = await ctx.newPage();
       await homer.addInitScript(() => localStorage.setItem('openregistry.lang', 'es'));
       await logIn(homer, 'homer');

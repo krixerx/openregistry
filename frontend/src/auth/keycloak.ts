@@ -1,4 +1,5 @@
 import Keycloak from 'keycloak-js';
+import { BACKOFFICE } from '../portal';
 
 /**
  * Singleton Keycloak instance shared by the whole SPA.
@@ -32,7 +33,10 @@ function envOr(name: string, fallback: string): string {
 export const keycloak = new Keycloak({
   url: envOr('VITE_KEYCLOAK_URL', 'http://localhost:8180'),
   realm: envOr('VITE_KEYCLOAK_REALM', 'openregistry'),
-  clientId: envOr('VITE_KEYCLOAK_CLIENT_ID', 'openregistry-frontend'),
+  clientId: envOr(
+    'VITE_KEYCLOAK_CLIENT_ID',
+    BACKOFFICE ? 'openregistry-backoffice' : 'openregistry-frontend',
+  ),
 });
 
 /**

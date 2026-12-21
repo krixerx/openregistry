@@ -154,6 +154,7 @@ cp .env.example .env
 ```
 
 Minimum fields: `PUBLIC_KEYCLOAK_URL`, `PUBLIC_FRONTEND_URL`,
+`PUBLIC_BACKOFFICE_URL` (the back office's address on the internal network), `BACKOFFICE_INGRESS_TOKEN`,
 `PUBLIC_ENGINE_URL`, `PUBLIC_S3_URL`, `KEYCLOAK_ADMIN_PASSWORD`,
 `KEYCLOAK_BACKEND_CLIENT_SECRET`, `KEYCLOAK_WEBAPPS_CLIENT_SECRET`,
 `KEYCLOAK_BUSINESS_CLIENT_SECRET`, `RUSTFS_ACCESS_KEY`,
@@ -652,6 +653,13 @@ changing it (the rules themselves are in [`security.md`](security.md)):
   door and in Traefik when Traefik is. Over the limit the answer is `429`.
 - **Internal paths.** `/api/internal/**` answers `404` at the edge; only
   the engine calls it, over the `app` network with `X-Internal-Token`.
+- **The back office.** The `backoffice` container is the only door to the
+  staff APIs and the only one that adds `X-Backoffice-Ingress`; the backend
+  and engine refuse a staff role without it ([`security.md`](security.md) §14).
+  Bind `BACKOFFICE_HTTP_PORT` to an interface staff reach on the internal
+  network, never a public one, and keep the back office out of Traefik's
+  public routes. `curl -H 'X-Backoffice-Ingress: x' https://<public>/api/statistics`
+  must answer `404`.
 - **Networks.** Each pair of containers that talk shares a network, and no
   other pair does (map in [`architecture.md`](architecture.md#networks)).
   Gotenberg sits on an `internal` network with only `pdf-renderer`, renders

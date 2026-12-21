@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { backofficeURL, isLocalUrl } from './portals';
 
 const vin = 'WP0AB2A91KS123456';
 const minimalPdf = Buffer.from(
@@ -8,17 +9,9 @@ const minimalPdf = Buffer.from(
 );
 const bartCode = '39001010001';
 
-function isLocalUrl(url: string): boolean {
-  try {
-    return ['localhost', '127.0.0.1'].includes(new URL(url).hostname);
-  } catch {
-    return false;
-  }
-}
-
 async function logIn(page: Page, user: string) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Sign in' }).first().click();
+  await page.getByRole('button', { name: /^(Log in|Sign in)$/ }).first().click();
   await page.locator('#username').fill(user);
   await page.locator('#password').fill(user);
   await page.locator('#kc-login').click();
@@ -90,7 +83,8 @@ async function sendBack(page: Page, caseRef: string, reason: string): Promise<vo
 }
 
 test.describe('Assisted case start', () => {
-  test.use({ actionTimeout: 20_000 });
+  // The page fixture is homer's, in the back office; Bart signs in at the citizen portal.
+  test.use({ actionTimeout: 20_000, baseURL: backofficeURL() });
   test.beforeEach(async ({ page }) => {
     test.skip(
       process.env.E2E_ALLOW_WRITES !== '1',
@@ -98,6 +92,7 @@ test.describe('Assisted case start', () => {
     );
     const baseURL = test.info().project.use.baseURL ?? '';
     test.skip(!isLocalUrl(baseURL), `${baseURL} is not localhost or 127.0.0.1`);
+    test.skip(!isLocalUrl(backofficeURL()), `the back office ${backofficeURL()} is not localhost or 127.0.0.1`);
     const services = await (await page.request.get('/api/public/services')).json();
     test.skip(
       !(services as { key: string }[]).some((s) => s.key === 'vehicleRegistration'),

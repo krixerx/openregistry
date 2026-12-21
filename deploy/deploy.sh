@@ -259,7 +259,7 @@ host_checks() {
         [Ff][Aa][Ll][Ss][Ee]) ;;
         *) local v
            # The registry tokens' dev defaults are tokens signed with the dev secret: no change-me in them.
-           for v in PATCHBAY_API_KEY INTERNAL_TASK_TOKEN REGISTRY_TOKEN REGISTRY_BACKEND_TOKEN; do
+           for v in PATCHBAY_API_KEY INTERNAL_TASK_TOKEN BACKOFFICE_INGRESS_TOKEN REGISTRY_TOKEN REGISTRY_BACKEND_TOKEN; do
              case "$(env_get "$v")" in
                ""|*change-me*|"$(grep -oE "\\\$\\{$v:-[^}]*\\}" docker-compose.yml | head -n 1 | sed 's/^[^-]*-//; s/}$//')")
                  echo "FAIL  $v is unset or its dev default, and the engine or backend refuses that; set it in .env,"
