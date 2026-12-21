@@ -192,6 +192,21 @@ class CaseHistoryIngestControllerTest {
   }
 
   @Test
+  void aCaseNamedWithoutANameIs400AndStoresNothing() throws Exception {
+    send(
+            TOKEN,
+            batch(
+                started(1)
+                    + ",{\"eventId\":\"e\",\"seq\":2,\"occurredAt\":\"2026-12-05T10:00:00Z\","
+                    + "\"type\":\"case-named\",\"name\":\" \"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("bad_request"))
+        .andExpect(jsonPath("$.message").value("Event seq 2: name is required."));
+
+    assertThat(cases.findById(pi)).isEmpty();
+  }
+
+  @Test
   void eventsOutOfOrderAre400() throws Exception {
     send(TOKEN, batch(data(2) + "," + started(1)))
         .andExpect(status().isBadRequest())

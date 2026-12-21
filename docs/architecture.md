@@ -292,14 +292,15 @@ Backend  locks the case_history row (or inserts it), skips seq <= last_seq,
 ```
 
 The record is two tables, `case_history` (one row per top-level case: service
-key, definition, starter, language, status `running`, `completed`,
+key, definition, starter, the applicant's name from the `case-named` event,
+language, status `running`, `completed`,
 `cancelled` or `deleted`, the reached end event, start and end times, the
 last applied `seq` and the case data) and `case_history_step` (one row per
 user task or receive task instance, keyed by the engine's id, in order of
 first appearance, with its status, assignee, times and the `decision` it
 ended with). The case data is one JSON object stored as `text`, the same type
-on Postgres and H2. A deleted draft stays as a `deleted` row without steps or
-data, so a late event for it changes nothing. The ingest is never routed by
+on Postgres and H2. A deleted draft stays as a `deleted` row without steps,
+data or name, so a late event for it changes nothing. The ingest is never routed by
 the ingress (see [Deliberately not published](#deliberately-not-published)).
 
 Every reader takes cases from this record, never from `/engine-rest/history`:

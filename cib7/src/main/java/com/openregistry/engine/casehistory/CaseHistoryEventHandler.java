@@ -40,6 +40,7 @@ import tools.jackson.databind.node.ObjectNode;
 class CaseHistoryEventHandler implements HistoryEventHandler {
 
   static final String DECISION = "decision";
+  static final String CASE_NAMED = "case-named";
 
   private final CaseEventOutbox outbox;
   private final CaseDataAllowlist allowlist;
@@ -102,6 +103,13 @@ class CaseHistoryEventHandler implements HistoryEventHandler {
         written();
       }
     }
+  }
+
+  /** Records the display name of the case's applicant; called once at the start of a case. */
+  void named(String caseId, String applicantName) {
+    ObjectNode facts = facts(CASE_NAMED);
+    facts.put("name", applicantName);
+    append(caseId, null, facts);
   }
 
   private void onTask(String caseId, HistoricTaskInstanceEventEntity event) {

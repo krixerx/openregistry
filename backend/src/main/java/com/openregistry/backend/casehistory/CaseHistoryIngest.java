@@ -129,6 +129,7 @@ public class CaseHistoryIngest {
           publisher.publishEvent(new AssistedCaseRecorded(id));
         }
       }
+      case CaseEventBatch.CASE_NAMED -> record.setApplicantName(clip(event.name().trim()));
       case CaseEventBatch.STEP_OPENED -> {
         if (steps.findByProcessInstanceIdAndStepId(id, stepId).isPresent()) {
           log.warn("Case {} event {}: step already open, skipped.", id, event.seq());

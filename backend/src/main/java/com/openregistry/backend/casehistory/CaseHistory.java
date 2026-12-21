@@ -35,6 +35,8 @@ public class CaseHistory {
 
   private String applicantCode;
 
+  private String applicantName;
+
   @Column(nullable = false, length = 16)
   private String status;
 
@@ -111,6 +113,10 @@ public class CaseHistory {
     this.applicantCode = applicantCode;
   }
 
+  void setApplicantName(String applicantName) {
+    this.applicantName = applicantName;
+  }
+
   void advance(long seq, Instant at) {
     this.lastSeq = seq;
     if (at.isAfter(updatedAt)) {
@@ -133,6 +139,7 @@ public class CaseHistory {
     this.caseLanguage = null;
     this.assistedBy = null;
     this.applicantCode = null;
+    this.applicantName = null;
     this.outcome = null;
     this.data = null;
     this.endedAt = at;
@@ -169,6 +176,10 @@ public class CaseHistory {
 
   public String getApplicantCode() {
     return applicantCode;
+  }
+
+  public String getApplicantName() {
+    return applicantName;
   }
 
   public String getCaseLanguage() {

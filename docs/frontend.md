@@ -275,7 +275,7 @@ full width; the open form keeps its state, and the choice is remembered in
   `GET /api/review/cases` (every case, newest first, `civil-servant` or
   `openregistry-admin` only) joined with `listIncidents()` and `listTasks()`
   from the engine runtime. The record supplies the service, case number,
-  applicant name, status and open step; the runtime supplies only the open
+  applicant name (resolved by the engine at the start, for every service), status and open step; the runtime supplies only the open
   task's id for claiming and the incidents. Returns one `WorklistRow` per
   case. Cases without an open user task show the wait step's name inline,
   e.g. "⏳ Wait for state fee payment" — no Cockpit needed to see where a case

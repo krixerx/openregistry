@@ -597,7 +597,7 @@ The engine reports every case and human-task change to the backend's case
 history (`POST ${backendBaseUrl}/api/internal/case-history/events`), so the
 backend keeps a record of each case after the engine has cleaned up its own
 history. The wire contract is in
-`openspec/changes/backend-case-history/handoffs.md` ("Case event contract").
+`openspec/changes/archive/2026-12-19-backend-case-history/handoffs.md` ("Case event contract"; `case-named` is not in it and is described below).
 
 **Capture.** `CaseHistoryPlugin` adds `CaseHistoryEventHandler` to the
 engine's custom history event handlers, next to the default database
@@ -614,6 +614,14 @@ maps them:
 | task complete or delete with any other reason | `step-cancelled` |
 | `receiveTask` activity start / end | `step-opened` kind `wait` / `step-completed`, or `step-cancelled` when the activity was cancelled |
 | process-scope variable create or update of an allowed name | `data-changed` with the value as JSON |
+
+`CaseHistoryPlugin` also adds `CaseNameListener` as a start listener to every
+process. When a top-level case starts, it resolves the owner's given and family
+name with the `caseOwner` bean (the assisted case's `personSnapshot`, otherwise
+the owner's Keycloak account) and writes `case-named` with the name in `name`.
+It does this for every service, needs nothing in a spec, and sets no variable.
+The name is resolved once, at the start. A failed lookup is logged and leaves
+the case unnamed; it never stops the start.
 
 Events of a called sub-process carry the top-level case's id and use its
 sequence; the sub-process's own start and end produce nothing.

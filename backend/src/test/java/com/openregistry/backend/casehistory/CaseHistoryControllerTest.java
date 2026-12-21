@@ -80,8 +80,7 @@ class CaseHistoryControllerTest {
     return fixtures
         .start(id(), service, starter, at)
         .data("caseNumber", "\"VR-1\"")
-        .data("firstName", "\"Bart\"")
-        .data("lastName", "\"Simpson\"")
+        .named("Bart Simpson")
         .data("owner", "{\"address\":{\"city\":\"Springfield\"}}")
         .openUser("submit-1", "Task_Submit", "owner-vehicle", null, starter)
         .complete("submit-1", starter, null)
@@ -97,7 +96,7 @@ class CaseHistoryControllerTest {
   private String endedCase(String starter, Instant at) {
     return fixtures
         .start(id(), service, starter, at)
-        .data("firstName", "\"Lisa\"")
+        .named("Lisa")
         .openUser("submit-1", "Task_Submit", "owner-vehicle", null, starter)
         .complete("submit-1", starter, null)
         .end("completed", "EndEvent_Approved")

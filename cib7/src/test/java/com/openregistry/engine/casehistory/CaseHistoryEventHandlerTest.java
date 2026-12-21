@@ -148,7 +148,9 @@ class CaseHistoryEventHandlerTest {
     assertThat(started.path("serviceKey").asString()).isEqualTo("vehicleRegistration");
     assertThat(started.path("processDefinitionId").asString()).startsWith("vehicleRegistration:");
     assertThat(started.path("startedBy").asString()).isEqualTo("bart");
-    assertThat(data(events)).containsKey("caseLanguage").doesNotContainKeys("age", "objectId");
+    assertThat(data(events)).containsKey("caseLanguage");
+    assertThat(only(events, "case-named").path("name").asString()).isEqualTo("Bart Simpson");
+    assertThat(runtime().getVariables(caseId)).doesNotContainKeys("firstName", "lastName");
     JsonNode opened = only(events, "step-opened");
     assertThat(opened.path("kind").asString()).isEqualTo("user");
     assertThat(opened.path("taskKey").asString()).isEqualTo("Task_SubmitDetails");
@@ -213,6 +215,7 @@ class CaseHistoryEventHandlerTest {
                 .collect(Collectors.toList()))
         .containsExactly(
             "case-started",
+            "case-named",
             "step-opened",
             "step-completed",
             "step-opened",

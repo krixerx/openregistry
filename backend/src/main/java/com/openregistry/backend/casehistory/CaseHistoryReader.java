@@ -105,7 +105,7 @@ public class CaseHistoryReader {
                       keywords.stream()
                           .flatMap(
                               k ->
-                                  Stream.of("caseNumber", "serviceKey", "data")
+                                  Stream.of("caseNumber", "serviceKey", "applicantName", "data")
                                       .map(
                                           f ->
                                               cb.like(
@@ -143,7 +143,7 @@ public class CaseHistoryReader {
                   c.getEndedAt(),
                   open,
                   sendBackReason(c, open, data),
-                  applicantName(data),
+                  c.getApplicantName(),
                   c.getAssistedBy(),
                   ownerContacts(c, data),
                   c.getCaseLanguage(),
@@ -209,7 +209,7 @@ public class CaseHistoryReader {
               c.getEndedAt(),
               open,
               sendBackReason(c, open, data),
-              applicantName(data),
+              c.getApplicantName(),
               c.getAssistedBy(),
               ownerContacts(c, data)));
     }
@@ -241,13 +241,6 @@ public class CaseHistoryReader {
     }
     JsonNode contacts = data.path("personSnapshot").path("contacts");
     return contacts.isArray() ? contacts : null;
-  }
-
-  private static String applicantName(ObjectNode data) {
-    String first = text(data.get("firstName"));
-    String last = text(data.get("lastName"));
-    String name = ((first == null ? "" : first) + " " + (last == null ? "" : last)).trim();
-    return name.isEmpty() ? null : name;
   }
 
   private static String text(JsonNode value) {

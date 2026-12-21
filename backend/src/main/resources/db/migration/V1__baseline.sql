@@ -52,6 +52,7 @@ create table case_history (
   case_language varchar(255),
   assisted_by varchar(255),
   applicant_code varchar(255),
+  applicant_name varchar(255),
   status varchar(16) not null,
   outcome varchar(255),
   started_at timestamp(6) with time zone,

@@ -83,6 +83,23 @@ class CaseHistoryIngestTest {
   }
 
   @Test
+  void caseNamedSetsTheApplicantNameAndLeavesTheDataAlone() {
+    ingest.apply(batch(started(1), named(2, " Bart Simpson ")));
+
+    CaseHistory record = cases.findById(pi).orElseThrow();
+    assertThat(record.getApplicantName()).isEqualTo("Bart Simpson");
+    assertThat(record.getData()).isEqualTo("{}");
+  }
+
+  @Test
+  void nameVariablesInTheDataDoNotNameTheCase() {
+    ingest.apply(
+        batch(started(1), data(2, "firstName", "\"Bart\""), data(3, "lastName", "\"Simpson\"")));
+
+    assertThat(cases.findById(pi).orElseThrow().getApplicantName()).isNull();
+  }
+
+  @Test
   void userStepIsOpenedAssignedAndCompletedWithItsOutcome() {
     ingest.apply(
         batch(
@@ -383,18 +400,21 @@ class CaseHistoryIngestTest {
             started(1),
             data(2, "plateNumber", "\"ABC123\""),
             opened(3, "task-1", "user", "Task_Submit", "bart", null)));
+    assertThat(cases.findById(pi).orElseThrow().getStartedBy()).isEqualTo("bart");
+    ingest.apply(batch(named(4, "Bart Simpson")));
+    assertThat(cases.findById(pi).orElseThrow().getApplicantName()).isEqualTo("Bart Simpson");
     transactions.executeWithoutResult(
         status -> {
           steps.deleteByProcessInstanceId(pi);
-          cases.findById(pi).orElseThrow().markDeleted(at(4));
+          cases.findById(pi).orElseThrow().markDeleted(at(5));
         });
 
     Applied result =
         (Applied)
             ingest.apply(
                 batch(
-                    cancelled(4, "task-1"),
-                    ended(5, "cancelled", null, "draft deleted"),
+                    cancelled(5, "task-1"),
+                    ended(6, "cancelled", null, "draft deleted"),
                     data(9, "a", "1")));
 
     assertThat(result).isEqualTo(new Applied(0, 9));
@@ -402,6 +422,7 @@ class CaseHistoryIngestTest {
     assertThat(record.getStatus()).isEqualTo(CaseHistory.DELETED);
     assertThat(record.getData()).isNull();
     assertThat(record.getStartedBy()).isNull();
+    assertThat(record.getApplicantName()).isNull();
     assertThat(record.getServiceKey()).isNull();
     assertThat(record.getOutcome()).isNull();
     assertThat(steps.findByProcessInstanceIdOrderByPosition(pi)).isEmpty();
@@ -441,6 +462,30 @@ class CaseHistoryIngestTest {
         "bart",
         null,
         null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null);
+  }
+
+  private static CaseEvent named(long seq, String applicantName) {
+    return new CaseEvent(
+        UUID.randomUUID().toString(),
+        seq,
+        at(seq),
+        "case-named",
+        null,
+        null,
+        null,
+        null,
+        applicantName,
         null,
         null,
         null,

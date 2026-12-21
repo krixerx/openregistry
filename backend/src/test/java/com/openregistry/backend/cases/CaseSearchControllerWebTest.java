@@ -88,6 +88,17 @@ class CaseSearchControllerWebTest {
   }
 
   @Test
+  void aCaseIsFoundByItsApplicantsName() {
+    String named =
+        fixtures.start("pi-" + UUID.randomUUID(), service, bart, T0).named("Bart Simpson").apply();
+    caseOf(bart, T0, "note", "\"insurance\"");
+
+    List<CaseHistory> found = reader.search(bart, service, null, Set.of("simpson"), 200);
+
+    assertThat(found).extracting(CaseHistory::getProcessInstanceId).containsExactly(named);
+  }
+
+  @Test
   void theCallersScopeIsInTheQuery() {
     caseOf(bart, T0, "note", "\"insurance\"");
     caseOf(lisa, T0, "note", "\"insurance\"");

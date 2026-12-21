@@ -55,6 +55,16 @@ public final class CaseFixtures {
       return event("data-changed", e -> e.data(name, valueJson));
     }
 
+    /** The applicant's name, as the engine reports it at the start. */
+    public Case named(String applicantName) {
+      return event(
+          "case-named",
+          e -> {
+            e.name = applicantName;
+            return e;
+          });
+    }
+
     public Case openUser(String stepId, String taskKey, String formRef, String group, String who) {
       return event("step-opened", e -> e.step(stepId).opened("user", taskKey, formRef, group, who));
     }

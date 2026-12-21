@@ -19,6 +19,7 @@ public record CaseEventBatch(String processInstanceId, List<CaseEvent> events) {
   public static final String STEP_COMPLETED = "step-completed";
   public static final String STEP_CANCELLED = "step-cancelled";
   public static final String CASE_ENDED = "case-ended";
+  public static final String CASE_NAMED = "case-named";
 
   private static final Set<String> STEP_EVENTS =
       Set.of(STEP_OPENED, STEP_ASSIGNED, STEP_COMPLETED, STEP_CANCELLED);
@@ -30,7 +31,8 @@ public record CaseEventBatch(String processInstanceId, List<CaseEvent> events) {
           STEP_ASSIGNED,
           STEP_COMPLETED,
           STEP_CANCELLED,
-          CASE_ENDED);
+          CASE_ENDED,
+          CASE_NAMED);
   private static final Set<String> KINDS = Set.of("user", "wait");
   private static final Set<String> END_STATUSES =
       Set.of(CaseHistory.COMPLETED, CaseHistory.CANCELLED);
@@ -144,7 +146,8 @@ public record CaseEventBatch(String processInstanceId, List<CaseEvent> events) {
     if (STEP_OPENED.equals(event.type()) && !KINDS.contains(event.kind())) {
       return Optional.of("kind must be user or wait.");
     }
-    if (DATA_CHANGED.equals(event.type()) && isBlank(event.name())) {
+    if ((DATA_CHANGED.equals(event.type()) || CASE_NAMED.equals(event.type()))
+        && isBlank(event.name())) {
       return Optional.of("name is required.");
     }
     if (CASE_ENDED.equals(event.type()) && !END_STATUSES.contains(event.status())) {
