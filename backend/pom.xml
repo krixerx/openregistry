@@ -114,6 +114,13 @@
       <version>${awssdk.version}</version>
     </dependency>
 
+    <!-- The OpenAPI description of the citizen API and its Swagger UI, under /api/public/docs. -->
+    <dependency>
+      <groupId>org.springdoc</groupId>
+      <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+      <version>3.3.0</version>
+    </dependency>
+
     <!-- Test stack: JUnit 5 + Mockito + MockMvc slices (@WebMvcTest /
          @SpringBootTest with @MockitoBean). -->
     <dependency>

@@ -3,6 +3,11 @@ package com.openregistry.backend.services;
 import com.openregistry.backend.errors.ApiError;
 import com.openregistry.backend.forms.CallerEngine;
 import com.openregistry.backend.forms.CallerEngine.EngineException;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,6 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
  * expressions, connectors and groups the XML also holds. Read with the caller's own Bearer.
  */
 @RestController
+@Tag(name = "Services")
 public class ServiceModelController {
 
   private static final Logger log = LoggerFactory.getLogger(ServiceModelController.class);
@@ -34,6 +40,20 @@ public class ServiceModelController {
   }
 
   @GetMapping("/api/services/{key}/model")
+  @Operation(
+      summary = "Read a service's flow",
+      description =
+          "The steps and sequence flows of the service's latest version, for "
+              + "drawing where a case is. Expressions, connectors and groups are left "
+              + "out.")
+  @ApiResponse(responseCode = "404", description = "No such service.")
+  @ApiResponse(
+      responseCode = "502",
+      description = "The engine could not be reached (engine_failed).")
+  @ApiResponse(
+      responseCode = "200",
+      description = "The service's steps and flows.",
+      content = @Content(schema = @Schema(implementation = ServiceModel.class)))
   public ServiceModel model(@PathVariable String key) {
     if (!PROCESS_KEY.matcher(key).matches()) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND);

@@ -110,6 +110,11 @@ hostname:
 // openregistry-mobile (Flutter app, served under /mobile on the SPA host)
 "redirectUris": ["http://localhost:3001/*", "http://localhost:3000/mobile/*",
                  "${PUBLIC_FRONTEND_URL}/mobile/*"]
+
+// openregistry-api-docs (Swagger UI of the citizen API, docs/api.md)
+"redirectUris": ["http://localhost:3000/api/public/docs/swagger-ui/oauth2-redirect.html",
+                 "http://localhost:8085/api/public/docs/swagger-ui/oauth2-redirect.html",
+                 "${PUBLIC_FRONTEND_URL}/api/public/docs/swagger-ui/oauth2-redirect.html"]
 ```
 
 **Neither are the secrets.** The three confidential clients carry

@@ -11,6 +11,8 @@
 #    has to name the Keycloak origin (token calls, login redirects) and the
 #    public S3 origin (presigned uploads go straight from the browser to
 #    RustFS). The defaults match the SPA's own localhost defaults.
+#    headers-docs.conf does the same for the API's Swagger UI, which signs in
+#    against the Keycloak origin.
 # 3. In the back-office image only, writes the ingress token header
 #    (nginx-backoffice.conf, docs/security.md §14).
 #
@@ -59,6 +61,24 @@ fi
 cat > /etc/nginx/snippets/headers-spa.conf <<EOF
 # Generated at container start by 40-runtime-env.sh — do not edit.
 add_header Content-Security-Policy "${CSP}" always;
+add_header X-Content-Type-Options "nosniff" always;
+add_header X-Frame-Options "DENY" always;
+add_header Referrer-Policy "no-referrer" always;
+add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()" always;
+EOF
+
+# The Swagger UI under /api/public/docs: its scripts and stylesheet are files, its components set
+# inline styles, and its Authorize button exchanges the code at Keycloak.
+DOCS_CSP="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ${KC_ORIGIN}; form-action 'self' ${KC_ORIGIN}; base-uri 'none'; frame-ancestors 'none'"
+
+cat > /etc/nginx/snippets/headers-docs.conf <<EOF
+# Generated at container start by 40-runtime-env.sh — do not edit.
+proxy_hide_header Content-Security-Policy;
+proxy_hide_header X-Content-Type-Options;
+proxy_hide_header X-Frame-Options;
+proxy_hide_header Referrer-Policy;
+proxy_hide_header Permissions-Policy;
+add_header Content-Security-Policy "${DOCS_CSP}" always;
 add_header X-Content-Type-Options "nosniff" always;
 add_header X-Frame-Options "DENY" always;
 add_header Referrer-Policy "no-referrer" always;

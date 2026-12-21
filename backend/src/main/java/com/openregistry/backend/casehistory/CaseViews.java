@@ -1,5 +1,7 @@
 package com.openregistry.backend.casehistory;
 
+import com.openregistry.backend.persons.Person;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 import tools.jackson.databind.JsonNode;
@@ -62,7 +64,12 @@ public final class CaseViews {
       String sendBackReason,
       String applicantName,
       String assistedBy,
-      JsonNode ownerContacts) {}
+      @Schema(
+              implementation = Person.Contact[].class,
+              description =
+                  "The contacts of the person an official started the case for, as the"
+                      + " person registry gave them; null for a case the person started.")
+          JsonNode ownerContacts) {}
 
   public record CaseHistoryView(
       String processInstanceId,
@@ -78,9 +85,19 @@ public final class CaseViews {
       String sendBackReason,
       String applicantName,
       String assistedBy,
-      JsonNode ownerContacts,
+      @Schema(
+              implementation = Person.Contact[].class,
+              description =
+                  "The contacts of the person an official started the case for, as the"
+                      + " person registry gave them; null for a case the person started.")
+          JsonNode ownerContacts,
       String caseLanguage,
-      ObjectNode data,
+      @Schema(
+              description =
+                  "The data recorded on the case so far, by variable name; which names a service"
+                      + " records comes from its spec.",
+              additionalProperties = Schema.AdditionalPropertiesValue.TRUE)
+          ObjectNode data,
       List<CaseStepView> steps) {}
 
   public record CasePage(List<CaseSummary> items, long total, int page, int size) {}

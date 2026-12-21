@@ -349,7 +349,7 @@ Every `/api/**` path belongs to exactly one class, chosen by its prefix:
 
 | Prefix | Who calls it | Authentication |
 |---|---|---|
-| `/api/public/**` | a citizen following a capability link, or anonymous read-only reference data (the service list) | the capability token (rule 3); read-only reference data only if it holds no personal data |
+| `/api/public/**` | a citizen following a capability link, or anonymous read-only reference data (the service list, the citizen API's OpenAPI description and Swagger UI under `/api/public/docs`, [`api.md`](api.md)) | the capability token (rule 3); read-only reference data only if it holds no personal data |
 | `/api/internal/**` | the engine, directly | `X-Internal-Token`, which the engine attaches only to its calls to the backend's `/api/internal/`; never routed by the ingress |
 | everything else | the SPA, the mobile app, MCP | Keycloak JWT with the `openregistry-rest-api` audience |
 
@@ -600,7 +600,9 @@ caller's grant on the task.
   `X-Frame-Options: DENY`, and `Referrer-Policy: no-referrer` (capability
   tokens live in URL paths). Keycloak and the Mailpit inbox get `SAMEORIGIN`
   instead: both frame their own pages, and Keycloak's admin console fails
-  under `DENY`.
+  under `DENY`. The Swagger UI under `/api/public/docs` gets its own CSP
+  (`headers-docs.conf`): scripts from the page's origin only, inline style
+  attributes, and `connect-src` to Keycloak for the PKCE token exchange.
 - `/api/public/**`, `/registry/` and the Keycloak login endpoints are rate limited.
   `/api/public/**` and `/registry/` (10 r/s, burst 20 per IP, one shared
   zone in nginx) and `/mcp` (5 r/s) are limited in nginx and in Traefik. Keycloak is not routed by this stack's ingress
@@ -801,6 +803,7 @@ The tests that hold the outbound boundary and the trust in the service files:
 | 5, 6 | `TasksControllerTest`, `ServiceModelControllerTest` | the task and flow reads without a token, another person's task or form (404, as an unknown one), a malformed id or key, which never reaches the engine |
 | 8 | `ServiceModelTest` | a BPMN with a DOCTYPE; expressions, connectors and candidate groups in the flow model |
 | 8 | `e2e/tests/engine-not-public.spec.ts`, `deploy/deploy.sh` | `/engine-rest` and `/camunda` at the public ingress, also with doubled or encoded slashes; neither the engine nor the SPA shell answers |
+| 5, 8 | `OpenApiDocsTest`, `e2e/tests/api-docs.spec.ts` | a staff, internal or mock-provider path in the published description; an operation outside `/api/public/**` without the Keycloak requirement; a CSP violation while Swagger UI signs in and calls the API |
 | 14 | `e2e/tests/portal-split.spec.ts` | the staff APIs at the citizen portal, even with a forged ingress header; a civil servant in the citizen portal sees no staff page; an applicant in the back office |
 
 Still proved by hand on the running stack, not by a test: Patchbay's 401

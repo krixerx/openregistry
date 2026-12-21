@@ -51,9 +51,10 @@ USER root
 # PACKAGES_REFRESH (the build date, docker-publish.yml) changes daily, so the
 # CI layer cache cannot keep serving an older upgrade.
 ARG PACKAGES_REFRESH
-# The entrypoint script runs as uid 101, so the two files it rewrites must be
-# writable by it. Running it once here also bakes a localhost-default
-# headers-spa.conf, so nginx starts even if the script were skipped.
+# The entrypoint script runs as uid 101, so the files it rewrites must be
+# writable by it. Running it once here also bakes localhost-default
+# headers-spa.conf and headers-docs.conf, so nginx starts even if the script
+# were skipped.
 RUN apk upgrade --no-cache \
  && if [ "$PORTAL" = backoffice ]; then conf=nginx-backoffice.conf; else conf=nginx.conf; fi \
  && mv "/tmp/nginx/$conf" /etc/nginx/conf.d/default.conf && rm -rf /tmp/nginx \
@@ -61,6 +62,6 @@ RUN apk upgrade --no-cache \
  && /docker-entrypoint.d/40-runtime-env.sh \
  && touch /etc/nginx/snippets/backoffice-ingress.conf \
  && chown 101:0 /usr/share/nginx/html/env.js /etc/nginx/snippets /etc/nginx/snippets/headers-spa.conf \
-    /etc/nginx/snippets/backoffice-ingress.conf
+    /etc/nginx/snippets/headers-docs.conf /etc/nginx/snippets/backoffice-ingress.conf
 USER 101
 EXPOSE 8080

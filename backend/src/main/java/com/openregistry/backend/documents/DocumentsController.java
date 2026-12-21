@@ -8,6 +8,12 @@ import static com.openregistry.backend.documents.DocumentStorage.safeFilename;
 
 import com.openregistry.backend.security.CaseAccessService;
 import com.openregistry.backend.storage.S3Properties;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Duration;
 import java.time.format.DateTimeFormatter;
 import java.util.Base64;
@@ -60,6 +66,7 @@ import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignReques
  */
 @RestController
 @RequestMapping("/api/documents")
+@Tag(name = "Documents")
 public class DocumentsController {
 
   private static final Duration PUT_TTL = Duration.ofMinutes(5);
@@ -93,6 +100,25 @@ public class DocumentsController {
   // ----------------- JWT-authenticated endpoints (SPA) -----------------
 
   @PostMapping("/upload-url")
+  @Operation(
+      summary = "Get an upload URL for a file",
+      description =
+          "A presigned URL to PUT one file straight to storage, valid for five "
+              + "minutes. Send exactly the returned headers and the declared size, or "
+              + "storage refuses the upload. Scope pending (the default) stages a "
+              + "file for a form field; scope process with scopeId files it under one "
+              + "of the caller's cases. Accepted types: application/pdf, image/jpeg, "
+              + "image/png.")
+  @ApiResponse(
+      responseCode = "200",
+      description = "Where and how to upload.",
+      content = @Content(schema = @Schema(implementation = UploadUrlResponse.class)))
+  @ApiResponse(
+      responseCode = "400",
+      description =
+          "A field is missing, the type is not accepted, or the size is out of "
+              + "range (bad_request).")
+  @ApiResponse(responseCode = "404", description = "No such case, or not the caller's.")
   public ResponseEntity<?> mintUploadUrl(@RequestBody UploadUrlRequest req) {
     if (req == null || req.filename() == null || req.contentType() == null) {
       return badRequest("filename and contentType are required.");
@@ -169,6 +195,21 @@ public class DocumentsController {
    * promotes the object to {@code process/} scope with a {@link Document} row.
    */
   @PostMapping("/stage")
+  @Operation(
+      summary = "Upload a small file in the request",
+      description =
+          "Stores a base64-encoded file as a staged upload, for clients that "
+              + "cannot PUT to the presigned URL. Pass the returned pendingKey, with "
+              + "filename and contentType, as the value of the form's file field.")
+  @ApiResponse(
+      responseCode = "200",
+      description = "The staged file.",
+      content = @Content(schema = @Schema(implementation = StagePendingResponse.class)))
+  @ApiResponse(
+      responseCode = "400",
+      description =
+          "A field is missing, the type or category is not accepted, the base64 "
+              + "is not decodable, or the size is out of range (bad_request).")
   public ResponseEntity<?> stagePending(@RequestBody StagePendingRequest req) {
     if (req == null
         || req.filename() == null
@@ -210,6 +251,22 @@ public class DocumentsController {
   }
 
   @PostMapping("/{processInstanceId}/attachments")
+  @Operation(
+      summary = "File an uploaded file under a case",
+      description =
+          "Records a file the caller uploaded (a key from upload-url or stage) "
+              + "as a document of one of the caller's cases, in a category an "
+              + "applicant may upload.")
+  @ApiResponse(
+      responseCode = "200",
+      description = "The new document's id.",
+      content = @Content(schema = @Schema(implementation = AttachmentResponse.class)))
+  @ApiResponse(
+      responseCode = "400",
+      description =
+          "A field is missing, the category is not accepted, or no such upload "
+              + "of the caller's (bad_request).")
+  @ApiResponse(responseCode = "404", description = "No such case, or not the caller's.")
   public ResponseEntity<?> registerAttachment(
       @PathVariable String processInstanceId, @RequestBody AttachmentRegisterRequest req) {
     if (req == null
@@ -252,6 +309,15 @@ public class DocumentsController {
    * CaseAccessService#ownCaseIds()}, never through an id the client passes.
    */
   @GetMapping("/mine")
+  @Operation(
+      summary = "List the caller's documents",
+      description = "Every document of every case the caller started, newest first.")
+  @ApiResponse(
+      responseCode = "200",
+      description = "The documents.",
+      content =
+          @Content(
+              array = @ArraySchema(schema = @Schema(implementation = CaseDocumentEntry.class))))
   public ResponseEntity<?> listMyDocuments() {
     List<String> caseIds = caseAccess.ownCaseIds();
     if (caseIds.isEmpty()) {
@@ -273,6 +339,15 @@ public class DocumentsController {
   }
 
   @GetMapping("/{processInstanceId}")
+  @Operation(
+      summary = "List a case's documents",
+      description = "The documents of one of the caller's cases, oldest first.")
+  @ApiResponse(
+      responseCode = "200",
+      description = "The documents.",
+      content =
+          @Content(array = @ArraySchema(schema = @Schema(implementation = DocumentEntry.class))))
+  @ApiResponse(responseCode = "404", description = "No such case, or not the caller's.")
   public ResponseEntity<?> listAttachments(@PathVariable String processInstanceId) {
     if (!caseAccess.canAccessCase(processInstanceId)) {
       return caseNotFound();
@@ -293,6 +368,16 @@ public class DocumentsController {
   }
 
   @GetMapping("/attachments/{attachmentId}/download-url")
+  @Operation(
+      summary = "Get a download URL for a document",
+      description =
+          "A presigned URL to GET one document of one of the caller's cases, "
+              + "valid for 60 seconds.")
+  @ApiResponse(
+      responseCode = "200",
+      description = "Where to download.",
+      content = @Content(schema = @Schema(implementation = DocumentDownloads.DownloadUrl.class)))
+  @ApiResponse(responseCode = "404", description = "No such document, or not the caller's.")
   public ResponseEntity<?> mintDownloadUrl(@PathVariable String attachmentId) {
     Document doc = documents.findById(attachmentId).orElse(null);
     // Same 404 for "unknown id" and "not your case" — no existence probing.

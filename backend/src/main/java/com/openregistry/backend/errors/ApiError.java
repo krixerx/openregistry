@@ -1,5 +1,6 @@
 package com.openregistry.backend.errors;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Locale;
@@ -13,7 +14,14 @@ import org.springframework.http.MediaType;
  * shows a translated text for the code (design D7 of support-spanish-language), so a code, once
  * published, is never renamed.
  */
-public record ApiError(String code, String message) {
+@Schema(
+    type = "object",
+    description =
+        "The error envelope of every refusal. The code is stable and meant for programs; the"
+            + " message is English text for people.")
+public record ApiError(
+    @Schema(requiredMode = Schema.RequiredMode.REQUIRED, example = "not_found") String code,
+    @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String message) {
 
   private static final Map<Integer, ApiError> BY_STATUS =
       Map.of(

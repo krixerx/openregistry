@@ -5,6 +5,12 @@ import com.openregistry.backend.engine.EngineClient.ProcessInstanceRef;
 import com.openregistry.backend.links.CapabilityLinkVerifier;
 import com.openregistry.backend.links.CapabilityLinkVerifier.CapabilityLink;
 import com.openregistry.backend.payment.FeeSchedule.Charge;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -38,6 +44,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/api/public/payments")
+@Tag(name = "Payments")
 public class PaymentController {
 
   private static final String PURPOSE = "payment";
@@ -63,7 +70,21 @@ public class PaymentController {
   }
 
   @GetMapping("/{token}")
-  public ResponseEntity<?> getStatus(@PathVariable String token) {
+  @Operation(
+      summary = "Read a state fee",
+      description =
+          "What the payer needs to recognise the bill: service, recipient, "
+              + "amount, reference and whether it is paid. Anonymous; the token from "
+              + "the payment link is the permission.")
+  @ApiResponse(
+      responseCode = "200",
+      description = "The fee and its state (pending or paid).",
+      content = @Content(schema = @Schema(implementation = PaymentStatus.class)))
+  @ApiResponse(
+      responseCode = "404",
+      description = "The link is unknown or has expired, or no fee is due (unknown_link).")
+  public ResponseEntity<?> getStatus(
+      @Parameter(description = "The token from the payment link.") @PathVariable String token) {
     Optional<CapabilityLink> link = verifier.verifySignature(token, PURPOSE);
     if (link.isEmpty()) {
       return unknown();
@@ -92,8 +113,25 @@ public class PaymentController {
   }
 
   @PostMapping("/{token}/checkout")
+  @Operation(
+      summary = "Start paying a state fee",
+      description =
+          "Opens a payment session for the fee and returns the provider page to "
+              + "send the payer to. The fee counts as paid only when the provider "
+              + "confirms it, never on this call.")
+  @ApiResponse(
+      responseCode = "200",
+      description = "The session and the provider page.",
+      content = @Content(schema = @Schema(implementation = CheckoutResponse.class)))
+  @ApiResponse(
+      responseCode = "404",
+      description = "The link is unknown or has expired, or no fee is due (unknown_link).")
+  @ApiResponse(
+      responseCode = "409",
+      description = "The fee is paid already (already_paid) or not due yet (no_fee).")
   @Transactional
-  public ResponseEntity<?> checkout(@PathVariable String token) {
+  public ResponseEntity<?> checkout(
+      @Parameter(description = "The token from the payment link.") @PathVariable String token) {
     Optional<CapabilityLink> link = verifier.verifySignature(token, PURPOSE);
     if (link.isEmpty()) {
       return unknown();

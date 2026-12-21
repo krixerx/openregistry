@@ -117,6 +117,16 @@ http:
     # No router for /engine-rest or /camunda: the engine is not public, and the
     # frontend catch-all answers those paths with 404.
 
+    api-docs:
+      # The citizen API's OpenAPI description and Swagger UI go through the
+      # frontend nginx, which sends the Swagger UI's own CSP; outranks backend-public.
+      rule: "PathPrefix(`/api/public/docs`)"
+      entryPoints: ["websecure"]
+      service: frontend
+      middlewares: [public-ratelimit, security-headers]
+      priority: 35
+      tls: true
+
     backend-api:
       # /api/internal/** (engine-only, called directly with X-Internal-Token) is excluded:
       # it is never routed from outside (docs/security.md rule 5).

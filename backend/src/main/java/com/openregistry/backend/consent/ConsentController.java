@@ -13,6 +13,12 @@ import com.openregistry.backend.engine.EngineClient;
 import com.openregistry.backend.forms.RegistryClient;
 import com.openregistry.backend.forms.RegistryException;
 import com.openregistry.backend.links.CapabilityLinkVerifier;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,6 +50,7 @@ import tools.jackson.databind.node.ObjectNode;
  */
 @RestController
 @RequestMapping("/api/public/consent/{purpose}/{token}")
+@Tag(name = "Co-signing")
 public class ConsentController {
 
   private final ConsentCatalog catalog;
@@ -70,15 +77,63 @@ public class ConsentController {
   }
 
   @GetMapping("/status")
-  public ResponseEntity<?> status(@PathVariable String purpose, @PathVariable String token) {
+  @Operation(
+      summary = "Read a co-signing request",
+      description =
+          "What the co-signer is asked to sign: the case details and documents "
+              + "the service declares, and every party's name and state. Anonymous; "
+              + "the token from the link is the permission and names the party.")
+  @ApiResponse(
+      responseCode = "200",
+      description = "The request and its parties.",
+      content = @Content(schema = @Schema(implementation = ConsentStatus.class)))
+  @ApiResponse(
+      responseCode = "404",
+      description = "The link is unknown or has expired (unknown_token).")
+  @ApiResponse(
+      responseCode = "503",
+      description = "The case cannot be read right now (unavailable); try again.")
+  public ResponseEntity<?> status(
+      @Parameter(description = "The co-signing purpose from the link, such as owner or founder.")
+          @PathVariable
+          String purpose,
+      @Parameter(description = "The token from the co-signing link.") @PathVariable String token) {
     return descriptor(purpose)
         .<ResponseEntity<?>>map(d -> respond(d, flow(d).status(token)))
         .orElseGet(ConsentController::unknownPurpose);
   }
 
   @PostMapping
+  @Operation(
+      summary = "Approve or reject a co-signing request",
+      description = "Records the link's party's decision: approve, or reject with a reason.")
+  @ApiResponse(
+      responseCode = "200",
+      description = "The request after the decision.",
+      content = @Content(schema = @Schema(implementation = ConsentStatus.class)))
+  @ApiResponse(
+      responseCode = "400",
+      description =
+          "The decision is missing or not approve or reject, or a rejection has "
+              + "no reason (bad_request).")
+  @ApiResponse(
+      responseCode = "404",
+      description = "The link is unknown or has expired (unknown_token).")
+  @ApiResponse(
+      responseCode = "409",
+      description =
+          "The party has decided already, or the request is closed "
+              + "(already_signed, already_rejected, already_sent, "
+              + "applicant_auto_confirmed, not_waiting).")
+  @ApiResponse(
+      responseCode = "503",
+      description = "The case cannot be read right now (unavailable); try again.")
   public ResponseEntity<?> sign(
-      @PathVariable String purpose, @PathVariable String token, @RequestBody SignRequest req) {
+      @Parameter(description = "The co-signing purpose from the link, such as owner or founder.")
+          @PathVariable
+          String purpose,
+      @Parameter(description = "The token from the co-signing link.") @PathVariable String token,
+      @RequestBody SignRequest req) {
     Optional<Descriptor> descriptor = descriptor(purpose);
     if (descriptor.isEmpty()) {
       return unknownPurpose();
@@ -98,15 +153,61 @@ public class ConsentController {
   }
 
   @PostMapping("/send")
-  public ResponseEntity<?> send(@PathVariable String purpose, @PathVariable String token) {
+  @Operation(
+      summary = "Send a fully signed request on",
+      description =
+          "Once every party approved, sends the application on for review. Any "
+              + "party's link may send it.")
+  @ApiResponse(
+      responseCode = "200",
+      description = "The request after sending.",
+      content = @Content(schema = @Schema(implementation = ConsentStatus.class)))
+  @ApiResponse(
+      responseCode = "404",
+      description = "The link is unknown or has expired (unknown_token).")
+  @ApiResponse(
+      responseCode = "409",
+      description =
+          "Not every party approved yet, or it was sent or rejected already "
+              + "(not_ready, already_sent, already_rejected, not_waiting).")
+  @ApiResponse(
+      responseCode = "503",
+      description = "The case cannot be read right now (unavailable); try again.")
+  public ResponseEntity<?> send(
+      @Parameter(description = "The co-signing purpose from the link, such as owner or founder.")
+          @PathVariable
+          String purpose,
+      @Parameter(description = "The token from the co-signing link.") @PathVariable String token) {
     return descriptor(purpose)
         .<ResponseEntity<?>>map(d -> respond(d, flow(d).send(token)))
         .orElseGet(ConsentController::unknownPurpose);
   }
 
   @GetMapping("/documents/{name}/download-url")
+  @Operation(
+      summary = "Get a download URL for a co-signing document",
+      description =
+          "A presigned URL, valid for 60 seconds, to one of the documents the "
+              + "request declares, by its name in the status answer's documents.")
+  @ApiResponse(
+      responseCode = "200",
+      description = "Where to download.",
+      content = @Content(schema = @Schema(implementation = DocumentDownloads.DownloadUrl.class)))
+  @ApiResponse(
+      responseCode = "404",
+      description =
+          "The link is unknown or has expired (unknown_token), or no such "
+              + "document is on file (not_found).")
+  @ApiResponse(
+      responseCode = "503",
+      description = "The case cannot be read right now (unavailable); try again.")
   public ResponseEntity<?> documentDownloadUrl(
-      @PathVariable String purpose, @PathVariable String token, @PathVariable String name) {
+      @Parameter(description = "The co-signing purpose from the link, such as owner or founder.")
+          @PathVariable
+          String purpose,
+      @Parameter(description = "The token from the co-signing link.") @PathVariable String token,
+      @Parameter(description = "The document's name in the status answer.") @PathVariable
+          String name) {
     Optional<Descriptor> descriptor = descriptor(purpose);
     if (descriptor.isEmpty()) {
       return unknownPurpose();
@@ -276,8 +377,16 @@ public class ConsentController {
       String state,
       String rejectedBy,
       String rejectionReason,
-      Map<String, Object> details,
-      Map<String, String> documents) {}
+      @Schema(
+              description =
+                  "The case details the purpose declares, by name: a string, a number, or a list"
+                      + " of {name} entries.",
+              additionalProperties = Schema.AdditionalPropertiesValue.TRUE)
+          Map<String, Object> details,
+      @Schema(
+              description =
+                  "Each declared document's file name by its name, or null when none is on file.")
+          Map<String, String> documents) {}
 
   public record ErrorResponse(String code, String message) {}
 }

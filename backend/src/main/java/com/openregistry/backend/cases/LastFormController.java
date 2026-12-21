@@ -3,8 +3,14 @@ package com.openregistry.backend.cases;
 import com.openregistry.backend.casehistory.CaseHistory;
 import com.openregistry.backend.casehistory.CaseHistoryReader;
 import com.openregistry.backend.casehistory.CaseHistoryStep;
+import com.openregistry.backend.docs.ApiShapes;
 import com.openregistry.backend.engine.EngineClient;
 import com.openregistry.backend.security.CaseAccessService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/api/cases")
+@Tag(name = "Cases")
 public class LastFormController {
 
   private static final Logger log = LoggerFactory.getLogger(LastFormController.class);
@@ -41,6 +48,20 @@ public class LastFormController {
   }
 
   @GetMapping("/{processInstanceId}/last-form")
+  @Operation(
+      summary = "Read the form of a case's last completed step",
+      description =
+          "The Camunda form JSON document of the last user step completed on "
+              + "the case, from the case's own service version, for showing what was "
+              + "submitted read-only. Its values come from GET "
+              + "/api/forms/cases/{caseId}.")
+  @ApiResponse(
+      responseCode = "200",
+      description = "The form document.",
+      content = @Content(schema = @Schema(implementation = ApiShapes.CamundaForm.class)))
+  @ApiResponse(
+      responseCode = "404",
+      description = "No such case, not the caller's, or no completed step with a form.")
   public ResponseEntity<?> lastForm(@PathVariable String processInstanceId) {
     if (!caseAccess.canAccessCase(processInstanceId)) {
       log.warn(

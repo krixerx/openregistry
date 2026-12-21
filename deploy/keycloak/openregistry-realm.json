@@ -489,6 +489,32 @@
       "optionalClientScopes": [
         "offline_access"
       ]
+    },
+    {
+      "clientId": "openregistry-api-docs",
+      "name": "Swagger UI of the citizen API (/api/public/docs)",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/api/public/docs/swagger-ui/oauth2-redirect.html",
+        "http://localhost:8085/api/public/docs/swagger-ui/oauth2-redirect.html",
+        "${PUBLIC_FRONTEND_URL}/api/public/docs/swagger-ui/oauth2-redirect.html"
+      ],
+      "webOrigins": [
+        "http://localhost:3000",
+        "http://localhost:8085",
+        "${PUBLIC_FRONTEND_URL}"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "defaultClientScopes": [
+        "openregistry-claims",
+        "openregistry-rest-api-audience"
+      ]
     }
   ],
   "components": {

@@ -7,6 +7,11 @@ import com.openregistry.backend.forms.FormDescriptors;
 import com.openregistry.backend.forms.RegistryClient;
 import com.openregistry.backend.forms.RegistryException;
 import com.openregistry.backend.security.CaseAccessService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,6 +37,7 @@ import org.springframework.web.client.HttpClientErrorException;
  */
 @RestController
 @RequestMapping("/api/cases")
+@Tag(name = "Cases")
 public class DraftCaseController {
 
   private static final Logger log = LoggerFactory.getLogger(DraftCaseController.class);
@@ -59,6 +65,13 @@ public class DraftCaseController {
   }
 
   @GetMapping("/drafts")
+  @Operation(
+      summary = "List the caller's draft cases",
+      description = "The ids of the caller's cases that were opened but never submitted.")
+  @ApiResponse(
+      responseCode = "200",
+      description = "The draft cases' ids.",
+      content = @Content(schema = @Schema(implementation = DraftsResponse.class)))
   public ResponseEntity<?> drafts() {
     String me = caseAccess.callerUsername();
     if (me == null) {
@@ -68,6 +81,19 @@ public class DraftCaseController {
   }
 
   @DeleteMapping("/{processInstanceId}")
+  @Operation(
+      summary = "Delete a draft case",
+      description =
+          "Throws away a case the caller opened but never submitted. Only the "
+              + "person who started it may delete it.")
+  @ApiResponse(responseCode = "204", description = "The case was deleted.")
+  @ApiResponse(responseCode = "404", description = "No such draft, or not the caller's.")
+  @ApiResponse(
+      responseCode = "409",
+      description = "The case has been submitted already (not_a_draft).")
+  @ApiResponse(
+      responseCode = "503",
+      description = "The case record could not be updated (registry_unavailable); try again.")
   public ResponseEntity<?> delete(@PathVariable String processInstanceId) {
     String me = caseAccess.callerUsername();
     CaseDrafts.Outcome outcome;

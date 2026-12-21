@@ -2,6 +2,12 @@ package com.openregistry.backend.casehistory;
 
 import com.openregistry.backend.errors.ApiError;
 import com.openregistry.backend.security.CaseAccessService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -18,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
  * reviewers. {@code SecurityConfig} lets only the reviewer roles reach {@code /api/review/**}.
  */
 @RestController
+@Tag(name = "Cases")
 public class CaseHistoryController {
 
   private static final Logger log = LoggerFactory.getLogger(CaseHistoryController.class);
@@ -31,9 +38,18 @@ public class CaseHistoryController {
   }
 
   @GetMapping("/api/cases")
+  @Operation(
+      summary = "List the caller's cases",
+      description = "The cases the caller started, newest first, one page at a time.")
+  @ApiResponse(
+      responseCode = "200",
+      description = "One page of cases.",
+      content = @Content(schema = @Schema(implementation = CaseViews.CasePage.class)))
   public ResponseEntity<?> myCases(
-      @RequestParam(name = "page", defaultValue = "0") int page,
-      @RequestParam(name = "size", defaultValue = "20") int size) {
+      @Parameter(description = "The page, from 0.") @RequestParam(name = "page", defaultValue = "0")
+          int page,
+      @Parameter(description = "Cases per page.") @RequestParam(name = "size", defaultValue = "20")
+          int size) {
     String me = caseAccess.callerUsername();
     if (me == null) {
       return ResponseEntity.ok(new CaseViews.CasePage(List.of(), 0, page, size));
@@ -42,12 +58,28 @@ public class CaseHistoryController {
   }
 
   @GetMapping("/api/cases/count")
+  @Operation(
+      summary = "Count the caller's cases",
+      description = "How many cases the caller started.")
+  @ApiResponse(
+      responseCode = "200",
+      description = "The count.",
+      content = @Content(schema = @Schema(implementation = Count.class)))
   public ResponseEntity<?> myCaseCount() {
     String me = caseAccess.callerUsername();
     return ResponseEntity.ok(new Count(me == null ? 0 : records.countStartedBy(me)));
   }
 
   @GetMapping("/api/cases/{processInstanceId}/history")
+  @Operation(
+      summary = "Read a case's history",
+      description =
+          "One of the caller's cases with its steps, in order, and the data recorded so far.")
+  @ApiResponse(
+      responseCode = "200",
+      description = "The case and its steps.",
+      content = @Content(schema = @Schema(implementation = CaseViews.CaseHistoryView.class)))
+  @ApiResponse(responseCode = "404", description = "No such case, or not the caller's.")
   public ResponseEntity<?> history(@PathVariable String processInstanceId) {
     Optional<CaseViews.CaseHistoryView> history =
         caseAccess.canAccessCase(processInstanceId)

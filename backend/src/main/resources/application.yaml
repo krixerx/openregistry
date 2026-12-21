@@ -54,6 +54,36 @@ spring:
 openregistry:
   languages: [en, es]
 
+# The citizen API's OpenAPI description and Swagger UI (docs/api.md). Public, like every
+# /api/public/** path; only the paths a citizen portal uses are described.
+springdoc:
+  api-docs:
+    path: /api/public/docs/openapi.json
+  swagger-ui:
+    path: /api/public/docs/index.html
+    # Fixed, because behind the ingress the request does not carry the public scheme and host.
+    oauth2-redirect-url: ${FRONTEND_BASE_URL:http://localhost:3000}/api/public/docs/swagger-ui/oauth2-redirect.html
+    oauth:
+      client-id: ${KEYCLOAK_API_DOCS_CLIENT_ID:openregistry-api-docs}
+      use-pkce-with-authorization-code-grant: true
+      scopes: [openid]
+  paths-to-match:
+    - /api/public/services
+    - /api/public/payments/**
+    - /api/public/consent/**
+    - /api/forms/**
+    - /api/tasks/**
+    - /api/services/**
+    - /api/cases
+    - /api/cases/count
+    - /api/cases/drafts
+    - /api/cases/{processInstanceId}
+    - /api/cases/{processInstanceId}/**
+    - /api/documents/**
+  paths-to-exclude:
+    - /api/public/payments/callback
+    - /api/cases/search
+
 app:
   # The back office (docs/security.md §14): a caller with one of these realm roles is served only
   # with a token issued to the back-office client that arrived through the internal ingress, which

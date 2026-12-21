@@ -1,9 +1,17 @@
 package com.openregistry.backend.tasks;
 
+import com.openregistry.backend.docs.ApiShapes;
 import com.openregistry.backend.errors.ApiError;
 import com.openregistry.backend.forms.CallerEngine;
 import com.openregistry.backend.forms.CallerEngine.EngineException;
 import com.openregistry.backend.security.CaseAccessService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -28,6 +36,7 @@ import tools.jackson.databind.JsonNode;
  */
 @RestController
 @RequestMapping("/api/tasks")
+@Tag(name = "Tasks and forms")
 public class TasksController {
 
   private static final Logger log = LoggerFactory.getLogger(TasksController.class);
@@ -76,7 +85,22 @@ public class TasksController {
   public record FormRef(String key, String binding, Integer version) {}
 
   @GetMapping
-  public List<Task> tasks(@RequestParam(required = false) String processInstanceId) {
+  @Operation(
+      summary = "List the caller's open tasks",
+      description =
+          "The open user tasks the caller may work on, optionally of one case. "
+              + "An id that is not well formed lists nothing.")
+  @ApiResponse(
+      responseCode = "502",
+      description = "The engine could not be reached (engine_failed).")
+  @ApiResponse(
+      responseCode = "200",
+      description = "The tasks.",
+      content = @Content(array = @ArraySchema(schema = @Schema(implementation = Task.class))))
+  public List<Task> tasks(
+      @Parameter(description = "Only the tasks of this case (process instance id).")
+          @RequestParam(required = false)
+          String processInstanceId) {
     if (processInstanceId != null && !ID.matcher(processInstanceId).matches()) {
       return List.of();
     }
@@ -88,6 +112,18 @@ public class TasksController {
   }
 
   @GetMapping("/{taskId}")
+  @Operation(
+      summary = "Read one task",
+      description =
+          "One open task the caller may see. Its camundaFormRef names the form to render.")
+  @ApiResponse(responseCode = "404", description = "No such task, or not the caller's.")
+  @ApiResponse(
+      responseCode = "502",
+      description = "The engine could not be reached (engine_failed).")
+  @ApiResponse(
+      responseCode = "200",
+      description = "The task.",
+      content = @Content(schema = @Schema(implementation = Task.class)))
   public Task task(@PathVariable String taskId) {
     return engine
         .task(bearer(), checked(taskId))
@@ -104,6 +140,21 @@ public class TasksController {
 
   /** The Camunda form deployed with the task's process; the engine checks the task grant. */
   @GetMapping("/{taskId}/form")
+  @Operation(
+      summary = "Read a task's form",
+      description =
+          "The Camunda form JSON document deployed with the task's service, "
+              + "with its texts in every language. It names the fields the task's "
+              + "form accepts; their values are checked against the form's schema on "
+              + "submit.")
+  @ApiResponse(
+      responseCode = "200",
+      description = "The form document.",
+      content = @Content(schema = @Schema(implementation = ApiShapes.CamundaForm.class)))
+  @ApiResponse(responseCode = "404", description = "No such task, or not the caller's.")
+  @ApiResponse(
+      responseCode = "502",
+      description = "The engine could not be reached (engine_failed).")
   public JsonNode form(@PathVariable String taskId) {
     return engine.deployedForm(bearer(), checked(taskId));
   }

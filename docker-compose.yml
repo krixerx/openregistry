@@ -916,6 +916,12 @@ services:
       traefik.http.routers.frontend.priority: "1"
       traefik.http.routers.frontend.middlewares: "security-headers@docker"
       traefik.http.services.frontend.loadbalancer.server.port: "8080"
+      # The API docs go through the frontend nginx, which sends the Swagger UI's own CSP.
+      traefik.http.routers.api-docs.rule: "PathPrefix(`/api/public/docs`)"
+      traefik.http.routers.api-docs.entrypoints: "web"
+      traefik.http.routers.api-docs.priority: "35"
+      traefik.http.routers.api-docs.service: "frontend"
+      traefik.http.routers.api-docs.middlewares: "public-ratelimit@docker,security-headers@docker"
       # Shared Traefik middlewares, referenced as <name>@docker by every
       # router. They live here because a middleware has to be declared on some
       # enabled container. HSTS is only emitted on TLS requests, so it is inert
