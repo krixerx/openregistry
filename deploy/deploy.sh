@@ -735,9 +735,8 @@ done
 
 say "waiting for the engine at $base (first boot takes a minute — it waits for Keycloak)"
 #
-# Probe the backend's anonymous service list, GET /api/public/services. Every
-# /engine-rest path needs a Bearer JWT and answers a probe with 401, but this
-# list is read from the engine by the backend, so a non-empty answer proves the
+# Probe the backend's anonymous service list, GET /api/public/services. The
+# engine has no public route, but this list is read from it by the backend, so a non-empty answer proves the
 # backend, the engine and ServiceDeployments are all up, not merely that a port
 # is open. Any deployed process will do: the kit runs whichever service pack
 # the instance has, so the probe names none.
@@ -758,9 +757,12 @@ check() { # check <label> <url> [<expected-substring>]
     || { echo "FAIL  $1  ($2)"; fail=1; }
 }
 check "services        " "$base/api/public/services" '"key"'
-# The engine REST API takes no anonymous call, the former service list included.
-code=$(curl -s -o /dev/null --max-time 10 -w '%{http_code}' "$base/engine-rest/process-definition" || echo 000)
-if [ "$code" = 401 ]; then echo "PASS  engine REST closed"; else echo "FAIL  engine REST closed (anonymous -> $code, expected 401)"; fail=1; fi
+# The engine is not public: the ingress answers its paths with 404, never the
+# engine's own 401 and never the SPA shell.
+for path in engine-rest/process-definition camunda/app/; do
+  code=$(curl -s -o /dev/null --max-time 10 -w '%{http_code}' "$base/$path" || echo 000)
+  if [ "$code" = 404 ]; then echo "PASS  engine not public (/$path)"; else echo "FAIL  engine not public (/$path -> $code, expected 404)"; fail=1; fi
+done
 # The backend has no anonymous endpoint that every pack has (co-signing and
 # payments are the pack's, or need a token). An unknown public path is
 # answered by the backend itself with 404; with the backend down the ingress

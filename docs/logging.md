@@ -234,10 +234,10 @@ civil ids and scanned identity documents.
 - **The frontend and mobile containers**: both are nginx serving static files.
   Browser-side errors never reach the server, so a central log would only hold
   access lines.
-- **Engine incidents are still Cockpit's job.** A failed connector, DMN or
-  FreeMarker template surfaces as an engine incident at
-  `/camunda/app/cockpit/` with the variables and the failed activity attached.
-  Graylog has the log line; Cockpit has the retryable job. Use both.
+- **Engine incidents are not log lines.** A failed connector, DMN or
+  FreeMarker template surfaces as an engine incident, on the back office's
+  Incidents page, with the failed activity and the retryable job. Graylog has
+  the log line; the incident is what you retry. Use both.
 
 ## Troubleshooting
 

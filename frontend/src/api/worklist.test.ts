@@ -206,9 +206,9 @@ describe('listWorklist', () => {
 
   function answer(waitKey = 'Wait_FounderSignatures') {
     fetchMock.mockImplementation(async (url: string) => {
-      if (url.startsWith('/engine-rest/process-definition')) return ok(definitions);
+      if (url.startsWith('/api/public/services')) return ok(definitions);
       if (url.startsWith('/engine-rest/incident')) return ok(incidents);
-      if (url.startsWith('/engine-rest/task')) return ok(tasks);
+      if (url.startsWith('/api/tasks')) return ok(tasks);
       if (url.startsWith('/api/review/cases')) {
         const items = cases.map((c) =>
           c.processInstanceId === 'pi-waiting' && c.openStep

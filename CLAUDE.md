@@ -34,14 +34,14 @@ docker compose logs -f patchbay      # watch every outbound integration call
 ```
 
 Logins: `bart`/`bart` (applicant, PartA), `homer`/`homer` (civil servant, PartB),
-`admin`/`admin` (Camunda webapps under `/camunda/*`). Keycloak stays on `:8180`.
+`admin`/`admin` (administrator). Keycloak stays on `:8180`.
 
 Per-module dev loops:
 
 ```bash
 cd cib7 && mvn spring-boot:run        # engine on :8080 (auto-deploys BPMN/DMN)
 cd backend && mvn spring-boot:run     # business API on :8085
-cd frontend && npm install && npm run dev   # Vite on :5173, proxies /engine-rest and /api
+cd frontend && npm install && npm run dev   # Vite on :5173, proxies /api (and /engine-rest for the back office)
 cd mcp && npm run dev                 # MCP sidecar
 ```
 
@@ -100,11 +100,13 @@ browser ──OIDC PKCE──▶ Keycloak (:8180, realm openregistry)
    ├─ /                → frontend/ (React SPA, citizen build; nginx in Docker, Vite in dev)
    │                       (the back-office build is its own ingress, internal network only, :3002)
    ├─ /mobile          → mobile/ (Flutter web applicant app)
-   ├─ /engine-rest,
-   │  /camunda/*       → cib7/ (Spring Boot 4 + CIB seven 3.0 engine, Postgres)
-   ├─ /api/*           → backend/ (Spring Boot 4 business microservice, Postgres)
+   ├─ /api/*           → backend/ (Spring Boot 4 business microservice, Postgres), the only gateway to the engine
    ├─ GET /registry/<entity> → domain-registry/ (PostgREST list_<entity>, anonymous, public lists only)
    └─ /mcp             → mcp/ (stateless Bearer-proxy MCP sidecar, 16 tools)
+
+cib7/ (Spring Boot 4 + CIB seven 3.0 engine, Postgres) has no public route: /engine-rest and
+/camunda answer 404 at every public ingress. Only the backend and MCP (network `app`) and the
+back-office ingress (network `backoffice-engine`) reach it.
 
 cib7 engine ─┬─ X-API-Key ──▶ patchbay/ (Patchbay: mail-send, pdf-render)
              │                  ├─▶ mailpit  (notification emails)
@@ -133,7 +135,8 @@ Module responsibilities are strict and worth preserving:
 - **`backend/` owns every `/api/**` surface**: public token-link pages
   (co-signing at `/api/public/consent/<purpose>` from
   `src/main/resources/consent/<purpose>.yaml`, payments), the anonymous service list
-  (`/api/public/services`; `/engine-rest` takes no anonymous call) and
+  (`/api/public/services`), the caller's tasks, task forms and a service's flow model
+  (`/api/tasks/**`, `/api/services/{key}/model`) and
   document metadata plus RustFS S3 presigned URLs, and the generic form gateway
   `/api/forms/**`, which knows no service: from the generated descriptor
   `src/main/resources/forms/<service>.yaml` it writes a form's record fields to the
@@ -165,13 +168,13 @@ Module responsibilities are strict and worth preserving:
   and its GELF input is unpublished; Patchbay's console is on `127.0.0.1:8090`
   the same way. The field contract is `service`, `level` + `level_name`, and
   `user_id` where a Keycloak user is attributable.
-- **`mcp/` forwards the caller's own Bearer** to `/engine-rest`. There is no AI
+- **`mcp/` forwards the caller's own Bearer** to `/engine-rest` on the internal network. There is no AI
   service account, so everything an agent does is attributable to a real
   Keycloak user. Its per-service schemas come from the generated
   `docs/business/services/*/build/mcp-service.json` and the aggregated
   `docs/business/services/build/services.json`.
 
-The SPA always calls same-origin paths (`/engine-rest/...`, `/api/...`), so there
+The SPA always calls same-origin paths (`/api/...`; the back office also `/engine-rest/...`), so there
 is no CORS config on either Java service. The only cross-origin browser call is
 document upload/download straight to RustFS with presigned URLs.
 
@@ -299,9 +302,10 @@ Lessons that apply to one area live in its skill in `.claude/skills/`, each with
 - nginx upstreams are variables, and `index.html` is never cached. See `deployment-conventions` D1, D2.
 - Form texts live in the `.form` file, other service texts in `frontend/public/content/locales`, in every language of `catalog.json`; core texts live in `frontend/src/i18n/locales`, in `en`, `ar` and `es`. See `frontend-conventions` F6.
 - Styling is plain CSS on tokens, with no component library. See `frontend-conventions` F4.
-- **Cockpit is the debugger.** Connector, DMN and FreeMarker failures surface as
-  engine incidents at `/camunda/app/cockpit/`; an incident usually means the spec
-  did not cover a case.
+- **Incidents are the debugger.** Connector, DMN and FreeMarker failures surface as
+  engine incidents, shown on the back office's Incidents page and in the engine's
+  logs in Graylog (Cockpit has no route); an incident usually means the spec did
+  not cover a case.
 
 ## Team
 

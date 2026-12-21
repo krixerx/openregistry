@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getProcessDefinitionXml, type CamundaTask } from '../api/camundaClient';
+import { getServiceModel, type CamundaTask } from '../api/tasksApi';
 import { getCaseHistory, type CaseHistory, type CaseStep } from '../api/caseHistoryApi';
-import { parseActivityNames, parseProcessName } from '../api/bpmn';
+import { activityNames as namesOf } from '../api/bpmn';
 import { getCaseFormValues } from '../api/formsApi';
 import { getLastForm } from '../api/caseFormApi';
 import DeployedForm from '../form-renderer/DeployedForm';
@@ -87,14 +87,14 @@ export default function ProcessHistoryView({
     setState(null);
     try {
       const pi = await getCaseHistory(processInstanceId);
-      const xml = await getProcessDefinitionXml(pi.serviceKey);
+      const model = await getServiceModel(pi.serviceKey);
       const completed = pi.steps.filter((st) => st.kind === 'user' && st.status === 'completed');
       if (completed.length === 0) {
         setFailure({ key: 'errors.noCompletedTask' });
         return;
       }
       const lastTask = completed.reduce((a, b) => (b.position > a.position ? b : a));
-      const activityNames = parseActivityNames(xml.bpmn20Xml);
+      const activityNames = namesOf(model);
       const outcome =
         pi.status === 'cancelled'
           ? t('common:status.cancelled')
@@ -103,7 +103,7 @@ export default function ProcessHistoryView({
             : pi.openStep
               ? t('outcome.currentlyWith', { step: translateBackendName(t, pi.openStep.name) })
               : t('common:status.inProgress');
-      const serviceName = translateBackendName(t, parseProcessName(xml.bpmn20Xml) ?? pi.serviceKey);
+      const serviceName = translateBackendName(t, model.name ?? pi.serviceKey);
       const data = lastTask.formRef
         ? await getCaseFormValues(processInstanceId, lastTask.formRef)
         : {};

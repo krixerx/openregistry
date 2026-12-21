@@ -343,6 +343,7 @@ class FormsControllerTest {
     assertThat(meta.getValue().path("submittedBy").asString()).isEqualTo(bart);
     verify(engine).complete(anyString(), eq(taskId), sent.capture());
     assertThat(sent.getValue().propertyNames()).containsExactly("sendBackReason");
+    verify(engine, never()).claim(anyString(), anyString(), anyString());
   }
 
   @Test
@@ -438,6 +439,41 @@ class FormsControllerTest {
     verify(registry).submit(eq(ENTITY), eq(caseId), eq(taskId), meta.capture(), any());
     assertThat(meta.getValue().path("submittedBy").asString()).isEqualTo("homer");
     assertThat(rows.get(caseId).path("title").asString()).isEqualTo("Assisted");
+  }
+
+  @Test
+  void anUnassignedGroupTaskIsClaimedForTheCallerBeforeItCompletes() throws Exception {
+    tasks.put(taskId, task(taskId, caseId, "case-form", null));
+    when(engine.isCandidate(anyString(), eq(taskId), eq("homer"))).thenReturn(true);
+
+    mvc.perform(
+            post("/api/forms/tasks/{t}", taskId)
+                .with(homer())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(complete("Claimed")))
+        .andExpect(status().isNoContent());
+
+    org.mockito.InOrder order = org.mockito.Mockito.inOrder(engine);
+    order.verify(engine).claim(anyString(), eq(taskId), eq("homer"));
+    order.verify(engine).complete(anyString(), eq(taskId), any());
+  }
+
+  @Test
+  void aFailedClaimDoesNotStopTheSubmission() throws Exception {
+    tasks.put(taskId, task(taskId, caseId, "case-form", null));
+    when(engine.isCandidate(anyString(), eq(taskId), eq("homer"))).thenReturn(true);
+    doThrow(CallerEngine.EngineException.unavailable())
+        .when(engine)
+        .claim(anyString(), anyString(), anyString());
+
+    mvc.perform(
+            post("/api/forms/tasks/{t}", taskId)
+                .with(homer())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(complete("Unclaimed")))
+        .andExpect(status().isNoContent());
+
+    verify(engine).complete(anyString(), eq(taskId), any());
   }
 
   @Test

@@ -4,8 +4,8 @@ import type { TFunction } from 'i18next';
  *
  * Two distinct mechanics in here:
  *
- *  1. Same-origin JSON endpoints — Bearer-authed (see camundaClient.ts for the
- *     pattern). Used to mint presigned URLs, register attachments after a
+ *  1. Same-origin JSON endpoints — Bearer-authed (see caseHistoryApi.ts for
+ *     the pattern). Used to mint presigned URLs, register attachments after a
  *     successful PUT, list documents on a process instance, and mint
  *     short-lived GET URLs for download.
  *  2. Direct PUT to RustFS via the presigned URL — uses `XMLHttpRequest`

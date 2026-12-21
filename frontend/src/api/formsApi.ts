@@ -6,7 +6,7 @@
 import { keycloak, ensureFreshToken } from '../auth/keycloak';
 import i18n from '../i18n';
 import { ApiError, call } from './apiError';
-import type { CamundaVariables } from './camundaClient';
+import type { CamundaVariables } from './tasksApi';
 
 /** A refusal from the form API, or no answer from it. */
 export class FormsError extends ApiError {}

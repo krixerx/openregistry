@@ -16,16 +16,15 @@ vi.mock('../form-renderer/DeployedForm', async () => {
   return { default: DraftForm };
 });
 vi.mock('../api/formsApi', () => ({ getTaskFormValues: vi.fn(), submitTask: vi.fn() }));
-vi.mock('../api/camundaClient', () => ({
+vi.mock('../api/tasksApi', () => ({
   getTask: vi.fn(),
   getDeployedForm: vi.fn(),
-  getProcessDefinitionXml: vi.fn(),
-  setTaskAssignee: vi.fn(),
+  getServiceModel: vi.fn(),
 }));
 
 import i18n from '../i18n';
 import { ApiError } from '../api/apiError';
-import { getProcessDefinitionXml, getTask } from '../api/camundaClient';
+import { getServiceModel, getTask } from '../api/tasksApi';
 import { getTaskFormValues } from '../api/formsApi';
 import TaskDetailView from './TaskDetailView';
 
@@ -46,7 +45,7 @@ beforeEach(() => {
   warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.mocked(getTask).mockReset();
   vi.mocked(getTaskFormValues).mockReset().mockResolvedValue({ values: {}, draft: false });
-  vi.mocked(getProcessDefinitionXml).mockReset().mockRejectedValue(new Error('no xml'));
+  vi.mocked(getServiceModel).mockReset().mockRejectedValue(new Error('no model'));
 });
 
 afterEach(async () => {

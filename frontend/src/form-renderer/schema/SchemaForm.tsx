@@ -39,7 +39,7 @@ import {
 import PrintDocumentView from './PrintDocument';
 import { TabList, tabIds } from './tabs';
 import { packDate } from '../../i18n/dateFormat';
-import type { CamundaVariables } from '../../api/camundaClient';
+import type { CamundaVariables } from '../../api/tasksApi';
 import { saveTaskDraft } from '../../api/formsApi';
 
 /** Interpolation values with the pack's date format on ISO dates. */

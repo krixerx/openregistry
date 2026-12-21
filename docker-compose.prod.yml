@@ -141,7 +141,7 @@ services:
       BACKOFFICE_INGRESS_TOKEN: ${BACKOFFICE_INGRESS_TOKEN}
     restart: unless-stopped
   mobile:
-    # The app calls /engine-rest same-origin; only the browser-visible
+    # The app calls /api same-origin; only the browser-visible
     # Keycloak and S3 URLs change.
     environment:
       KEYCLOAK_URL: ${PUBLIC_KEYCLOAK_URL}

@@ -20,8 +20,8 @@ specification and generated from it. The platform around the engine:
 - a **Flutter** mobile app for applicants;
 - an **MCP** server, so an AI agent can run the same services on behalf of a
   signed-in user;
-- **Keycloak** OIDC single sign-on throughout, including the Cockpit, Tasklist
-  and Admin webapps, and structured logging to **Graylog**.
+- **Keycloak** OIDC single sign-on throughout, and structured logging to
+  **Graylog**.
 
 > **One repository, every service in it.** The services (vehicle and
 > business registration) are files in the modules that read them, listed
@@ -47,9 +47,9 @@ anything.
 |---|---|---|---|
 | `bart`  | `bart`  | applicant      | PartA — start & fill applications |
 | `homer` | `homer` | civil servant  | PartB — review / accept / send back |
-| `admin` | `admin` | Camunda admin  | Cockpit / Admin / Tasklist consoles |
+| `admin` | `admin` | administrator  | back office admin pages (`/assignment`) |
 
-Camunda webapps: <https://companylab.ai/camunda/app/cockpit/> · Keycloak admin:
+Keycloak admin:
 <https://keycloak.companylab.ai/admin/> · **demo email inbox** (registration &
 notification mail): <https://companylab.ai/mailpit>. The Traefik dashboard is
 local-dev only. The table below is the **local `docker compose` equivalent** —
@@ -70,10 +70,7 @@ same logins, just swap `localhost:3000` for `companylab.ai`.
 | **React SPA** (PartA & PartB) | <http://localhost:3000> | `bart` / `homer` | same as username |
 | &nbsp;&nbsp;↳ PartA — applicant | | `bart` | `bart` |
 | &nbsp;&nbsp;↳ PartB — civil servant | | `homer` | `homer` |
-| **CIB seven Admin** (users, groups, authorizations) | <http://localhost:3000/camunda/app/admin/> | `admin` | `admin` |
-| **CIB seven Cockpit** (process instances, incidents) | <http://localhost:3000/camunda/app/cockpit/> | `admin` | `admin` |
-| **CIB seven Tasklist** (legacy task UI) | <http://localhost:3000/camunda/app/tasklist/> | `admin` | `admin` |
-| **CIB seven REST API** | <http://localhost:3000/engine-rest> | Bearer JWT from Keycloak | — |
+| **Back office** (PartB, incidents) | <http://127.0.0.1:3002> | `homer` / `admin` | same as username |
 | **Mailpit inbox** (process-sent emails) | <http://localhost:8025> (needs `docker compose --profile dev up -d mailpit-ui`) | — | — |
 | **Keycloak admin console** (realm / users / clients) | <http://localhost:8180/admin/> | `admin` | `admin` |
 | **Traefik dashboard** (inspect ingress routes) | <http://localhost:8081/dashboard/> | — | — |
@@ -92,9 +89,8 @@ Role notes:
 
 - **`bart`** (Bart Simpson) — `/applicant` group, sees PartA on the SPA.
 - **`homer`** (Homer Simpson) — `/civil-servant` group, sees PartB on the SPA.
-  Cannot access `/camunda` webapps (those need `/openregistry-admin`).
-- **`admin`** — `/openregistry-admin` group only, dedicated Camunda administrator.
-  Admin everything on the `/camunda` webapps; not used in the SPA UI flows.
+- **`admin`** — `/openregistry-admin` group only, the deployment's administrator
+  (back-office admin pages); not used in the applicant flows.
 - Engine authorizations for `/applicant` and `/civil-servant` are bootstrapped
   on startup by `cib7/src/main/java/com/openregistry/engine/AuthorizationBootstrap.java`;
   `/openregistry-admin` is handled by the cibseven-keycloak plugin's
@@ -189,10 +185,11 @@ For the step-by-step workflow see
    │                         │ │ OAuth2 code flow
    │   Bearer JWT            │ │ (openregistry-webapps client)
    ▼                         │ │
-  /engine-rest               │ ▼
-  /camunda/*  ─────▶  CIB seven 3.0 engine + REST + Cockpit/Tasklist/Admin
-   │ (nginx / Vite      (cib7/ — Spring Boot, embedded engine, Postgres;
-   │  proxy)             plugins + connectors only, no business endpoints)
+   │                         │ ▼
+   │                  CIB seven 3.0 engine + REST  (no public route; called by
+   │                    (cib7/ — Spring Boot,       the backend, MCP and the
+   │                     embedded engine, Postgres;  back-office ingress)
+   │                     plugins + connectors only, no business endpoints)
    │                            │
    │                            ├──▶  http-connector → backend /api
    │                            │      (document move-pending / server-upload)
@@ -206,21 +203,27 @@ For the step-by-step workflow see
   /api/*  ────────▶  backend business microservice  (backend/ — Spring Boot 4)
                        public confirmations · payments ·
                        documents (JPA metadata + RustFS S3 presigned URLs)
-                       └──▶ /engine-rest  (openregistry-business service account)
+                       tasks, task forms, flow models, form gateway
+                       └──▶ /engine-rest  (openregistry-business service account,
+                                           or the caller's Bearer)
 ```
 
 - The browser logs in against **Keycloak** (OIDC, PKCE) and then calls the
-  same-origin paths `/engine-rest/...` (engine) and `/api/...` (backend)
-  with a Bearer JWT where required. In Docker, **nginx**/Traefik route the
-  paths; in dev, the **Vite** dev server does. No CORS configuration needed.
+  same-origin path `/api/...` (backend) with a Bearer JWT where required. The
+  backend is the only public gateway to the engine: no public ingress routes
+  `/engine-rest` or `/camunda`; the internal back-office ingress proxies
+  `/engine-rest` for incidents. In Docker, **nginx**/Traefik route the paths;
+  in dev, the **Vite** dev server does. No CORS configuration needed.
 - The engine validates JWTs (Spring Security OAuth2 Resource Server) and the
   **CIB seven Keycloak Identity Provider Plugin** (`cibseven-keycloak` 2.2.1)
   reads users and groups from Keycloak's Admin REST API. Engine authorization
   is on, so `candidateGroups` on user tasks is enforced.
 - The **backend** owns every `/api` endpoint: the public token-link pages
   (owner confirmations, founder signing, state-fee payments) and document storage (presigned RustFS uploads, JPA
-  `Document` metadata). It talks to the engine only via `/engine-rest`,
-  authenticated as the `openregistry-business` Keycloak service account.
+  `Document` metadata), and serves the caller's tasks, task forms and flow
+  models. It talks to the engine only via `/engine-rest`, as the
+  `openregistry-business` Keycloak service account or with the caller's own
+  Bearer.
 - The **domain registry** (`domain-registry/`, PostgREST) holds the
   registries the services declare, such as the curated vehicle registry. The
   engine calls it directly with its own token; the browser reads only the
@@ -236,8 +239,8 @@ For the step-by-step workflow see
   endpoint; the PDF tasks call a tiny Node sidecar (`pdf-renderer/`) that
   fronts Gotenberg, then store the result through the backend's
   `/api/internal/documents/server-upload`.
-- The **CIB seven webapps** (Cockpit / Tasklist / Admin) live under
-  `/camunda/*` on the engine. A second `SecurityFilterChain` drives the
+- The **CIB seven webapps** (Cockpit / Tasklist / Admin) are configured
+  under `/camunda/*` on the engine, but no ingress routes them. A second `SecurityFilterChain` drives the
   Spring Security OAuth2 Authorization Code flow against the
   `openregistry-webapps` Keycloak client and bridges the OIDC user into the
   engine's `IdentityService` via the cibseven-keycloak plugin's
@@ -459,8 +462,9 @@ openregistry/
     ├── public/branding/            brand.json, tokens, logos, brand texts (/branding/)
     └── src/
         ├── api/
-        │   ├── camundaClient.ts        typed /engine-rest client
-        │   ├── bpmn.ts                 BPMN XML parsing (tasks, names, flow graph)
+        │   ├── tasksApi.ts             /api/tasks and /api/services/{key}/model client
+        │   ├── camundaClient.ts        back-office /engine-rest calls (incidents, job retries)
+        │   ├── bpmn.ts                 flow graph and step names from the service model
         │   ├── documentsApi.ts         /api/documents client (uploads, downloads)
         │   └── *Api.ts                 payments / confirmations
         ├── pages/                      role-aware pages
@@ -494,7 +498,7 @@ All URLs and credentials are listed in the
 
 When the SPA loads it redirects to Keycloak's login form. Use `bart` / `bart`
 to play the applicant or `homer` / `homer` to play the back-office reviewer.
-Every `/engine-rest` call carries the JWT and the engine enforces
+Every `/api` call carries the JWT, the backend forwards it to the engine, and the engine enforces
 `candidateGroups` / `assignee` against the user's realm roles + group
 membership.
 
@@ -534,8 +538,9 @@ npm install
 npm run dev
 ```
 
-Then open <http://localhost:5173>. The Vite dev server proxies `/engine-rest`
-to the engine on port 8080 and `/api` to the backend on port 8085.
+Then open <http://localhost:5173>. The Vite dev server proxies `/api` to the
+backend on port 8085 and, for the back-office pages, `/engine-rest` to the
+engine on port 8080.
 
 ---
 
@@ -633,7 +638,7 @@ not something to work around in the spec.
      branch (approve, send-back, timer-driven side effects, …).
   3. Check the **Mailpit** inbox for the notification emails the flow
      emits.
-  4. Check **Cockpit** (`/camunda/app/cockpit/`) for incidents; an
+  4. Check the back office's **Incidents** page for incidents; an
      incident means the engine hit something the spec didn't cover — fix
      the spec, re-run the builder, redeploy.
 
@@ -681,7 +686,8 @@ Each BPMN user task names a Camunda form deployed with it:
 `owner-vehicle.form` (a form-js schema with `openregistry` extensions and its
 texts in every language) sits beside the BPMN and is deployed with it, so the
 form belongs to the process version. Any portal loads it from
-`GET /engine-rest/task/{id}/deployed-form` and draws it with the schema
+`GET /api/tasks/{id}/form` (the backend reads the engine's deployed form with
+the caller's Bearer) and draws it with the schema
 renderer (`frontend/src/form-renderer/schema/`); a finished case's form comes from
 `GET /api/cases/{id}/last-form`.
 
@@ -708,7 +714,7 @@ It is wired in two places:
 - **BPMN** — the service task carries the connector config inline. The
   response body comes back as the `response` variable; Spin (bundled with the
   CIB seven engine) parses it inline. `price` has no fallback, so a missing
-  VIN (404) or a refused call becomes an incident in Cockpit:
+  VIN (404) or a refused call becomes an engine incident:
 
   ```xml
   <camunda:connector>
@@ -763,8 +769,7 @@ named engine deployment per service** by
 (the starter's single-bundle auto-deploy is off — `camunda.bpm.auto-deployment-enabled: false`
 in [`application.yaml`](cib7/src/main/resources/application.yaml)). Editing
 one service re-versions only that service; the others are duplicate-filtered
-no-ops, and each service can be rolled back or deleted in Cockpit
-independently.
+no-ops, and each service versions and rolls back independently.
 
 ## Timer boundary event + Mailpit
 
@@ -849,10 +854,9 @@ spring.security.oauth2.client.provider.keycloak:
   user-info-uri:     http://keycloak:8080/...   # backend
 ```
 
-Log in at <http://localhost:3000/camunda> as `admin` / `admin` for the
-Cockpit / Tasklist / Admin webapps (the `/openregistry-admin` group is the one
-authorized for those webapps; `homer` and `bart` are intentionally
-locked out).
+No ingress routes `/camunda`, so the webapps are not reachable from a
+browser; the configuration is kept for a deployment that adds an internal
+route (the `/openregistry-admin` group is the one authorized for them).
 
 ## Centralised logging (Graylog)
 
@@ -926,26 +930,29 @@ The Graylog stack adds roughly 2 GB of memory on top of the rest of the stack
 (OpenSearch, Graylog and MongoDB together). `docker compose down -v` wipes the
 message store, Graylog's configuration and the provisioned inputs.
 
-**Graylog is not a replacement for Cockpit.** A failed connector, DMN or
-FreeMarker template still surfaces as an engine incident at
-`/camunda/app/cockpit/` with the variables and the retryable job attached.
-Graylog has the log line; Cockpit has the thing you can retry.
+**Graylog is not a replacement for the incident list.** A failed connector,
+DMN or FreeMarker template still surfaces as an engine incident, on the back
+office's Incidents page, with the retryable job attached. Graylog has the
+log line; the incident is the thing you can retry.
 
 ## REST endpoints used
 
-All under `/engine-rest` (standard CIB seven / Camunda 7 REST API):
+The SPA calls the backend; the backend calls the engine's `/engine-rest`
+with the caller's Bearer:
 
-| Call | Purpose |
-|------|---------|
-| `GET  /process-definition?latestVersion=true` | List services (process definitions) |
-| `GET  /process-definition/key/{key}/xml` | BPMN XML — read the model's user tasks |
-| `POST /process-definition/key/{key}/start` | Start a process instance |
-| `GET  /task` | List open tasks |
-| `GET  /task?processInstanceId={id}` | Open tasks of one instance |
-| `GET  /task/{id}` | Task details, including `camundaFormRef` |
-| `GET  /task/{id}/deployed-form` | The task's Camunda form |
-| `GET  /task/{id}/form-variables` | Process variables for the form |
-| `POST /task/{id}/complete` | Complete the task with typed variables |
+| SPA call | Purpose | Engine call behind it |
+|------|---------|---------|
+| `GET  /api/public/services` | List services | `GET /process-definition?latestVersion=true` (service account) |
+| `GET  /api/services/{key}/model` | Steps and flows of a service, for the progress timeline | `GET /process-definition/key/{key}/xml` |
+| `POST /api/forms/processes/{key}/start` | Start a case | `POST /process-definition/key/{key}/start` |
+| `GET  /api/tasks` | List open tasks (`?processInstanceId=` for one case) | `GET /task` |
+| `GET  /api/tasks/{id}` | Task details, including `camundaFormRef` | `GET /task/{id}` |
+| `GET  /api/tasks/{id}/form` | The task's Camunda form | `GET /task/{id}/deployed-form` |
+| `GET  /api/forms/tasks/{id}` | Values for the form | `GET /task/{id}/form-variables` |
+| `POST /api/forms/tasks/{id}` | Submit the form | `POST /task/{id}/claim` (if unassigned), `POST /task/{id}/complete` |
+
+The back office also calls `/engine-rest` directly, through its internal
+ingress, for incidents and job retries.
 
 ---
 
@@ -956,14 +963,12 @@ Where OpenRegistry differs from `docs/human-role-react-forms-spec.md`:
 | Spec | OpenRegistry | Why |
 |------|----------|-----|
 | `cib:` BPMN namespace (§5.3) | Standard **`camunda:`** namespace | CIB seven 2.2 uses `camunda:` — confirmed against the official `cibseven-get-started-spring-boot` example. The spec's §5.3 is inaccurate. |
-| BFF between React and engine (D11) | React calls **`/engine-rest` directly** with a Bearer JWT | Bearer auth + the resource-server filter chain in front of the engine is the production-acceptable middle ground until a BFF is added. |
+| BFF between React and engine (D11) | The backend's `/api` is the gateway; the engine has no public route | The back office still calls `/engine-rest` for incidents, through its internal ingress. |
 | `camunda:formKey` → React form registry (§6, §8) | `camunda:formRef` → a Camunda form (`.form`) deployed with the process | The form belongs to the process version, and every portal (applicant, back office, MCP) reads the same form from the engine. |
 | Form manifest + publish-time validation (§11) | A generated `variable-policy.json` and JSON schema per form | The service generator writes both from the spec; the engine refuses any variable or value a form may not write. |
 | Single `json` Spin variable (§10) | Plain typed variables (`firstName`, `objectId`, `price`, `decision`, …) | Each variable is checked on its own against the form's schema; no Spin needed. |
 | Separate edit/view form components (§8.2–8.3) | One component per form | The "entry then review" flow already gives one edit form and one read-only review form. |
 | IdP groups → candidate groups | **Keycloak groups `/applicant` (assignee via `${initiator}`) and `/civil-servant` (candidateGroup `civil-servant` — slash stripped by the plugin)** | Implemented via `cibseven-keycloak` 2.2.1 with `useGroupPathAsCamundaGroupId: true`. The plugin maps path `/civil-servant` to engine group id `civil-servant`; see [`docs/cib7.md`](docs/cib7.md#bpmn-files). |
-
-A BFF can still be added in front of the engine without changing the forms.
 
 ## Notes & limitations
 

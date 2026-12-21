@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { catalog } from '../pack/catalog';
 import { ArrowRight } from 'lucide-react';
-import type { ProcessDefinition } from '../api/camundaClient';
+import type { ProcessDefinition } from '../api/tasksApi';
 import { startCase } from '../api/formsApi';
 import { firstTaskId } from '../api/firstTask';
 import { listServices } from '../api/servicesApi';

@@ -381,16 +381,16 @@ services:
 
   cib7:
     # CIB seven 2.1 process engine + Cockpit/Tasklist/Admin webapps.
-    # Reachable through the frontend nginx (and Traefik in TLS mode) on
-    # /engine-rest, /camunda, /oauth2, /login, /logout.
+    # Not public: only the back-office nginx reaches /engine-rest (network
+    # backoffice-engine); the backend and MCP call it on `app`.
     image: ${IMAGE_PREFIX:-docker.io/krixerx/openregistry}-engine:${TAG:-latest}
     container_name: openregistry-cib7
     restart: unless-stopped
-    # edge: frontend/mobile nginx and Traefik. app: keycloak, the backend it
+    # backoffice-engine: from the back-office nginx only. app: keycloak, the backend it
     # calls, and called by backend + mcp. integration: Patchbay, its only way
     # to an external system. registry: the domain registry, called directly.
     # gelf-cib7: its own line to Graylog.
-    networks: [edge, app, integration, registry, gelf-cib7, db]
+    networks: [backoffice-engine, app, integration, registry, gelf-cib7, db]
     expose:
       - "8080"
     environment:
@@ -735,8 +735,7 @@ services:
 
   frontend:
     # React SPA behind nginx. The nginx config inside the image also proxies
-    # /engine-rest, /api, /camunda, /oauth2, /login, /logout, /mcp and
-    # /.well-known/oauth-protected-resource to the right containers, so in
+    # /api, /mcp and /.well-known/oauth-protected-resource to the right containers, so in
     # single-machine mode port 3000 is the only front door you need.
     # Keycloak URL/realm/client are injected at CONTAINER START via /env.js
     # — no image rebuild for different hostnames.
@@ -775,7 +774,7 @@ services:
     restart: unless-stopped
     ports:
       - "${BACKOFFICE_HTTP_PORT:-127.0.0.1:3002}:8080"
-    networks: [edge, registry-public]
+    networks: [edge, registry-public, backoffice-engine]
     environment:
       KEYCLOAK_URL: ${PUBLIC_KEYCLOAK_URL:-}
       KEYCLOAK_REALM: openregistry
@@ -1065,8 +1064,11 @@ networks:
   idp-mail:     # keycloak -> mailpit (account mail when no relay is set); internal: no route off the host
     name: openregistry-idp-mail
     internal: true
-  edge:         # Traefik / frontend nginx -> frontend, mobile, cib7, backend, mcp
+  edge:         # Traefik / frontend nginx -> frontend, mobile, backend, mcp
     name: openregistry-edge
+  backoffice-engine:  # back-office nginx -> cib7, the engine's only ingress; internal: no route off the host
+    name: openregistry-backoffice-engine
+    internal: true
   app:          # cib7, backend, mcp, keycloak, keycloak-config
     name: openregistry-app
   storage:      # backend -> rustfs

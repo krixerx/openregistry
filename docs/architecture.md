@@ -34,7 +34,10 @@ connectors + BPMN/DMN/FreeMarker resources, no business endpoints. Every
 `/api/**` surface (public owner-confirmation / founder-signature / payment
 links, document storage) lives in `backend/`,
 a separate Spring Boot 4 microservice that reaches the engine exclusively
-over `/engine-rest` using the `openregistry-business` Keycloak service account.
+over `/engine-rest`, with the `openregistry-business` Keycloak service account
+or the caller's own Bearer. The engine has no public route: browsers reach it
+only through the backend's `/api`, and only the internal back-office ingress
+proxies `/engine-rest` (incidents and job retries).
 
 **Domain data.** The platform's own domain data (the registries a service
 declares, and the case records that hold an application such as
@@ -59,7 +62,8 @@ front of it.
   Browser (React SPA) ──OIDC login──▶ Keycloak
    │  (PKCE)
    │  Bearer JWT
-   ├─ /engine-rest ───▶  CIB seven 3.0 engine + REST API     (cib7/, Postgres)
+   │                 CIB seven 3.0 engine + REST API     (cib7/, Postgres; no public route,
+   │                     │                                 called by backend, mcp, back-office ingress)
    │                     │
    │                     ├─ ${patchbayBaseUrl}/api/v1/integrations/<slug>  (X-API-Key)
    │                     │     ▼
@@ -89,9 +93,10 @@ front of it.
                           │  case history (JPA; one record per case from the
                           │  engine's case events; every case list, case page,
                           │  access check and statistic reads it)
-                          │  form gateway /api/forms (caller's Bearer to the engine)
+                          │  form gateway /api/forms, tasks /api/tasks and flow
+                          │  models /api/services/{key}/model (caller's Bearer)
                           ├──▶ /engine-rest  (openregistry-business service account,
-                          │                   or the caller's Bearer for /api/forms)
+                          │                   or the caller's Bearer for the above)
                           ├──▶ domain registry /rpc/ (registry_backend: case records)
                           └──▶ RustFS (S3)   ◀── browser presigned PUT/GET
 
@@ -110,13 +115,13 @@ The runtime pieces:
   JWT access tokens to the SPA, and exposes its Admin REST API to the backend's
   identity provider plugin.
 - **React SPA** — single-page app, talks to Keycloak directly for login (via
-  `keycloak-js`, PKCE), then to the same-origin paths `/engine-rest/...`
-  (Bearer JWT on every call), `/api/...` (backend — Bearer for documents,
-  public for token-link pages) and `/registry/<entity>` (the domain
+  `keycloak-js`, PKCE), then to the same-origin paths `/api/...` (backend:
+  Bearer for tasks, forms and documents, public for token-link pages; the
+  back-office build also calls `/engine-rest/...` for incidents) and `/registry/<entity>` (the domain
   registry's public lists, such as the vehicle dropdown, anonymous).
 - **Engine service (`cib7/`)** — Spring Boot 4 app embedding the CIB seven
-  3.0 process engine, exposing `/engine-rest` and the legacy `/camunda`
-  webapps. Auto-deploys every BPMN/DMN on the classpath at startup. Validates
+  3.0 process engine, exposing `/engine-rest` on internal networks only (no
+  ingress routes it or the `/camunda` webapps). Auto-deploys every BPMN/DMN on the classpath at startup. Validates
   JWTs as an OAuth2 resource server and bridges the authenticated user into
   the engine's `IdentityService` per request. Contains no business REST
   endpoints — only engine, plugins, connectors, and process resources.
@@ -132,7 +137,8 @@ The runtime pieces:
   `/api/cases/drafts`, and every case for reviewers at `/api/review/cases`),
   `/api/cases/{id}/last-form` (the Camunda form of a case's last completed
   user step, for the read-only case view; an open task's form comes from
-  `/engine-rest/task/{id}/deployed-form`), statistics, the back-office person
+  `/api/tasks/{id}/form`), the caller's open tasks (`/api/tasks`), a
+  service's flow model for the progress timeline (`/api/services/{key}/model`), statistics, the back-office person
   screens (`/api/backoffice/persons`: civil-servant search, create and
   correct, through Patchbay's `person-*` integrations), the assisted start
   (`/api/backoffice/cases`, a case started for a person who stays its owner,
@@ -197,9 +203,9 @@ The runtime pieces:
 |---|---|---|---|
 | React SPA | React 18 + TypeScript + Vite + React Router 7 | `frontend/` | Services / Tasks / TaskDetail pages, the renderer for the Camunda forms deployed with each process |
 | SPA auth client | `keycloak-js` | `frontend/src/auth/` | OIDC PKCE login + token refresh; gates every route |
-| Ingress (prod compose) | Traefik v3.4 | `docker-compose.yml` (`traefik` service) | Single public front door on `:3000`; path-routes `/engine-rest`, `/camunda`, `/oauth2`, `/login`, `/logout` → cib7; `/api` → backend; `/mcp`, `/.well-known/oauth-protected-resource` → mcp; everything else → frontend. The engine, backend, MCP, frontend, and Mailpit are network-internal — only Traefik, Keycloak, and RustFS publish host ports. |
-| HTTP server (prod) | nginx | `frontend/nginx.conf` | Serves the built SPA: `index.html` and `env.js` `no-store`, hashed `/assets/` cacheable for a year and a 404 when missing, everything else falls back to `index.html`. In single-machine mode it also proxies the same-origin paths (`/api`, `/engine-rest`, `/camunda`, `/mcp`, `/mobile`); upstreams are variables resolved per request through Docker's DNS, so a recreated container is found again. Behind Traefik those paths are routed directly. |
-| Dev server | Vite | `frontend/vite.config.ts` | Serves SPA in dev, proxies `/engine-rest` to `localhost:8080`. (Vite-dev does not use Traefik; the engine still binds 8080 when run via `mvn spring-boot:run`.) |
+| Ingress (prod compose) | Traefik v3.4 | `docker-compose.yml` (`traefik` service) | Single public front door on `:3000`; path-routes `/api` → backend; `/mcp`, `/.well-known/oauth-protected-resource` → mcp; everything else → frontend. No route reaches the engine (`/engine-rest` and `/camunda` answer 404 from the frontend catch-all). The engine, backend, MCP, frontend, and Mailpit are network-internal; only Traefik, Keycloak, and RustFS publish host ports. |
+| HTTP server (prod) | nginx | `frontend/nginx.conf` | Serves the built SPA: `index.html` and `env.js` `no-store`, hashed `/assets/` cacheable for a year and a 404 when missing, everything else falls back to `index.html`. In single-machine mode it also proxies the same-origin paths (`/api`, `/mcp`, `/mobile`) and answers `/engine-rest` and `/camunda` with 404; upstreams are variables resolved per request through Docker's DNS, so a recreated container is found again. Behind Traefik those paths are routed directly. |
+| Dev server | Vite | `frontend/vite.config.ts` | Serves SPA in dev, proxies `/api` to `localhost:8085` and `/engine-rest` (back-office pages) to `localhost:8080`. (Vite-dev does not use Traefik; the engine still binds 8080 when run via `mvn spring-boot:run`.) |
 | Engine app | Spring Boot 4, CIB seven 3.0 starters | `cib7/` | Embedded engine + REST API; no business endpoints |
 | Business microservice | Spring Boot 4 (webmvc + data-jpa + security) | `backend/` | All `/api/**`: public confirmation/payment links, documents (JPA `Document` metadata + S3 presigner), case history (JPA `CaseHistory` and `CaseHistoryStep`, one record per case from the engine's case events; the case lists, case pages, access checks, statistics and the keyword search behind the `search_cases` MCP tool read it); engine access via `/engine-rest` with the `openregistry-business` service account |
 | Object storage | RustFS (S3-compatible) | compose service | Applicant uploads + generated PDFs under `process/{piId}/…`; presigned URLs minted by the backend |
@@ -234,12 +240,12 @@ A single "Vehicle Registration" process instance:
      SPA → GET /api/public/services          (backend reads the engine as openregistry-business)
 2. User picks "Vehicle Registration", clicks Start
      SPA → POST /api/forms/processes/vehicleRegistration/start   (backend starts it with the caller's Bearer)
-     SPA → GET  /engine-rest/task?processInstanceId={id}    (find first task)
+     SPA → GET  /api/tasks?processInstanceId={id}    (find first task; backend asks the engine with the caller's Bearer)
      SPA navigates to /tasks/{taskId}
 3. TaskDetail loads the task + values and the Camunda form deployed with it
-     SPA → GET /engine-rest/task/{taskId}          (camundaFormRef.key "owner-vehicle")
+     SPA → GET /api/tasks/{taskId}                 (camundaFormRef.key "owner-vehicle")
      SPA → GET /api/forms/tasks/{taskId}           (form variables, plus record fields for a record-backed form)
-     SPA → GET /engine-rest/task/{taskId}/deployed-form   (owner-vehicle.form, with its texts)
+     SPA → GET /api/tasks/{taskId}/form            (owner-vehicle.form, with its texts)
 4. The form fetches the vehicle dropdown (browser → domain registry, anonymous)
      SPA → GET /registry/vehicles        (ingress → PostgREST /rpc/list_vehicles)
    and stages the ID upload (browser → backend → RustFS)
@@ -247,6 +253,7 @@ A single "Vehicle Registration" process instance:
 5. User submits → SPA submits the typed variables through the form gateway
      SPA → POST /api/forms/tasks/{taskId}
      Backend → (record-backed forms only) POST {registry}/rpc/submit_<entity>, then
+     Backend → POST /engine-rest/task/{taskId}/claim      (only when unassigned)
      Backend → POST /engine-rest/task/{taskId}/complete   (caller's Bearer, engine fields only)
      ↓
 6. Engine reads the application's facts, promotes the staged upload and looks the vehicle up (job executor)
@@ -330,11 +337,11 @@ main source file names `/history/`.
 
 | Environment | SPA origin | Engine + backend | Keycloak | How `/engine-rest` reaches the engine |
 |---|---|---|---|---|
-| Docker (`docker compose up`) | `http://localhost:3000` (the frontend nginx, container port 8080; Traefik with `--profile traefik`) | network-internal (nginx, or Traefik, routes `/engine-rest`, `/camunda`, `/oauth2`, `/login`, `/logout` to `cib7:8080` and `/api` to `backend:8085`, except `/api/internal/**`, which answers 404) | `http://localhost:8180` (exposed) | `location /engine-rest/` in `frontend/nginx.conf`; with Traefik, the `cib7-rest` router label on the `cib7` service |
+| Docker (`docker compose up`) | `http://localhost:3000` (the frontend nginx, container port 8080; Traefik with `--profile traefik`); back office `http://127.0.0.1:3002` | network-internal (nginx, or Traefik, routes `/api` to `backend:8085`, except `/api/internal/**` and the staff APIs, which answer 404; `/engine-rest` and `/camunda` answer 404) | `http://localhost:8180` (exposed) | only from the back-office nginx (`frontend/nginx-backoffice.conf`) over the `backoffice-engine` network, and from the backend and MCP over `app` |
 | Local dev | `http://localhost:5173` (Vite) | `http://localhost:8080` (`mvn spring-boot:run`) | `http://localhost:8180` (run Keycloak separately or via `docker compose up keycloak`) | Vite `server.proxy['/engine-rest']` → `http://localhost:8080` |
 
-The SPA **always uses the same-origin paths** `/engine-rest/...` and
-`/api/...`. That removes CORS from all engine and backend traffic — no
+The SPA **always uses same-origin paths**: `/api/...`, and in the back-office
+build also `/engine-rest/...`. That removes CORS from all engine and backend traffic: no
 `Access-Control-*` config on either Java service. (One browser call still
 crosses origins: document uploads/downloads go directly to RustFS on
 `localhost:9000` with presigned URLs; the backend's `BucketBootstrap` sets
@@ -521,7 +528,8 @@ networks have explicit names (`openregistry-<name>`), so
 
 | Network | Members | Carries |
 |---|---|---|
-| `edge` | traefik, frontend, mobile, cib7, backend, mcp | ingress (Traefik or the frontend/mobile nginx) to the services it routes |
+| `edge` | traefik, frontend, backoffice, mobile, backend, mcp | ingress (Traefik or the frontend/mobile/back-office nginx) to the services it routes |
+| `backoffice-engine` (internal) | backoffice, cib7 | the back-office nginx proxying `/engine-rest` with `X-Backoffice-Ingress`; the engine's only ingress |
 | `app` | cib7, backend, mcp, keycloak, keycloak-config | backend → cib7, mcp → cib7 / backend, all three → `keycloak:8080` (JWKS, tokens, admin API); keycloak-config → Keycloak's admin API |
 | `db` (internal) | postgres, cib7, backend, postgres-setup | the engine's and the backend's databases; postgres-setup creating missing ones |
 | `idp-db` (internal) | postgres, keycloak | Keycloak's database; no route off the host |
@@ -685,7 +693,8 @@ services are offered in are `openregistry.languages` in the cib7 and backend
 same order; `LanguagesAgreeTest` fails when they disagree
 (`docs/service-files.md`). The SPA restricts its language switch to the
 catalog's list before the first render, so Arabic is hidden in the portal. The SPA sends its language as `Accept-Language` on
-`/engine-rest` calls, and the MCP sidecar sends `start_process`'s `language`
+the case start (`POST /api/forms/processes/{key}/start`), which the backend
+passes to the engine, and the MCP sidecar sends `start_process`'s `language`
 argument the same way. At start the engine turns that header into the case's
 `caseLanguage`, a system-owned variable no client may write. The case's PDFs
 and emails render in it from `<name>_<lang>` document variants. The
@@ -700,8 +709,9 @@ End-to-end Keycloak authentication, authorization, and a single seeded user:
   `keycloak.init({ onLoad: 'login-required', pkceMethod: 'S256' })`. Anonymous
   users are redirected to Keycloak's login form. There is no unauthenticated
   view of the app.
-- **Token attachment.** Every `/engine-rest/*` request from
-  `frontend/src/api/camundaClient.ts` carries `Authorization: Bearer <jwt>`.
+- **Token attachment.** Every authenticated `/api/*` request (and, in the
+  back office, every `/engine-rest/*` request from
+  `frontend/src/api/camundaClient.ts`) carries `Authorization: Bearer <jwt>`.
   `keycloak-js` refreshes the access token if it expires within 30 seconds.
 - **JWT validation.** CIB seven's security starter
   (`cibseven-bpm-spring-boot-starter-security`) makes `/engine-rest` an
@@ -775,15 +785,13 @@ End-to-end Keycloak authentication, authorization, and a single seeded user:
   under the pending prefix of the case initiator, of the civil servant who
   started an assisted case, or of a user who completed one of the case's
   tasks.
-- **`/engine-rest` is still directly exposed.** This POC has no BFF — the spec
-  calls for one (see
-  [`human-role-react-forms-spec.md` §D11](human-role-react-forms-spec.md)).
-  With Bearer-token auth + the resource-server filter chain in front of the
-  engine, every call is authenticated. The audit record is the backend's case
-  history (who completed each step) and the services' logs in Graylog; the
-  engine's own history and operation log cover only running cases and those
-  ended in the last day. That is the production-acceptable middle ground until
-  a BFF is added.
+- **The backend is the only public gateway to the engine.** No public ingress
+  routes `/engine-rest` or `/camunda`, and the engine shares no network with
+  them; the back-office ingress proxies `/engine-rest` on an internal network
+  (`docs/security.md` rule 8). The audit record is the backend's case history
+  (who completed each step) and the services' logs in Graylog; the engine's
+  own history and operation log cover only running cases and those ended in
+  the last day.
 - **No HTTPS.** Compose serves plain HTTP on `:3000`, `:8080`, and `:8180` —
   fine for local dev, not for the network. Production deploys need TLS in
   front of Keycloak and the SPA/backend.
@@ -797,8 +805,7 @@ side.
 
 The full deviations table lives in the top-level
 [`README.md`](../README.md#design-choices) — read it there. The
-three with architectural impact (rather than just developer ergonomics) are
-**no BFF in front of `/engine-rest`**, **no form-manifest validation at
-publish time**, and **plain typed variables instead of a single `json` Spin
+two with architectural impact (rather than just developer ergonomics) are
+**no form-manifest validation at publish time**, and **plain typed variables instead of a single `json` Spin
 variable**. Anything beyond that — auth, `cib:` vs `camunda:` namespace,
 edit/view form split — is in the README's table.

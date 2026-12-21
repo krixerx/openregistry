@@ -5,8 +5,8 @@
 # Then open http://localhost:3000 and log in with homer / homer.
 #
 # Traefik (service `traefik` below) is the single public ingress on port
-# 3000. Every route into the stack — SPA, /engine-rest, /camunda webapps,
-# /mcp — comes in through it. The engine, MCP, frontend, and Mailpit are
+# 3000. Every public route into the stack (SPA, /api, /mcp) comes in
+# through it; the engine has no public route. The engine, MCP, frontend, and Mailpit are
 # network-internal (no published ports). Keycloak stays on :8180 directly
 # to avoid moving the issuer URL baked into JWTs; see KEYCLOAK_ISSUER_URL
 # below and docs/deployment.md for the rationale.
@@ -801,40 +801,16 @@ services:
       context: .
       dockerfile: cib7/Dockerfile
     container_name: openregistry-cib7
-    # edge: from the ingress (and the frontend/mobile nginx). app: keycloak,
+    # backoffice-engine: from the back-office nginx only. app: keycloak,
     # the backend it calls, and called by backend + mcp. integration: Patchbay,
     # its only way to an external system. registry: the domain registry, called
     # directly. gelf-cib7: its own line to Graylog.
-    networks: [edge, app, integration, registry, gelf-cib7, db]
-    # No published port — the engine is reachable only through Traefik on
-    # :3000. Routes below cover the three engine surfaces (the /api business
-    # endpoints moved to the `backend` service above):
-    #   /engine-rest  REST API (JWT Bearer, used by the SPA + MCP)
-    #   /camunda      legacy Cockpit / Tasklist / Admin webapps
-    #   /oauth2 /login /logout  Spring Security OAuth2 callbacks for /camunda
-    # server.forward-headers-strategy=framework trusts X-Forwarded-*
-    # so the OAuth2 redirect URI it generates is http://localhost:3000/...
-    # — that URL is whitelisted on the openregistry-webapps Keycloak client.
+    networks: [backoffice-engine, app, integration, registry, gelf-cib7, db]
+    # No published port and no public route: only the back-office nginx reaches
+    # /engine-rest (network backoffice-engine); the backend and MCP call it on
+    # `app`. The citizen ingress answers /engine-rest and /camunda with 404.
     expose:
       - "8080"
-    # Labels in map form (not list) so docker-compose.prod.yml can override
-    # individual keys (entrypoints → websecure, add tls=true) without
-    # restating the rule or services.*.loadbalancer.* keys. Compose merges
-    # label maps by key; a list-of-strings would force `labels: !override`
-    # with full duplication of every label.
-    labels:
-      traefik.enable: "true"
-      # Two routers because the headers differ: the REST API gets the strict
-      # API CSP, the webapps keep the nonce-based CSP the engine sends itself.
-      traefik.http.routers.cib7-rest.rule: 'PathPrefix(`/engine-rest`)'
-      traefik.http.routers.cib7-rest.entrypoints: "web"
-      traefik.http.routers.cib7-rest.service: "cib7-engine"
-      traefik.http.routers.cib7-rest.middlewares: "api-headers@docker"
-      traefik.http.routers.cib7-engine.rule: 'PathPrefix(`/camunda`) || PathPrefix(`/oauth2`) || PathPrefix(`/login`) || PathPrefix(`/logout`)'
-      traefik.http.routers.cib7-engine.entrypoints: "web"
-      traefik.http.routers.cib7-engine.service: "cib7-engine"
-      traefik.http.routers.cib7-engine.middlewares: "security-headers@docker"
-      traefik.http.services.cib7-engine.loadbalancer.server.port: "8080"
     environment:
       # Service folders this deployment does not offer; the engine deletes them
       # and their cases at start (docs/cib7.md, Hidden services).
@@ -918,8 +894,8 @@ services:
     # WORKAROUND for the Traefik docker-provider "Error response from daemon: "
     # bug on Docker Desktop + new daemon API. Until Traefik gets healthy we
     # publish port 3000 from this container directly and rely on nginx.conf
-    # to proxy /engine-rest, /api, /camunda, /oauth2, /login, /logout, /mcp,
-    # and /.well-known/oauth-protected-resource to the right backends — the
+    # to proxy /api, /mcp and /.well-known/oauth-protected-resource to the
+    # right backends — the
     # same pattern this repo used before Traefik landed.
     # Container port 8080: the image runs nginx-unprivileged as uid 101.
     ports:
@@ -987,7 +963,7 @@ services:
     container_name: openregistry-backoffice
     ports:
       - "${BACKOFFICE_HTTP_PORT:-127.0.0.1:3002}:8080"
-    networks: [edge, registry-public]
+    networks: [edge, registry-public, backoffice-engine]
     environment:
       S3_PUBLIC_URL: http://localhost:9000
       BACKOFFICE_INGRESS_TOKEN: ${BACKOFFICE_INGRESS_TOKEN:-backoffice-ingress-token-change-me}
@@ -1010,7 +986,7 @@ services:
       - "3001:8080"
     expose:
       - "8080"
-    # nginx proxies /engine-rest and /api to cib7 and backend on `edge`.
+    # nginx proxies /api to the backend on `edge`.
     networks: [edge]
     environment:
       # Injected into /mobile/env.js at container start (mobile/docker/
@@ -1194,8 +1170,11 @@ networks:
   idp-mail:     # keycloak -> mailpit (account mail when no relay is set); internal: no route off the host
     name: openregistry-idp-mail
     internal: true
-  edge:         # ingress / frontend nginx -> frontend, mobile, cib7, backend, mcp
+  edge:         # ingress / frontend nginx -> frontend, mobile, backend, mcp
     name: openregistry-edge
+  backoffice-engine:  # back-office nginx -> cib7, the engine's only ingress; internal: no route off the host
+    name: openregistry-backoffice-engine
+    internal: true
   app:          # cib7, backend, mcp, keycloak, keycloak-config
     name: openregistry-app
   storage:      # backend -> rustfs

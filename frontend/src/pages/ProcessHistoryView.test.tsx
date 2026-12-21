@@ -12,16 +12,15 @@ vi.mock('../form-renderer/DeployedForm', () => ({
   ),
 }));
 vi.mock('../api/bpmn', () => ({
-  parseActivityNames: () => new Map(),
-  parseProcessName: () => 'Business registration',
+  activityNames: () => new Map(),
 }));
-vi.mock('../api/camundaClient', () => ({ getProcessDefinitionXml: vi.fn() }));
+vi.mock('../api/tasksApi', () => ({ getServiceModel: vi.fn() }));
 vi.mock('../api/caseHistoryApi', () => ({ getCaseHistory: vi.fn() }));
 vi.mock('../api/formsApi', () => ({ getCaseFormValues: vi.fn() }));
 vi.mock('../api/caseFormApi', () => ({ getLastForm: vi.fn() }));
 
 import '../i18n';
-import { getProcessDefinitionXml } from '../api/camundaClient';
+import { getServiceModel } from '../api/tasksApi';
 import { getCaseHistory } from '../api/caseHistoryApi';
 import { getCaseFormValues } from '../api/formsApi';
 import ProcessHistoryView from './ProcessHistoryView';
@@ -48,7 +47,12 @@ beforeEach(() => {
   document.body.appendChild(host);
   root = createRoot(host);
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  vi.mocked(getProcessDefinitionXml).mockResolvedValue({ id: 'x', bpmn20Xml: '<x/>' });
+  vi.mocked(getServiceModel).mockResolvedValue({
+    key: 'x',
+    name: 'Business registration',
+    steps: [],
+    flows: [],
+  });
   vi.mocked(getCaseFormValues).mockReset();
 });
 

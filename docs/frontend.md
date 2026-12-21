@@ -66,10 +66,11 @@ frontend/src/
 │   ├── keycloak.ts                — keycloak-js singleton + ensureFreshToken()
 │   └── AuthProvider.tsx           — login gate, useAuth() context (exposes role flags)
 ├── api/
-│   ├── camundaClient.ts           — typed /engine-rest client (runtime only: definitions, tasks, incidents; attaches Bearer JWT)
+│   ├── tasksApi.ts                — /api/tasks and /api/services/{key}/model client: the caller's tasks, a task's form, a service's flow model, the service list
+│   ├── camundaClient.ts           — back-office /engine-rest calls only (incidents, job retries, active-instance count; attaches Bearer JWT)
 │   ├── caseHistoryApi.ts          — /api/cases and /api/review/cases client: the case history (summaries, steps, case data)
-│   ├── worklist.ts                — civil-servant worklist: review cases joined with the engine's open tasks and incidents
-│   ├── bpmn.ts                    — BPMN XML parsing: user tasks, activity names, flow graph + nextSteps()
+│   ├── worklist.ts                — civil-servant worklist: review cases joined with the open tasks (/api/tasks) and incidents
+│   ├── bpmn.ts                    — over a service model (/api/services/{key}/model): activity names, flow graph + nextSteps()
 │   ├── documentsApi.ts            — /api/documents client (upload-url, attachments, mine, download-url)
 │   ├── paymentsApi.ts             — /api/public/payments client (pay page: status + checkout)
 │   ├── paymentLinkApi.ts          — /api/cases/{id}/payment-link (pay link for the signed-in applicant)
@@ -132,9 +133,10 @@ how did it get here" without opening Cockpit:
   **Approved / Sent back** chip from the step's `outcome`, cancelled steps read
   "Skipped", the open step pulses, and for a running case the expected
   remainder is walked forward from the open step through the BPMN
-  sequence-flow graph (`parseFlowGraph()` + `nextSteps()` in `bpmn.ts` — one
-  likely path, branching gateways resolved non-default-first). The BPMN is read
-  only for that walk, and only while the case runs. Consecutive steps of the
+  sequence-flow graph (`flowGraph()` + `nextSteps()` in `bpmn.ts` over the
+  service model from `GET /api/services/{key}/model`; one likely path,
+  branching gateways resolved non-default-first). The model is read only for
+  that walk, and only while the case runs. Consecutive steps of the
   same task (one wait per co-owner) collapse to one with a ×N count;
 - a **kind icon** for who does the step: a person (`UserRound`, user steps)
   or an outside party the case waits for (`Hourglass`, wait steps). The icon
@@ -328,7 +330,7 @@ full width; the open form keeps its state, and the choice is remembered in
   - `TaskDetailView` if the row has an active user task (editable form)
   - `ProcessHistoryView` otherwise (read-only form populated from the case data)
 - After a successful `completeTask`, `clearCase()` + `load()` refresh the
-  list. `cache: 'no-store'` on every `/engine-rest` fetch keeps the post-
+  list. `cache: 'no-store'` on every task fetch keeps the post-
   complete refetch from serving the browser's stale cached response.
 - List header shows a **↻** refresh button + "Refreshing…" status during a
   background fetch (`aria-live="polite"`).
@@ -351,7 +353,7 @@ other roles are redirected to `/`; the backend enforces the `civil-servant` role
   `missingContacts()` checks for a primary email and a primary mobile or phone; when one is
   missing the page says which, links to `/persons?code=<code>` and keeps Start disabled. Start posts
   `{serviceKey, personalCode}` to `POST /api/backoffice/cases` (with the SPA's `Accept-Language`),
-  then looks up the new case's open task with `/engine-rest/task?processInstanceId=` (the start event
+  then looks up the new case's open task with `/api/tasks?processInstanceId=` (the start event
   creates the task at once, so the retries, up to about three seconds, are only a safeguard) and
   opens `/tasks/<id>`; with no task, or a failed lookup, it opens the worklist on the case. After
   the start succeeds the page never shows the start failure again and keeps Start disabled, so a
@@ -388,7 +390,7 @@ wrapper around it.
 
 - Loads `getTask(taskId)` and `getTaskVariables(taskId)` in parallel.
 - Unwraps `{value, type}` variables to plain values.
-- Loads the task's Camunda form from `/engine-rest/task/{id}/deployed-form`
+- Loads the task's Camunda form from `/api/tasks/{id}/form`
   (`DeployedForm`), checked against `task.camundaFormRef.key`.
 - Renders the form with `task`, `data`, `onComplete`, `submitting`, `readOnly` props.
 - With `readOnly`, every scalar field (text, number, email, select, date,
@@ -406,7 +408,7 @@ wrapper around it.
 is a thin route wrapper.
 
 - Works for ended, cancelled and in-flight cases. Loads `getCaseHistory`
-  (`GET /api/cases/{id}/history`), then `getProcessDefinitionXml` for the
+  (`GET /api/cases/{id}/history`), then `getServiceModel` for the
   service and end-event names.
 - Renders the LAST completed user step's form with `readOnly` set, populated
   from the case data the record holds — that's the most recent snapshot of the
@@ -555,8 +557,9 @@ nothing when there is only one. `format.ts` formats Spanish with `es-419`.
 (plural families compare by base key, since Spanish also needs `_many`) and
 fails per key as `<lang>/<namespace>.json lacks <key>`.
 
-Every `/engine-rest` call sends `Accept-Language` set to the active language;
-the engine takes the case language from it when a case starts.
+A case start (`POST /api/forms/processes/{key}/start`, `formsApi.ts`) and an
+assisted start send `Accept-Language` set to the active language; the backend
+passes it on and the engine takes the case language from it.
 
 ## Errors
 
@@ -592,8 +595,9 @@ that names it by `camunda:formRef`. Any portal that renders a task gets the
 same form from the engine:
 
 - **Open task:** `form-renderer/DeployedForm.tsx` loads
-  `/engine-rest/task/{id}/deployed-form`, which the engine serves only to a
-  caller with a grant on the task.
+  `/api/tasks/{id}/form`; the backend asks the engine's deployed-form endpoint
+  with the caller's Bearer, which the engine serves only to a caller with a
+  grant on the task.
 - **Finished or parked case:** `ProcessHistoryView` loads
   `/api/cases/{id}/last-form`, the form of the case's last completed step from
   the case's own process version (applicants cannot read deployments), and its
@@ -664,17 +668,30 @@ translated sentence and logs the detail.
 
 ## REST client (`api/`)
 
-### `camundaClient.ts`
+### `tasksApi.ts`
 
-Thin typed wrapper around `fetch`. All calls go through `request<T>(path, init)`.
+The engine has no public route, so the SPA reads tasks, task forms and a
+service's flow through the backend, which forwards the caller's Bearer.
 
 Exported types: `ProcessDefinition`, `CamundaTask`, `CamundaVariable`,
-`CamundaVariables`, `CamundaVariableType`, `Incident`.
+`CamundaVariables`, `CamundaVariableType`, `ModelStep`, `ServiceModel`.
 
-Exported functions: `listProcessDefinitions`, `getProcessDefinitionXml`,
-`listTasks`, `listTasksByInstance`, `getTask`, `listIncidents`,
-`countActiveProcessInstances`, `setJobRetries`, `setTaskAssignee`,
-`serviceNameFor`.
+Exported functions: `listProcessDefinitions` (`/api/public/services`),
+`listTasks`, `listTasksByInstance` (`/api/tasks`), `getTask`
+(`/api/tasks/{id}`), `getDeployedForm` (`/api/tasks/{id}/form`),
+`getServiceModel` (`/api/services/{key}/model`) and `serviceNameFor`. A
+refusal throws a `TasksApiError` keyed by the backend's `code` (`not_found`,
+`engine_failed`). `bpmn.ts` turns a `ServiceModel` into the flow graph
+(`flowGraph`) and the step names (`activityNames`).
+
+### `camundaClient.ts`
+
+The back office's direct engine calls, through its internal ingress only
+(`/engine-rest` answers 404 at the citizen ingress). All calls go through
+`request<T>(path, init)`.
+
+Exported: `Incident`, `EngineError`, `listIncidents`,
+`countActiveProcessInstances`, `setJobRetries`.
 
 `api/formsApi.ts` is the client of the backend's generic form API (`/api/forms/**`, the user's
 own Bearer): `getTaskFormValues`, `saveTaskDraft`, `submitTask` (an `already_submitted` answer
@@ -687,7 +704,7 @@ when a non-test source file contains an engine history path.
 
 Conventions:
 
-- Same-origin path: `const BASE = '/engine-rest'`.
+- Same-origin path: `const BASE = '/engine-rest'` (back-office ingress).
 - 204 No Content is treated as `undefined`.
 - Non-2xx, or no answer, throws an `EngineError` (an `ApiError`, see *Errors*) with the status, the engine's error `type` and the server's message.
 - `cache: 'no-store'` on every fetch — engine GETs don't set
@@ -741,7 +758,7 @@ There is no unauthenticated view of the app.
 | `src/auth/AuthProvider.tsx` | Calls `keycloak.init({ onLoad: 'login-required', pkceMethod: 'S256' })` once, renders a loading state until it resolves. Provides `useAuth()` which exposes `{ username, realmRoles, isApplicant, isCivilServant, logout }` — `realmRoles` is `realm_access.roles` from the access token; the booleans drive PartA/PartB routing in `App.tsx`. A user with both `applicant` and `civil-servant` roles (e.g. an admin) is treated as a civil servant. Idempotent against React 18 StrictMode double-invoke via `keycloak.didInitialize`. |
 | `src/main.tsx` | Wraps `<App />` in `<AuthProvider>`; nothing inside it renders until login succeeds. |
 | `src/App.tsx` | Reads `username`, `isCivilServant`, and `logout` from `useAuth()`; renders the Part A / Part B nav and route set accordingly. |
-| `src/api/camundaClient.ts` | `request()` awaits `ensureFreshToken()` and attaches `Authorization: Bearer <jwt>` to every `/engine-rest/*` call. |
+| `src/api/tasksApi.ts`, `src/api/camundaClient.ts` and the other `/api` clients | Await `ensureFreshToken()` and attach `Authorization: Bearer <jwt>` to every authenticated call. |
 
 ### Flow
 
@@ -749,7 +766,7 @@ There is no unauthenticated view of the app.
 2. If no session: Keycloak redirects to its hosted login form.
 3. After login, Keycloak redirects back; `keycloak-js` exchanges the code (PKCE) for an access token + refresh token in memory.
 4. `<AuthProvider>` flips to ready; the rest of the app renders.
-5. Every `/engine-rest/*` request awaits `keycloak.updateToken(30)` first, so a token that's within 30s of expiry is refreshed transparently.
+5. Every authenticated request awaits `keycloak.updateToken(30)` first, so a token that's within 30s of expiry is refreshed transparently.
 6. "Log out" in the header calls `keycloak.logout()` which redirects through Keycloak's end-session endpoint and back to the SPA origin.
 
 ### Session expiry and task drafts
@@ -778,24 +795,29 @@ For multi-environment deploys, switch to a `/config.js` runtime-loaded file
 generated by the container's nginx start hook; that's out of scope for this
 POC.)
 
-## Camunda REST endpoints used
+## Task and engine endpoints used
 
-All under `/engine-rest` (standard CIB seven / Camunda 7 REST API):
+Through the backend (`tasksApi.ts`, the caller's Bearer forwarded to the engine):
 
 | Method + path | Used by |
 |---|---|
-| `GET  /process-definition?latestVersion=true` | `listProcessDefinitions` → TasksPage (via `listWorklist`), MyProcessesPage, MyFilesPage, IncidentsPage |
-| `GET  /process-definition/key/{key}/xml` | `getProcessDefinitionXml` → IncidentsPage, ProcessHistoryView |
-| `GET  /process-instance/count?…&active=true` | `countActiveProcessInstances` → TasksPage |
-| `GET  /task?sortBy=…` | `listTasks` → `listWorklist` (TasksPage), MyProcessesPage |
-| `GET  /task?processInstanceId={id}` | `listTasksByInstance` → `firstTaskId` (ServicesPage, StartCasePage) |
-| `GET  /task/{id}` | `getTask` → TaskDetailPage |
+| `GET  /api/public/services` | `listProcessDefinitions` → TasksPage (via `listWorklist`), MyProcessesPage, MyFilesPage |
+| `GET  /api/services/{key}/model` | `getServiceModel` → IncidentsPage, ProcessHistoryView, ProcessTimeline, TaskDetailView |
+| `GET  /api/tasks` | `listTasks` → `listWorklist` (TasksPage), MyProcessesPage |
+| `GET  /api/tasks?processInstanceId={id}` | `listTasksByInstance` → `firstTaskId` (ServicesPage, StartCasePage) |
+| `GET  /api/tasks/{id}` | `getTask` → TaskDetailView |
+| `GET  /api/tasks/{id}/form` | `getDeployedForm` → TaskDetailView |
+
+Directly at `/engine-rest`, back-office ingress only (`camundaClient.ts`):
+
+| Method + path | Used by |
+|---|---|
+| `GET  /process-instance/count?…&active=true` | `countActiveProcessInstances` |
 | `GET  /incident?…` | `listIncidents` → IncidentsPage, TasksPage (via `listWorklist`) |
-| `POST /task/{id}/assignee` | `setTaskAssignee` → TaskDetailView |
 | `PUT  /job/{id}/retries` | `setJobRetries` → IncidentsPage, TasksPage |
 
-If you add an endpoint, add it both as a function in `camundaClient.ts` (with
-JSDoc) and as a row in this table.
+A page the citizen build reaches calls only `/api`. A new engine read goes
+behind a backend endpoint, not into `camundaClient.ts`.
 
 ## How to add a new form
 
@@ -825,7 +847,7 @@ of the same folder.
 ```bash
 cd frontend
 npm install
-npm run dev        # vite dev server on :5173, proxies /engine-rest → :8080
+npm run dev        # vite dev server on :5173, proxies /api → :8085 and /engine-rest → :8080
 npm run build      # production build to dist/
 npm run typecheck  # tsc --noEmit
 ```

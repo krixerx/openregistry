@@ -136,7 +136,7 @@ cannot turn back on, and the interceptor fails any 3xx answer. This holds
 for every connector call, not only credentialed ones: the engine talks only
 to Patchbay, the backend and the domain registry, none of them redirects, and an unfollowed 3xx would
 otherwise reach the process as a normal answer. A 3xx therefore surfaces as
-an incident in Cockpit; `OutboundRedirectTest` covers it.
+an engine incident; `OutboundRedirectTest` covers it.
 
 For the same reason the interceptor fails any answer of 400 or above. The
 stock http-connector returns a 4xx or 5xx to the process as an ordinary
@@ -238,7 +238,7 @@ for the case's `caseLanguage` and the base file for `en`; a case without the
 variable, or with a value not in `openregistry.languages`, renders in the
 default language (the list's first). A
 missing variant fails the render ("Document pdf/x.ftlh has no es variant:
-pdf/x_es.ftlh is missing"), which is an incident in Cockpit; a partial
+pdf/x_es.ftlh is missing"), which is an engine incident; a partial
 (`_brand.ftlh`, `_footer.ftl`) may stay one shared file and falls back to it.
 The pick is a custom `TemplateLookupStrategy` keyed on the language as
 FreeMarker's custom lookup condition, so the locale stays `en_US` and
@@ -429,7 +429,8 @@ send one in a start body.
 `caseLanguage` is in `VariablePolicyRegistry.NEVER_WRITABLE`: no policy may
 list it, so a client start or task completion carrying it gets the filter's
 403 (`docs/security.md` rule 2). The SPA sends its UI language as
-`Accept-Language` on `/engine-rest` calls, and the MCP sidecar sends the
+`Accept-Language` on the case start, which the backend passes to the engine,
+and the MCP sidecar sends the
 `language` argument of `start_process` (or `*`). The documents render in it
 (see [`DocumentRenderer`](#documentsdocumentrendererjava)).
 
@@ -532,7 +533,7 @@ refuses another value). With the removal-time strategy `end`, an ended case's
 engine history is due one day after it ends, and the engine's own history
 cleanup job removes it; the batch window covers the whole day, so it runs
 around the clock. A running case has no removal time and keeps its history.
-Cockpit therefore shows running cases and those ended in the last day; the
+The engine's history therefore holds running cases and those ended in the last day; the
 record of every case is the backend's case history (below), and nothing in
 the backend, the SPA, mobile or MCP reads engine history. `HistoryCleanupTest`
 runs a cleanup against an ended and a running case. A TTL is fixed when a
@@ -563,7 +564,7 @@ latest deployment of that name lacks one of its files
 deploy:
 
 - independent versioning per service (no cross-service version bumps),
-- independent rollback/delete in Cockpit (deployment delete cascades per
+- independent rollback/delete (deployment delete cascades per
   service, not across the whole catalog),
 - `camunda:decisionRefBinding="deployment"` on business rule tasks now
   resolves each process's DMNs from the same service deployment — an
@@ -582,8 +583,8 @@ default. At start the engine does not deploy a hidden folder and deletes
 every deployment named after it or holding one of its process or decision
 keys, cascading to its cases and their history, with custom listeners and
 IO mappings skipped. Nothing of the service is left in the engine, so no
-list (Services page, worklist, history, statistics, files, mobile app,
-Cockpit) shows it, and a start answers 404.
+list (Services page, worklist, history, statistics, files, mobile app)
+shows it, and a start answers 404.
 
 The start stops, before anything is deleted, when a name matches no folder
 or a matched deployment also holds a key of a visible service
@@ -725,7 +726,8 @@ this point; see the deviations table in the top-level
 `<form-id>.form` sits in the same service folder, so it is deployed with the
 BPMN and a case keeps the form of the version it started on. The engine serves
 it at `GET /engine-rest/task/{id}/deployed-form` to a caller with a grant on
-the task. The engine does not check that the file exists; the checks of the
+the task; browsers reach it through the backend's `GET /api/tasks/{id}/form`,
+which forwards the caller's Bearer. The engine does not check that the file exists; the checks of the
 service files do (`PackConformanceTest`). See
 [`frontend.md` — Schema-driven forms](frontend.md#schema-driven-forms).
 
@@ -1086,12 +1088,14 @@ docker build -t openregistry-cib7 cib7/
 The engine listens on `http://localhost:8080/engine-rest` and the
 CIB seven webapps (Cockpit / Tasklist / Admin) on
 `http://localhost:8080/camunda` when run standalone (`mvn spring-boot:run`
-or the bare jar). Under `docker compose up` the engine container no longer
-publishes 8080 to the host — Traefik fronts it on `:3000`, so the same
-URLs become `http://localhost:3000/engine-rest` and
-`http://localhost:3000/camunda`. `server.forward-headers-strategy:
-framework` honors X-Forwarded-* so the OAuth2 redirect URI the engine
-generates uses the public host. The webapp starter
+or the bare jar). Under `docker compose up` the engine publishes no port and
+no public ingress routes it: `http://localhost:3000/engine-rest` and
+`/camunda` answer 404. The backend and MCP call it over the `app` network,
+and the back office's nginx (`http://127.0.0.1:3002/engine-rest`) over the
+internal `backoffice-engine` network; the webapps are reachable only on a
+standalone run. `server.forward-headers-strategy: framework` honors
+X-Forwarded-* so the OAuth2 redirect URI the engine generates uses the
+host the request came through. The webapp starter
 (`cibseven-bpm-spring-boot-starter-webapp`) transitively brings the REST
 starter.
 

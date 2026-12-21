@@ -1,5 +1,5 @@
 import { ApiError, call } from './apiError';
-import type { ProcessDefinition } from './camundaClient';
+import type { ProcessDefinition } from './tasksApi';
 
 export class ServicesApiError extends ApiError {}
 

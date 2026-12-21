@@ -134,7 +134,7 @@ describe('StartCasePage', () => {
   it('starts the case and opens its first task', async () => {
     routes['POST /api/backoffice/cases'] = () =>
       answer(201, { processInstanceId: 'pi-9', owner: 'person:p-1' });
-    routes['GET /engine-rest/task'] = () => answer(200, [{ id: 'task-7' }]);
+    routes['GET /api/tasks'] = () => answer(200, [{ id: 'task-7' }]);
     await pickAndFind(COMPLETE);
     await click(button(/^Start case$/));
     const start = fetchMock.mock.calls.find((c) => c[0] === '/api/backoffice/cases')!;
@@ -148,7 +148,7 @@ describe('StartCasePage', () => {
   it('opens the worklist on the case, with one start only, when the task lookup fails', async () => {
     routes['POST /api/backoffice/cases'] = () =>
       answer(201, { processInstanceId: 'pi 9', owner: 'person:p-1' });
-    routes['GET /engine-rest/task'] = () => answer(500, { message: 'x' });
+    routes['GET /api/tasks'] = () => answer(500, { message: 'x' });
     await pickAndFind(COMPLETE);
     await click(button(/^Start case$/));
     expect(host.textContent).toContain('worklist pi%209');
@@ -161,7 +161,7 @@ describe('StartCasePage', () => {
     routes['POST /api/backoffice/cases'] = () =>
       answer(201, { processInstanceId: 'pi-9', owner: 'person:p-1' });
     let calls = 0;
-    routes['GET /engine-rest/task'] = () => answer(200, ++calls < 2 ? [] : [{ id: 'task-7' }]);
+    routes['GET /api/tasks'] = () => answer(200, ++calls < 2 ? [] : [{ id: 'task-7' }]);
     await pickAndFind(COMPLETE);
     await click(button(/^Start case$/));
     await act(async () => {

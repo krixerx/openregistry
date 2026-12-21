@@ -49,10 +49,10 @@ below are POSIX; Windows hosts need a different mount path):
   ACME / Let's Encrypt is **not** configured — extend
   `docker-compose.prod.yml` if you need auto-issuance.
 - **Public DNS** for two hostnames (the prior three-host split is no
-  longer needed because Traefik path-routes engine + SPA + MCP through
+  longer needed because Traefik path-routes SPA + API + MCP through
   a single origin):
-  - SPA + engine + Cockpit/Tasklist/Admin + MCP — `app.example.com` →
-    host `:443` (Traefik fronts `frontend`, `cib7`, `mcp`)
+  - SPA + API + MCP — `app.example.com` → host `:443` (Traefik fronts
+    `frontend`, `backend`, `mcp`; the engine has no public route)
   - Keycloak — `kc.example.com` → container `keycloak:8080` (kept
     separate to preserve the issuer URL stamped into existing JWTs;
     front it with its own TLS terminator or extend Traefik to route
@@ -97,10 +97,9 @@ hostname:
 "redirectUris": ["http://localhost:3000/*", "http://localhost:5173/*",
                  "${PUBLIC_FRONTEND_URL}/*"]
 
-// openregistry-webapps (Cockpit/Tasklist/Admin SSO). Traefik routes /camunda,
-// /login and /oauth2 through the SPA host, so these live on the SPA URL,
-// not a separate engine hostname. The :8080 pair covers the engine run
-// standalone with `mvn spring-boot:run`.
+// openregistry-webapps (Cockpit/Tasklist/Admin SSO). No ingress routes
+// /camunda, /login or /oauth2, so only the :8080 pair (the engine run
+// standalone with `mvn spring-boot:run`) can complete this flow.
 "redirectUris": ["http://localhost:3000/login/oauth2/code/keycloak",
                  "http://localhost:3000/camunda/*",
                  "http://localhost:8080/login/oauth2/code/keycloak",
@@ -275,10 +274,10 @@ docker compose logs -f
 | Open `https://app.example.com/` in a browser | Redirects to `https://kc.example.com/realms/openregistry/...` |
 | Log in with a Keycloak user | Lands on the SPA |
 | `curl -s https://app.example.com/api/public/services` | `200`, JSON array naming the services' process keys (the backend reads them from the engine) |
-| `curl -s -o /dev/null -w '%{http_code}' https://app.example.com/engine-rest/process-definition` | `401`: no `/engine-rest` path answers an unauthenticated call |
+| `curl -s -o /dev/null -w '%{http_code}' https://app.example.com/engine-rest/process-definition` | `404`: the engine has no public route |
 | `curl -s https://app.example.com/registry/vehicles` | `200`, JSON array of ten vehicles (Traefik's `registry-public` router rewrites it to the domain registry's `/rpc/list_vehicles`) |
 | `curl -s -o /dev/null -w '%{http_code}' https://app.example.com/registry/rpc/lookup_vehicles` | `404`: of the domain registry only `GET /registry/<entity>` is routed |
-| Open `https://app.example.com/camunda/app/cockpit/` | Cockpit login page (OAuth2 round-trip through Keycloak) |
+| `curl -s -o /dev/null -w '%{http_code}' https://app.example.com/camunda/app/cockpit/` | `404`: the engine webapps have no public route |
 | `curl -sI https://kc.example.com/realms/openregistry/.well-known/openid-configuration` | `200`, `issuer: https://kc.example.com/realms/openregistry` |
 | Open MCP from Claude Desktop / Cursor at `https://app.example.com/mcp` | OAuth pop, then `list_services` returns the two services |
 | `tail -f /opt/volumes/traefik/logs/access.log` | Lines for each request, with router + service columns |
@@ -653,6 +652,11 @@ changing it (the rules themselves are in [`security.md`](security.md)):
   door and in Traefik when Traefik is. Over the limit the answer is `429`.
 - **Internal paths.** `/api/internal/**` answers `404` at the edge; only
   the engine calls it, over the `app` network with `X-Internal-Token`.
+- **The engine is not public.** `/engine-rest` and `/camunda` answer `404`
+  at the citizen and mobile ingress and through Traefik, and the engine is
+  on no network they share; the backend and MCP reach it over `app`, the
+  back-office nginx over the internal `backoffice-engine` network.
+  `deploy.sh` checks both paths for `404` after every deploy.
 - **The back office.** The `backoffice` container is the only door to the
   staff APIs and the only one that adds `X-Backoffice-Ingress`; the backend
   and engine refuse a staff role without it ([`security.md`](security.md) §14).
@@ -681,7 +685,7 @@ you have to make before exposing the stack to real users.
 | **Keycloak mode and registration** | `start-dev` on Postgres: accounts persist, but there is no build step, hostname checks are relaxed and Keycloak serves plain HTTP. Anyone can register, with no email verification. Password-reset mail goes through the `KEYCLOAK_SMTP_*` relay (a personal Gmail account on the VM). | `start --optimized` with HTTPS and strict hostname settings; email verification or another check on registration; a transactional mail provider on the organisation's own domain. |
 | **Mailpit as mail backend** | The BPMN's email service tasks POST to Mailpit's `/api/v1/send` JSON endpoint — a Mailpit-specific wire format, not standard SMTP. | Either keep Mailpit and forward its SMTP relay to a real mail server (cleanest), or rewrite the connector calls in `cib7/src/main/resources/processes/*/*.bpmn` + `templates/*.ftl` to talk to your mail provider's API. |
 | **Webapps client secrets in YAML defaults** | `application.yaml` has `${KEYCLOAK_*_CLIENT_SECRET:openregistry-*-secret}` defaults that match the dev realm export. Forgetting to set the env var falls back to the dev secret silently. | Remove the defaults, fail-fast on missing env vars, manage secrets via Docker secrets or your platform's secret store. |
-| **No BFF** | The SPA calls `/engine-rest` directly with a Bearer JWT. JWT is validated and authorization runs against `IdentityService`, but every engine REST endpoint is reachable from the browser. | Add a backend-for-frontend that exposes only the calls the SPA needs (the spec calls for this — see [`human-role-react-forms-spec.md`](human-role-react-forms-spec.md)). |
+| **Back-office engine access** | The engine has no public route; the backend's `/api` is the gateway. The back office still calls `/engine-rest` directly through its internal ingress (incidents, job retries), where every engine REST endpoint is reachable to a signed-in staff member. | Move those calls behind backend endpoints too and drop the `/engine-rest` proxy from `frontend/nginx-backoffice.conf`. |
 | **Bart/Homer demo users** | Seeded by the users file (`keycloak/openregistry-users-0.json`, `deploy/keycloak/` on a host) with username-equals-password. | Remove or disable them before going live. |
 | **Curated vehicle registry** | The "Look up vehicle in registry" service task calls the domain registry, which serves the ten-vehicle seed (`/rpc/lookup_vehicles`, and the public list at `/registry/vehicles`, from `data/vehicles.md`) — a stand-in for the real Liiklusregister. | Move the lookup behind a Patchbay integration to the real registry API, with retry / circuit-breaker handling. |
 | **Mock payment provider** | Fees are paid through `MockPaymentProvider` (`backend/.../payment/mockprovider`), a demo bank that signs its callback with `PAYMENT_PROVIDER_SECRET`. The merchant side already verifies a signed callback for the server-computed amount. | Replace only the `mockprovider` package with a client for a real provider (implementing `PaymentProvider`) and point the provider's webhook at `POST /api/public/payments/callback` with its own signing secret. |

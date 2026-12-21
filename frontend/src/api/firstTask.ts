@@ -1,4 +1,4 @@
-import { listTasksByInstance } from './camundaClient';
+import { listTasksByInstance } from './tasksApi';
 
 /**
  * The id of the first open task of a case. A case's first task can be created by an

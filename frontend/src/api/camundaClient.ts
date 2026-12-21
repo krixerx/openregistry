@@ -1,12 +1,8 @@
 /**
- * Thin typed client for the CIB seven REST API (`/engine-rest`).
- *
- * The browser always calls the same-origin path `/engine-rest/...`; the Vite
- * dev server (vite.config.ts) and nginx (nginx.conf) proxy it to the backend.
- *
- * Requests carry a Keycloak-issued bearer token, which the engine validates
- * before any handler runs; a call without one gets 401. The landing page's
- * anonymous service list comes from the backend instead (servicesApi.ts).
+ * Typed client for the CIB seven REST API (`/engine-rest`), for the back office only: it works
+ * only on the internal back-office ingress (`TasksPage`, `IncidentsPage`, `worklist.ts`; see
+ * `BACKOFFICE` in `portal.ts`). The citizen build has no route to the engine and uses `/api`.
+ * Requests carry the Keycloak Bearer token.
  */
 
 import { keycloak, ensureFreshToken } from '../auth/keycloak';
@@ -18,57 +14,10 @@ export class EngineError extends ApiError {}
 
 const BASE = '/engine-rest';
 
-/** A deployed process definition — surfaced in the UI as a "service". */
-export interface ProcessDefinition {
-  id: string;
-  key: string;
-  name: string | null;
-  version: number;
-}
-
-/** A user task as returned by `GET /task`. */
-export interface CamundaTask {
-  id: string;
-  name: string;
-  created: string;
-  processInstanceId: string;
-  processDefinitionId: string;
-  /** BPMN id of the user task — matches a <userTask> id in the model. */
-  taskDefinitionKey: string;
-  /** The deployed Camunda form the task names (`camunda:formRef`), or null. */
-  camundaFormRef: { key: string; binding: string; version: number | null } | null;
-  assignee: string | null;
-}
-
-export type CamundaVariableType =
-  | 'String'
-  | 'Integer'
-  | 'Long'
-  | 'Double'
-  | 'Boolean'
-  // CIB seven Spin Json. `value` is a JSON-encoded string; the engine
-  // deserialises it via Spin and BPMN sees a SpinJsonNode (so JUEL
-  // expressions like ${additionalOwners.elements()} work).
-  | 'Json';
-
-/** A CIB seven typed variable: `{ value, type }`. */
-export interface CamundaVariable {
-  value: unknown;
-  type: CamundaVariableType;
-}
-
-export type CamundaVariables = Record<string, CamundaVariable>;
-
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const token = keycloak.authenticated ? await ensureFreshToken() : null;
 
-  // `cache: 'no-store'` matters more than it looks. /engine-rest GETs don't
-  // set Cache-Control: no-store, so the browser is free to serve a stale
-  // response — particularly bad on the civil-servant worklist where we
-  // refetch right after completing a task: an HTTP-cached response shows
-  // the just-completed task as still pending until the user does a full
-  // page reload. Forcing no-store closes that gap. Callers can still
-  // override via `init.cache` if they ever want HTTP caching back.
+  // no-store: a refetch right after an action must not be served from the HTTP cache.
   const res = await call(
     EngineError,
     BASE + path,
@@ -90,64 +39,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;
-}
-
-/** Lists the latest version of every deployed process definition. */
-/**
- * The service's display name for a case. The definitions list holds only the
- * latest version of each process, so a case started on an older version (a
- * draft kept across a redeploy, say) is matched by its key instead of falling
- * back to the technical key.
- */
-export function serviceNameFor(
-  defs: Pick<ProcessDefinition, 'id' | 'key' | 'name'>[],
-  definitionId: string,
-  key: string,
-): string {
-  const def = defs.find((d) => d.id === definitionId) ?? defs.find((d) => d.key === key);
-  return def?.name ?? key;
-}
-
-export function listProcessDefinitions(): Promise<ProcessDefinition[]> {
-  return request('/process-definition?latestVersion=true&sortBy=name&sortOrder=asc');
-}
-
-/** Fetches the raw BPMN XML of a process definition (used to read its tasks). */
-export function getProcessDefinitionXml(key: string): Promise<{ id: string; bpmn20Xml: string }> {
-  return request(`/process-definition/key/${key}/xml`);
-}
-
-/** Lists all open user tasks, newest first. */
-export function listTasks(): Promise<CamundaTask[]> {
-  return request('/task?sortBy=created&sortOrder=desc');
-}
-
-/** Lists the open tasks of a single process instance. */
-export function listTasksByInstance(processInstanceId: string): Promise<CamundaTask[]> {
-  return request(`/task?processInstanceId=${processInstanceId}`);
-}
-
-/** Fetches a single task, including its `camundaFormRef`. */
-export function getTask(id: string): Promise<CamundaTask> {
-  return request(`/task/${id}`);
-}
-
-/** The Camunda form deployed with the task's process, checked against the caller's task grant. */
-export function getDeployedForm(id: string): Promise<unknown> {
-  return request(`/task/${encodeURIComponent(id)}/deployed-form`);
-}
-
-/**
- * Sets a task's assignee. We call this just before completing an unassigned
- * group task so the case history records *who* acted, which ProcessTimeline
- * shows on the completed step. Without it, group tasks complete with a null
- * assignee.
- */
-export function setTaskAssignee(id: string, userId: string): Promise<void> {
-  return request(`/task/${id}/assignee`, {
-    method: 'POST',
-    body: JSON.stringify({ userId }),
-  });
 }
 
 /** An open incident as returned by `GET /incident`. */

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import type { ProcessDefinition } from '../api/camundaClient';
+import type { ProcessDefinition } from '../api/tasksApi';
 import { firstTaskId } from '../api/firstTask';
 import { listServices } from '../api/servicesApi';
 import {

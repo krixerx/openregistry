@@ -1,34 +1,15 @@
-/**
- * Returns the human-readable name of the `<bpmn:process>` element, falling
- * back to its id when name is missing. Used to title case-detail pages with
- * the service name instead of the technical process key.
- */
-export function parseProcessName(bpmnXml: string): string | null {
-  const doc = new DOMParser().parseFromString(bpmnXml, 'application/xml');
-  const process = Array.from(doc.getElementsByTagName('*')).find(
-    (el) => el.localName === 'process',
-  );
-  if (!process) return null;
-  return process.getAttribute('name') || process.getAttribute('id') || null;
-}
+/** Helpers over a service model: step names and the "what comes next" walk. */
 
-/**
- * Builds an `id → name` map for every element in the BPMN that carries both an
- * `id` and a `name` attribute (tasks, gateways, events, …). Used to resolve an
- * incident's `activityId` to a human-readable label.
- */
-export function parseActivityNames(bpmnXml: string): Map<string, string> {
-  const doc = new DOMParser().parseFromString(bpmnXml, 'application/xml');
+import type { ServiceModel } from './tasksApi';
+
+/** Maps every named step of a service model to its name, to label an incident's `activityId`. */
+export function activityNames(model: ServiceModel): Map<string, string> {
   const out = new Map<string, string>();
-  for (const el of Array.from(doc.getElementsByTagName('*'))) {
-    const id = el.getAttribute('id');
-    const name = el.getAttribute('name');
-    if (id && name) out.set(id, name);
-  }
+  for (const step of model.steps) if (step.name) out.set(step.id, step.name);
   return out;
 }
 
-/** One flow node of the parsed BPMN graph. */
+/** One flow node of a service model. */
 export interface FlowNode {
   id: string;
   name: string | null;
@@ -60,60 +41,22 @@ const STEP_TYPES = new Set([
   'endEvent',
 ]);
 
-/**
- * Parses the sequence-flow graph out of BPMN XML. Powers the case-progress
- * timeline's "expected next steps": from the activity a case is currently
- * parked on, walk forward through the model to show what is still ahead.
- */
-export function parseFlowGraph(bpmnXml: string): FlowGraph {
-  const doc = new DOMParser().parseFromString(bpmnXml, 'application/xml');
-  const all = Array.from(doc.getElementsByTagName('*'));
-
+/** The sequence-flow graph of a service model, for the case timeline's "expected next steps". */
+export function flowGraph(model: ServiceModel): FlowGraph {
   const nodes = new Map<string, FlowNode>();
   const outgoing = new Map<string, string[]>();
-  const flowTarget = new Map<string, string>(); // sequenceFlow id → target node id
-  const defaultFlowOf = new Map<string, string>(); // node id → sequenceFlow id
-  const parentSubProcess = new Map<string, string>();
-
-  for (const el of all) {
-    const id = el.getAttribute('id');
-    if (!id) continue;
-
-    if (el.localName === 'sequenceFlow') {
-      const source = el.getAttribute('sourceRef');
-      const target = el.getAttribute('targetRef');
-      if (source && target) {
-        flowTarget.set(id, target);
-        const list = outgoing.get(source);
-        if (list) list.push(target);
-        else outgoing.set(source, [target]);
-      }
-      continue;
-    }
-
-    nodes.set(id, { id, name: el.getAttribute('name'), type: el.localName });
-    const def = el.getAttribute('default');
-    if (def) defaultFlowOf.set(id, def);
-
-    // Nearest enclosing subProcess, so the walker can escape a subprocess
-    // interior (inner end events have no outgoing flow) by continuing from
-    // the subprocess element itself.
-    let parent = el.parentElement;
-    while (parent) {
-      if (parent.localName === 'subProcess') {
-        parentSubProcess.set(id, parent.getAttribute('id') ?? '');
-        break;
-      }
-      parent = parent.parentElement;
-    }
-  }
-
   const defaultTarget = new Map<string, string>();
-  for (const [nodeId, flowId] of defaultFlowOf) {
-    const target = flowTarget.get(flowId);
-    if (target) defaultTarget.set(nodeId, target);
+  const parentSubProcess = new Map<string, string>();
+  for (const s of model.steps) {
+    nodes.set(s.id, { id: s.id, name: s.name, type: s.type });
+    if (s.defaultTarget) defaultTarget.set(s.id, s.defaultTarget);
+    if (s.subProcess) parentSubProcess.set(s.id, s.subProcess);
   }
-
+  for (const f of model.flows) {
+    const list = outgoing.get(f.source);
+    if (list) list.push(f.target);
+    else outgoing.set(f.source, [f.target]);
+  }
   return { nodes, outgoing, defaultTarget, parentSubProcess };
 }
 

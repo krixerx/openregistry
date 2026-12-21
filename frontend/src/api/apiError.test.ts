@@ -8,6 +8,7 @@ import { DraftCaseError } from './draftCaseApi';
 import { PaymentLinkError } from './paymentLinkApi';
 import { ServicesApiError } from './servicesApi';
 import { EngineError } from './camundaClient';
+import { TasksApiError } from './tasksApi';
 
 vi.mock('../auth/keycloak', () => ({
   keycloak: { authenticated: false },
@@ -45,6 +46,7 @@ const clients = [
   ['payment link', PaymentLinkError],
   ['services', ServicesApiError],
   ['engine', EngineError],
+  ['tasks', TasksApiError],
 ] as const;
 
 describe.each(clients)('%s errors', (_, Cls) => {

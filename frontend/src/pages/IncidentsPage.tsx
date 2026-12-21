@@ -2,15 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { DataGrid, type GridColDef, type GridRenderCellParams } from '@mui/x-data-grid';
 import { ThemeProvider } from '@mui/material/styles';
-import {
-  listIncidents,
-  listProcessDefinitions,
-  getProcessDefinitionXml,
-  setJobRetries,
-  type Incident,
-  type ProcessDefinition,
-} from '../api/camundaClient';
-import { parseActivityNames } from '../api/bpmn';
+import { listIncidents, setJobRetries, type Incident } from '../api/camundaClient';
+import { getServiceModel, listProcessDefinitions, type ProcessDefinition } from '../api/tasksApi';
+import { activityNames } from '../api/bpmn';
 import { formatDateTime } from '../i18n/format';
 import { failureText, type Failure } from '../i18n/errorText';
 import { translateBackendName } from '../i18n/backendNames';
@@ -64,8 +58,8 @@ export default function IncidentsPage() {
       const [defList, open] = await Promise.all([listProcessDefinitions(), listIncidents()]);
       const infos = await Promise.all(
         defList.map(async (def) => {
-          const xml = (await getProcessDefinitionXml(def.key)).bpmn20Xml;
-          return [def.id, { def, activityNames: parseActivityNames(xml) }] as const;
+          const model = await getServiceModel(def.key);
+          return [def.id, { def, activityNames: activityNames(model) }] as const;
         }),
       );
       setDefs(new Map(infos));

@@ -44,7 +44,7 @@ vi.mock('../api/documentsApi', async (importOriginal) => ({
   getDownloadUrl: vi.fn(async () => ({ url: 'http://s3/signed', expiresIn: 60 })),
 }));
 
-vi.mock('../api/camundaClient', () => ({
+vi.mock('../api/tasksApi', () => ({
   listProcessDefinitions: vi.fn(async () => [
     { id: 'def-v', key: 'vehicleRegistration', name: 'Vehicle Registration', version: 1 },
     { id: 'def-b', key: 'businessRegistration', name: 'Estonian OÜ Registration', version: 1 },

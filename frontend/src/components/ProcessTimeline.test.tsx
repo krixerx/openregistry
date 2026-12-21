@@ -10,30 +10,54 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../i18n';
 import type { CaseHistory, CaseStep } from '../api/caseHistoryApi';
 
-const BPMN = `<?xml version="1.0" encoding="UTF-8"?>
-<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
-    targetNamespace="http://openregistry.test/bpmn">
-  <bpmn:process id="toy" name="Toy" isExecutable="true">
-    <bpmn:userTask id="Task_Submit" name="Submit details" />
-    <bpmn:userTask id="Task_Review" name="Review application" />
-    <bpmn:receiveTask id="Task_WaitForPayment" name="Wait for state fee payment" />
-    <bpmn:endEvent id="EndEvent_Approved" name="Approved" />
-    <bpmn:sequenceFlow id="f1" sourceRef="Task_Submit" targetRef="Task_Review" />
-    <bpmn:sequenceFlow id="f2" sourceRef="Task_Review" targetRef="Task_WaitForPayment" />
-    <bpmn:sequenceFlow id="f3" sourceRef="Task_WaitForPayment" targetRef="EndEvent_Approved" />
-  </bpmn:process>
-</bpmn:definitions>`;
+const MODEL = {
+  key: 'toy',
+  name: 'Toy',
+  steps: [
+    {
+      id: 'Task_Submit',
+      name: 'Submit details',
+      type: 'userTask',
+      subProcess: null,
+      defaultTarget: null,
+    },
+    {
+      id: 'Task_Review',
+      name: 'Review application',
+      type: 'userTask',
+      subProcess: null,
+      defaultTarget: null,
+    },
+    {
+      id: 'Task_WaitForPayment',
+      name: 'Wait for state fee payment',
+      type: 'receiveTask',
+      subProcess: null,
+      defaultTarget: null,
+    },
+    {
+      id: 'EndEvent_Approved',
+      name: 'Approved',
+      type: 'endEvent',
+      subProcess: null,
+      defaultTarget: null,
+    },
+  ],
+  flows: [
+    { source: 'Task_Submit', target: 'Task_Review' },
+    { source: 'Task_Review', target: 'Task_WaitForPayment' },
+    { source: 'Task_WaitForPayment', target: 'EndEvent_Approved' },
+  ],
+};
 
 const getCaseHistory = vi.fn<(id: string) => Promise<CaseHistory>>();
-const getProcessDefinitionXml = vi.fn(async () => ({ id: 'def', bpmn20Xml: BPMN }));
+const getServiceModel = vi.fn(async () => MODEL);
 const getPaymentLink = vi.fn(async () => '/pay/token');
 const navigate = vi.fn();
 let username = 'bart';
 
 vi.mock('../api/caseHistoryApi', () => ({ getCaseHistory: (id: string) => getCaseHistory(id) }));
-vi.mock('../api/camundaClient', () => ({
-  getProcessDefinitionXml: () => getProcessDefinitionXml(),
-}));
+vi.mock('../api/tasksApi', () => ({ getServiceModel: () => getServiceModel() }));
 vi.mock('../api/paymentLinkApi', () => ({ getPaymentLink: () => getPaymentLink() }));
 vi.mock('../auth/AuthProvider', () => ({ useAuth: () => ({ username }) }));
 vi.mock('react-router', async (importOriginal) => ({
@@ -108,7 +132,7 @@ describe('ProcessTimeline', () => {
   beforeEach(() => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     getCaseHistory.mockReset();
-    getProcessDefinitionXml.mockClear();
+    getServiceModel.mockClear();
     getPaymentLink.mockClear();
     navigate.mockClear();
     username = 'bart';
@@ -209,7 +233,7 @@ describe('ProcessTimeline', () => {
     expect(labels()).toEqual(['Submit details', 'Review application']);
     expect(container.querySelector('.tl-chip.approved')?.textContent).toBe('Approved');
     expect(container.querySelector('.step.active, .step.upcoming')).toBeNull();
-    expect(getProcessDefinitionXml).not.toHaveBeenCalled();
+    expect(getServiceModel).not.toHaveBeenCalled();
   });
 
   it('offers the pay call to action on the payment wait and opens the pay link', async () => {
@@ -274,7 +298,7 @@ describe('ProcessTimeline', () => {
     expect(items.map((i) => i.className)).toEqual(['step done', 'step canceled']);
     expect(items[1].textContent).toContain('Skipped');
     expect(container.querySelector('.pay-alert')).toBeNull();
-    expect(getProcessDefinitionXml).not.toHaveBeenCalled();
+    expect(getServiceModel).not.toHaveBeenCalled();
   });
 
   it('shows no engine history call and an error text when the record is unavailable', async () => {

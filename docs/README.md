@@ -74,7 +74,8 @@ Their specs live in `docs/business/services/`.
 - **Form id contract.** A BPMN user task carries
   `camunda:formRef="<id>" camunda:formRefBinding="deployment"`, and `<id>.form`
   is deployed with it; any portal draws it from
-  `/engine-rest/task/{id}/deployed-form`.
+  `/api/tasks/{id}/form` (the backend reads the engine's deployed form with
+  the caller's Bearer).
   Details: [`frontend.md`](frontend.md#schema-driven-forms).
 - **Service docs are per service.** Anything specific to
   a single business service (its flow, forms, integrations, variables, roles)

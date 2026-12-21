@@ -9,7 +9,7 @@ import {
   listMyDocuments,
   type CaseDocumentEntry,
 } from '../api/documentsApi';
-import { listProcessDefinitions, serviceNameFor } from '../api/camundaClient';
+import { listProcessDefinitions, serviceNameFor } from '../api/tasksApi';
 import { listMyCases } from '../api/caseHistoryApi';
 import { translateBackendName } from '../i18n/backendNames';
 import { formatDate } from '../i18n/format';

@@ -6,9 +6,9 @@ import { getPaymentLink } from '../api/paymentLinkApi';
 import { failureText, type Failure } from '../i18n/errorText';
 import { formatDateTime } from '../i18n/format';
 import { translateBackendName } from '../i18n/backendNames';
-import { getProcessDefinitionXml } from '../api/camundaClient';
+import { getServiceModel } from '../api/tasksApi';
 import { getCaseHistory, type CaseStep } from '../api/caseHistoryApi';
-import { nextSteps, parseFlowGraph, type FlowNode } from '../api/bpmn';
+import { nextSteps, flowGraph, type FlowNode } from '../api/bpmn';
 import { useAuth } from '../auth/AuthProvider';
 import { isUnlinkedOwner } from '../pages/worklistCase';
 
@@ -145,8 +145,8 @@ export default function ProcessTimeline({ processInstanceId }: ProcessTimelinePr
       const anchor = open?.taskKey ?? [...rows].reverse().find((r) => !r.canceled)?.taskKey ?? null;
       let upcoming: FlowNode[] = [];
       if (running && anchor) {
-        const xml = await getProcessDefinitionXml(history.serviceKey);
-        upcoming = nextSteps(parseFlowGraph(xml.bpmn20Xml), anchor, 4);
+        const model = await getServiceModel(history.serviceKey);
+        upcoming = nextSteps(flowGraph(model), anchor, 4);
       }
 
       setState({

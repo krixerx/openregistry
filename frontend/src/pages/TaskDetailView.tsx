@@ -2,15 +2,12 @@ import { useEffect, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   getDeployedForm,
-  getProcessDefinitionXml,
+  getServiceModel,
   getTask,
-  setTaskAssignee,
   type CamundaTask,
   type CamundaVariables,
-} from '../api/camundaClient';
+} from '../api/tasksApi';
 import { getTaskFormValues, submitTask } from '../api/formsApi';
-import { useAuth } from '../auth/AuthProvider';
-import { parseProcessName } from '../api/bpmn';
 import DeployedForm from '../form-renderer/DeployedForm';
 import { translateBackendName } from '../i18n/backendNames';
 import { failureText, type Failure } from '../i18n/errorText';
@@ -61,7 +58,6 @@ export default function TaskDetailView({
   onLoaded,
 }: TaskDetailViewProps) {
   const { t } = useTranslation('task-detail');
-  const { username } = useAuth();
   const [task, setTask] = useState<CamundaTask | null>(null);
   const [data, setData] = useState<Record<string, unknown>>({});
   const [serviceName, setServiceName] = useState<string | null>(null);
@@ -86,8 +82,7 @@ export default function TaskDetailView({
       // is already renderable — failure here is non-fatal.
       try {
         const key = processDefinitionKeyFromId(loaded.processDefinitionId);
-        const xml = await getProcessDefinitionXml(key);
-        setServiceName(parseProcessName(xml.bpmn20Xml));
+        setServiceName((await getServiceModel(key)).name);
       } catch {
         setServiceName(null);
       }
@@ -118,19 +113,6 @@ export default function TaskDetailView({
     setSubmitting(true);
     setFailure(null);
     try {
-      // Record who acted before completing: an unassigned group task (e.g. a
-      // review step) otherwise lands in history with a null assignee, so the
-      // timeline can't show who approved/rejected. Skip when already assigned
-      // (applicant tasks are pre-assigned via Keycloak identity prefill) so we
-      // never clobber an existing owner. Best-effort — never block the
-      // complete on it.
-      if (task && !task.assignee && username) {
-        try {
-          await setTaskAssignee(taskId, username);
-        } catch {
-          // ignore — completing still proceeds
-        }
-      }
       await submitTask(taskId, variables);
       onCompleted();
     } catch (e) {

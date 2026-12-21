@@ -83,7 +83,7 @@ const cases: CaseSummary[] = [
 ];
 
 vi.mock('../api/caseHistoryApi', () => ({ listMyCases: vi.fn(async () => cases) }));
-vi.mock('../api/camundaClient', () => ({
+vi.mock('../api/tasksApi', () => ({
   listProcessDefinitions: vi.fn(async () => [
     { id: 'def-v', key: 'vehicleRegistration', name: 'Vehicle Registration', version: 1 },
   ]),

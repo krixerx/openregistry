@@ -1,4 +1,4 @@
-import type { CamundaVariables } from '../../api/camundaClient';
+import type { CamundaVariables } from '../../api/tasksApi';
 import {
   activeSource,
   fieldShown,

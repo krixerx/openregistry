@@ -17,7 +17,7 @@ import {
   serviceNameFor,
   type CamundaTask,
   type ProcessDefinition,
-} from '../api/camundaClient';
+} from '../api/tasksApi';
 import { listMyCases, type CaseSummary } from '../api/caseHistoryApi';
 import { useAuth } from '../auth/AuthProvider';
 import { deleteDraftCase, listDraftCaseIds } from '../api/draftCaseApi';

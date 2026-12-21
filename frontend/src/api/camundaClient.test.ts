@@ -10,12 +10,7 @@ vi.mock('../auth/keycloak', () => ({
 }));
 
 import { keysOf } from './apiError';
-import {
-  serviceNameFor,
-  setTaskAssignee,
-  EngineError,
-  listProcessDefinitions,
-} from './camundaClient';
+import { EngineError, listIncidents, setJobRetries } from './camundaClient';
 
 type FetchArgs = [string, RequestInit | undefined];
 
@@ -47,26 +42,24 @@ function lastCall(): FetchArgs {
 
 describe('request plumbing', () => {
   it('omits the Authorization header while signed out', async () => {
-    await listProcessDefinitions();
+    await listIncidents();
 
     const [url, init] = lastCall();
-    expect(url).toBe(
-      '/engine-rest/process-definition?latestVersion=true&sortBy=name&sortOrder=asc',
-    );
+    expect(url).toBe('/engine-rest/incident?sortBy=incidentTimestamp&sortOrder=desc');
     expect((init?.headers as Record<string, string>).Authorization).toBeUndefined();
   });
 
   it('attaches a fresh Bearer token once signed in', async () => {
     auth.authenticated = true;
 
-    await listProcessDefinitions();
+    await listIncidents();
 
     const [, init] = lastCall();
     expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer tok-123');
   });
 
   it('forces cache no-store so post-action refetches cannot serve stale data', async () => {
-    await listProcessDefinitions();
+    await listIncidents();
 
     const [, init] = lastCall();
     expect(init?.cache).toBe('no-store');
@@ -81,7 +74,7 @@ describe('request plumbing', () => {
       text: async () => 'no grants for you',
     });
 
-    await expect(listProcessDefinitions()).rejects.toThrow('CIB seven REST 403: no grants for you');
+    await expect(listIncidents()).rejects.toThrow('CIB seven REST 403: no grants for you');
   });
 
   it('falls back to statusText when the error body is empty', async () => {
@@ -92,12 +85,10 @@ describe('request plumbing', () => {
       text: async () => '',
     });
 
-    await expect(listProcessDefinitions()).rejects.toThrow(
-      'CIB seven REST 500: Internal Server Error',
-    );
+    await expect(listIncidents()).rejects.toThrow('CIB seven REST 500: Internal Server Error');
   });
 
-  it('treats the 204 from an assignee change as void instead of parsing JSON', async () => {
+  it('treats the 204 from a retries change as void instead of parsing JSON', async () => {
     fetchMock.mockResolvedValue({
       ok: true,
       status: 204,
@@ -105,11 +96,11 @@ describe('request plumbing', () => {
       text: async () => '',
     });
 
-    await expect(setTaskAssignee('t-1', 'bart')).resolves.toBeUndefined();
+    await expect(setJobRetries('j-1', 3)).resolves.toBeUndefined();
 
     const [url, init] = lastCall();
-    expect(url).toBe('/engine-rest/task/t-1/assignee');
-    expect(init?.method).toBe('POST');
+    expect(url).toBe('/engine-rest/job/j-1/retries');
+    expect(init?.method).toBe('PUT');
   });
 });
 
@@ -122,7 +113,7 @@ describe('engine errors', () => {
       text: async () => JSON.stringify({ type: 'VariablePolicyViolation', message: 'nope' }),
     });
 
-    const e = await setTaskAssignee('t-1', 'bart').catch((x: unknown) => x);
+    const e = await setJobRetries('j-1', 3).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(EngineError);
     expect(keysOf(e)[0]).toBe('errors:engine.VariablePolicyViolation');
     expect((e as EngineError).httpStatus).toBe(403);
@@ -136,37 +127,15 @@ describe('engine errors', () => {
       text: async () => '',
     });
 
-    const e = await listProcessDefinitions().catch((x: unknown) => x);
+    const e = await listIncidents().catch((x: unknown) => x);
     expect(keysOf(e)[0]).toBe('errors:http.404');
   });
 
   it('keys a request that got no answer as network', async () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
 
-    const e = await listProcessDefinitions().catch((x: unknown) => x);
+    const e = await listIncidents().catch((x: unknown) => x);
     expect(e).toBeInstanceOf(EngineError);
     expect(keysOf(e)[0]).toBe('errors:network');
-  });
-});
-
-const defs = [
-  { id: 'permitRegistration:3:x', key: 'permitRegistration', name: 'Permit Registration' },
-];
-
-describe('serviceNameFor', () => {
-  it('names a case on the latest version', () => {
-    expect(serviceNameFor(defs, 'permitRegistration:3:x', 'permitRegistration')).toBe(
-      'Permit Registration',
-    );
-  });
-
-  it('names a case on an older version by its key, not the technical key', () => {
-    expect(serviceNameFor(defs, 'permitRegistration:1:old', 'permitRegistration')).toBe(
-      'Permit Registration',
-    );
-  });
-
-  it('falls back to the key for an unknown service', () => {
-    expect(serviceNameFor(defs, 'other:1:y', 'other')).toBe('other');
   });
 });

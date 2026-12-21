@@ -26,17 +26,16 @@ vi.mock('../form-renderer/DeployedForm', () => ({
     </div>
   ),
 }));
-vi.mock('../api/camundaClient', () => ({
+vi.mock('../api/tasksApi', () => ({
   getTask: vi.fn(),
   getDeployedForm: vi.fn(),
-  getProcessDefinitionXml: vi.fn(),
-  setTaskAssignee: vi.fn(),
+  getServiceModel: vi.fn(),
 }));
 vi.mock('../api/formsApi', () => ({ getTaskFormValues: vi.fn(), submitTask: vi.fn() }));
 
 import '../i18n';
 import { ApiError } from '../api/apiError';
-import { getProcessDefinitionXml, getTask, setTaskAssignee } from '../api/camundaClient';
+import { getServiceModel, getTask } from '../api/tasksApi';
 import { getTaskFormValues, submitTask } from '../api/formsApi';
 import TaskDetailView from './TaskDetailView';
 
@@ -72,12 +71,11 @@ beforeEach(() => {
       camundaFormRef: { key: 'f', binding: 'deployment', version: null },
       assignee: null,
     } as never);
-  vi.mocked(getProcessDefinitionXml).mockReset().mockRejectedValue(new Error('no xml'));
+  vi.mocked(getServiceModel).mockReset().mockRejectedValue(new Error('no model'));
   vi.mocked(getTaskFormValues)
     .mockReset()
     .mockResolvedValue({ values: { company: { name: 'Acme' } }, draft: true });
   vi.mocked(submitTask).mockReset().mockResolvedValue(undefined);
-  vi.mocked(setTaskAssignee).mockReset().mockResolvedValue(undefined);
 });
 
 afterEach(async () => {
@@ -94,13 +92,9 @@ describe('TaskDetailView', () => {
     );
   });
 
-  it('claims first, then submits through the forms API', async () => {
-    const order: string[] = [];
-    vi.mocked(setTaskAssignee).mockImplementation(async () => void order.push('claim'));
-    vi.mocked(submitTask).mockImplementation(async () => void order.push('submit'));
+  it('submits through the forms API', async () => {
     await mount();
     await press();
-    expect(order).toEqual(['claim', 'submit']);
     expect(submitTask).toHaveBeenCalledWith('t1', {
       decision: { value: 'approve', type: 'String' },
     });

@@ -1,4 +1,4 @@
-import type { CamundaTask, CamundaVariables } from '../api/camundaClient';
+import type { CamundaTask, CamundaVariables } from '../api/tasksApi';
 
 /**
  * Props every task form receives.

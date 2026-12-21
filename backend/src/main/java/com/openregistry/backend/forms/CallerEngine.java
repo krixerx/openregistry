@@ -89,6 +89,31 @@ public class CallerEngine {
     return count.path("count").asLong(0) > 0;
   }
 
+  /** The caller's open tasks, newest first; of one case when {@code processInstanceId} is set. */
+  public JsonNode tasks(String bearer, String processInstanceId) {
+    return processInstanceId == null
+        ? get(bearer, "/task?sortBy=created&sortOrder=desc")
+        : get(
+            bearer,
+            "/task?processInstanceId={pi}&sortBy=created&sortOrder=desc",
+            processInstanceId);
+  }
+
+  public JsonNode deployedForm(String bearer, String taskId) {
+    return get(bearer, "/task/{id}/deployed-form", taskId);
+  }
+
+  /** The latest BPMN XML of a process, as the engine's {@code {id, bpmn20Xml}} object. */
+  public JsonNode processXml(String bearer, String processKey) {
+    return get(bearer, "/process-definition/key/{key}/xml", processKey);
+  }
+
+  public void claim(String bearer, String taskId, String userId) {
+    ObjectNode body = json.createObjectNode();
+    body.put("userId", userId);
+    post(bearer, "/task/{id}/claim", body, null, taskId);
+  }
+
   public JsonNode formVariables(String bearer, String taskId) {
     return get(bearer, "/task/{id}/form-variables?deserializeValues=false", taskId);
   }
@@ -162,7 +187,7 @@ public class CallerEngine {
     private final int status;
     private final String type;
 
-    EngineException(int status, String type, String message) {
+    public EngineException(int status, String type, String message) {
       super(message);
       this.status = status;
       this.type = type;

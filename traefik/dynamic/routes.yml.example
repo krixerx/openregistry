@@ -14,8 +14,8 @@
 # Headers (docs/security.md rule 8): HSTS, nosniff, X-Frame-Options DENY,
 # Referrer-Policy no-referrer and a Permissions-Policy on every router. The
 # Content-Security-Policy comes from nginx for the SPA and the mobile app (it
-# names the runtime Keycloak/S3 origins), from the engine for its webapps, and
-# from the api-headers middleware for JSON APIs.
+# names the runtime Keycloak/S3 origins) and from the api-headers middleware for
+# JSON APIs.
 
 http:
   middlewares:
@@ -114,21 +114,8 @@ http:
       priority: 10
       tls: true
 
-    cib7-rest:
-      rule: "PathPrefix(`/engine-rest`)"
-      entryPoints: ["websecure"]
-      service: cib7
-      middlewares: [api-headers]
-      tls: true
-
-    cib7-engine:
-      # Cockpit/Tasklist/Admin send their own nonce-based CSP, which an API or
-      # SPA policy would break, so this router adds every header except CSP.
-      rule: "PathPrefix(`/camunda`) || PathPrefix(`/oauth2`) || PathPrefix(`/login`) || PathPrefix(`/logout`)"
-      entryPoints: ["websecure"]
-      service: cib7
-      middlewares: [security-headers]
-      tls: true
+    # No router for /engine-rest or /camunda: the engine is not public, and the
+    # frontend catch-all answers those paths with 404.
 
     backend-api:
       # /api/internal/** (engine-only, called directly with X-Internal-Token) is excluded:
@@ -203,10 +190,6 @@ http:
       loadBalancer:
         servers:
           - url: "http://mobile:8080"
-    cib7:
-      loadBalancer:
-        servers:
-          - url: "http://cib7:8080"
     backend:
       loadBalancer:
         servers:

@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('./camundaClient', () => ({ listTasksByInstance: vi.fn() }));
+vi.mock('./tasksApi', () => ({ listTasksByInstance: vi.fn() }));
 
-import { listTasksByInstance } from './camundaClient';
+import { listTasksByInstance } from './tasksApi';
 import { firstTaskId } from './firstTask';
 
 beforeEach(() => vi.mocked(listTasksByInstance).mockReset());

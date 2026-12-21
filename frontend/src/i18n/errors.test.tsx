@@ -11,7 +11,7 @@ vi.mock('../auth/keycloak', () => ({
 }));
 
 import i18n from './index';
-import { setTaskAssignee } from '../api/camundaClient';
+import { setJobRetries } from '../api/camundaClient';
 import { actionError } from './errorText';
 import ConsentPage from '../pages/ConsentPage';
 
@@ -99,7 +99,7 @@ describe('every error the portal shows is in the active language', () => {
     fetchMock.mockResolvedValue(
       answer(403, { type: 'VariablePolicyViolation', message: 'Variable x is not allowed' }),
     );
-    const e = await setTaskAssignee('t-1', 'bart').catch((x: unknown) => x);
+    const e = await setJobRetries('j-1', 3).catch((x: unknown) => x);
     const shown = actionError(i18n.t, 'completeTask', e);
     expect(shown).toBe(
       'No se pudo completar la tarea: Algunos de los valores enviados no se permiten en este formulario.',
@@ -112,7 +112,7 @@ describe('every error the portal shows is in the active language', () => {
     fetchMock.mockResolvedValue(
       answer(409, { code: 'brand_new_code', message: 'Something English happened' }),
     );
-    const e = await setTaskAssignee('t-1', 'bart').catch((x: unknown) => x);
+    const e = await setJobRetries('j-1', 3).catch((x: unknown) => x);
     const shown = actionError(i18n.t, 'completeTask', e);
     expect(shown).toBe(
       `${i18n.t('errors:action.completeTask', { reason: i18n.t('errors:http.409') })}`,
@@ -125,7 +125,7 @@ describe('every error the portal shows is in the active language', () => {
   it('shows the network text when the request got no answer', async () => {
     await i18n.changeLanguage('es');
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
-    const e = await setTaskAssignee('t-1', 'bart').catch((x: unknown) => x);
+    const e = await setJobRetries('j-1', 3).catch((x: unknown) => x);
     expect(actionError(i18n.t, 'completeTask', e)).toBe(
       'No se pudo completar la tarea: No se pudo conectar con el servidor.',
     );

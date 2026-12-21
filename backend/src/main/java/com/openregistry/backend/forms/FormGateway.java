@@ -226,6 +226,9 @@ public class FormGateway {
     } catch (RegistryException e) {
       return registryFailure(e);
     }
+    if (task.assignee() == null) {
+      claimBeforeCompleting(task.taskId(), me);
+    }
     try {
       engine.complete(bearer(), task.taskId(), engineFields);
     } catch (EngineException e) {
@@ -240,6 +243,18 @@ public class FormGateway {
       };
     }
     return new Answer(204, null);
+  }
+
+  /**
+   * Claims an unassigned group task for the caller, so the case history names who acted. A failed
+   * claim does not stop the submission: the completion decides.
+   */
+  private void claimBeforeCompleting(String taskId, String me) {
+    try {
+      engine.claim(bearer(), taskId, me);
+    } catch (EngineException e) {
+      log.warn("Could not claim task {} for {} before completing: {}", taskId, me, e.status());
+    }
   }
 
   /** Starts a case with the caller's own Bearer; a descriptor's start fields only. */

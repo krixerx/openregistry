@@ -368,7 +368,22 @@ for a record-backed form the record's `operationId` equal to the task id) and
 answered `already_submitted` without a second write; anything else about a
 task that is gone is 404. The record is written before the engine step, so a
 failed completion leaves a submitted record and an open task, and the retry
-completes it (`FormsControllerTest`).
+completes it (`FormsControllerTest`). Submitting an unassigned task first
+claims it for the caller with the caller's Bearer, so the history names who
+acted; a refused claim does not stop the submit, the completion decides.
+
+The engine has no public route (rule 8), so the backend serves what the SPA
+reads from it, in the JWT class and with the caller's own Bearer: the
+caller's open tasks (`GET /api/tasks`, optionally of one case), one task
+(`GET /api/tasks/{id}`), a task's deployed form (`GET /api/tasks/{id}/form`)
+and a service's flow (`GET /api/services/{key}/model`). The engine's grants
+decide what each answers; a task or service the engine refuses (403) or does
+not know (404) is 404 `not_found` either way, and an engine outage is 502
+`engine_failed`. The flow model is parsed from the BPMN in the backend with
+DTDs refused, and carries only steps (id, name, type, enclosing subprocess,
+default target) and flows, never expressions, connectors or candidate
+groups (`TasksControllerTest`, `ServiceModelControllerTest`,
+`ServiceModelTest`).
 
 Inside the JWT class, `/api/statistics/**` additionally requires the
 `statistics-viewer` realm role, `/api/review/**` the `civil-servant` or
@@ -564,8 +579,9 @@ completed user step comes from `GET /api/cases/{id}/last-form`
 come from the case history record, and the service account reads the form from
 that version's deployment only after `canAccessCase` allowed the caller
 (starter or reviewer role); everyone else and unknown ids get 404. An open
-task's form needs no backend: `/engine-rest/task/{id}/deployed-form` checks
-the caller's own grant on the task.
+task's form comes from `GET /api/tasks/{id}/form`, which asks the engine's
+deployed-form endpoint with the caller's own Bearer, so the engine checks the
+caller's grant on the task.
 
 ## 7. Encoding at every boundary
 
@@ -599,6 +615,14 @@ the caller's own grant on the task.
   as `registry_anon`; any other method is refused and any other `/registry/`
   path 404. nginx also drops the query; Traefik keeps it, which reaches only
   the same public list (PostgREST filters, or a 404 for unknown arguments).
+- The engine has no public route. The citizen and mobile nginx answer
+  `/engine-rest` and `/camunda` with 404, Traefik has no router for them (its
+  frontend catch-all answers 404), and the engine is on no network the public
+  ingresses share: only the back-office nginx reaches it, over the internal
+  `backoffice-engine` network, for incidents, job retries and the
+  active-instance count. The backend and MCP call it on `app`
+  (`e2e/tests/engine-not-public.spec.ts`, the smoke checks in
+  `deploy/deploy.sh`).
 - The citizen portal's ingresses (frontend and mobile nginx, Traefik) do not
   route the staff APIs (`/api/backoffice`, `/api/review`, `/api/admin`,
   `/api/statistics`) and remove `X-Backoffice-Ingress` from every request;
@@ -606,8 +630,8 @@ the caller's own grant on the task.
 - Where these headers are set: the frontend and mobile nginx for everything
   they answer (`frontend/nginx.conf`, `frontend/docker/snippets/`), Traefik's
   `security-headers` / `api-headers` middlewares on every TLS router (HSTS is
-  only sent there). The engine webapps under `/camunda` keep the nonce-based
-  CSP the engine sends; nginx and Traefik add a CSP only where it has none.
+  only sent there). nginx adds a CSP to a proxied app only where it sent
+  none (the mobile app sends its own).
 
 ## 9. Internal network
 
@@ -615,7 +639,10 @@ the caller's own grant on the task.
   reaches external systems only through Patchbay (network `integration`,
   engine and Patchbay only), the backend directly over `app`, which
   they already shared, and the domain registry over `registry` (engine and
-  domain registry only, internal). The frontend nginx and Traefik reach the
+  domain registry only, internal). Of the ingresses only the back-office
+  nginx reaches the engine, over `backoffice-engine` (the two only,
+  internal); the frontend and mobile nginx and Traefik share no network with
+  it. The frontend nginx and Traefik reach the
   domain registry over `registry-public` for the public lists; the backend
   reaches it over `registry-backend` (backend and domain registry only,
   internal), for its form gateway; Patchbay has no network to it. The backend calls Patchbay for the `person-*`
@@ -771,6 +798,9 @@ The tests that hold the outbound boundary and the trust in the service files:
 | 12 | `DefaultSecretsGuardTest` (engine and backend) | starting with a `-change-me` default when real secrets are required |
 | 14 | `BackofficeAccessFilterTest` (engine), `BackofficeAccessTest` (backend) | a staff role with a citizen-portal, MCP or client-less token, or without, with an empty or with a wrong ingress token, counts for nothing; a staff member's own review task cannot be completed from outside; an administrator who is no applicant is refused |
 | 14 | `CaseSearchControllerWebTest` | a civil servant at the citizen portal finds only their own cases |
+| 5, 6 | `TasksControllerTest`, `ServiceModelControllerTest` | the task and flow reads without a token, another person's task or form (404, as an unknown one), a malformed id or key, which never reaches the engine |
+| 8 | `ServiceModelTest` | a BPMN with a DOCTYPE; expressions, connectors and candidate groups in the flow model |
+| 8 | `e2e/tests/engine-not-public.spec.ts`, `deploy/deploy.sh` | `/engine-rest` and `/camunda` at the public ingress, also with doubled or encoded slashes; neither the engine nor the SPA shell answers |
 | 14 | `e2e/tests/portal-split.spec.ts` | the staff APIs at the citizen portal, even with a forged ingress header; a civil servant in the citizen portal sees no staff page; an applicant in the back office |
 
 Still proved by hand on the running stack, not by a test: Patchbay's 401
