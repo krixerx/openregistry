@@ -7,20 +7,20 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.List;
 import java.util.Set;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Serves a caller with a back-office role only through the back office (docs/security.md §14): the
- * token must be issued to the back-office client and the request must carry the internal ingress's
- * token. Any other request by such a caller is refused, whatever it asks for.
+ * Lets the back-office roles count only through the back office (docs/security.md §14): the token
+ * must be issued to the back-office client and the request must carry the internal ingress's token.
+ * Anywhere else a caller with those roles is served with them removed, as the applicant they also
+ * are.
  */
 public class BackofficeAccessFilter extends OncePerRequestFilter {
 
@@ -30,8 +30,6 @@ public class BackofficeAccessFilter extends OncePerRequestFilter {
   /** Request attribute set when the request proved it came through the back office. */
   public static final String THROUGH_BACKOFFICE =
       BackofficeAccessFilter.class.getName() + ".through";
-
-  private static final Logger log = LoggerFactory.getLogger(BackofficeAccessFilter.class);
 
   private final String clientId;
   private final Set<String> roleAuthorities;
@@ -52,29 +50,21 @@ public class BackofficeAccessFilter extends OncePerRequestFilter {
       chain.doFilter(request, response);
       return;
     }
-    boolean through = throughBackoffice(jwt, request);
-    if (through) {
+    if (throughBackoffice(jwt, request)) {
       request.setAttribute(THROUGH_BACKOFFICE, Boolean.TRUE);
+    } else {
+      List<GrantedAuthority> kept =
+          jwt.getAuthorities().stream()
+              .filter(a -> !roleAuthorities.contains(a.getAuthority()))
+              .map(GrantedAuthority.class::cast)
+              .toList();
+      if (kept.size() < jwt.getAuthorities().size()) {
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(new JwtAuthenticationToken(jwt.getToken(), kept, jwt.getName()));
+        SecurityContextHolder.setContext(context);
+      }
     }
-    if (through
-        || jwt.getAuthorities().stream()
-            .map(GrantedAuthority::getAuthority)
-            .noneMatch(roleAuthorities::contains)) {
-      chain.doFilter(request, response);
-      return;
-    }
-    log.warn(
-        "Refused {} {} by '{}': a back-office account outside the back office",
-        request.getMethod(),
-        request.getServletPath(),
-        jwt.getToken().getClaimAsString("preferred_username"));
-    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-    response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-    response
-        .getWriter()
-        .write(
-            "{\"code\":\"backoffice_only\","
-                + "\"message\":\"This account works only in the back office.\"}");
+    chain.doFilter(request, response);
   }
 
   private boolean throughBackoffice(JwtAuthenticationToken jwt, HttpServletRequest request) {

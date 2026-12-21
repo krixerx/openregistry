@@ -21,7 +21,7 @@
     },
     "skipToContent": "Skip to main content",
     "portal": {
-      "staffAccount": "This account works only in the back office. Log in here with a citizen account to apply for a service.",
+      "notApplicant": "This account cannot apply for services. Log in with a citizen account.",
       "notStaff": "This account has no access to the back office. Use the citizen portal to apply for a service.",
       "signIn": "Log in to work in the back office."
     }

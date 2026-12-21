@@ -94,7 +94,5 @@
   "acting_user_required": "No se pudo atribuir el cambio a un usuario. Inicie sesión de nuevo.",
   "invalid_username": "El nombre de usuario no es válido. Use letras minúsculas, dígitos, puntos, guiones bajos y guiones.",
   "invalid_reviewer": "El máximo de tareas abiertas debe ser un número entero entre 1 y 500.",
-  "invalid_mode": "Elija la asignación automática o manual.",
-  "backoffice_only": "Esta cuenta solo funciona en gestión interna.",
-  "BackofficeAccessViolation": "Esta cuenta solo funciona en gestión interna."
+  "invalid_mode": "Elija la asignación automática o manual."
 }

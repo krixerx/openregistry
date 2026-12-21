@@ -12,6 +12,7 @@ import com.openregistry.backend.casehistory.CaseHistory;
 import com.openregistry.backend.casehistory.CaseHistoryReader;
 import com.openregistry.backend.engine.EngineClient;
 import com.openregistry.backend.security.CaseAccessService;
+import com.openregistry.backend.security.RealmRoleAuthorities;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -49,7 +50,10 @@ class CaseAccessServiceTest {
     if (realmRoles != null) {
       jwt.claim("realm_access", Map.of("roles", realmRoles));
     }
-    SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt.build()));
+    Jwt token = jwt.build();
+    SecurityContextHolder.getContext()
+        .setAuthentication(
+            new JwtAuthenticationToken(token, new RealmRoleAuthorities().convert(token)));
   }
 
   private void givenRecord(String starter) {

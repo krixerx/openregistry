@@ -1,10 +1,10 @@
 import { useCallback, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { useAuth } from '../auth/AuthProvider';
 import ProcessHistoryView from './ProcessHistoryView';
 import CaseDetailLayout from '../components/CaseDetailLayout';
 import { categoryOf } from '../services/categories';
+import { BACKOFFICE } from '../portal';
 
 /**
  * Route wrapper around ProcessHistoryView for the deep-link
@@ -22,8 +22,7 @@ export default function CompletedProcessPage() {
   const { t } = useTranslation('process-detail');
   const { processInstanceId } = useParams<{ processInstanceId: string }>();
   const navigate = useNavigate();
-  const { isCivilServant } = useAuth();
-  const backPath = isCivilServant ? '/' : '/my-processes';
+  const backPath = BACKOFFICE ? '/' : '/my-processes';
 
   const [info, setInfo] = useState<{
     serviceName: string;

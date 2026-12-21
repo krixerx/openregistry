@@ -34,7 +34,8 @@
         }
       ],
       "groups": [
-        "/civil-servant"
+        "/civil-servant",
+        "/applicant"
       ]
     },
     {

@@ -1,11 +1,11 @@
 import { useCallback, useState } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { useAuth } from '../auth/AuthProvider';
 import { translateBackendName } from '../i18n/backendNames';
 import TaskDetailView, { type TaskLoadedInfo } from './TaskDetailView';
 import CaseDetailLayout from '../components/CaseDetailLayout';
 import { categoryOf } from '../services/categories';
+import { BACKOFFICE } from '../portal';
 
 /**
  * Thin route wrapper around TaskDetailView. Deep links such as
@@ -24,8 +24,7 @@ export default function TaskDetailPage() {
   const { t } = useTranslation('task-detail');
   const { taskId } = useParams<{ taskId: string }>();
   const navigate = useNavigate();
-  const { isCivilServant } = useAuth();
-  const listPath = isCivilServant ? '/' : '/my-processes';
+  const listPath = BACKOFFICE ? '/' : '/my-processes';
 
   const [info, setInfo] = useState<TaskLoadedInfo | null>(null);
 

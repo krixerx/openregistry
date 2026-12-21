@@ -61,7 +61,7 @@ public class AuthorizationBootstrap {
   // (the path "/applicant" becomes the engine group id "applicant"). All
   // engine-side references — authorizations and BPMN candidateGroups —
   // must use this slash-less form to match.
-  static final String APPLICANT_GROUP = "applicant";
+  public static final String APPLICANT_GROUP = "applicant";
   static final String CIVIL_SERVANT_GROUP = "civil-servant";
   static final String BUSINESS_GROUP = "openregistry-business";
 

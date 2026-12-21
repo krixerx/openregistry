@@ -601,8 +601,8 @@ How the sidecar meets [security.md § 10](security.md#10-mcp-and-llm-agents).
 Every control has a negative test under `mcp/src/`.
 
 - **Applicants only.** A staff account's token is issued to `openregistry-mcp`,
-  not to the back office, so the engine and backend answer every call it makes
-  with 403 ([security.md § 14](security.md#14-the-back-office)). Tool
+  not to the back office, so it acts only as the applicant the account also is,
+  and is refused when it is none ([security.md § 14](security.md#14-the-back-office)). Tool
   descriptions that mention reviewers describe what a back-office user can do
   in the back office, not over MCP.
 

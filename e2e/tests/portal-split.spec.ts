@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { backofficeURL, isLocalUrl } from './portals';
 
 /**
- * Staff work only in the back office and applicants only in the citizen portal: the other portal
- * says so in text, and the citizen portal's ingress does not route the staff APIs at all.
+ * Staff work in the back office; in the citizen portal they are only the applicant they also are.
+ * The citizen portal's ingress does not route the staff APIs at all.
  */
 async function logIn(page: Page, user: string) {
   await page.goto('/');
@@ -26,12 +26,18 @@ test.describe('Portal split', () => {
     }
   });
 
-  test('a civil servant at the citizen portal is sent to the back office', async ({ page }) => {
+  test('a civil servant at the citizen portal works as an applicant', async ({ page }) => {
     await logIn(page, 'homer');
+    await expect(page.getByRole('link', { name: 'My cases' }).first()).toBeVisible();
+    await expect(page.locator('.form-error')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Tasks' })).toHaveCount(0);
+  });
+
+  test('an account that is no applicant is told to use a citizen account', async ({ page }) => {
+    await logIn(page, 'admin');
     await expect(page.locator('.form-error')).toHaveText(
-      'This account works only in the back office. Log in here with a citizen account to apply for a service.',
+      'This account cannot apply for services. Log in with a citizen account.',
     );
-    await expect(page.getByRole('link', { name: 'My cases' })).toHaveCount(0);
   });
 
   test('an applicant at the back office is sent to the citizen portal', async ({ browser }) => {

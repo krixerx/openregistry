@@ -53,12 +53,14 @@ public class VariableWritePolicyConfig {
   FilterRegistrationBean<BackofficeAccessFilter> backofficeAccessFilter(
       JerseyApplicationPath applicationPath,
       IdentityService identityService,
+      TaskService taskService,
       @Value("${app.backoffice.client-id}") String clientId,
       @Value("${app.backoffice.groups}") Set<String> groups,
       @Value("${app.backoffice.ingress-token}") String ingressToken) {
     FilterRegistrationBean<BackofficeAccessFilter> registration =
         new FilterRegistrationBean<>(
-            new BackofficeAccessFilter(identityService, clientId, groups, ingressToken));
+            new BackofficeAccessFilter(
+                identityService, taskService, clientId, groups, ingressToken));
     registration.setOrder(SecurityFilterProperties.DEFAULT_FILTER_ORDER + 2);
     registration.addUrlPatterns(applicationPath.getPath() + "/*");
     return registration;

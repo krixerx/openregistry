@@ -114,9 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const displayName = authenticated ? displayNameOf(token, username) : '';
   const realmRoles = authenticated ? (token?.realm_access?.roles ?? []) : [];
   const isCivilServant = realmRoles.includes('civil-servant');
-  // A user is treated as a pure applicant only when they're not also a
-  // civil servant — admins (Homer) carry both roles in dev seeds.
-  const isApplicant = realmRoles.includes('applicant') && !isCivilServant;
+  const isApplicant = realmRoles.includes('applicant');
   const canViewStatistics = realmRoles.includes('statistics-viewer');
   const canAdminister = realmRoles.includes('openregistry-admin');
 

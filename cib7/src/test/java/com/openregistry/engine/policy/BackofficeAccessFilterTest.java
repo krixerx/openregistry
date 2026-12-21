@@ -23,12 +23,17 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import org.cibseven.bpm.engine.IdentityService;
 import org.cibseven.bpm.engine.ProcessEngine;
+import org.cibseven.bpm.engine.TaskService;
 import org.cibseven.bpm.engine.identity.Group;
 import org.cibseven.bpm.engine.identity.User;
+import org.cibseven.bpm.engine.task.Task;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -105,17 +110,33 @@ class BackofficeAccessFilterTest {
 
   private final HttpClient http = HttpClient.newHttpClient();
 
+  private final List<String> tasks = new ArrayList<>();
+
   @BeforeEach
   void setUp() {
     processEngine.getIdentityService().clearAuthentication();
     member("bart", "applicant");
     member("homer", "civil-servant");
+    member("homer", "applicant");
     member("admin", "openregistry-admin");
   }
 
-  @Test
-  void aCivilServantThroughTheBackofficeIsServed() throws Exception {
-    assertEquals(200, send(token("homer", BACKOFFICE), INGRESS).statusCode());
+  @AfterEach
+  void removeTasks() {
+    processEngine.getIdentityService().clearAuthentication();
+    tasks.forEach(id -> processEngine.getTaskService().deleteTask(id, true));
+    tasks.clear();
+  }
+
+  /** A standalone task offered to a group, and assigned to someone when the assignee is given. */
+  private String task(String group, String assignee) {
+    TaskService taskService = processEngine.getTaskService();
+    Task task = taskService.newTask();
+    task.setAssignee(assignee);
+    taskService.saveTask(task);
+    taskService.addCandidateGroup(task.getId(), group);
+    tasks.add(task.getId());
+    return task.getId();
   }
 
   @Test
@@ -124,34 +145,77 @@ class BackofficeAccessFilterTest {
   }
 
   @Test
-  void aCivilServantWithACitizenPortalTokenIsRefusedEvenWithTheIngressToken() throws Exception {
-    assertRefused(send(token("homer", "openregistry-frontend"), INGRESS));
-    assertRefused(send(token("homer", "openregistry-mcp"), null));
-    assertRefused(send(token("homer", null), INGRESS));
+  void aCivilServantOutsideTheBackofficeDoesNotSeeTheGroupsTasks() throws Exception {
+    String review = task("civil-servant", null);
+    String path = "/task?taskId=" + review;
+
+    assertTrue(get(path, token("homer", BACKOFFICE), INGRESS).contains(review));
+    for (String[] outside :
+        new String[][] {
+          {"openregistry-frontend", INGRESS},
+          {"openregistry-mcp", null},
+          {null, INGRESS},
+          {BACKOFFICE, null},
+          {BACKOFFICE, "wrong-token"},
+          {BACKOFFICE, ""}
+        }) {
+      assertEquals("[]", get(path, token("homer", outside[0]), outside[1]), outside[0]);
+    }
   }
 
   @Test
-  void aBackofficeTokenOutsideTheInternalIngressIsRefused() throws Exception {
-    assertRefused(send(token("homer", BACKOFFICE), null));
-    assertRefused(send(token("homer", BACKOFFICE), "wrong-token"));
-    assertRefused(send(token("homer", BACKOFFICE), ""));
+  void anAdministratorWhoIsNoApplicantIsRefusedOutsideTheBackoffice() throws Exception {
+    String task = task("openregistry-admin", null);
+    String path = "/task?taskId=" + task;
+
+    assertTrue(get(path, token("admin", BACKOFFICE), INGRESS).contains(task));
+    HttpResponse<String> refused =
+        http.send(
+            HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/engine-rest" + path))
+                .header("Authorization", "Bearer " + token("admin", "openregistry-frontend"))
+                .GET()
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertEquals(403, refused.statusCode(), refused.body());
+    assertTrue(refused.body().contains("only in the back office"), refused.body());
   }
 
   @Test
-  void anAdministratorOutsideTheBackofficeIsRefused() throws Exception {
-    assertRefused(send(token("admin", "openregistry-frontend"), null));
-    assertEquals(200, send(token("admin", BACKOFFICE), INGRESS).statusCode());
+  void aCivilServantCannotCompleteTheirOwnReviewTaskFromOutside() throws Exception {
+    String review = task("civil-servant", "homer");
+
+    HttpResponse<String> refused =
+        sendTo("POST", "/task/" + review + "/complete", token("homer", "openregistry-frontend"));
+    assertEquals(403, refused.statusCode(), refused.body());
+    assertTrue(refused.body().contains("only in the back office"), refused.body());
+    assertEquals(
+        1, processEngine.getTaskService().createTaskQuery().taskId(review).count(), "still open");
+
+    HttpRequest inside =
+        HttpRequest.newBuilder(
+                URI.create(
+                    "http://localhost:" + port + "/engine-rest/task/" + review + "/complete"))
+            .header("Authorization", "Bearer " + token("homer", BACKOFFICE))
+            .header(BackofficeAccessFilter.INGRESS_HEADER, INGRESS)
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString("{}"))
+            .build();
+    assertEquals(204, http.send(inside, HttpResponse.BodyHandlers.ofString()).statusCode());
+    tasks.remove(review);
   }
 
-  @Test
-  void aCivilServantCannotCompleteAClaimedTaskFromOutside() throws Exception {
-    assertRefused(
-        sendTo("POST", "/task/any-task/complete", token("homer", "openregistry-frontend")));
-  }
-
-  private static void assertRefused(HttpResponse<String> response) {
-    assertEquals(403, response.statusCode(), response.uri() + ": " + response.body());
-    assertTrue(response.body().contains("only in the back office"), response.body());
+  private String get(String path, String token, String ingress) throws Exception {
+    HttpRequest.Builder request =
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/engine-rest" + path))
+            .header("Authorization", "Bearer " + token)
+            .GET();
+    if (ingress != null) {
+      request.header(BackofficeAccessFilter.INGRESS_HEADER, ingress);
+    }
+    HttpResponse<String> response =
+        http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    assertEquals(200, response.statusCode(), response.body());
+    return response.body();
   }
 
   private HttpResponse<String> send(String token, String ingress) throws Exception {

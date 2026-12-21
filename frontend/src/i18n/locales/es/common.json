@@ -21,7 +21,7 @@
     },
     "skipToContent": "Ir al contenido principal",
     "portal": {
-      "staffAccount": "Esta cuenta solo funciona en gestión interna. Para solicitar un servicio, inicie sesión aquí con una cuenta de ciudadano.",
+      "notApplicant": "Esta cuenta no puede solicitar servicios. Inicie sesión con una cuenta de ciudadano.",
       "notStaff": "Esta cuenta no tiene acceso a gestión interna. Para solicitar un servicio, use el portal ciudadano.",
       "signIn": "Inicie sesión para trabajar en gestión interna."
     }

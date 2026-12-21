@@ -12,6 +12,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.openregistry.backend.casehistory.CaseFixtures;
 import com.openregistry.backend.casehistory.CaseHistoryIngest;
 import com.openregistry.backend.engine.EngineClient;
+import com.openregistry.backend.security.Backoffice;
+import com.openregistry.backend.security.RealmRoleAuthorities;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -25,6 +27,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
@@ -77,12 +80,15 @@ class LastFormControllerTest {
     return jwt().jwt(j -> j.claim("preferred_username", name));
   }
 
-  private static JwtRequestPostProcessor civilServant() {
-    return jwt()
-        .jwt(
-            j ->
-                j.claim("preferred_username", "homer")
-                    .claim("realm_access", Map.of("roles", List.of("civil-servant"))));
+  private static RequestPostProcessor civilServant() {
+    return Backoffice.through(
+        jwt()
+            .jwt(
+                j ->
+                    j.claim("preferred_username", "homer")
+                        .claim("azp", Backoffice.CLIENT)
+                        .claim("realm_access", Map.of("roles", List.of("civil-servant"))))
+            .authorities(new RealmRoleAuthorities()));
   }
 
   @Test

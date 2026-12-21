@@ -151,9 +151,10 @@ The SPA is built twice from one codebase. `VITE_PORTAL` (`src/portal.ts`, fixed 
 build (`openregistry-frontend`) holds the PartA routes, the back-office build
 (`openregistry-backoffice`, for the internal network only) the PartB routes, and Vite leaves the
 other portal's pages out of the bundle. The back-office build signs in with the Keycloak client
-`openregistry-backoffice`. An account of the other portal gets a text instead of routes: staff
-(`civil-servant`, `statistics-viewer` or `openregistry-admin`) in the citizen portal, an applicant
-in the back office. The backend and engine refuse a staff role outside the back office anyway
+`openregistry-backoffice`. The citizen portal serves anyone with the `applicant` role, staff
+included, as an applicant; the back office serves staff (`civil-servant`, `statistics-viewer` or
+`openregistry-admin`). An account with no place in the portal gets a text instead of routes. The
+backend and engine ignore a staff role outside the back office anyway
 ([`security.md`](security.md) §14). `npm run dev:backoffice` serves the back office on `:5174`
 and adds the ingress token, as its nginx does. The TaskDetail and CompletedProcess pages are in
 both builds.

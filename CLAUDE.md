@@ -250,9 +250,10 @@ containers. `docs/secure-coding.md` holds the security team's general secure
 coding rules (OWASP-based, per language and framework); follow them in all code
 you write or change. The short form of the project rules:
 
-- **Staff roles work only in the back office.** The backend and engine serve a
+- **Staff roles work only in the back office.** The backend and engine honour a
   back-office role only with a token issued to `openregistry-backoffice` and the
-  `X-Backoffice-Ingress` token only the internal ingress adds (`docs/security.md` §14).
+  `X-Backoffice-Ingress` token only the internal ingress adds; elsewhere staff act
+  as the applicant they also are (`docs/security.md` §14).
 - **No wildcard engine grants for applicants.** Grants only add access; there
   is no implicit "own tasks" filter. Applicants reach their own case through
   per-instance grants for the initiator and per-task assignee/candidate grants.

@@ -10,12 +10,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
-/** The filter alone: what a blank configured token and a proven request do. */
+/** The filter alone: which roles survive, and how a proven request is marked. */
 class BackofficeAccessFilterTest {
 
   @AfterEach
@@ -34,7 +35,19 @@ class BackofficeAccessFilterTest {
             .build();
     SecurityContextHolder.getContext()
         .setAuthentication(
-            new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_" + role))));
+            new JwtAuthenticationToken(
+                jwt,
+                List.of(
+                    new SimpleGrantedAuthority("ROLE_" + role),
+                    new SimpleGrantedAuthority("ROLE_applicant"))));
+  }
+
+  private static MockHttpServletRequest withHeader(String presented) {
+    MockHttpServletRequest request = new MockHttpServletRequest();
+    if (presented != null) {
+      request.addHeader(BackofficeAccessFilter.INGRESS_HEADER, presented);
+    }
+    return request;
   }
 
   private static MockHttpServletResponse run(
@@ -49,13 +62,28 @@ class BackofficeAccessFilterTest {
   }
 
   @Test
-  void aBlankConfiguredTokenServesNoStaffMember() throws Exception {
+  void aBlankConfiguredTokenLeavesNoStaffRole() throws Exception {
     caller("civil-servant");
     for (String presented : new String[] {null, ""}) {
-      MockHttpServletResponse response = run("", presented, new MockHttpServletRequest());
-      assertThat(response.getStatus()).isEqualTo(403);
-      assertThat(response.getContentAsString()).contains("backoffice_only");
+      MockFilterChain chain = new MockFilterChain();
+      new BackofficeAccessFilter(Backoffice.CLIENT, Set.of("civil-servant"), "")
+          .doFilter(withHeader(presented), new MockHttpServletResponse(), chain);
+      assertThat(SecurityContextHolder.getContext().getAuthentication().getAuthorities())
+          .extracting(GrantedAuthority::getAuthority)
+          .doesNotContain("ROLE_civil-servant")
+          .contains("ROLE_applicant");
+      caller("civil-servant");
     }
+  }
+
+  @Test
+  void theRightTokenKeepsTheStaffRole() throws Exception {
+    caller("civil-servant");
+    new BackofficeAccessFilter(Backoffice.CLIENT, Set.of("civil-servant"), "token")
+        .doFilter(withHeader("token"), new MockHttpServletResponse(), new MockFilterChain());
+    assertThat(SecurityContextHolder.getContext().getAuthentication().getAuthorities())
+        .extracting(GrantedAuthority::getAuthority)
+        .contains("ROLE_civil-servant");
   }
 
   @Test

@@ -11,6 +11,8 @@ import com.openregistry.backend.casehistory.CaseHistory;
 import com.openregistry.backend.casehistory.CaseHistoryIngest;
 import com.openregistry.backend.casehistory.CaseHistoryReader;
 import com.openregistry.backend.engine.EngineClient;
+import com.openregistry.backend.security.Backoffice;
+import com.openregistry.backend.security.RealmRoleAuthorities;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -150,9 +152,8 @@ class CaseSearchControllerWebTest {
   }
 
   @Test
-  void aReviewerSearchesEveryCase() throws Exception {
+  void aReviewerAtTheCitizenPortalSearchesOnlyTheirOwnCases() throws Exception {
     caseOf(bart, T0, "note", "\"insurance\"");
-    caseOf(lisa, T0, "note", "\"insurance\"");
 
     mvc.perform(
             get("/api/cases/search")
@@ -162,9 +163,34 @@ class CaseSearchControllerWebTest {
                         .jwt(
                             j ->
                                 j.claim("preferred_username", "homer")
+                                    .claim("azp", "openregistry-frontend")
                                     .claim(
                                         "realm_access",
-                                        Map.of("roles", List.of("civil-servant"))))))
+                                        Map.of("roles", List.of("civil-servant", "applicant"))))
+                        .authorities(new RealmRoleAuthorities())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.count").value(0));
+  }
+
+  @Test
+  void aReviewerSearchesEveryCase() throws Exception {
+    caseOf(bart, T0, "note", "\"insurance\"");
+    caseOf(lisa, T0, "note", "\"insurance\"");
+
+    mvc.perform(
+            get("/api/cases/search")
+                .param("service", service)
+                .with(
+                    Backoffice.through(
+                        jwt()
+                            .jwt(
+                                j ->
+                                    j.claim("preferred_username", "homer")
+                                        .claim("azp", Backoffice.CLIENT)
+                                        .claim(
+                                            "realm_access",
+                                            Map.of("roles", List.of("civil-servant"))))
+                            .authorities(new RealmRoleAuthorities()))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.count").value(2));
   }

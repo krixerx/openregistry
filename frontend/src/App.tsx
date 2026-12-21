@@ -23,8 +23,8 @@ import { BACKOFFICE } from './portal';
 
 /**
  * The portal shell. The citizen build serves anonymous visitors and applicants; the back-office
- * build serves staff (civil servants, statistics viewers, administrators). An account that belongs
- * to the other portal gets a text saying so, because the backend and engine refuse its calls here.
+ * build serves staff (civil servants, statistics viewers, administrators). Staff who are also
+ * applicants use the citizen portal as applicants; an account with no place in a portal gets a text.
  */
 export default function App() {
   const { t } = useTranslation();
@@ -33,6 +33,7 @@ export default function App() {
     username,
     displayName,
     isCivilServant,
+    isApplicant,
     canViewStatistics,
     canAdminister,
     login,
@@ -41,7 +42,7 @@ export default function App() {
   } = useAuth();
   const location = useLocation();
   const isStaff = isCivilServant || canViewStatistics || canAdminister;
-  const wrongPortal = authenticated && (BACKOFFICE ? !isStaff : isStaff);
+  const wrongPortal = authenticated && (BACKOFFICE ? !isStaff : !isApplicant);
 
   // "My processes" count badge. Refetched whenever the path changes so the
   // number stays in sync with the page: starting a new case from /, opening
@@ -50,7 +51,7 @@ export default function App() {
   // rather than blowing up the nav.
   const [myProcessCount, setMyProcessCount] = useState<number | null>(null);
   useEffect(() => {
-    if (BACKOFFICE || !authenticated || isStaff || !username) {
+    if (BACKOFFICE || !authenticated || !isApplicant || !username) {
       setMyProcessCount(null);
       return;
     }
@@ -65,7 +66,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [authenticated, isStaff, username, location.pathname]);
+  }, [authenticated, isApplicant, username, location.pathname]);
 
   // Scrolled state gives the floating header bar its shadow.
   const [scrolled, setScrolled] = useState(false);
@@ -128,7 +129,7 @@ export default function App() {
       path="*"
       element={
         <p className="form-error">
-          {t(BACKOFFICE ? 'app.portal.notStaff' : 'app.portal.staffAccount')}
+          {t(BACKOFFICE ? 'app.portal.notStaff' : 'app.portal.notApplicant')}
         </p>
       }
     />

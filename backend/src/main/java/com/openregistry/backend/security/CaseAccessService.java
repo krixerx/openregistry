@@ -4,10 +4,10 @@ import com.openregistry.backend.casehistory.CaseHistory;
 import com.openregistry.backend.casehistory.CaseHistoryReader;
 import com.openregistry.backend.engine.EngineClient;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
@@ -144,15 +144,15 @@ public class CaseAccessService {
     return me == null || me.isBlank() ? null : me;
   }
 
+  /**
+   * The caller's realm roles as granted for this request, not as the token lists them: outside the
+   * back office the back-office roles are removed (BackofficeAccessFilter).
+   */
   private static List<String> realmRoles(JwtAuthenticationToken jwt) {
-    Map<String, Object> realmAccess = jwt.getToken().getClaimAsMap("realm_access");
-    if (realmAccess == null) {
-      return List.of();
-    }
-    Object roles = realmAccess.get("roles");
-    if (roles instanceof List<?> list) {
-      return list.stream().map(String::valueOf).toList();
-    }
-    return List.of();
+    return jwt.getAuthorities().stream()
+        .map(GrantedAuthority::getAuthority)
+        .filter(a -> a.startsWith("ROLE_"))
+        .map(a -> a.substring("ROLE_".length()))
+        .toList();
   }
 }

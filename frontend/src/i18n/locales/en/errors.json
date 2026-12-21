@@ -94,7 +94,5 @@
   "acting_user_required": "The change could not be attributed to a user. Sign in again.",
   "invalid_username": "The username is not valid. Use lowercase letters, digits, dots, underscores and hyphens.",
   "invalid_reviewer": "The maximum of open tasks must be a whole number from 1 to 500.",
-  "invalid_mode": "Choose automatic or manual assignment.",
-  "backoffice_only": "This account works only in the back office.",
-  "BackofficeAccessViolation": "This account works only in the back office."
+  "invalid_mode": "Choose automatic or manual assignment."
 }

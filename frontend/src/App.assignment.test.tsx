@@ -13,6 +13,7 @@ vi.mock('./auth/AuthProvider', () => ({
     username: 'homer',
     displayName: 'Homer',
     isCivilServant: true,
+    isApplicant: false,
     canViewStatistics: false,
     canAdminister,
     login: () => {},

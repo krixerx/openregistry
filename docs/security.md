@@ -701,7 +701,8 @@ the caller's own grant on the task.
 - Applicant-written text returned to an LLM is wrapped as untrusted data and
   never placed where it reads as instructions.
 - MCP serves applicants only. A staff account's token is issued to another
-  client than the back office's, so the engine refuses its every call (rule 14).
+  client than the back office's, so it acts as the applicant the account also
+  is, or is refused when it is none (rule 14).
 - Tools that complete a task tell the agent, in the tool description, to show
   the decision to the human and get explicit confirmation before calling.
   Engine authorization (rule 1), not the agent's judgement, decides what the
@@ -768,8 +769,9 @@ The tests that hold the outbound boundary and the trust in the service files:
 | 6 | `CaseAccessServiceTest` | another user's case from the record or from the runtime fallback, a deleted draft, identity by `sub` instead of the username |
 | 6 | `DraftCaseControllerTest` | a draft delete by another applicant or a reviewer, of a submitted case, and a late event bringing a deleted draft back |
 | 12 | `DefaultSecretsGuardTest` (engine and backend) | starting with a `-change-me` default when real secrets are required |
-| 14 | `BackofficeAccessFilterTest` (engine), `BackofficeAccessTest` (backend) | a staff role with a citizen-portal, MCP or client-less token, or without, with an empty or with a wrong ingress token |
-| 14 | `e2e/tests/portal-split.spec.ts` | the staff APIs at the citizen portal, even with a forged ingress header; a civil servant in the citizen portal and an applicant in the back office |
+| 14 | `BackofficeAccessFilterTest` (engine), `BackofficeAccessTest` (backend) | a staff role with a citizen-portal, MCP or client-less token, or without, with an empty or with a wrong ingress token, counts for nothing; a staff member's own review task cannot be completed from outside; an administrator who is no applicant is refused |
+| 14 | `CaseSearchControllerWebTest` | a civil servant at the citizen portal finds only their own cases |
+| 14 | `e2e/tests/portal-split.spec.ts` | the staff APIs at the citizen portal, even with a forged ingress header; a civil servant in the citizen portal sees no staff page; an applicant in the back office |
 
 Still proved by hand on the running stack, not by a test: Patchbay's 401
 without `X-API-Key`; that Patchbay cannot reach Keycloak or Graylog (task 8.2
@@ -778,8 +780,8 @@ of `replace-esb-with-patchbay`).
 ## 14. The back office
 
 The back office is a separate portal (the `openregistry-backoffice` image) for the internal network
-only. A staff role works nowhere else: a request from a member of a back-office group or role is
-served only when both hold, and is answered 403 otherwise, whatever it asks for.
+only. A staff role counts nowhere else: a request from a member of a back-office group or role keeps
+that group or role only when both hold.
 
 - **The token was issued to the back office.** Its `azp` is `openregistry-backoffice`, the client
   only the back-office portal uses. A staff member's login at the citizen portal or through MCP
@@ -792,12 +794,18 @@ served only when both hold, and is answered 403 otherwise, whatever it asks for.
 The backend checks the realm roles `civil-servant`, `openregistry-admin` and `statistics-viewer`
 (`BackofficeAccessFilter`, after the JWT is validated); the engine checks membership of the groups
 `civil-servant` and `openregistry-admin` (its own `BackofficeAccessFilter`, after the caller's
-groups are known). An applicant is never affected. Staff who want to apply for a service use a
-separate citizen account.
+groups are known). Anywhere else each removes them for the request and serves the caller with what
+is left, so a staff member who is also in `applicant` (homer, in the demo) applies for services in
+the citizen portal and over MCP like any applicant: the staff APIs answer 403 by role, the reviewer
+rules in `CaseAccessService` read the granted roles rather than the token, and engine queries see
+only the applicant grants. Two engine rights do not hang on a group, so the engine also refuses,
+with 403: every call outside the back office by a staff member who is no applicant (the bootstrap
+administrator holds personal rights on everything), and a write to a task offered to a back-office
+group (its assignee holds a personal right on it). An applicant is never affected.
 
-The backend's form gateway forwards the caller's Bearer to the engine with the ingress token. That
-is safe because the backend has already refused a staff caller who did not come through the back
-office, so whatever it forwards did.
+The backend's form gateway forwards the caller's Bearer to the engine with the ingress token only
+for a request the backend itself found came through the back office, so it never lends the proof to
+a request that lacked it.
 
 What this does not give: the ingress token proves the network path only as well as the internal
 network is kept internal. Bind `BACKOFFICE_HTTP_PORT` to an internal interface, never a public
