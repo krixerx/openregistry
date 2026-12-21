@@ -667,7 +667,9 @@ the caller's own grant on the task.
   and removes it everywhere else (`OutboundCredentialsInterceptor`,
   `OutboundCredentialsInterceptorTest`). Connector calls follow no redirect
   and fail on a 3xx, so neither credential follows one to another host
-  (`OutboundRedirectTest`). Caller headers never reach the
+  (`OutboundRedirectTest`); they also fail on a 4xx or 5xx (a 404 passes only to a
+  connector with `acceptNotFound`), so a refused call becomes a retry and
+  then an incident rather than a silent success (`OutboundRefusalTest`). Caller headers never reach the
   external system. Patchbay's console and `/admin` take its own login
   (`PATCHBAY_ADMIN_USER`/`PATCHBAY_ADMIN_PASSWORD`); in phase 1 they are on
   `127.0.0.1` only (an SSH tunnel on a server).
@@ -751,6 +753,7 @@ The tests that hold the outbound boundary and the trust in the service files:
 | 5, 9 | `OutboundCredentialsInterceptorTest` | `X-Internal-Token` or `X-API-Key` on any other destination, host-suffix and userinfo tricks, a header the BPMN set |
 | 5, 9 | `OutboundCredentialsInterceptorTest` (query) | `X-Internal-Token` on a Patchbay integration URL with a query, and `X-API-Key` on a backend `/api/internal/` URL whose query names Patchbay's path |
 | 5, 9 | `OutboundRedirectTest` | a 3xx from the backend or Patchbay pointing at another host; it is not followed, no credential leaves, the call fails |
+| 9 | `OutboundRefusalTest` | a 4xx or 5xx from Patchbay on a mail-send, and any status but 404 on a lookup with `acceptNotFound`; the job fails and keeps the process at the task, and the error carries no query |
 | 5 | `InternalTokenAuthenticationFilterTest` | a missing, empty, wrong or wrong-length `X-Internal-Token` |
 | 5 | `CaseHistoryIngestControllerTest` | a case event batch without the token, with a wrong one or with a user JWT; nothing is stored |
 | 5, 6 | `CaseHistoryControllerTest` | the case reads without a token, another applicant's case (same 404 as an unknown id), the reviewers' list for an applicant (403) |

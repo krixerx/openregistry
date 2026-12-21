@@ -849,18 +849,20 @@ Non-interrupting timer boundary event (repeating reminder):
 </bpmn:boundaryEvent>
 ```
 
-Registry read whose "not found" is a flag, not an incident (a 404 is a
-normal answer; every mapping reads the body only on a 200, and the case
-routes on the flag):
+Registry read whose "not found" is a flag, not an incident (the input
+`acceptNotFound` lets a 404 through as a normal answer; every mapping reads
+the body only on a 200, and the case routes on the flag):
 
 ```xml
+<camunda:inputParameter name="acceptNotFound">true</camunda:inputParameter>
 <camunda:outputParameter name="<entity>Found">${statusCode == 200 ? 'yes' : 'no'}</camunda:outputParameter>
 <camunda:outputParameter name="<field>">${statusCode == 200 &amp;&amp; S(response).hasProp('<field>') &amp;&amp; S(response).prop('<field>').isString() ? S(response).prop('<field>').stringValue() : ''}</camunda:outputParameter>
 ```
 
-`statusCode` and `response` are the http-connector's own outputs. Every
-answer other than 200 (a registry outage or a refused token too) reads as "not found"; say so
-in the README's trade-offs. Flow line: a normal `service-task`; the
+`statusCode` and `response` are the http-connector's own outputs. The engine
+fails every other answer of 300 or above (`OutboundCredentialsInterceptor`), so
+a registry outage or a refused token is a retry and then an incident, never
+"not found"; without `acceptNotFound` a 404 is one too. Flow line: a normal `service-task`; the
 service-task spec's Response mapping lists the flag.
 
 Intermediate timer, e.g. "wait one day, then read

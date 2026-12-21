@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  id="Definitions_OutboundRefusal"
+                  targetNamespace="http://openregistry.test/outbound-refusal">
+  <bpmn:process id="outboundRefusal" isExecutable="true" camunda:historyTimeToLive="P1D">
+    <bpmn:startEvent id="Start" />
+    <bpmn:sequenceFlow id="F1" sourceRef="Start" targetRef="Task_SendMail" />
+    <bpmn:serviceTask id="Task_SendMail" name="Send mail" camunda:asyncBefore="true">
+      <bpmn:extensionElements>
+        <camunda:connector>
+          <camunda:connectorId>http-connector</camunda:connectorId>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="url">${patchbayBaseUrl}/api/v1/integrations/mail-send?to=someone</camunda:inputParameter>
+            <camunda:inputParameter name="method">POST</camunda:inputParameter>
+            <camunda:inputParameter name="headers">
+              <camunda:map>
+                <camunda:entry key="Content-Type">application/json</camunda:entry>
+              </camunda:map>
+            </camunda:inputParameter>
+            <camunda:inputParameter name="payload">{}</camunda:inputParameter>
+          </camunda:inputOutput>
+        </camunda:connector>
+      </bpmn:extensionElements>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="F2" sourceRef="Task_SendMail" targetRef="End" />
+    <bpmn:endEvent id="End" />
+  </bpmn:process>
+  <bpmn:process id="outboundLookup" isExecutable="true" camunda:historyTimeToLive="P1D">
+    <bpmn:startEvent id="StartL" />
+    <bpmn:sequenceFlow id="L1" sourceRef="StartL" targetRef="Task_Lookup" />
+    <bpmn:serviceTask id="Task_Lookup" name="Look up" camunda:asyncBefore="true">
+      <bpmn:extensionElements>
+        <camunda:connector>
+          <camunda:connectorId>http-connector</camunda:connectorId>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="url">${patchbayBaseUrl}/api/v1/integrations/person-read</camunda:inputParameter>
+            <camunda:inputParameter name="method">GET</camunda:inputParameter>
+            <camunda:inputParameter name="acceptNotFound">true</camunda:inputParameter>
+            <camunda:outputParameter name="found">${statusCode == 200 ? 'yes' : 'no'}</camunda:outputParameter>
+          </camunda:inputOutput>
+        </camunda:connector>
+      </bpmn:extensionElements>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="L2" sourceRef="Task_Lookup" targetRef="Task_Look" />
+    <bpmn:userTask id="Task_Look" name="Look" />
+    <bpmn:sequenceFlow id="L3" sourceRef="Task_Look" targetRef="EndL" />
+    <bpmn:endEvent id="EndL" />
+  </bpmn:process>
+</bpmn:definitions>

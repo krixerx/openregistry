@@ -21,6 +21,7 @@
           <camunda:connectorId>http-connector</camunda:connectorId>
           <camunda:inputOutput>
             <camunda:inputParameter name="url">${registryBaseUrl}/rpc/lookup_persons</camunda:inputParameter>
+            <camunda:inputParameter name="acceptNotFound">true</camunda:inputParameter>
             <camunda:inputParameter name="method">POST</camunda:inputParameter>
             <camunda:inputParameter name="headers">
               <camunda:map>
@@ -120,6 +121,7 @@
           <camunda:connectorId>http-connector</camunda:connectorId>
           <camunda:inputOutput>
             <camunda:inputParameter name="url">${patchbayBaseUrl}/api/v1/integrations/person-read?key=${firstKey}</camunda:inputParameter>
+            <camunda:inputParameter name="acceptNotFound">true</camunda:inputParameter>
             <camunda:inputParameter name="method">GET</camunda:inputParameter>
             <camunda:outputParameter name="foundFirst">${statusCode == 200 ? S(response).prop('name').stringValue() : 'no'}</camunda:outputParameter>
           </camunda:inputOutput>
@@ -133,6 +135,7 @@
           <camunda:connectorId>http-connector</camunda:connectorId>
           <camunda:inputOutput>
             <camunda:inputParameter name="url">${patchbayBaseUrl}/api/v1/integrations/person-read?key=${secondKey}</camunda:inputParameter>
+            <camunda:inputParameter name="acceptNotFound">true</camunda:inputParameter>
             <camunda:inputParameter name="method">GET</camunda:inputParameter>
             <camunda:outputParameter name="foundSecond">${statusCode == 200 ? S(response).prop('name').stringValue() : 'no'}</camunda:outputParameter>
           </camunda:inputOutput>

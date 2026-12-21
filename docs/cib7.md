@@ -134,9 +134,20 @@ along (POSTs were not followed, their body is not repeatable). So the same
 `disableRedirectHandling()`, which a connector's `redirectsEnabled` option
 cannot turn back on, and the interceptor fails any 3xx answer. This holds
 for every connector call, not only credentialed ones: the engine talks only
-to Patchbay and the backend, neither redirects, and an unfollowed 3xx would
+to Patchbay, the backend and the domain registry, none of them redirects, and an unfollowed 3xx would
 otherwise reach the process as a normal answer. A 3xx therefore surfaces as
 an incident in Cockpit; `OutboundRedirectTest` covers it.
+
+For the same reason the interceptor fails any answer of 400 or above. The
+stock http-connector returns a 4xx or 5xx to the process as an ordinary
+response, so a mail-send that Patchbay refused or could not deliver would
+complete the task and the email would be lost without a trace. A failed call
+fails its job instead: the engine retries it from the last async boundary and
+then raises an incident. A registry read whose "not found" is a flag sets the
+connector input `acceptNotFound` to `true`, which lets a 404, and only a 404,
+reach the process as an answer. The error names the method, origin and path,
+never the query, which can carry a personal code; `OutboundRefusalTest`
+covers it.
 
 `secrets/DefaultSecretsGuard` refuses to start the engine while either secret
 is still its `-change-me` default and the `prod` profile or
@@ -859,8 +870,10 @@ SPI implementation wrapping Apache HttpClient 5 — onto the classpath, where
 the Connect plugin auto-discovers it.
 
 Input parameters: `method`, `url`, `headers` (a `<camunda:map>`), `payload`,
-`contentType`. Output parameters: `statusCode`, `headers`, `response` (the raw
-body as a String).
+`contentType`, and our own `acceptNotFound` (see `OutboundCredentialsInterceptor.java` above: any
+answer of 300 or above fails the call unless it is a 404 to a connector with
+`acceptNotFound` `true`). Output parameters: `statusCode`, `headers`, `response`
+(the raw body as a String).
 
 It is wired inline inside every integration service task across the two
 BPMNs: registry lookup (`Task_GetPrice`), document promotion and storage

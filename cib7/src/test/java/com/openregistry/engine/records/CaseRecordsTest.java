@@ -68,9 +68,7 @@ class CaseRecordsTest {
     DelegateExecution other = executionOf(pi);
     when(other.getProcessInstanceId()).thenReturn("no-such-case");
 
-    assertThatThrownBy(() -> records.get(other))
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("404");
+    assertThatThrownBy(() -> records.get(other)).hasStackTraceContaining("answered 404");
   }
 
   @Test

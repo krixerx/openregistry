@@ -18,6 +18,7 @@ import org.cibseven.connect.Connectors;
 import org.cibseven.connect.httpclient.impl.AbstractHttpConnector;
 import org.cibseven.connect.spi.Connector;
 import org.cibseven.connect.spi.ConnectorInvocation;
+import org.cibseven.connect.spi.ConnectorRequest;
 import org.cibseven.connect.spi.ConnectorRequestInterceptor;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -38,7 +39,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>The choice is made on the first request only, and HttpClient 5 copies a request's headers onto
  * a redirect it follows, so this plugin also gives the http-connector a client that follows no
- * redirect, and turns any 3xx answer into a failed call (an incident) instead of a normal response.
+ * redirect. Any answer of 300 or above, a redirect or a refusal, becomes a failed call instead of a
+ * normal response; only a connector with the input {@value #ACCEPT_NOT_FOUND} {@code true} gets a
+ * 404 back as an answer.
  *
  * <p>The Spring Boot starter registers the Connect plugin itself; this class is also an engine
  * plugin only to attach itself to the http-connector, which the Connect plugin loads in its {@code
@@ -55,6 +58,9 @@ public class OutboundCredentialsInterceptor extends AbstractProcessEnginePlugin
   /** Every header that carries one of the engine's credentials. */
   public static final List<String> CREDENTIAL_HEADERS =
       List.of(API_KEY_HEADER, INTERNAL_TOKEN_HEADER, AUTHORIZATION_HEADER);
+
+  /** Connector input that lets a 404 reach the process as an answer. */
+  public static final String ACCEPT_NOT_FOUND = "acceptNotFound";
 
   private static final CloseableHttpClient NO_REDIRECTS =
       HttpClients.custom().useSystemProperties().disableRedirectHandling().build();
@@ -112,16 +118,19 @@ public class OutboundCredentialsInterceptor extends AbstractProcessEnginePlugin
       credentialFor(target(request)).ifPresent(h -> request.setHeader(h.getKey(), h.getValue()));
     }
     Object response = invocation.proceed();
-    // Unfollowed, a 3xx would reach the process as an ordinary answer; it becomes an incident.
+    // The http-connector hands every status to the process as an ordinary answer, so a refused
+    // mail-send or an unfollowed redirect would pass silently; both fail the call instead.
     if (response instanceof ClassicHttpResponse answer
         && answer.getCode() >= 300
-        && answer.getCode() < 400) {
+        && !(answer.getCode() == 404 && acceptsNotFound(invocation))) {
       int status = answer.getCode();
       answer.close();
       throw new IllegalStateException(
-          "Outbound call answered "
+          "Outbound call to "
+              + describe(invocation.getTarget())
+              + " answered "
               + status
-              + "; connector calls do not follow a redirect (docs/cib7.md)");
+              + (status < 400 ? "; connector calls do not follow a redirect (docs/cib7.md)" : ""));
     }
     return response;
   }
@@ -142,6 +151,34 @@ public class OutboundCredentialsInterceptor extends AbstractProcessEnginePlugin
       return Optional.of(Map.entry(AUTHORIZATION_HEADER, "Bearer " + registryToken));
     }
     return Optional.empty();
+  }
+
+  /**
+   * A registry read whose "not found" is a flag sets the connector input {@value
+   * #ACCEPT_NOT_FOUND}.
+   */
+  private static boolean acceptsNotFound(ConnectorInvocation invocation) {
+    ConnectorRequest<?> request = invocation.getRequest();
+    return request != null
+        && "true".equals(String.valueOf((Object) request.getRequestParameter(ACCEPT_NOT_FOUND)));
+  }
+
+  /** Method, origin and path only: a query can carry a personal code (person-read?key=...). */
+  private static String describe(Object target) {
+    if (!(target instanceof HttpRequest request)) {
+      return "an outbound target";
+    }
+    URI uri = target(request);
+    if (uri == null || uri.getHost() == null) {
+      return request.getMethod() + " (unparsable URI)";
+    }
+    return request.getMethod()
+        + " "
+        + uri.getScheme()
+        + "://"
+        + uri.getHost()
+        + (uri.getPort() == -1 ? "" : ":" + uri.getPort())
+        + uri.getRawPath();
   }
 
   private static URI target(HttpRequest request) {
