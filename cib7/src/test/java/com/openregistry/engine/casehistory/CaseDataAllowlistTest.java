@@ -91,7 +91,7 @@ class CaseDataAllowlistTest {
   }
 
   @Test
-  void thePolicyAndTheSystemFactsAreAllThatPasses() throws IOException {
+  void thePolicyTheDisplayedFieldsAndTheSystemFactsAreAllThatPasses() throws IOException {
     CaseDataAllowlist allowlist = new CaseDataAllowlist(registry());
 
     assertThat(allowlist.allows("vehicleRegistration", "pendingIdDocument")).isTrue();
@@ -100,6 +100,9 @@ class CaseDataAllowlistTest {
     // The application lives in the case record, so the case history never copies it.
     assertThat(allowlist.allows("businessRegistration", "companyName")).isFalse();
     assertThat(allowlist.allows("vehicleRegistration", "objectId")).isFalse();
+    // Shown on the review form, so an ended case's page still shows it.
+    assertThat(allowlist.allows("vehicleRegistration", "price")).isTrue();
+    assertThat(allowlist.allows("businessRegistration", "price")).isFalse();
     assertThat(allowlist.allows("unknownProcess", "objectId")).isFalse();
     assertThat(allowlist.allows("unknownProcess", "decision")).isTrue();
     assertThat(allowlist.allows("vehicleRegistration", null)).isFalse();
@@ -109,7 +112,8 @@ class CaseDataAllowlistTest {
   void anEmptyRegistryLetsOnlyTheSystemFactsThrough() throws IOException {
     CaseDataAllowlist allowlist =
         new CaseDataAllowlist(
-            new VariablePolicyRegistry(new String[] {"classpath*:no-such-folder/*.json"}));
+            new VariablePolicyRegistry(new String[] {"classpath*:no-such-folder/*.json"}),
+            "classpath*:no-such-folder/*.form");
 
     assertThat(allowlist.allNames()).isEqualTo(CaseDataAllowlist.SYSTEM_FACTS);
   }

@@ -657,9 +657,11 @@ A later drop of the history level must keep the process, task, activity,
 variable and identity link events these rows depend on.
 
 **Allowed data** (`CaseDataAllowlist`). A variable is carried only when its
-name is in the case's service `variable-policy.json` (start or any form) or
-one of the system facts `decision`, `sendBackReason`, `caseNumber`,
-`paymentReceived`, `caseLanguage`. Everything else, capability-link state,
+name is in the case's service `variable-policy.json` (start or any form), is
+shown read-only by one of the service's forms (a `text` component with an
+`openregistry.name`, such as the vehicle review's `price`, so an ended case's
+page can still show it), or is one of the system facts `decision`,
+`sendBackReason`, `caseNumber`, `paymentReceived`, `caseLanguage`. Everything else, capability-link state,
 consent state, payment references and configuration names included, never
 reaches the outbox. `CaseDataAllowlistTest` checks the list against both
 services.
