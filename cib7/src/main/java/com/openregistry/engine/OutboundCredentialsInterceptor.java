@@ -89,9 +89,15 @@ public class OutboundCredentialsInterceptor extends AbstractProcessEnginePlugin
 
   @Override
   public void postInit(ProcessEngineConfigurationImpl configuration) {
+    install();
+  }
+
+  /**
+   * Makes this the http-connector's credentials interceptor. Connectors is one JVM-wide object, so
+   * of several engines in one JVM (tests) the last one installed holds it.
+   */
+  public void install() {
     Connector<?> http = Connectors.getConnector(Connectors.HTTP_CONNECTOR_ID);
-    // Connectors is a JVM-wide singleton; a second engine in the same JVM
-    // (tests) must not stack a second interceptor.
     List<ConnectorRequestInterceptor> interceptors = new ArrayList<>(http.getRequestInterceptors());
     interceptors.removeIf(OutboundCredentialsInterceptor.class::isInstance);
     interceptors.add(this);

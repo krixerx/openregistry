@@ -1,2 +1,4 @@
 org.springframework.context.ApplicationContextInitializer=\
 com.openregistry.engine.StubDomainRegistry$Initializer
+org.springframework.test.context.TestExecutionListener=\
+com.openregistry.engine.ConnectorCredentialsListener
