@@ -10,6 +10,8 @@ public interface DocumentRepository extends JpaRepository<Document, String> {
   Optional<Document> findByProcessInstanceIdAndSystemCategory(
       String processInstanceId, String systemCategory);
 
+  Optional<Document> findByProcessInstanceIdAndS3Key(String processInstanceId, String s3Key);
+
   List<Document> findByProcessInstanceIdOrderByCreatedAtAsc(String processInstanceId);
 
   List<Document> findByProcessInstanceIdInOrderByCreatedAtDesc(

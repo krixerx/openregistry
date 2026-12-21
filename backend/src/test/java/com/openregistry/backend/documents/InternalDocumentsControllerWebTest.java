@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -13,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.openregistry.backend.security.CaseAccessService;
 import com.openregistry.backend.storage.S3Properties;
 import java.util.Base64;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -196,6 +198,32 @@ class InternalDocumentsControllerWebTest {
     ArgumentCaptor<Document> saved = ArgumentCaptor.forClass(Document.class);
     verify(documents).save(saved.capture());
     assertThat(saved.getValue().getUploaderUserId()).isEqualTo(INITIATOR);
+  }
+
+  @Test
+  void aRetriedMoveAnswersTheDocumentItsFirstAttemptFiled() throws Exception {
+    givenObjectExists();
+    mvc.perform(
+            post("/api/internal/documents/move-pending")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(moveBody("pending/lisa/retried/id.png")))
+        .andExpect(status().isOk());
+    ArgumentCaptor<Document> first = ArgumentCaptor.forClass(Document.class);
+    verify(documents).save(first.capture());
+    when(documents.findByProcessInstanceIdAndS3Key(PI, first.getValue().getS3Key()))
+        .thenReturn(Optional.of(first.getValue()));
+    when(s3.headObject(any(HeadObjectRequest.class)))
+        .thenThrow(S3Exception.builder().statusCode(404).build());
+
+    mvc.perform(
+            post("/api/internal/documents/move-pending")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(moveBody("pending/lisa/retried/id.png")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.attachmentId").value(first.getValue().getId()));
+
+    verify(s3, times(1)).copyObject(any(CopyObjectRequest.class));
+    verify(documents, times(1)).save(any(Document.class));
   }
 
   /** A civil servant who completed a task of the case (e.g. a registrar) may file their upload. */

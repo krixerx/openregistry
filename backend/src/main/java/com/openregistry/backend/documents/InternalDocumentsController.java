@@ -8,6 +8,7 @@ import com.openregistry.backend.documents.DocumentsController.AttachmentResponse
 import com.openregistry.backend.documents.DocumentsController.ErrorResponse;
 import com.openregistry.backend.security.CaseAccessService;
 import com.openregistry.backend.storage.S3Properties;
+import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Optional;
 import java.util.UUID;
@@ -75,17 +76,23 @@ public class InternalDocumentsController {
           "pendingKey must live under the pending/ prefix of the case initiator, the civil servant"
               + " who started it for its owner, or a user who completed one of its tasks.");
     }
-    if (!objectExists(s3, props.getBucket(), req.pendingKey())) {
-      return badRequest("Pending object not found — already migrated or never uploaded?");
-    }
-
+    // Named after the pending key, so a retried move finds the document its first attempt filed.
     String destKey =
         "process/"
             + req.processInstanceId()
             + "/"
-            + UUID.randomUUID()
+            + UUID.nameUUIDFromBytes(req.pendingKey().getBytes(StandardCharsets.UTF_8))
             + "/"
             + safeFilename(req.filename());
+    Optional<Document> moved =
+        documents.findByProcessInstanceIdAndS3Key(req.processInstanceId(), destKey);
+    if (moved.isPresent()) {
+      deletePending(req.pendingKey());
+      return ResponseEntity.ok(new AttachmentResponse(moved.get().getId()));
+    }
+    if (!objectExists(s3, props.getBucket(), req.pendingKey())) {
+      return badRequest("Pending object not found — already migrated or never uploaded?");
+    }
 
     s3.copyObject(
         CopyObjectRequest.builder()
@@ -94,9 +101,6 @@ public class InternalDocumentsController {
             .destinationBucket(props.getBucket())
             .destinationKey(destKey)
             .build());
-    s3.deleteObject(
-        DeleteObjectRequest.builder().bucket(props.getBucket()).key(req.pendingKey()).build());
-
     Document doc =
         documents.save(
             new Document(
@@ -106,7 +110,13 @@ public class InternalDocumentsController {
                 req.contentType(),
                 destKey,
                 uploader));
+    deletePending(req.pendingKey());
     return ResponseEntity.ok(new AttachmentResponse(doc.getId()));
+  }
+
+  private void deletePending(String pendingKey) {
+    s3.deleteObject(
+        DeleteObjectRequest.builder().bucket(props.getBucket()).key(pendingKey).build());
   }
 
   /**
