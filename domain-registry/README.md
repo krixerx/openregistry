@@ -2,7 +2,7 @@
 
 The domain registry: the platform's own registers, one table per entity a service declares in
 `docs/business/services/<service>/data/<entity>.md` (today the registry `vehicles` and the case
-record `business-applications`). Its data model is the SQL in
+records `business-applications` and `vehicle-applications`). Its data model is the SQL in
 `db/migration`; the official PostgREST image serves it as an HTTP API (`docker-compose.yml`,
 service `domain-registry`). Unlike the person registry, which stands in for an external national
 registry and is reached only through Patchbay, this data is ours: the engine calls it directly,

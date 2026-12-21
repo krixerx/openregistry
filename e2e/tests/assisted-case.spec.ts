@@ -32,7 +32,8 @@ async function signedIn(browser: Browser, user: string) {
   return { ctx, page };
 }
 
-async function startVehicleCase(page: Page, code: string): Promise<string> {
+/** Starts an assisted vehicle case; answers the task page's URL and the case reference the worklist shows. */
+async function startVehicleCase(page: Page, code: string): Promise<{ url: string; caseRef: string }> {
   await page.goto('/start');
   await page.getByLabel('Service').selectOption('vehicleRegistration');
   await page.getByLabel('Personal code').fill(code);
@@ -42,9 +43,11 @@ async function startVehicleCase(page: Page, code: string): Promise<string> {
     (r) => r.url().includes('/api/') && r.request().method() === 'POST' && r.url().endsWith('/api/backoffice/cases'),
   );
   await page.getByRole('button', { name: 'Start case' }).click();
-  expect((await started).status()).toBeLessThan(300);
+  const response = await started;
+  expect(response.status()).toBeLessThan(300);
+  const { processInstanceId } = (await response.json()) as { processInstanceId: string };
   await page.waitForURL(/\/tasks\//);
-  return page.url();
+  return { url: page.url(), caseRef: `CASE-${processInstanceId.slice(0, 8)}` };
 }
 
 async function submitOwnerForm(page: Page, button: 'Confirm' | 'Resubmit') {
@@ -66,14 +69,14 @@ async function submitOwnerForm(page: Page, button: 'Confirm' | 'Resubmit') {
   expect(response.status()).toBeLessThan(300);
 }
 
-async function sendBack(page: Page, family: string, reason: string): Promise<string> {
+// The worklist finds the case by its reference: a vehicle application, its owner's name
+// included, lives in the case record and not in the case list's data.
+async function sendBack(page: Page, caseRef: string, reason: string): Promise<void> {
   const sendBackButton = page.getByRole('button', { name: 'Send back…' });
-  let caseRef = '';
   await expect(async () => {
     await page.goto('/');
-    const row = page.getByRole('button', { name: new RegExp(family) }).first();
+    const row = page.getByRole('button', { name: new RegExp(caseRef) }).first();
     await expect(row).toBeVisible({ timeout: 5_000 });
-    caseRef = (await row.innerText()).match(/CASE-[0-9a-f]{8}/)?.[0] ?? '';
     await row.click();
     await expect(sendBackButton).toBeVisible({ timeout: 5_000 });
   }).toPass({ timeout: 90_000 });
@@ -84,7 +87,6 @@ async function sendBack(page: Page, family: string, reason: string): Promise<str
   );
   await page.getByRole('button', { name: 'Confirm send back' }).click();
   expect((await completed).status()).toBeLessThan(300);
-  return caseRef;
 }
 
 test.describe('Assisted case start', () => {
@@ -148,7 +150,7 @@ test.describe('Assisted case start', () => {
 
     let caseRef = '';
     await test.step('homer starts the case; the owner form carries the registry snapshot', async () => {
-      await startVehicleCase(page, code);
+      caseRef = (await startVehicleCase(page, code)).caseRef;
       await expect(page.getByLabel('First name')).toHaveValue(given);
       await expect(page.getByLabel('First name')).toBeDisabled();
       await expect(page.getByLabel('Last name')).toHaveValue(family);
@@ -159,8 +161,7 @@ test.describe('Assisted case start', () => {
     });
 
     await test.step('the review sends it back', async () => {
-      caseRef = await sendBack(page, family, 'The ID document is unreadable.');
-      expect(caseRef).not.toBe('');
+      await sendBack(page, caseRef, 'The ID document is unreadable.');
     });
 
     await test.step('the worklist shows the case in corrections with both contacts', async () => {
@@ -184,7 +185,8 @@ test.describe('Assisted case start', () => {
     browser,
   }) => {
     await logIn(page, 'homer');
-    const taskPath = new URL(await startVehicleCase(page, bartCode)).pathname;
+    const started = await startVehicleCase(page, bartCode);
+    const taskPath = new URL(started.url).pathname;
     await expect(page.getByLabel('First name')).toBeDisabled();
     const given = await page.getByLabel('First name').inputValue();
     const family = await page.getByLabel('Last name').inputValue();
@@ -206,7 +208,7 @@ test.describe('Assisted case start', () => {
     });
 
     await test.step('homer sends it back', async () => {
-      await sendBack(page, family, 'Please correct the age.');
+      await sendBack(page, started.caseRef, 'Please correct the age.');
     });
 
     await test.step('Bart submits the correction', async () => {

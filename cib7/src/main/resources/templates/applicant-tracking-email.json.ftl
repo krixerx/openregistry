@@ -8,18 +8,19 @@
   can click "Send to Transport Authority" once the round of signatures
   completes.
 
-  Scope: process variables firstName, lastName, applicantEmail,
-  additionalOwners; reserved beans frontendBaseUrl and links. The token is
-  minted by links.consent(execution, "owner", "applicant") and never stored
-  (docs/security.md rule 3).
+  The owner's name and email come from the case record (records.get);
+  reserved beans frontendBaseUrl and links are in scope. The token is minted by
+  links.consent(execution, "owner", "applicant") and never stored (docs/security.md
+  rule 3).
 
   The body is the pack document documents/email/vehicle-applicant-tracking.ftl;
   the subject is documents/email/vehicle-applicant-tracking-subject.ftl.
 -->
-<#assign fullName = (firstName!"") + " " + (lastName!"")>
+<#assign record = records.get(execution)>
+<#assign fullName = (record.firstName!"") + " " + (record.lastName!"")>
 {
   "from": { "email": "process@openregistry.local", "name": "Transpordiamet" },
-  "to": [ { "email": "${(applicantEmail!"")?json_string}", "name": "${fullName?json_string}" } ],
+  "to": [ { "email": "${(record.applicantEmail!"")?json_string}", "name": "${fullName?json_string}" } ],
   "subject": "${documents.text("vehicle-applicant-tracking-subject", execution)?json_string}",
   "text": "${documents.text("vehicle-applicant-tracking", execution)?json_string}"
 }

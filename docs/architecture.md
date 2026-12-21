@@ -249,7 +249,8 @@ A single "Vehicle Registration" process instance:
      Backend → (record-backed forms only) POST {registry}/rpc/submit_<entity>, then
      Backend → POST /engine-rest/task/{taskId}/complete   (caller's Bearer, engine fields only)
      ↓
-6. Engine promotes the staged upload + looks the vehicle up (job executor)
+6. Engine reads the application's facts, promotes the staged upload and looks the vehicle up (job executor)
+     Engine → POST {registryBaseUrl}/rpc/facts_vehicle_applications   (ownerAdult, objectId, applicantHasEmail, co-owner party ids)
      Engine → POST {backendBaseUrl}/api/internal/documents/move-pending   (engine adds X-Internal-Token)
      Engine → POST {registryBaseUrl}/rpc/lookup_vehicles {"vin": ...}   (engine adds its registry token)
      Spin reads value/age inline; engine writes `price`, `vehicleAgeYears`

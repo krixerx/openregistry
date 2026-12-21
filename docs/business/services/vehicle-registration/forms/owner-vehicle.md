@@ -4,6 +4,7 @@
 **BPMN task:** `Task_SubmitDetails`
 **Audience:** `initiator`
 **Mode:** `entry` (collects new data; supports send-back resubmit too)
+**Record:** writes the case record [`vehicle-applications`](../data/vehicle-applications.md)
 
 ## Intro
 
@@ -136,15 +137,23 @@ fills the form from the task's variables (the change) instead.
   variables and a stale value would re-run `Task_AttachIdDocument`. The ID
   document itself is still required; on a resubmit it is satisfied by
   `idDocumentAttachmentId` from the previous round.
+- The form is record-backed. Its record fields (`age`, `objectId`,
+  `additionalOwners`) are written into the case record when it is
+  submitted, and read back from it (or from the newer draft) when it opens.
+  Only `pendingIdDocument` and `sendBackReason` reach the engine.
 - Co-owners are written as plain `{name, email}` rows, empty rows dropped.
-  The engine's `ConsentPartiesListener` assigns party ids, records the
+  The registry assigns the party ids on every submit, replacing any the
+  client sent, and the engine's `ConsentPartiesListener` records the
   owner's own signature and starts a new consent round (docs/security.md
   rule 3); the form never mints tokens.
 - The duplicate and own-email checks are form-only: the value schema cannot
   express them.
-- Names and email come from the signed-in Keycloak account;
-  `IdentityValidationListener` rejects a changed value on completion.
-- `objectId` is the VIN of a vehicle in the registry and goes into the path of
-  the `Task_GetPrice` lookup URL, which is why its rule is the strict `vehicle
-  VIN` and not just `non-empty`.
+- The identity fields (`firstName`, `lastName`, `applicantEmail`) are
+  read-only and come from the record, where `Task_RecordOwner` put the
+  account's (or the assisted person's) name and email. The form sends them
+  back unchanged; a value that differs from the record is refused, and none
+  is ever written.
+- `objectId` is the VIN of a vehicle in the registry and goes into the body of
+  the `Task_GetPrice` lookup as the fact `objectId`, which is why its rule is
+  the strict `vehicle VIN` and not just `non-empty`.
 - Text fields are trimmed before submit.

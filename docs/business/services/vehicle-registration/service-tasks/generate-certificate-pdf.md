@@ -32,8 +32,8 @@ payload-template: certificate-pdf.json.ftl
 
   The document itself (layout, values, fee rules) is the pack's
   documents/pdf/vehicle-certificate.ftlh, rendered by the engine's `documents` bean on
-  the shared documents/_brand.ftlh layout; this template only wraps it
-  in JSON (?json_string) with a file name.
+  the shared documents/_brand.ftlh layout with the case record as `record`; this
+  template only wraps it in JSON (?json_string) with a file name.
 -->
 {
   "html": "${documents.html("vehicle-certificate", execution)?json_string}",
@@ -45,28 +45,28 @@ payload-template: certificate-pdf.json.ftl
 
 Rendered with these case variables by the core's pack checks
 (`TemplateExamplesTest`), also with a hostile suffix on every string.
+`"$record"` is the case record `records.get(execution)` answers.
 
 ```json
 {
   "initiator": "lisa",
-  "firstName": "Ants",
-  "lastName": "Avaldaja",
+  "$record": {
+    "age": 34,
+    "objectId": "VIN-1234567",
+    "additionalOwners": [
+      {
+        "name": "Olga Omanik",
+        "email": "olga@example.com",
+        "partyId": "p1"
+      }
+    ],
+    "firstName": "Ants",
+    "lastName": "Avaldaja"
+  },
   "vehicleMake": "Škoda",
   "vehicleModel": "Octavia",
   "objectId": "VIN-1234567",
-  "price": 38000,
-  "additionalOwners": [
-    {
-      "name": "Olga Omanik",
-      "email": "olga@example.com",
-      "partyId": "p1"
-    }
-  ],
-  "owner": {
-    "name": "Olga Omanik",
-    "email": "olga@example.com",
-    "partyId": "p1"
-  }
+  "price": 38000
 }
 ```
 
@@ -74,9 +74,9 @@ Rendered with these case variables by the core's pack checks
 
 | Output process variable | Type | Expression |
 |---|---|---|
-| `certificatePdfBytes` | `byte[]` | `${pdf.decode(S(response).prop('base64').stringValue())}` |
-| `certificatePdfFilename` | `String` | `${S(response).prop('filename').stringValue()}` |
+| `certificatePdfBytes` | transient `byte[]` | `${pdf.transientBytes(S(response).prop('base64').stringValue())}` |
+| `certificatePdfFilename` | transient `String` | `${pdf.transientName(S(response).prop('filename').stringValue())}` |
 
 ## Notes
 
-- Stored as `byte[]` for the same reason as the invoice.
+- Both outputs are transient: the certificate carries the owners' data, so it lives only in this transaction, up to `Task_StoreCertificatePdf`, and never reaches the database. A retry renders the PDF again.

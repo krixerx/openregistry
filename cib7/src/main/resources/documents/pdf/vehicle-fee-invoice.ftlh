@@ -4,7 +4,7 @@
   /_brand.ftlh; values are HTML-escaped automatically (.ftlh).
 -->
 <#import "/_brand.ftlh" as b>
-<#assign fullName = (firstName!"") + " " + (lastName!"")>
+<#assign fullName = (record.firstName!"") + " " + (record.lastName!"")>
 <#-- `price` is written by Task_GetPrice via a JUEL output mapping. It
      should be a Double, but cases driven by the legacy restful-api.dev
      stub or a locale-formatting quirk in the engine's variable
@@ -38,8 +38,8 @@
   <h2>Registered owner</h2>
   <table>
     <tr><th>Full name</th><td>${fullName}</td></tr>
-    <tr><th>Age</th><td>${(age!0)}</td></tr>
-    <tr><th>Email</th><td><#if applicantEmail?has_content>${applicantEmail}<#else>&mdash;</#if></td></tr>
+    <tr><th>Age</th><td>${(record.age!0)}</td></tr>
+    <tr><th>Email</th><td><#if (record.applicantEmail!"")?has_content>${record.applicantEmail}<#else>&mdash;</#if></td></tr>
   </table>
 
   <h2>Vehicle</h2>

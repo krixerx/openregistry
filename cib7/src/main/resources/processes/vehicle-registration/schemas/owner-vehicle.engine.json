@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Generated from docs/business/services/vehicle-registration/forms/owner-vehicle.md (engine fields). Do not hand-edit.",
+  "x-process": "vehicleRegistration",
+  "x-form": "owner-vehicle",
+  "x-scope": "engine",
+  "type": "object",
+  "properties": {
+    "pendingIdDocument": {
+      "$ref": "https://companylab.ai/schemas/core/v1.json#/$defs/pendingUploadOrNull"
+    },
+    "sendBackReason": {
+      "const": ""
+    }
+  },
+  "required": [
+    "pendingIdDocument"
+  ]
+}

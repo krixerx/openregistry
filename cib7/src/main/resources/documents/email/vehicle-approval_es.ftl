@@ -2,7 +2,7 @@
   Email body: vehicle-approval, Spanish variant of vehicle-approval.ftl. Plain text; the payload
   template templates/approval-email.json.ftl puts it into the Mailpit JSON.
 -->
-<#assign fullName = (firstName!"") + " " + (lastName!"")>
+<#assign fullName = (record.firstName!"") + " " + (record.lastName!"")>
 <#assign payUrl = frontendBaseUrl + "/pay/" + links.payment(execution)>
 <#-- price can surface as a locale-formatted String ("38,000") on some
      engine→FreeMarker paths — same defensive coercion as approval-pdf. -->
@@ -12,7 +12,7 @@
 <#else>
   <#assign vehicleValue = rawPrice?replace(",", "")?replace(" ", "")?replace(" ", "")?replace("$", "")?replace("€", "")?number>
 </#if>
-Hola, ${firstName!""}:
+Hola, ${record.firstName!""}:
 
 Transpordiamet aprobó su registro de vehículo. Se adjunta la factura de la
 tarifa estatal: pague el importe indicado para completar el registro.

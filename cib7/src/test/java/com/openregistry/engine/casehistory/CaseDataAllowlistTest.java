@@ -94,11 +94,12 @@ class CaseDataAllowlistTest {
   void thePolicyAndTheSystemFactsAreAllThatPasses() throws IOException {
     CaseDataAllowlist allowlist = new CaseDataAllowlist(registry());
 
-    assertThat(allowlist.allows("vehicleRegistration", "objectId")).isTrue();
-    assertThat(allowlist.allows("vehicleRegistration", "companyName")).isFalse();
+    assertThat(allowlist.allows("vehicleRegistration", "pendingIdDocument")).isTrue();
+    assertThat(allowlist.allows("vehicleRegistration", "pendingAoaDocument")).isFalse();
     assertThat(allowlist.allows("businessRegistration", "pendingAoaDocument")).isTrue();
     // The application lives in the case record, so the case history never copies it.
     assertThat(allowlist.allows("businessRegistration", "companyName")).isFalse();
+    assertThat(allowlist.allows("vehicleRegistration", "objectId")).isFalse();
     assertThat(allowlist.allows("unknownProcess", "objectId")).isFalse();
     assertThat(allowlist.allows("unknownProcess", "decision")).isTrue();
     assertThat(allowlist.allows("vehicleRegistration", null)).isFalse();

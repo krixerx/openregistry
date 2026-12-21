@@ -363,8 +363,9 @@ function generated from a declared registry: `list_<name>` (`{}`),
 insert-or-update of the fields sent, answering the row) and
 `increment_<name>` (`{"<key>": ..., "by": n}`, 1 to 1000, answering the row
 after one atomic update). A bad body answers 400 `invalid_row`,
-`invalid_key` or `invalid_increment`. The connector raises nothing on an
-error status, so a mapping without a default turns one into an incident.
+`invalid_key` or `invalid_increment`. The engine fails a call answered
+with 300 or above (a 404 passes only with the connector input
+`acceptNotFound=true`), so an error status becomes an incident.
 `PackIntegrationTest` refuses a function no generated file creates.
 
 For a [case record](#case-records) the engine calls only `facts_<name>`

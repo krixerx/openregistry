@@ -46,11 +46,14 @@ payload-template: reviewer-reminder-email.json.ftl
 
 Rendered with these case variables by the core's pack checks
 (`TemplateExamplesTest`), also with a hostile suffix on every string.
+`"$record"` is the case record `records.get(execution)` answers.
 
 ```json
 {
-  "firstName": "Ants",
-  "lastName": "Avaldaja"
+  "$record": {
+    "firstName": "Ants",
+    "lastName": "Avaldaja"
+  }
 }
 ```
 
@@ -64,8 +67,10 @@ Rendered with these case variables by the core's pack checks
 
 ```json
 {
-  "firstName": "An\"ts\\",
-  "lastName": "Ava\nldaja\t<b>"
+  "$record": {
+    "firstName": "An\"ts\\",
+    "lastName": "Ava\nldaja\t<b>"
+  }
 }
 ```
 
@@ -80,4 +85,4 @@ None: fire-and-forget. The case does not depend on the response body; a failed c
 ## Notes
 
 - Started by the non-interrupting timer `BoundaryEvent_ReviewReminder` on `Task_Review` (`R/PT2M`, every two minutes in the demo) and ends in its own end event.
-- It used to be inline JSON in the BPMN, where the applicant's name went in unescaped; it is a template with `?json_string` now.
+- The body names the owner from the case record; the payload escapes it with `?json_string`.

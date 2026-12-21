@@ -1,14 +1,15 @@
 <#--
-  /api/internal/documents/server-upload payload for Task_StoreApprovalPdf.
-  Sends the just-generated approval PDF bytes (held in the
-  approvalPdfBytes byte[] process variable) as a base64 string inside
-  the JSON envelope. Backend decodes once, PUTs to RustFS under
-  process/{piId}/..., creates a Camunda Attachment with type=
+  /api/internal/documents/server-upload payload for Task_StoreApprovalPdf in
+  vehicle-registration.bpmn.
+
+  Sends the just-generated fee invoice PDF bytes (approvalPdfBytes, a
+  transient output of Task_GeneratePdf in this same transaction) as a base64
+  string inside the JSON envelope. Backend decodes once, PUTs to RustFS under
+  process/{piId}/..., creates a Camunda Attachment with category=
   generated-approval-pdf.
 
-  approvalPdfBytes stays in scope after this task so the subsequent
-  Task_SendApprovalEmail can still re-encode it for the mail-send
-  attachment — see approval-email.json.ftl.
+  Task_SendApprovalEmail runs next in the same transaction and re-encodes the
+  same transient bytes for the mail-send attachment.
 -->
 {
   "processInstanceId": "${execution.processInstanceId?json_string}",

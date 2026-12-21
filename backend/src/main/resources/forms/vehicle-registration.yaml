@@ -1,0 +1,15 @@
+# Generated from docs/business/services/vehicle-registration. Do not hand-edit.
+# Read by the backend's form gateway (/api/forms/**).
+platform: 1
+process: vehicleRegistration
+record: vehicle-applications
+start: { engine: [] }
+forms:
+  owner-vehicle:
+    record: [age, objectId, additionalOwners]
+    identity: [firstName, lastName, applicantEmail]
+    engine: [pendingIdDocument, sendBackReason]
+    reads: [age, objectId, additionalOwners, firstName, lastName, applicantEmail]
+  vehicle-review:
+    engine: [decision, sendBackReason]
+    reads: [age, firstName, lastName]

@@ -73,12 +73,25 @@ class CaseRecordsTest {
 
   @Test
   void aServiceWithoutACaseRecordAndANonExecutionAreRefused() {
-    ProcessInstance vehicle =
+    if (engine
+            .getRepositoryService()
+            .createProcessDefinitionQuery()
+            .processDefinitionKey("consentPartiesVariables")
+            .count()
+        == 0) {
+      engine
+          .getRepositoryService()
+          .createDeployment()
+          .name("consent-parties-test")
+          .addClasspathResource("consent-parties/consent-parties-test.bpmn")
+          .deploy();
+    }
+    ProcessInstance withoutRecord =
         engine
             .getRuntimeService()
-            .startProcessInstanceByKey("vehicleRegistration", Map.of("initiator", "bart"));
+            .startProcessInstanceByKey("consentPartiesVariables", Map.of("initiator", "bart"));
 
-    assertThatThrownBy(() -> records.get(executionOf(vehicle)))
+    assertThatThrownBy(() -> records.get(executionOf(withoutRecord)))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("has no case record");
     assertThatThrownBy(() -> records.get(mock(VariableScope.class)))

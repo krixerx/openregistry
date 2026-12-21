@@ -1,6 +1,6 @@
 <#import "/_brand.ftlh" as b>
-<#assign fullName = (firstName!"") + " " + (lastName!"")>
-<#assign hasCoOwners = additionalOwners?? && additionalOwners.elements()?size gt 0>
+<#assign fullName = (record.firstName!"") + " " + (record.lastName!"")>
+<#assign hasCoOwners = ((record.additionalOwners)![])?size gt 0>
 <#assign certificateNumber = "EE" + execution.processInstanceId?substring(0, 8)?upper_case>
 <#assign rawPrice = (price!0)>
 <#if rawPrice?is_number>
@@ -38,14 +38,14 @@
     <h2>Titular</h2>
     <table>
       <tr><th>Nombre completo</th><td>${fullName}</td></tr>
-      <tr><th>Edad</th><td>${(age!0)}</td></tr>
+      <tr><th>Edad</th><td>${(record.age!0)}</td></tr>
     </table>
 
     <#if hasCoOwners>
     <h2>Cotitulares</h2>
     <ul class="party-list">
-      <#list additionalOwners.elements() as owner>
-        <li>${owner.prop("name").stringValue()}</li>
+      <#list (record.additionalOwners)![] as coOwner>
+        <li>${coOwner.name!""}</li>
       </#list>
     </ul>
     </#if>

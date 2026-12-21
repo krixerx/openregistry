@@ -435,10 +435,11 @@ generated files get rewritten in place; idempotent runs are a no-op.
     1}` for an increment. The key travels in the body, never in the URL (a
     connector URL holds no query). The engine adds its registry token
     itself (`Authorization: Bearer`, only on `${registryBaseUrl}/rpc/`);
-    never set the header. The http-connector raises nothing on a non-2xx
-    answer, so at least one output mapping reads a field with no default,
-    e.g. `${S(response).prop('<key>').stringValue()}`: an error answer has
-    no such property, so a failed call becomes an incident (inside a
+    never set the header. The engine fails a call answered with 300 or
+    above (a lookup whose 404 is a flag opts out with the connector input
+    `acceptNotFound=true`), and at least one output mapping still reads a
+    field with no default, e.g. `${S(response).prop('<key>').stringValue()}`,
+    so an answer without it becomes an incident too (inside a
     multi-instance subprocess the output is one of its `local=`
     variables). For an increment, read the new value and the row's other
     fields from the answer; a lookup followed by an upsert is a race. A

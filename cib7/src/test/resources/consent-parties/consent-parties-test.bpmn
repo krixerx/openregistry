@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  id="Definitions_ConsentPartiesTest"
+                  targetNamespace="http://bpmn.io/schema/bpmn">
+  <!--
+    Fixture for ConsentPartiesListenerTest: a submit task whose parties live in a
+    process variable (no partiesFromRecord), followed by a wait so the state after
+    the listener can be read.
+  -->
+  <bpmn:process id="consentPartiesVariables" isExecutable="true" camunda:historyTimeToLive="P1D">
+    <bpmn:startEvent id="Start" camunda:initiator="initiator">
+      <bpmn:outgoing>Flow_Start_Submit</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:sequenceFlow id="Flow_Start_Submit" sourceRef="Start" targetRef="Task_Submit" />
+    <bpmn:userTask id="Task_Submit" camunda:assignee="${initiator}">
+      <bpmn:extensionElements>
+        <camunda:taskListener class="com.openregistry.engine.consent.ConsentPartiesListener" event="complete">
+          <camunda:field name="partiesVariable" stringValue="additionalOwners" />
+          <camunda:field name="confirmationsVariable" stringValue="ownerConfirmations" />
+          <camunda:field name="rejectedVariable" stringValue="rejectedByOwner" />
+          <camunda:field name="sentVariable" stringValue="sentToProcess" />
+        </camunda:taskListener>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_Start_Submit</bpmn:incoming>
+      <bpmn:outgoing>Flow_Submit_Wait</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:sequenceFlow id="Flow_Submit_Wait" sourceRef="Task_Submit" targetRef="Task_Wait" />
+    <bpmn:receiveTask id="Task_Wait" messageRef="Message_Never">
+      <bpmn:incoming>Flow_Submit_Wait</bpmn:incoming>
+      <bpmn:outgoing>Flow_Wait_End</bpmn:outgoing>
+    </bpmn:receiveTask>
+    <bpmn:sequenceFlow id="Flow_Wait_End" sourceRef="Task_Wait" targetRef="End" />
+    <bpmn:endEvent id="End">
+      <bpmn:incoming>Flow_Wait_End</bpmn:incoming>
+    </bpmn:endEvent>
+  </bpmn:process>
+  <bpmn:message id="Message_Never" name="ConsentPartiesTestNever" />
+</bpmn:definitions>

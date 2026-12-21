@@ -32,8 +32,9 @@ payload-template: approval-pdf.json.ftl
 
   The document itself (layout, values, fee rules) is the pack's
   documents/pdf/vehicle-fee-invoice.ftlh, rendered by the engine's `documents` bean on
-  the shared documents/_brand.ftlh layout; this template only wraps it
-  in JSON (?json_string) with a file name.
+  the shared documents/_brand.ftlh layout with the case record as `record`; this
+  template only wraps it in JSON (?json_string) with a file name. objectId is the
+  fact Task_LoadApplicationFacts read from the case record.
 -->
 {
   "html": "${documents.html("vehicle-fee-invoice", execution)?json_string}",
@@ -45,22 +46,29 @@ payload-template: approval-pdf.json.ftl
 
 Rendered with these case variables by the core's pack checks
 (`TemplateExamplesTest`), also with a hostile suffix on every string.
+`"$record"` is the case record `records.get(execution)` answers.
 
 ```json
 {
-  "firstName": "Ants",
-  "lastName": "Avaldaja",
-  "applicantEmail": "ants@example.com",
+  "$record": {
+    "age": 34,
+    "objectId": "VIN-1234567",
+    "additionalOwners": [
+      {
+        "name": "Olga Omanik",
+        "email": "olga@example.com",
+        "partyId": "p1"
+      }
+    ],
+    "firstName": "Ants",
+    "lastName": "Avaldaja",
+    "applicantEmail": "ants@example.com"
+  },
   "vehicleMake": "Škoda",
   "vehicleModel": "Octavia",
   "objectId": "VIN-1234567",
   "price": 38000,
-  "stateFee": 75.0,
-  "owner": {
-    "name": "Olga Omanik",
-    "email": "olga@example.com",
-    "partyId": "p1"
-  }
+  "stateFee": 75.0
 }
 ```
 
@@ -68,19 +76,25 @@ Rendered with these case variables by the core's pack checks
 
 ```json
 {
-  "firstName": "Ants",
-  "lastName": "Avaldaja",
-  "applicantEmail": "ants@example.com",
+  "$record": {
+    "age": 34,
+    "objectId": "VIN-1234567",
+    "additionalOwners": [
+      {
+        "name": "Olga Omanik",
+        "email": "olga@example.com",
+        "partyId": "p1"
+      }
+    ],
+    "firstName": "Ants",
+    "lastName": "Avaldaja",
+    "applicantEmail": "ants@example.com"
+  },
   "vehicleMake": "Škoda",
   "vehicleModel": "Octavia",
   "objectId": "VIN-1234567",
   "price": 38000,
-  "stateFee": 123.5,
-  "owner": {
-    "name": "Olga Omanik",
-    "email": "olga@example.com",
-    "partyId": "p1"
-  }
+  "stateFee": 123.5
 }
 ```
 
@@ -92,10 +106,10 @@ Rendered with these case variables by the core's pack checks
 
 | Output process variable | Type | Expression |
 |---|---|---|
-| `approvalPdfBytes` | `byte[]` | `${pdf.decode(S(response).prop('base64').stringValue())}` |
-| `approvalPdfFilename` | `String` | `${S(response).prop('filename').stringValue()}` |
+| `approvalPdfBytes` | transient `byte[]` | `${pdf.transientBytes(S(response).prop('base64').stringValue())}` |
+| `approvalPdfFilename` | transient `String` | `${pdf.transientName(S(response).prop('filename').stringValue())}` |
 
 ## Notes
 
 - The amount is `stateFee`, quoted by [`quote-state-fee`](quote-state-fee.md) just before; the fee rule lives in the pack's `backend/payment/vehicle-registration.yaml`, nowhere else.
-- The PDF comes back base64-encoded and is stored as `byte[]` (`pdf.decode`), because a String variable over about 4 kB fails the history flush (docs/cib7.md, large process variables).
+- Both outputs are transient: the invoice carries the owner's data, so it lives only in this transaction, through `Task_StoreApprovalPdf` and `Task_SendApprovalEmail`, and never reaches the database. A retry renders the PDF again.

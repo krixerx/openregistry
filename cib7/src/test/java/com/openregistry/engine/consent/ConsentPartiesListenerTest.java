@@ -23,7 +23,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 /**
  * Consent state is server-owned (docs/security.md rule 3): whatever tokens, party ids,
  * confirmations or flags the applicant's client submits, the complete listener on the submit task
- * replaces them. Runs against the real deployed vehicle and business BPMN.
+ * replaces them. Runs against the real deployed vehicle and business BPMN, and a fixture whose
+ * parties live in a variable.
  */
 // Job execution off: the case parks at the async tracking-email task, so no connector fires.
 @SpringBootTest(properties = "camunda.bpm.job-execution.enabled=false")
@@ -38,8 +39,9 @@ class ConsentPartiesListenerTest {
   @Autowired private ProcessEngine processEngine;
 
   @Test
-  void vehicleSubmitIgnoresClientSentTokensPartyIdsAndConfirmations() throws Exception {
-    String pi = startAndSubmit("vehicleRegistration", vehicleVariables());
+  void aVariablePartiesSubmitIgnoresClientSentTokensPartyIdsAndConfirmations() throws Exception {
+    deployFixture();
+    String pi = startAndSubmit("consentPartiesVariables", clientVariables());
     RuntimeService runtime = processEngine.getRuntimeService();
 
     JsonNode owners = MAPPER.readTree(runtime.getVariable(pi, "additionalOwners").toString());
@@ -84,6 +86,23 @@ class ConsentPartiesListenerTest {
   }
 
   @Test
+  void vehicleSubmitLeavesThePartiesToTheRecordAndStillResetsTheConsentState() throws Exception {
+    Map<String, Object> vars = new HashMap<>();
+    vars.put("sendBackReason", "");
+    vars.put("pendingIdDocument", null);
+    String pi = startAndSubmit("vehicleRegistration", vars);
+
+    RuntimeService runtime = processEngine.getRuntimeService();
+    JsonNode confirmations =
+        MAPPER.readTree(runtime.getVariable(pi, "ownerConfirmations").toString());
+    assertEquals(List.of("applicant"), fieldNames(confirmations));
+    assertTrue(runtime.getVariable(pi, "consentRound") instanceof Long);
+    assertEquals(false, runtime.getVariable(pi, "rejectedByOwner"));
+    assertEquals(false, runtime.getVariable(pi, "sentToProcess"));
+    assertFalse(runtime.getVariables(pi).containsKey("additionalOwners"));
+  }
+
+  @Test
   void sanitizeAcceptsEveryShapeAClientCanSend() {
     String json = "[{\"name\":\" A \",\"email\":\"a@x.ee\",\"token\":\"t\"},{\"name\":5}]";
     assertEquals(1, ConsentPartiesListener.sanitize(json).size());
@@ -106,13 +125,24 @@ class ConsentPartiesListenerTest {
     return pi;
   }
 
-  private static Map<String, Object> vehicleVariables() {
+  private void deployFixture() {
+    if (processEngine
+            .getRepositoryService()
+            .createProcessDefinitionQuery()
+            .processDefinitionKey("consentPartiesVariables")
+            .count()
+        == 0) {
+      processEngine
+          .getRepositoryService()
+          .createDeployment()
+          .name("consent-parties-test")
+          .addClasspathResource("consent-parties/consent-parties-test.bpmn")
+          .deploy();
+    }
+  }
+
+  private static Map<String, Object> clientVariables() {
     Map<String, Object> vars = new HashMap<>();
-    vars.put("firstName", "Bart");
-    vars.put("lastName", "Simpson");
-    vars.put("age", 30);
-    vars.put("objectId", "VIN-1");
-    vars.put("applicantEmail", "bart@example.com");
     vars.put("applicantToken", "client-chosen-token");
     vars.put(
         "additionalOwners",

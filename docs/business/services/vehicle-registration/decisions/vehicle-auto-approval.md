@@ -9,7 +9,7 @@
 
 | Input | Type | Source variable |
 |---|---|---|
-| Owner age | `integer` | `age` (owner form) |
+| Owner adult | `boolean` | `ownerAdult` (from [`load-application-facts`](../service-tasks/load-application-facts.md)) |
 | Vehicle value (EUR) | `double` | `price` (from [`look-up-vehicle`](../service-tasks/look-up-vehicle.md)) |
 | Vehicle age (years) | `integer` | `vehicleAgeYears` (from [`look-up-vehicle`](../service-tasks/look-up-vehicle.md)) |
 
@@ -29,28 +29,32 @@ output row is returned (mapped to `autoDecision` via `singleEntry`).
 
 ## Rules
 
-| # | Rule id | Owner age | Vehicle value | Vehicle age | Decision |
+| # | Rule id | Owner adult | Vehicle value | Vehicle age | Decision |
 |---|---|---|---|---|---|
-| 1 | `Rule_UnderageOwner` | `< 18` | `-` | `-` | `"review"` |
+| 1 | `Rule_UnderageOwner` | `false` | `-` | `-` | `"review"` |
 | 2 | `Rule_LuxuryVehicle` | `-` | `>= 50000` | `-` | `"review"` |
-| 3 | `Rule_LowValueAdultOwner` | `>= 18` | `< 5000` | `>= 10` | `"approve"` |
+| 3 | `Rule_LowValueAdultOwner` | `true` | `< 5000` | `>= 10` | `"approve"` |
 | 4 | `Rule_DefaultReview` | `-` | `-` | `-` | `"review"` |
 
 Rule 4 is the catch-all: without it, hit policy `FIRST` yields an empty
 result for unmatched inputs instead of a decision.
+
+`ownerAdult` is a fact the engine reads from the case record
+(`Task_LoadApplicationFacts`): whether the owner's age is at least 18, so
+the age itself never reaches the engine.
 
 ## Examples
 
 Run against the DMN by the core's pack checks (`DecisionExamplesTest`):
 inputs by source variable, the expected output, values as JSON literals.
 
-| age | price | vehicleAgeYears | autoDecision |
+| ownerAdult | price | vehicleAgeYears | autoDecision |
 |---|---|---|---|
-| `30` | `3000.0` | `12` | `"approve"` |
-| `17` | `3000.0` | `12` | `"review"` |
-| `40` | `50000.0` | `12` | `"review"` |
-| `30` | `3000.0` | `5` | `"review"` |
-| `30` | `5000.0` | `20` | `"review"` |
+| `true` | `3000.0` | `12` | `"approve"` |
+| `false` | `3000.0` | `12` | `"review"` |
+| `true` | `50000.0` | `12` | `"review"` |
+| `true` | `3000.0` | `5` | `"review"` |
+| `true` | `5000.0` | `20` | `"review"` |
 
 ## Why these rules
 

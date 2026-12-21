@@ -139,8 +139,7 @@ class CaseHistoryEventHandlerTest {
 
   @Test
   void vehicleRegistrationStartYieldsTheExpectedEventsInSequence() {
-    String caseId =
-        startAs("bart", "vehicleRegistration", Map.of("age", 30, "objectId", "123ABC")).getId();
+    String caseId = startAs("bart", "vehicleRegistration", Map.of()).getId();
 
     List<JsonNode> events = events(caseId);
     assertGapless(events);
@@ -149,8 +148,7 @@ class CaseHistoryEventHandlerTest {
     assertThat(started.path("serviceKey").asString()).isEqualTo("vehicleRegistration");
     assertThat(started.path("processDefinitionId").asString()).startsWith("vehicleRegistration:");
     assertThat(started.path("startedBy").asString()).isEqualTo("bart");
-    assertThat(data(events)).containsKeys("age", "objectId", "caseLanguage");
-    assertThat(data(events).get("age").asInt()).isEqualTo(30);
+    assertThat(data(events)).containsKey("caseLanguage").doesNotContainKeys("age", "objectId");
     JsonNode opened = only(events, "step-opened");
     assertThat(opened.path("kind").asString()).isEqualTo("user");
     assertThat(opened.path("taskKey").asString()).isEqualTo("Task_SubmitDetails");
@@ -163,8 +161,7 @@ class CaseHistoryEventHandlerTest {
 
   @Test
   void aDeleteThatSkipsListenersCancelsTheOpenStepAndEndsTheCase() {
-    String caseId =
-        startAs("bart", "vehicleRegistration", Map.of("age", 30, "objectId", "123ABC")).getId();
+    String caseId = startAs("bart", "vehicleRegistration", Map.of()).getId();
     String taskId = openTask(caseId).getId();
     assertThat(counterRows(caseId)).isEqualTo(1);
 

@@ -7,9 +7,13 @@ co-signing endpoint `/api/public/consent/owner/{token}`.
 
 **Purpose:** `owner` (the capability token's purpose and the URL segment)
 **Process:** `vehicleRegistration`
-**Applicant name variables:** `firstName`, `lastName`
+**Record:** `vehicle-applications`
+**Applicant name fields:** `firstName`, `lastName`
 
 ## Variables
+
+Engine variables. The parties list holds only party ids; each party's name
+comes from the case record's `additionalOwners`, matched by `partyId`.
 
 | Role | Variable |
 |---|---|
@@ -26,6 +30,11 @@ co-signing endpoint `/api/public/consent/owner/{token}`.
 | send | `SendToProcess` |
 
 ## Wording
+
+When a co-owner rejects, the case goes back to the applicant with
+`sendBackReason` set to the party and rejection texts and the co-owner's
+own reason, `Owner rejected the application: <reason>`. The co-owner's
+name stays in the case record: no name reaches an engine variable.
 
 | Key | Text |
 |---|---|

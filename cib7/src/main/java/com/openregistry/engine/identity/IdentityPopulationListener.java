@@ -32,10 +32,7 @@ public class IdentityPopulationListener implements ExecutionListener {
       return;
     }
 
-    Optional<User> person = SnapshotIdentity.of(execution);
-    if (person.isPresent()) {
-      bindings.forEach(
-          (variable, source) -> execution.setVariable(variable, source.resolve(person.get())));
+    if (prefillFromSnapshot(execution, bindings)) {
       return;
     }
 
@@ -58,5 +55,16 @@ public class IdentityPopulationListener implements ExecutionListener {
         bindings.keySet(),
         key,
         userId);
+  }
+
+  /** The assisted path: the case's person snapshot; false when the case has none. */
+  static boolean prefillFromSnapshot(
+      DelegateExecution execution, Map<String, IdentityFieldRegistry.Source> bindings) {
+    Optional<User> person = SnapshotIdentity.of(execution);
+    person.ifPresent(
+        p ->
+            bindings.forEach(
+                (variable, source) -> execution.setVariable(variable, source.resolve(p))));
+    return person.isPresent();
   }
 }

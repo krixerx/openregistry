@@ -34,11 +34,13 @@ payload-template: vehicle-sendback-email.json.ftl
   The body is the pack document documents/email/vehicle-sendback.ftl;
   the subject is documents/email/vehicle-sendback-subject.ftl.
 
-  Same recipient rule as the business send-back email: the applicant's email
-  from the account, else the initiator's demo address.
+  Same recipient rule as the business send-back email: the owner's email
+  from the case record, else the initiator's demo address.
 -->
-<#assign fullName = (firstName!"") + " " + (lastName!"")>
-<#assign toEmail = ((applicantEmail!"")?contains("@"))?then(applicantEmail, (initiator!"applicant") + "@openregistry.local")>
+<#assign record = records.get(execution)>
+<#assign applicantEmail = record.applicantEmail!"">
+<#assign fullName = (record.firstName!"") + " " + (record.lastName!"")>
+<#assign toEmail = applicantEmail?contains("@")?then(applicantEmail, (initiator!"applicant") + "@openregistry.local")>
 {
   "from": { "email": "process@openregistry.local", "name": "Transpordiamet" },
   "to": [ { "email": "${toEmail?json_string}", "name": "${fullName?json_string}" } ],
@@ -51,19 +53,26 @@ payload-template: vehicle-sendback-email.json.ftl
 
 Rendered with these case variables by the core's pack checks
 (`TemplateExamplesTest`), also with a hostile suffix on every string.
+`"$record"` is the case record `records.get(execution)` answers.
 
 ```json
 {
   "initiator": "lisa",
-  "firstName": "Ants",
-  "lastName": "Avaldaja",
-  "applicantEmail": "ants@example.com",
-  "sendBackReason": "Please fix the share capital.",
-  "owner": {
-    "name": "Olga Omanik",
-    "email": "olga@example.com",
-    "partyId": "p1"
-  }
+  "$record": {
+    "age": 34,
+    "objectId": "VIN-1234567",
+    "additionalOwners": [
+      {
+        "name": "Olga Omanik",
+        "email": "olga@example.com",
+        "partyId": "p1"
+      }
+    ],
+    "firstName": "Ants",
+    "lastName": "Avaldaja",
+    "applicantEmail": "ants@example.com"
+  },
+  "sendBackReason": "Please fix the share capital."
 }
 ```
 
@@ -78,15 +87,21 @@ Rendered with these case variables by the core's pack checks
 ```json
 {
   "initiator": "lisa",
-  "firstName": "Ants",
-  "lastName": "Avaldaja",
-  "applicantEmail": "ants@example.com",
-  "sendBackReason": "Line one,\nthen \"line two\" with a \\ backslash.",
-  "owner": {
-    "name": "Olga Omanik",
-    "email": "olga@example.com",
-    "partyId": "p1"
-  }
+  "$record": {
+    "age": 34,
+    "objectId": "VIN-1234567",
+    "additionalOwners": [
+      {
+        "name": "Olga Omanik",
+        "email": "olga@example.com",
+        "partyId": "p1"
+      }
+    ],
+    "firstName": "Ants",
+    "lastName": "Avaldaja",
+    "applicantEmail": "ants@example.com"
+  },
+  "sendBackReason": "Line one,\nthen \"line two\" with a \\ backslash."
 }
 ```
 
@@ -101,4 +116,4 @@ None: fire-and-forget. The case does not depend on the response body; a failed c
 ## Notes
 
 - Reached from a reviewer's send-back (`Gateway_Decision`) and from a co-owner's rejection (`Gateway_AllConfirmed`); both write `sendBackReason`.
-- It used to be inline JSON in the BPMN, where the reviewer's free-text reason went in unescaped: a quote or a line break in the reason made the payload invalid and stopped the case with an incident. It is a template with `?json_string` now.
+- The reviewer's free-text reason is escaped with `?json_string`, so a quote or a line break cannot break the payload.

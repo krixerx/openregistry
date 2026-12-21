@@ -442,7 +442,7 @@ deployed with the process.
 
 | Form id | Reads | Writes |
 |---|---|---|
-| `owner-vehicle` | `firstName`, `lastName`, `age`, `applicantEmail`, `objectId`, `additionalOwners`, `sendBackReason` (banner on re-submit) + vehicle list from `/registry/vehicles` (the domain registry's public list, anonymous) + ID upload via `/api/documents` | names/age/email Strings + `objectId: String` (VIN), `additionalOwners: Json` (`[{name, email}]` only; the engine assigns party ids, confirmations and link tokens), `pendingIdDocument: Json`, `sendBackReason: ''` |
+| `owner-vehicle` | `firstName`, `lastName`, `applicantEmail` (read-only, from the case record), `age`, `objectId`, `additionalOwners` (case record), `sendBackReason` (banner on re-submit) + vehicle list from `/registry/vehicles` (the domain registry's public list, anonymous) + ID upload via `/api/documents` | through `/api/forms`: `age`, `objectId` (VIN) and `additionalOwners` (`[{name, email}]`; the registry assigns party ids) into the case record, `pendingIdDocument: Json` and `sendBackReason: ''` to the engine |
 | `vehicle-review` | submitted data + registry values + `sendBackReason` (read-only) | **Accept:** `decision: 'approve'` / **Send back:** `decision: 'sendback'` + `sendBackReason: String` |
 | `business-details` | OÜ founding details + AoA upload + co-founders | same contract shape as `owner-vehicle`, founder semantics |
 | `review-business-registration` | submitted data (read-only) | same `decision` / `sendBackReason` contract as `vehicle-review` |

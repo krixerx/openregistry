@@ -19,6 +19,7 @@ import com.openregistry.backend.casehistory.CaseHistoryIngest;
 import com.openregistry.backend.casehistory.CaseHistoryRepository;
 import com.openregistry.backend.casehistory.CaseHistoryStepRepository;
 import com.openregistry.backend.engine.EngineClient;
+import com.openregistry.backend.forms.RegistryClient;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +54,7 @@ class DraftCaseControllerTest {
   @Autowired CaseHistoryStepRepository steps;
   @Autowired ObjectMapper json;
   @MockitoBean EngineClient engine;
+  @MockitoBean RegistryClient registry;
   @MockitoBean S3Client s3Client;
   @MockitoBean S3Presigner s3Presigner;
 

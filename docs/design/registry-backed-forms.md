@@ -1,6 +1,6 @@
-# Registry-backed forms (#49, phase 2)
+# Registry-backed forms (#49, phases 2 and 3)
 
-**Status:** implemented for phase 2 of #49 (business-registration). Phase 3 applies the same mechanism to vehicle-registration.
+**Status:** implemented for business-registration (phase 2 of #49) and vehicle-registration (phase 3), whose case record is `vehicle-applications`. The tables below describe phase 2; vehicle-registration changed the same way, with the facts `ownerAdult`, `objectId`, `applicantHasEmail` and `additionalOwners`.
 
 The application a business-registration applicant submits moves out of engine variables into a case record in the domain registry. The backend becomes a generic form gateway that knows process keys, task ids and generated descriptors, and nothing about companies. The engine holds only the record's key (its own process instance id), routing facts it reads from the record, correlation keys and payment references.
 
@@ -115,7 +115,7 @@ All five paths are in the JWT class and under one new prefix, `/api/forms/**`. T
 | `GET /api/forms/tasks/{taskId}` | The values to render the task's form: the task's form variables (`/task/{id}/form-variables` with the caller's Bearer), merged with the fields the descriptor says the form reads from the record (`draft` when present, else the submitted values), and `{"draft": true\|false}`. |
 | `PUT /api/forms/tasks/{taskId}/draft` | Saves a draft. The body is checked against the form schema with missing fields allowed. Record fields go to `save_draft_<name>`. For a form that is not record-backed, the body goes to `/task/{id}/localVariables` as today. |
 | `POST /api/forms/tasks/{taskId}` | Submits (section 3.2). |
-| `POST /api/forms/processes/{processKey}/start` | Starts the process with the caller's Bearer and `Accept-Language` (section 3.5). In phase 2 only vehicle-registration, which is not record-backed yet, still sends start fields (`age`, `objectId`), validated against its start schema. |
+| `POST /api/forms/processes/{processKey}/start` | Starts the process with the caller's Bearer and `Accept-Language` (section 3.5). Since phase 3 no service sends start fields. |
 | `GET /api/forms/cases/{caseId}?form=<formId>` | The read-only values of a closed or running case: the case history's data merged with the record fields that form reads. The caller must pass `canAccessCase`. |
 
 A form that no descriptor lists (vehicle-registration in phase 2) passes straight through: its fields are all engine fields. So the SPA and MCP use one path for every service, and phase 3 changes only descriptors.
@@ -194,7 +194,7 @@ The generator derives each list as follows:
 - **MCP:** `start_process` takes no variables for business-registration and answers with the first task's id. The agent then calls `complete_task` with the form values, as the README's flow scenario already does.
 - **Mobile:** it starts no cases, so nothing changes.
 - **Drafts:** a case that was started but not submitted is a draft, as today. `/api/cases/drafts` lists it, because no user step is completed. Its record has no row, or only a `draft` row after `PUT .../draft`. `DELETE /api/cases/{id}` also deletes that row through `delete_draft_<name>(case_id)`, which refuses a row whose `status` is `submitted`. The row is deleted before the engine instance, so a failed registry call leaves the case in place to retry.
-- **Phase 3:** vehicle-registration's start variables go the same way. `age` and `objectId` become record fields of the owner form, with the facts `ownerAdult` and `objectId` (a VIN, not personal data). Its start list becomes empty, and so does the start path's body.
+- **Phase 3 (done):** vehicle-registration's start variables went the same way. `age` and `objectId` are record fields of the owner form, with the facts `ownerAdult` and `objectId` (a VIN, not personal data). Its start list is empty, and so is the start path's body.
 
 ## 4. Consistency
 
@@ -269,7 +269,7 @@ This depends on CIB seven 3.0 keeping a transient value from a connector's outpu
 - the store task returns the attachment id, as today, and only that id is a variable;
 - the approval email gets the invoice from a new internal path, `GET /api/internal/documents/{attachmentId}/content`, through `documents.attachment(execution, id)` in its payload template. The backend answers only for an attachment of the calling case.
 
-vehicle-registration's `approvalPdfBytes` follows the same pattern in phase 3.
+vehicle-registration's `approvalPdfBytes` and `certificatePdfBytes` follow the same pattern since phase 3.
 
 ## 6. Network and security
 

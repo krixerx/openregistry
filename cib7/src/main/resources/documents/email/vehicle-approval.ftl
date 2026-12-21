@@ -1,9 +1,9 @@
 <#--
   Email body: vehicle-approval. Plain text; the payload template templates/approval-email.json.ftl
-  puts it into the Mailpit JSON. Sees the case variables, execution,
+  puts it into the Mailpit JSON. Sees the case variables, the case record as `record`, execution,
   frontendBaseUrl, links and brand (DocumentRenderer).
 -->
-<#assign fullName = (firstName!"") + " " + (lastName!"")>
+<#assign fullName = (record.firstName!"") + " " + (record.lastName!"")>
 <#assign payUrl = frontendBaseUrl + "/pay/" + links.payment(execution)>
 <#-- price can surface as a locale-formatted String ("38,000") on some
      engine→FreeMarker paths — same defensive coercion as approval-pdf. -->
@@ -13,7 +13,7 @@
 <#else>
   <#assign vehicleValue = rawPrice?replace(",", "")?replace(" ", "")?replace(" ", "")?replace("$", "")?replace("€", "")?number>
 </#if>
-Hi ${firstName!""},
+Hi ${record.firstName!""},
 
 Your vehicle registration with Transpordiamet has been approved. The
 State fee invoice is attached — pay the listed amount to complete the

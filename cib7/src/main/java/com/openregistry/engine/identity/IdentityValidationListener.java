@@ -41,14 +41,19 @@ public class IdentityValidationListener implements TaskListener {
       return;
     }
 
-    Optional<User> person = SnapshotIdentity.of(delegateTask);
-    if (person.isPresent()) {
-      check(delegateTask, key, bindings, person.get(), "the case's person", FROM_RECORD);
+    if (checkSnapshot(delegateTask, key, bindings)) {
       return;
     }
-
     checkCaller(
         delegateTask, key, bindings, Context.getProcessEngineConfiguration().getIdentityService());
+  }
+
+  /** The assisted path: the case's person snapshot; false when the case has none. */
+  static boolean checkSnapshot(
+      DelegateTask delegateTask, String key, Map<String, IdentityFieldRegistry.Source> bindings) {
+    Optional<User> person = SnapshotIdentity.of(delegateTask);
+    person.ifPresent(p -> check(delegateTask, key, bindings, p, "the case's person", FROM_RECORD));
+    return person.isPresent();
   }
 
   /** The self-started path: the completing user's Keycloak profile; separated for unit tests. */

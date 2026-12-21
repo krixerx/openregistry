@@ -104,9 +104,9 @@ describe('formsApi', () => {
 
   it('starts with typed start variables when given', async () => {
     fetchMock.mockResolvedValue(answer(200, { id: 'pi-2' }));
-    await startCase('vehicleRegistration', { age: { value: 30, type: 'Integer' } });
+    await startCase('exampleService', { amount: { value: 30, type: 'Integer' } });
     expect(JSON.parse(String(lastCall()[1].body))).toEqual({
-      variables: { age: { value: 30, type: 'Integer' } },
+      variables: { amount: { value: 30, type: 'Integer' } },
     });
   });
 

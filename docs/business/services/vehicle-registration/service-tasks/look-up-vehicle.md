@@ -64,5 +64,5 @@ Rendered with these case variables by the core's pack checks
 ## Notes
 
 - The registry is declared in [`data/vehicles.md`](../data/vehicles.md); this call uses its internal lookup, `lookup_vehicles`, which only the engine's token may call.
-- The http-connector raises nothing on a non-2xx answer, so `price` has no default: a refused or failed lookup (a VIN not in the registry answers 404 with `{"message": "not_found"}`) has no `value`, and reading it fails the task, which becomes an incident in Cockpit. The other fields keep a default, so a found vehicle with a missing detail still goes on.
+- The engine fails the task on any answer of 300 or above, so a refused or failed lookup (a VIN not in the registry answers 404) retries and then becomes an incident in Cockpit. `price` has no default for the same reason; the other fields keep one, so a found vehicle with a missing detail still goes on.
 - The VIN travels in the JSON body, not the URL: a connector URL holds no query, and PostgREST takes a function's parameters from the query or the body.

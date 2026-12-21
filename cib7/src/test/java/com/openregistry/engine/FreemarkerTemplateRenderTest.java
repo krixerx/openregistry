@@ -69,16 +69,24 @@ class FreemarkerTemplateRenderTest {
           Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
 
   /** The engine's `documents` bean, reading documents/ and branding/ from the classpath. */
-  /** The case record the business documents read, as the {@code records} bean answers it. */
+  /** The case record the documents read, as the {@code records} bean answers it. */
   static final RecordSource RECORDS =
       execution ->
-          Map.of(
-              "companyName", "Näidis OÜ",
-              "shareCapital", 2500,
-              "applicantFirstName", "Frida",
-              "applicantLastName", "Asutaja",
-              "applicantEmail", "frida@example.com",
-              "boardMembers",
+          Map.ofEntries(
+              Map.entry("firstName", "Ants"),
+              Map.entry("lastName", "Avaldaja"),
+              Map.entry("age", 34),
+              Map.entry(
+                  "additionalOwners",
+                  List.of(
+                      Map.of("partyId", "p1", "name", "Olga Omanik", "email", "olga@example.com"))),
+              Map.entry("companyName", "Näidis OÜ"),
+              Map.entry("shareCapital", 2500),
+              Map.entry("applicantFirstName", "Frida"),
+              Map.entry("applicantLastName", "Asutaja"),
+              Map.entry("applicantEmail", "frida@example.com"),
+              Map.entry(
+                  "boardMembers",
                   List.of(
                       Map.of(
                           "firstName",
@@ -86,8 +94,9 @@ class FreemarkerTemplateRenderTest {
                           "lastName",
                           "Maasikas",
                           "personalCode",
-                          "48001010000")),
-              "additionalFounders",
+                          "48001010000"))),
+              Map.entry(
+                  "additionalFounders",
                   List.of(
                       Map.of(
                           "partyId",
@@ -95,7 +104,7 @@ class FreemarkerTemplateRenderTest {
                           "name",
                           "Karl Kaasasutaja",
                           "email",
-                          "karl@example.com")));
+                          "karl@example.com"))));
 
   static final DocumentRenderer DOCUMENTS =
       new DocumentRenderer(
@@ -213,7 +222,7 @@ class FreemarkerTemplateRenderTest {
     m.put("applicantLastName", "Asu\\taja");
     m.put("companyName", "Näidis \"Quoted\" \\ OÜ");
     m.put("vehicleMake", "Ško\"da");
-    m.put("vehicleModel", "Octa\nvia");
+    m.put("vehicleModel", "Octa\nvia\t<b>");
     m.put("sendBackReason", "Line one,\nthen \"line two\" with a \\ backslash.");
     // Numerics as locale-formatted Strings — the engine→FreeMarker shape
     // the ?is_number coercion blocks defend against.
@@ -309,13 +318,48 @@ class FreemarkerTemplateRenderTest {
     assertThat(render("founder-signing-email.json.ftl", m)).contains("karl@example.com");
   }
 
+  @Test
+  void anOwnerSigningMailForAPartyTheRecordDoesNotHoldStopsWithItsCause() {
+    Map<String, Object> m = cleanModel();
+    m.put("owner", spinJson(Map.of("partyId", "p9")));
+
+    assertThatThrownBy(() -> render("owner-confirmation-email.json.ftl", m))
+        .isInstanceOf(freemarker.core.StopException.class)
+        .hasMessageContaining("No co-owner with partyId p9")
+        .message()
+        .doesNotContain("Olga", "olga@");
+  }
+
+  @Test
+  void anOwnerSigningMailForAPartyWithoutAnEmailStops() {
+    Map<String, Object> m = cleanModel();
+    m.put(
+        "records",
+        (RecordSource)
+            execution ->
+                Map.of("additionalOwners", List.of(Map.of("partyId", "p1", "name", "Olga"))));
+    m.put("owner", spinJson(Map.of("partyId", "p1")));
+
+    assertThatThrownBy(() -> render("owner-confirmation-email.json.ftl", m))
+        .isInstanceOf(freemarker.core.StopException.class)
+        .hasMessageContaining("partyId p1");
+  }
+
+  @Test
+  void anOwnerSigningMailForAKnownPartyGoesToItsEmail() throws Exception {
+    Map<String, Object> m = cleanModel();
+    m.put("owner", spinJson(Map.of("partyId", "p1")));
+
+    assertThat(render("owner-confirmation-email.json.ftl", m)).contains("olga@example.com");
+  }
+
   /** PDF documents are .ftlh: every value is HTML-escaped without a ?html in the document. */
   @Test
   void pdfDocumentsEscapeValuesForHtml() throws Exception {
     String html =
         MAPPER.readTree(render("approval-pdf.json.ftl", hostileModel())).path("html").asText();
 
-    assertTrue(html.contains("ldaja\t&lt;b&gt;"), html);
+    assertTrue(html.contains("via\t&lt;b&gt;"), html);
     assertFalse(html.contains("<b>"), "a variable's markup reached the PDF");
   }
 

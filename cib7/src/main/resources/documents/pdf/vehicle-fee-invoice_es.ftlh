@@ -1,5 +1,5 @@
 <#import "/_brand.ftlh" as b>
-<#assign fullName = (firstName!"") + " " + (lastName!"")>
+<#assign fullName = (record.firstName!"") + " " + (record.lastName!"")>
 <#assign rawPrice = (price!0)>
 <#if rawPrice?is_number>
   <#assign vehicleValue = rawPrice>
@@ -24,8 +24,8 @@
   <h2>Titular</h2>
   <table>
     <tr><th>Nombre completo</th><td>${fullName}</td></tr>
-    <tr><th>Edad</th><td>${(age!0)}</td></tr>
-    <tr><th>Correo electrónico</th><td><#if applicantEmail?has_content>${applicantEmail}<#else>&mdash;</#if></td></tr>
+    <tr><th>Edad</th><td>${(record.age!0)}</td></tr>
+    <tr><th>Correo electrónico</th><td><#if (record.applicantEmail!"")?has_content>${record.applicantEmail}<#else>&mdash;</#if></td></tr>
   </table>
 
   <h2>Vehículo</h2>

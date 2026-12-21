@@ -2,10 +2,11 @@
   Email body: vehicle-owner-signing, Spanish variant of vehicle-owner-signing.ftl. Plain text; the
   payload template templates/owner-confirmation-email.json.ftl puts it into the Mailpit JSON.
 -->
-<#assign ownerName = owner.prop("name").stringValue()>
-<#assign ownerEmail = owner.prop("email").stringValue()>
-<#assign ownerToken = links.consent(execution, "owner", owner.prop("partyId").stringValue())>
-<#assign applicantName = (firstName!"") + " " + (lastName!"")>
+<#assign partyId = owner.prop("partyId").stringValue()>
+<#assign ownerName = "">
+<#list (record.additionalOwners)![] as p><#if (p.partyId!"") == partyId><#assign ownerName = p.name!""></#if></#list>
+<#assign ownerToken = links.consent(execution, "owner", partyId)>
+<#assign applicantName = (record.firstName!"") + " " + (record.lastName!"")>
 <#assign confirmUrl = frontendBaseUrl + "/consent/owner/" + ownerToken>
 Hola, ${ownerName}:
 

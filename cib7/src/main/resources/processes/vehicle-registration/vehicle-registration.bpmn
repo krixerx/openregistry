@@ -9,110 +9,41 @@
                   targetNamespace="http://bpmn.io/schema/bpmn"
                   exporter="openregistry" exporterVersion="0.4.0">
   <!--
-    Person Registration process.
+    Vehicle Registration process.
 
-      start (initiator = starting applicant)
-        -> [Submit personal details]   user task           (applicant — PartA)
-                                          form also captures additionalOwners
-        -> <Need owner confirmations?> exclusive gateway
-             additionalOwners empty -> (Get price) [skip whole confirmation block]
-             else                   -> (Send applicant tracking email)
-        -> (Send applicant tracking email)  service task  (Mailpit; applicant's own /consent/owner/{token} link,
-                                                            token minted by the `links` bean)
-        -> [Owner confirmations]       subprocess (parallel multi-instance over additionalOwners)
-              per instance:
-                  (Send owner confirmation email)  service task
-                  -> [Wait for owner confirmation] receiveTask    (msg "OwnerConfirmation"
-                                                                    correlated on local
-                                                                    partyId)
-              completionCondition: ${rejectedByOwner == true}  (any reject short-circuits)
-        -> <Any reject?>               exclusive gateway
-             rejectedByOwner == true -> (Send "sent back" email) -> Submit (loop)
-             else                    -> [Wait for send-to-process] receiveTask (msg "SendToProcess")
-        -> (Get price)                 service task        (http-connector)
-        -> {Auto approval?}            business rule task  (DMN)
-        -> <Auto?>                     exclusive gateway
-             autoDecision == "approve" -> <Has applicant email?>
-             else                       -> [Review application] (civil-servant)
-        -> [Review application]        user task           (civil-servant — PartB)
-              boundary timer PT2M (non-interrupting) -> (Send reminder email)
-        -> <Decision?>                 exclusive gateway
-             decision == "approve" -> <Has applicant email?>
-             else                   -> (Send "sent back" email) -> Submit (loop)
-        -> <Has applicant email?>      exclusive gateway   (merges both approved paths)
-             applicantEmail valid -> (Send approval email) -> end approved
-             else (default)       -> end approved
+      start (initiator = owner who started the case)
+        -> (Record the owner)              service task  (owner's name and email into the
+                                                           case record; synchronous)
+        -> [Submit owner & vehicle details] user task    (applicant, PartA; the backend
+                                                           writes the application into the
+                                                           case record, the completion
+                                                           carries only pendingIdDocument
+                                                           and sendBackReason)
+        -> (Load application facts)        service task  (async; routing facts from the record)
+        -> <New ID document?>              -> (Attach owner ID document) when one was uploaded
+        -> <Co-owner signatures needed?>
+             no co-owner party ids -> (Look up vehicle in registry)
+             else -> (Send owner tracking email)
+                  -> [Co-owner signatures] parallel multi-instance over the party ids:
+                       (Send co-owner signing email) -> [Wait for owner confirmation]
+                  -> <Anyone rejected?> rejected -> (Send "sent back" email) -> Submit
+                                        else     -> [Wait for owner to submit]
+        -> (Look up vehicle in registry) -> {Auto-approval policy} -> <Auto-approve?>
+             review -> [Transport Authority review] (reminder timer) -> <Decision?>
+                          sent back -> (Send "sent back" email) -> Submit
+        -> <Has applicant email?>
+             yes -> (Quote state fee) -> (Record the fee) -> (Generate state fee invoice)
+                    -> (Store fee invoice) -> (Send state fee invoice email)
+                    -> [Wait for state fee payment]
+        -> (Generate certificate) -> (Store certificate) -> (Record the outcome) -> end
 
-    Process variables:
-      initiator       - login of the user that started the instance (PartA owner)
-      firstName, lastName, age   - written by the applicant task
-      objectId                   - written by the applicant task (selected product)
-      applicantEmail             - written by the applicant task (optional; when
-                                   non-empty and contains "@", the approval-email
-                                   service task fires)
-      additionalOwners           - written by the applicant task as {name, email}
-                                   entries, then rewritten by ConsentPartiesListener
-                                   (task complete) to [{partyId, name, email}] with
-                                   server-assigned party ids p1, p2, ... Anything
-                                   else the client sent is dropped. Drives the
-                                   multi-instance subprocess.
-      consentRound               - written by ConsentPartiesListener on every
-                                   submission (epoch millis). Signed into every
-                                   confirmation link; the backend rejects links
-                                   from an earlier round.
-      ownerConfirmations         - initialised by ConsentPartiesListener with the
-                                   applicant ("applicant") approved, then updated
-                                   by the backend ConsentController (purpose owner) on every
-                                   approve/reject; Spin Json map of partyId ->
-                                   {status, reason?, signedAt}. Read by the public
-                                   status endpoint.
-                                   Confirmation links are never stored: the
-                                   `links` bean (CapabilityLinks) signs them into
-                                   the emails, see docs/security.md rule 3.
-      rejectedByOwner            - reset to false by ConsentPartiesListener, set by
-                                   the backend ConsentController (purpose owner) on reject;
-                                   Boolean. Drives the multi-instance completionCondition
-                                   and the post-subprocess gateway.
-      sentToProcess              - reset to false by ConsentPartiesListener, set by
-                                   the SendToProcess message correlation;
-                                   Boolean. Used by the status endpoint.
-      price                      - written by the Get price service task
-      autoDecision               - written by the DMN business rule task ("approve"/"review")
-      decision                   - written by the review user task ("approve"/"sendback")
-      sendBackReason             - optional reason supplied by the civil servant
-                                   when sending the case back for corrections.
-                                   Also written by the backend ConsentController (purpose owner) on
-                                   reject so the existing Task_SendBackEmail can
-                                   notify the applicant without a separate task.
-      approvalPdfBytes           - written by Generate approval PDF (Gotenberg via
-                                   pdf-renderer); raw PDF bytes. Stored as a
-                                   bytes-typed variable so the engine spills it
-                                   to ACT_GE_BYTEARRAY instead of the 4000-char
-                                   ACT_HI_VARINST.TEXT_ column.
-      approvalPdfFilename        - written by Generate approval PDF; suggested
-                                   filename used as the Mailpit attachment name
-      pendingIdDocument          - written by the applicant form when a new ID
-                                   document was just uploaded into the
-                                   pending/ prefix of RustFS. Spin Json:
-                                   {pendingKey, filename, contentType}. Consumed
-                                   by Task_AttachIdDocument which moves the
-                                   object into process/ and creates a Camunda
-                                   Attachment. Absent on resubmit-without-
-                                   replacing-the-file — see Gateway_HasPendingUpload.
-      idDocumentAttachmentId     - written by Task_AttachIdDocument. The id of
-                                   the Camunda Attachment row that holds the
-                                   applicant's ID document; surfaced in the SPA
-                                   so it can render a download button next to
-                                   the existing attachment instead of asking
-                                   for a fresh upload on every resubmit.
-      approvalPdfAttachmentId    - written by Task_StoreApprovalPdf; the id of
-                                   the Camunda Attachment row holding the
-                                   approval PDF in RustFS.
-      certificatePdfBytes        - written by Task_GenerateCertificatePdf via
-                                   pdf-renderer, same bytes-typed pattern as
-                                   approvalPdfBytes.
-      certificatePdfFilename     - written by Task_GenerateCertificatePdf.
-      certificatePdfAttachmentId - written by Task_StoreCertificatePdf.
+    The application (age, VIN, co-owners, the owner's name and email, fee and
+    outcome) lives in the case record vehicle-applications, keyed by the
+    process instance id; templates and documents read it through the records
+    bean. The engine holds only the facts of Task_LoadApplicationFacts
+    (ownerAdult, objectId, applicantHasEmail, additionalOwners as party ids),
+    the consent state, the lookup results, the decisions and the fee quote.
+    The generated PDFs are transient and never reach the database.
   -->
 
   <!--
@@ -126,10 +57,41 @@
   <bpmn:process id="vehicleRegistration" name="Vehicle Registration" isExecutable="true" camunda:historyTimeToLive="P1D">
 
     <bpmn:startEvent id="StartEvent_1" name="Registration started" camunda:initiator="initiator">
-      <bpmn:outgoing>Flow_Start_Submit</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Start_RecordOwner</bpmn:outgoing>
     </bpmn:startEvent>
 
-    <bpmn:sequenceFlow id="Flow_Start_Submit" sourceRef="StartEvent_1" targetRef="Task_SubmitDetails" />
+    <bpmn:sequenceFlow id="Flow_Start_RecordOwner" sourceRef="StartEvent_1" targetRef="Task_RecordOwner" />
+
+    <!--
+      Writes the owner's name and email into the case record from the caseOwner bean
+      (Keycloak, or personSnapshot in an assisted case). Synchronous: a registry
+      outage fails the start, so no case exists without its owner.
+    -->
+    <bpmn:serviceTask id="Task_RecordOwner" name="Record the owner">
+      <bpmn:extensionElements>
+        <camunda:connector>
+          <camunda:connectorId>http-connector</camunda:connectorId>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="url">${registryBaseUrl}/rpc/update_vehicle_applications</camunda:inputParameter>
+            <camunda:inputParameter name="method">POST</camunda:inputParameter>
+            <camunda:inputParameter name="headers">
+              <camunda:map>
+                <camunda:entry key="Content-Type">application/json</camunda:entry>
+                <camunda:entry key="Accept">application/json</camunda:entry>
+              </camunda:map>
+            </camunda:inputParameter>
+            <camunda:inputParameter name="payload">
+              <camunda:script scriptFormat="freemarker" resource="templates/record-vehicle-owner.json.ftl" />
+            </camunda:inputParameter>
+            <camunda:outputParameter name="caseRecordId">${S(response).prop('caseId').stringValue()}</camunda:outputParameter>
+          </camunda:inputOutput>
+        </camunda:connector>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_Start_RecordOwner</bpmn:incoming>
+      <bpmn:outgoing>Flow_RecordOwner_Submit</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_RecordOwner_Submit" sourceRef="Task_RecordOwner" targetRef="Task_SubmitDetails" />
 
     <!--
       Applicant task (PartA). Assigned to the initiator so the applicant who
@@ -140,10 +102,10 @@
                    camunda:formRef="owner-vehicle" camunda:formRefBinding="deployment"
                    camunda:assignee="${initiator}">
       <!--
-        Server-side consent state (docs/security.md rule 3): keeps only name
-        and email of each co-owner, assigns party ids, resets the
-        confirmations map and the reject/sent flags, and starts a new
-        consentRound so earlier confirmation links stop verifying.
+        Server-side consent state (docs/security.md rule 3): the parties and
+        their ids live in the case record (partiesFromRecord), so the listener
+        only resets the confirmations map and the reject/sent flags and starts a
+        new consentRound so earlier confirmation links stop verifying.
       -->
       <bpmn:extensionElements>
         <camunda:taskListener class="com.openregistry.engine.consent.ConsentPartiesListener" event="complete">
@@ -151,15 +113,54 @@
           <camunda:field name="confirmationsVariable" stringValue="ownerConfirmations" />
           <camunda:field name="rejectedVariable" stringValue="rejectedByOwner" />
           <camunda:field name="sentVariable" stringValue="sentToProcess" />
+          <camunda:field name="partiesFromRecord" stringValue="true" />
         </camunda:taskListener>
       </bpmn:extensionElements>
-      <bpmn:incoming>Flow_Start_Submit</bpmn:incoming>
+      <bpmn:incoming>Flow_RecordOwner_Submit</bpmn:incoming>
       <bpmn:incoming>Flow_SendBackEmail_Submit</bpmn:incoming>
-      <bpmn:outgoing>Flow_Submit_HasPendingUpload</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Submit_LoadFacts</bpmn:outgoing>
     </bpmn:userTask>
 
-    <bpmn:sequenceFlow id="Flow_Submit_HasPendingUpload"
-                       sourceRef="Task_SubmitDetails" targetRef="Gateway_HasPendingUpload" />
+    <bpmn:sequenceFlow id="Flow_Submit_LoadFacts"
+                       sourceRef="Task_SubmitDetails" targetRef="Task_LoadApplicationFacts" />
+
+    <!--
+      Reads the routing facts of the submitted application from the case record.
+      The completion carries no application data, so the facts and the record
+      cannot disagree. Asynchronous: a registry outage is a retry, then an
+      incident, with the application already stored.
+    -->
+    <bpmn:serviceTask id="Task_LoadApplicationFacts" name="Load application facts"
+                      camunda:asyncBefore="true">
+      <bpmn:extensionElements>
+        <camunda:connector>
+          <camunda:connectorId>http-connector</camunda:connectorId>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="url">${registryBaseUrl}/rpc/facts_vehicle_applications</camunda:inputParameter>
+            <camunda:inputParameter name="method">POST</camunda:inputParameter>
+            <camunda:inputParameter name="headers">
+              <camunda:map>
+                <camunda:entry key="Content-Type">application/json</camunda:entry>
+                <camunda:entry key="Accept">application/json</camunda:entry>
+              </camunda:map>
+            </camunda:inputParameter>
+            <camunda:inputParameter name="payload">
+              <camunda:script scriptFormat="freemarker" resource="templates/load-vehicle-facts.json.ftl" />
+            </camunda:inputParameter>
+            <camunda:outputParameter name="caseRecordId">${S(response).prop('caseId').stringValue()}</camunda:outputParameter>
+            <camunda:outputParameter name="ownerAdult">${S(response).prop('ownerAdult').boolValue()}</camunda:outputParameter>
+            <camunda:outputParameter name="objectId">${S(response).prop('objectId').stringValue()}</camunda:outputParameter>
+            <camunda:outputParameter name="applicantHasEmail">${S(response).prop('applicantHasEmail').boolValue()}</camunda:outputParameter>
+            <camunda:outputParameter name="additionalOwners">${S(response).prop('additionalOwners')}</camunda:outputParameter>
+          </camunda:inputOutput>
+        </camunda:connector>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_Submit_LoadFacts</bpmn:incoming>
+      <bpmn:outgoing>Flow_LoadFacts_HasPendingUpload</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_LoadFacts_HasPendingUpload"
+                       sourceRef="Task_LoadApplicationFacts" targetRef="Gateway_HasPendingUpload" />
 
     <!--
       The applicant form may submit a pendingIdDocument variable (Spin Json
@@ -176,7 +177,7 @@
     -->
     <bpmn:exclusiveGateway id="Gateway_HasPendingUpload" name="New ID document?"
                            default="Flow_HasPendingUpload_Skip">
-      <bpmn:incoming>Flow_Submit_HasPendingUpload</bpmn:incoming>
+      <bpmn:incoming>Flow_LoadFacts_HasPendingUpload</bpmn:incoming>
       <bpmn:outgoing>Flow_HasPendingUpload_Attach</bpmn:outgoing>
       <bpmn:outgoing>Flow_HasPendingUpload_Skip</bpmn:outgoing>
     </bpmn:exclusiveGateway>
@@ -234,8 +235,8 @@
       no additional owners. The applicant alone is treated as already
       confirmed (the form submission is their signature).
 
-      Default branch goes through the confirmation path so any malformed
-      additionalOwners variable fails loudly rather than silently skipping.
+      additionalOwners is the fact Task_LoadApplicationFacts read from the
+      record: always a list of party ids, empty for a sole owner.
     -->
     <bpmn:exclusiveGateway id="Gateway_NeedsConfirmation" name="Co-owner signatures needed?"
                            default="Flow_NeedsConfirmation_TrackingEmail">
@@ -247,7 +248,7 @@
 
     <bpmn:sequenceFlow id="Flow_NeedsConfirmation_GetPrice" name="sole owner"
                        sourceRef="Gateway_NeedsConfirmation" targetRef="Task_GetPrice">
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${additionalOwners == null || additionalOwners.elements().isEmpty()}</bpmn:conditionExpression>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${additionalOwners.elements().isEmpty()}</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
 
     <bpmn:sequenceFlow id="Flow_NeedsConfirmation_TrackingEmail" name="has co-owners"
@@ -430,10 +431,9 @@
             <!--
               'response' is the JSON body of the domain registry's lookup_vehicles
               (docs/business/services/vehicle-registration/data/vehicles.md):
-              {vin, make, model, year, value, fuelType, ageYears}. The connector
-              raises nothing on a non-2xx answer, so price has no default: a 404
-              (not_found) or any other refusal has no 'value', and reading it
-              fails the task into an incident. The other fields keep a default.
+              {vin, make, model, year, value, fuelType, ageYears}. The engine fails
+              any answer of 300 or above, so a VIN the registry lacks (404) is an
+              incident; price has no default either. The other fields keep one.
             -->
             <camunda:outputParameter name="price">${S(response).prop('value').numberValue()}</camunda:outputParameter>
             <camunda:outputParameter name="vehicleMake">${!S(response).hasProp('make') ? '' : S(response).prop('make').stringValue()}</camunda:outputParameter>
@@ -452,12 +452,9 @@
     <bpmn:sequenceFlow id="Flow_GetPrice_AutoDecide" sourceRef="Task_GetPrice" targetRef="Task_AutoDecide" />
 
     <!--
-      DMN business rule task. References the "auto-approval" decision deployed
-      from auto-approval.dmn (hit policy FIRST). camunda:mapDecisionResult
-      maps the single-entry output into the autoDecision process variable.
-
-      Inputs read by the DMN: age (Integer) and price (Double). Both are set
-      by earlier steps before this task runs.
+      DMN business rule task: the vehicle-auto-approval decision (hit policy
+      FIRST), its single-entry output mapped into autoDecision. Inputs: the fact
+      ownerAdult (Boolean) and the lookup's price and vehicleAgeYears.
     -->
     <bpmn:businessRuleTask id="Task_AutoDecide" name="Auto-approval policy"
                            camunda:decisionRef="vehicle-auto-approval"
@@ -566,14 +563,9 @@
     </bpmn:sequenceFlow>
 
     <!--
-      Joins both approval paths (auto and manual) and decides whether to send
-      the applicant a notification email. The email field on the applicant
-      form is optional, so the default branch ends the case without sending
-      anything; the conditional branch fires only when applicantEmail looks
-      like a real address.
-
-      Defense in depth: the form already does HTML5 type="email" validation,
-      this gateway is what guarantees the service task never runs on bad data.
+      Joins both approval paths (auto and manual). With an owner email (the
+      fact applicantHasEmail, read from the case record) the owner is invoiced
+      and pays; without one the case goes straight to the certificate.
     -->
     <bpmn:exclusiveGateway id="Gateway_SendApprovalEmail" name="Has applicant email?" default="Flow_NoEmail_Approved">
       <bpmn:incoming>Flow_AutoApproval_Approved</bpmn:incoming>
@@ -584,17 +576,7 @@
 
     <bpmn:sequenceFlow id="Flow_HasEmail" name="valid email"
                        sourceRef="Gateway_SendApprovalEmail" targetRef="Task_QuoteFee">
-      <!--
-        `applicantEmail` is optional and the React form always writes it (even
-        as ""), but cases started without the form — ad-hoc /engine-rest
-        start calls, future external integrations — won't
-        have the variable in scope. JUEL throws PropertyNotFoundException on
-        a bare `applicantEmail` reference in that case, blowing up the review
-        task complete and stranding the case. `execution.hasVariable(...)`
-        short-circuits the check so missing falls through to the default
-        "no email" branch (= end the case quietly).
-      -->
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${execution.hasVariable("applicantEmail") and execution.getVariable("applicantEmail") != null and execution.getVariable("applicantEmail").contains("@")}</bpmn:conditionExpression>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${applicantHasEmail}</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
 
     <!--
@@ -617,23 +599,53 @@
             </camunda:inputParameter>
             <camunda:outputParameter name="stateFee">${S(response).prop('amount').numberValue()}</camunda:outputParameter>
             <camunda:outputParameter name="stateFeeCurrency">${S(response).prop('currency').stringValue()}</camunda:outputParameter>
+            <camunda:outputParameter name="stateFeeVersion">${S(response).prop('version').stringValue()}</camunda:outputParameter>
           </camunda:inputOutput>
         </camunda:connector>
       </bpmn:extensionElements>
       <bpmn:incoming>Flow_HasEmail</bpmn:incoming>
-      <bpmn:outgoing>Flow_QuoteFee_Invoice</bpmn:outgoing>
+      <bpmn:outgoing>Flow_QuoteFee_RecordFee</bpmn:outgoing>
     </bpmn:serviceTask>
 
-    <bpmn:sequenceFlow id="Flow_QuoteFee_Invoice"
-                       sourceRef="Task_QuoteFee" targetRef="Task_GeneratePdf" />
+    <bpmn:sequenceFlow id="Flow_QuoteFee_RecordFee"
+                       sourceRef="Task_QuoteFee" targetRef="Task_RecordFee" />
 
     <!--
-      Generates the approval PDF via the pdf-renderer sidecar, which wraps
-      Gotenberg. The renderer accepts JSON {html, filename} and returns JSON
-      {filename, base64} — that shape keeps this service task identical in
-      structure to the email tasks (no multipart, no binary). Gotenberg's
-      native API is multipart-in/binary-out and would require a custom Java
-      delegate to plug into the http-connector pattern.
+      Stores the quoted fee, its currency and the fee rule's version in the case
+      record, so a later change to the fee does not rewrite this case.
+    -->
+    <bpmn:serviceTask id="Task_RecordFee" name="Record the fee" camunda:asyncBefore="true">
+      <bpmn:extensionElements>
+        <camunda:connector>
+          <camunda:connectorId>http-connector</camunda:connectorId>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="url">${registryBaseUrl}/rpc/update_vehicle_applications</camunda:inputParameter>
+            <camunda:inputParameter name="method">POST</camunda:inputParameter>
+            <camunda:inputParameter name="headers">
+              <camunda:map>
+                <camunda:entry key="Content-Type">application/json</camunda:entry>
+                <camunda:entry key="Accept">application/json</camunda:entry>
+              </camunda:map>
+            </camunda:inputParameter>
+            <camunda:inputParameter name="payload">
+              <camunda:script scriptFormat="freemarker" resource="templates/record-vehicle-fee.json.ftl" />
+            </camunda:inputParameter>
+            <camunda:outputParameter name="caseRecordId">${S(response).prop('caseId').stringValue()}</camunda:outputParameter>
+          </camunda:inputOutput>
+        </camunda:connector>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_QuoteFee_RecordFee</bpmn:incoming>
+      <bpmn:outgoing>Flow_RecordFee_Invoice</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_RecordFee_Invoice"
+                       sourceRef="Task_RecordFee" targetRef="Task_GeneratePdf" />
+
+    <!--
+      Renders the state fee invoice through the pdf-render integration. Both
+      outputs are transient: the invoice carries the owner's data, so it lives
+      only in this transaction, through Task_StoreApprovalPdf and
+      Task_SendApprovalEmail, which therefore have no async boundary.
     -->
     <bpmn:serviceTask id="Task_GeneratePdf" name="Generate state fee invoice"
                       camunda:asyncBefore="true">
@@ -651,22 +663,12 @@
             <camunda:inputParameter name="payload">
               <camunda:script scriptFormat="freemarker" resource="templates/approval-pdf.json.ftl" />
             </camunda:inputParameter>
-            <!--
-              response = {"filename":"approval-123.pdf","base64":"JVBERi0x..."}.
-              We decode the base64 into a byte[] before storing it as the
-              process variable. CIB seven puts String-typed variables in
-              ACT_HI_VARINST.TEXT_ which is VARCHAR(4000); a 35 kB base64
-              blob would overflow on the history flush. Bytes-typed variables
-              spill to ACT_GE_BYTEARRAY, which has no size limit. The
-              email template re-encodes to base64 for the Mailpit payload
-              (see ${pdf.encode(approvalPdfBytes)} in approval-email.json.ftl).
-            -->
-            <camunda:outputParameter name="approvalPdfBytes">${pdf.decode(S(response).prop('base64').stringValue())}</camunda:outputParameter>
-            <camunda:outputParameter name="approvalPdfFilename">${S(response).prop('filename').stringValue()}</camunda:outputParameter>
+            <camunda:outputParameter name="approvalPdfBytes">${pdf.transientBytes(S(response).prop('base64').stringValue())}</camunda:outputParameter>
+            <camunda:outputParameter name="approvalPdfFilename">${pdf.transientName(S(response).prop('filename').stringValue())}</camunda:outputParameter>
           </camunda:inputOutput>
         </camunda:connector>
       </bpmn:extensionElements>
-      <bpmn:incoming>Flow_QuoteFee_Invoice</bpmn:incoming>
+      <bpmn:incoming>Flow_RecordFee_Invoice</bpmn:incoming>
       <bpmn:outgoing>Flow_GeneratePdf_StoreApprovalPdf</bpmn:outgoing>
     </bpmn:serviceTask>
 
@@ -674,16 +676,11 @@
                        sourceRef="Task_GeneratePdf" targetRef="Task_StoreApprovalPdf" />
 
     <!--
-      Posts the approval PDF bytes to the backend's internal server-upload
-      endpoint, which PUTs to RustFS under process/{piId}/... and creates a
-      Camunda Attachment with type=generated-approval-pdf. We send the bytes
-      base64-encoded inside the JSON payload because the cibseven http-
-      connector returns / sends only Strings — same reason approval-pdf
-      lives in a byte[] variable and the email task re-encodes for Mailpit.
-      The bytes stay in approvalPdfBytes for the subsequent email task.
+      Posts the invoice to the backend's internal server-upload endpoint, which
+      stores it in RustFS with category generated-approval-pdf. Synchronous: it
+      reads the transient invoice of Task_GeneratePdf.
     -->
-    <bpmn:serviceTask id="Task_StoreApprovalPdf" name="Store fee invoice"
-                      camunda:asyncBefore="true">
+    <bpmn:serviceTask id="Task_StoreApprovalPdf" name="Store fee invoice">
       <bpmn:extensionElements>
         <camunda:connector>
           <camunda:connectorId>http-connector</camunda:connectorId>
@@ -729,13 +726,9 @@
                        sourceRef="Gateway_BeforeCertificate" targetRef="Task_GenerateCertificatePdf" />
 
     <!--
-      Generates the certificate of approval via the same pdf-renderer sidecar
-      used by Task_GeneratePdf. Identical structure (JSON in, base64 PDF out,
-      decode to byte[] so it lands in ACT_GE_BYTEARRAY); different template
-      drives the document body. Runs for every approved case — auto-approval
-      and human-reviewed approval alike — because the certificate is the
-      record-of-approval the applicant + civil servant can download from
-      the Documents card.
+      Renders the vehicle registration certificate for every approved case.
+      Both outputs are transient and live only up to Task_StoreCertificatePdf
+      in this transaction.
     -->
     <bpmn:serviceTask id="Task_GenerateCertificatePdf" name="Generate vehicle registration certificate"
                       camunda:asyncBefore="true">
@@ -753,8 +746,8 @@
             <camunda:inputParameter name="payload">
               <camunda:script scriptFormat="freemarker" resource="templates/certificate-pdf.json.ftl" />
             </camunda:inputParameter>
-            <camunda:outputParameter name="certificatePdfBytes">${pdf.decode(S(response).prop('base64').stringValue())}</camunda:outputParameter>
-            <camunda:outputParameter name="certificatePdfFilename">${S(response).prop('filename').stringValue()}</camunda:outputParameter>
+            <camunda:outputParameter name="certificatePdfBytes">${pdf.transientBytes(S(response).prop('base64').stringValue())}</camunda:outputParameter>
+            <camunda:outputParameter name="certificatePdfFilename">${pdf.transientName(S(response).prop('filename').stringValue())}</camunda:outputParameter>
           </camunda:inputOutput>
         </camunda:connector>
       </bpmn:extensionElements>
@@ -765,8 +758,7 @@
     <bpmn:sequenceFlow id="Flow_GenerateCertificate_Store"
                        sourceRef="Task_GenerateCertificatePdf" targetRef="Task_StoreCertificatePdf" />
 
-    <bpmn:serviceTask id="Task_StoreCertificatePdf" name="Store registration certificate"
-                      camunda:asyncBefore="true">
+    <bpmn:serviceTask id="Task_StoreCertificatePdf" name="Store registration certificate">
       <bpmn:extensionElements>
         <camunda:connector>
           <camunda:connectorId>http-connector</camunda:connectorId>
@@ -786,22 +778,50 @@
         </camunda:connector>
       </bpmn:extensionElements>
       <bpmn:incoming>Flow_GenerateCertificate_Store</bpmn:incoming>
-      <bpmn:outgoing>Flow_StoreCertificate_End</bpmn:outgoing>
+      <bpmn:outgoing>Flow_StoreCertificate_RecordOutcome</bpmn:outgoing>
     </bpmn:serviceTask>
 
-    <bpmn:sequenceFlow id="Flow_StoreCertificate_End"
-                       sourceRef="Task_StoreCertificatePdf" targetRef="EndEvent_Approved" />
+    <bpmn:sequenceFlow id="Flow_StoreCertificate_RecordOutcome"
+                       sourceRef="Task_StoreCertificatePdf" targetRef="Task_RecordOutcome" />
 
     <!--
-      Approval email via the mail-send integration. The payload is rendered from
-      a FreeMarker template on the classpath (src/main/resources/templates/
-      approval-email.json.ftl) so the body is editable without touching this
-      BPMN. The connect plugin discovers FreeMarker via JSR-223 once the
-      cibseven-template-engines-freemarker artifact is on the classpath —
-      no Java wiring needed.
+      Marks the application approved in the case record before the end event,
+      so the outcome outlives the engine's history. Asynchronous: a registry
+      outage retries this step alone, and the certificate is not stored twice.
     -->
-    <bpmn:serviceTask id="Task_SendApprovalEmail" name="Send state fee invoice email"
-                      camunda:asyncBefore="true">
+    <bpmn:serviceTask id="Task_RecordOutcome" name="Record the outcome" camunda:asyncBefore="true">
+      <bpmn:extensionElements>
+        <camunda:connector>
+          <camunda:connectorId>http-connector</camunda:connectorId>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="url">${registryBaseUrl}/rpc/update_vehicle_applications</camunda:inputParameter>
+            <camunda:inputParameter name="method">POST</camunda:inputParameter>
+            <camunda:inputParameter name="headers">
+              <camunda:map>
+                <camunda:entry key="Content-Type">application/json</camunda:entry>
+                <camunda:entry key="Accept">application/json</camunda:entry>
+              </camunda:map>
+            </camunda:inputParameter>
+            <camunda:inputParameter name="payload">
+              <camunda:script scriptFormat="freemarker" resource="templates/record-vehicle-outcome.json.ftl" />
+            </camunda:inputParameter>
+            <camunda:outputParameter name="caseRecordId">${S(response).prop('caseId').stringValue()}</camunda:outputParameter>
+          </camunda:inputOutput>
+        </camunda:connector>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_StoreCertificate_RecordOutcome</bpmn:incoming>
+      <bpmn:outgoing>Flow_RecordOutcome_End</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_RecordOutcome_End"
+                       sourceRef="Task_RecordOutcome" targetRef="EndEvent_Approved" />
+
+    <!--
+      Mails the owner the state fee invoice with the pay link. Synchronous: it
+      attaches the transient invoice of Task_GeneratePdf, so a failed mail
+      retries from Task_GeneratePdf and the backend keeps one invoice per case.
+    -->
+    <bpmn:serviceTask id="Task_SendApprovalEmail" name="Send state fee invoice email">
       <bpmn:extensionElements>
         <camunda:connector>
           <camunda:connectorId>http-connector</camunda:connectorId>
@@ -833,7 +853,7 @@
       provider signature and amount, then correlates PaymentReceived by
       processInstanceId, so only this one waiter is unblocked. Once
       payment lands the case advances to the certificate generation;
-      cases without an applicantEmail skip this branch entirely.
+      cases without an owner email skip this branch entirely.
     -->
     <bpmn:receiveTask id="Task_WaitForPayment" name="Wait for state fee payment"
                       messageRef="Message_PaymentReceived">
@@ -879,7 +899,7 @@
                        sourceRef="Task_SendBackEmail" targetRef="Task_SubmitDetails" />
 
     <bpmn:endEvent id="EndEvent_Approved" name="Vehicle registered">
-      <bpmn:incoming>Flow_StoreCertificate_End</bpmn:incoming>
+      <bpmn:incoming>Flow_RecordOutcome_End</bpmn:incoming>
     </bpmn:endEvent>
 
   </bpmn:process>
@@ -901,298 +921,288 @@
 
     Re-open in a BPMN modeler to clean up further. Coordinates are points.
   -->
-  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
-    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="vehicleRegistration">
-
-      <!-- ===== Main row (y = 160 - 240) ===== -->
+  <bpmndi:BPMNDiagram id="BPMNDiagram_vehicleRegistration">
+    <bpmndi:BPMNPlane id="BPMNPlane_vehicleRegistration" bpmnElement="vehicleRegistration">
       <bpmndi:BPMNShape id="StartEvent_1_di" bpmnElement="StartEvent_1">
-        <dc:Bounds x="120" y="182" width="36" height="36" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="106" y="225" width="65" height="14" />
-        </bpmndi:BPMNLabel>
+        <dc:Bounds x="57" y="52" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RecordOwner_di" bpmnElement="Task_RecordOwner">
+        <dc:Bounds x="175" y="30" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Task_SubmitDetails_di" bpmnElement="Task_SubmitDetails">
-        <dc:Bounds x="200" y="160" width="100" height="80" />
+        <dc:Bounds x="325" y="30" width="100" height="80" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Gateway_NeedsConfirmation_di" bpmnElement="Gateway_NeedsConfirmation" isMarkerVisible="true">
-        <dc:Bounds x="355" y="175" width="50" height="50" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="335" y="132" width="92" height="27" />
-        </bpmndi:BPMNLabel>
+      <bpmndi:BPMNShape id="Task_LoadApplicationFacts_di" bpmnElement="Task_LoadApplicationFacts">
+        <dc:Bounds x="475" y="30" width="100" height="80" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_GetPrice_di" bpmnElement="Task_GetPrice">
-        <dc:Bounds x="460" y="160" width="100" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_AutoDecide_di" bpmnElement="Task_AutoDecide">
-        <dc:Bounds x="620" y="160" width="100" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Gateway_AutoApproval_di" bpmnElement="Gateway_AutoApproval" isMarkerVisible="true">
-        <dc:Bounds x="775" y="175" width="50" height="50" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="767" y="145" width="68" height="14" />
-        </bpmndi:BPMNLabel>
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_Review_di" bpmnElement="Task_Review">
-        <dc:Bounds x="880" y="160" width="100" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="BoundaryEvent_ReviewReminder_di" bpmnElement="BoundaryEvent_ReviewReminder">
-        <dc:Bounds x="912" y="222" width="36" height="36" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="894" y="265" width="72" height="14" />
-        </bpmndi:BPMNLabel>
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Gateway_Decision_di" bpmnElement="Gateway_Decision" isMarkerVisible="true">
-        <dc:Bounds x="1035" y="175" width="50" height="50" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="1037" y="145" width="55" height="14" />
-        </bpmndi:BPMNLabel>
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Gateway_SendApprovalEmail_di" bpmnElement="Gateway_SendApprovalEmail" isMarkerVisible="true">
-        <dc:Bounds x="1130" y="175" width="50" height="50" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="1110" y="132" width="90" height="27" />
-        </bpmndi:BPMNLabel>
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_GeneratePdf_di" bpmnElement="Task_GeneratePdf">
-        <dc:Bounds x="1235" y="160" width="100" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_SendApprovalEmail_di" bpmnElement="Task_SendApprovalEmail">
-        <dc:Bounds x="1395" y="160" width="100" height="80" />
-      </bpmndi:BPMNShape>
-      <!-- PR #7: payment wait. Stub off to the side so it doesn't push
-           the end event off-screen; re-flow in modeller if needed. -->
-      <bpmndi:BPMNShape id="Task_WaitForPayment_di" bpmnElement="Task_WaitForPayment">
-        <dc:Bounds x="1395" y="700" width="120" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="EndEvent_Approved_di" bpmnElement="EndEvent_Approved">
-        <dc:Bounds x="1550" y="182" width="36" height="36" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="1532" y="225" width="73" height="14" />
-        </bpmndi:BPMNLabel>
-      </bpmndi:BPMNShape>
-
-      <!-- ===== Review-reminder branch (y = 340 - 398) ===== -->
-      <bpmndi:BPMNShape id="Task_SendReminderEmail_di" bpmnElement="Task_SendReminderEmail">
-        <dc:Bounds x="880" y="340" width="100" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="EndEvent_ReminderSent_di" bpmnElement="EndEvent_ReminderSent">
-        <dc:Bounds x="1020" y="362" width="36" height="36" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="1008" y="405" width="63" height="14" />
-        </bpmndi:BPMNLabel>
-      </bpmndi:BPMNShape>
-
-      <!-- ===== Owner-confirmation block (y = 460 - 620) ===== -->
-      <bpmndi:BPMNShape id="Task_SendApplicantTrackingEmail_di" bpmnElement="Task_SendApplicantTrackingEmail">
-        <dc:Bounds x="295" y="500" width="130" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="SubProcess_OwnerConfirmations_di" bpmnElement="SubProcess_OwnerConfirmations" isExpanded="true">
-        <dc:Bounds x="465" y="460" width="480" height="160" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="643" y="467" width="124" height="14" />
-        </bpmndi:BPMNLabel>
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="StartEvent_OwnerInstance_di" bpmnElement="StartEvent_OwnerInstance">
-        <dc:Bounds x="495" y="522" width="36" height="36" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_SendOwnerConfirmEmail_di" bpmnElement="Task_SendOwnerConfirmEmail">
-        <dc:Bounds x="555" y="500" width="130" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="ReceiveTask_OwnerConfirmation_di" bpmnElement="ReceiveTask_OwnerConfirmation">
-        <dc:Bounds x="740" y="500" width="130" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="EndEvent_OwnerInstance_di" bpmnElement="EndEvent_OwnerInstance">
-        <dc:Bounds x="905" y="522" width="36" height="36" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Gateway_AllConfirmed_di" bpmnElement="Gateway_AllConfirmed" isMarkerVisible="true">
-        <dc:Bounds x="985" y="515" width="50" height="50" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="975" y="478" width="71" height="14" />
-        </bpmndi:BPMNLabel>
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_WaitSendToProcess_di" bpmnElement="Task_WaitSendToProcess">
-        <dc:Bounds x="1075" y="500" width="130" height="80" />
-      </bpmndi:BPMNShape>
-
-      <!-- ===== Send-back loop (y = 680 - 760) ===== -->
-      <bpmndi:BPMNShape id="Task_SendBackEmail_di" bpmnElement="Task_SendBackEmail">
-        <dc:Bounds x="600" y="680" width="130" height="80" />
-      </bpmndi:BPMNShape>
-
-      <!-- ===== Edges: main row ===== -->
-      <bpmndi:BPMNEdge id="Flow_Start_Submit_di" bpmnElement="Flow_Start_Submit">
-        <di:waypoint x="156" y="200" />
-        <di:waypoint x="200" y="200" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_NeedsConfirmation_GetPrice_di" bpmnElement="Flow_NeedsConfirmation_GetPrice">
-        <di:waypoint x="405" y="200" />
-        <di:waypoint x="460" y="200" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="408" y="180" width="89" height="14" />
-        </bpmndi:BPMNLabel>
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_GetPrice_AutoDecide_di" bpmnElement="Flow_GetPrice_AutoDecide">
-        <di:waypoint x="560" y="200" />
-        <di:waypoint x="620" y="200" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_AutoDecide_Gateway_di" bpmnElement="Flow_AutoDecide_Gateway">
-        <di:waypoint x="720" y="200" />
-        <di:waypoint x="775" y="200" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_AutoApproval_Review_di" bpmnElement="Flow_AutoApproval_Review">
-        <di:waypoint x="825" y="200" />
-        <di:waypoint x="880" y="200" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="826" y="180" width="76" height="14" />
-        </bpmndi:BPMNLabel>
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_AutoApproval_Approved_di" bpmnElement="Flow_AutoApproval_Approved">
-        <di:waypoint x="800" y="175" />
-        <di:waypoint x="800" y="80" />
-        <di:waypoint x="1155" y="80" />
-        <di:waypoint x="1155" y="175" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="938" y="62" width="80" height="14" />
-        </bpmndi:BPMNLabel>
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_Review_Gateway_di" bpmnElement="Flow_Review_Gateway">
-        <di:waypoint x="980" y="200" />
-        <di:waypoint x="1035" y="200" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_Approved_di" bpmnElement="Flow_Approved">
-        <di:waypoint x="1085" y="200" />
-        <di:waypoint x="1130" y="200" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="1088" y="180" width="48" height="14" />
-        </bpmndi:BPMNLabel>
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_HasEmail_di" bpmnElement="Flow_HasEmail">
-        <di:waypoint x="1155" y="175" />
-        <di:waypoint x="1155" y="80" />
-        <di:waypoint x="1235" y="80" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="1163" y="60" width="55" height="14" />
-        </bpmndi:BPMNLabel>
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_NoEmail_Approved_di" bpmnElement="Flow_NoEmail_Approved">
-        <di:waypoint x="1155" y="225" />
-        <di:waypoint x="1155" y="300" />
-        <di:waypoint x="1568" y="300" />
-        <di:waypoint x="1568" y="218" />
-      </bpmndi:BPMNEdge>
-
-      <!-- ===== Edges: reminder branch ===== -->
-      <bpmndi:BPMNEdge id="Flow_Reminder_Send_di" bpmnElement="Flow_Reminder_Send">
-        <di:waypoint x="930" y="258" />
-        <di:waypoint x="930" y="340" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_Reminder_End_di" bpmnElement="Flow_Reminder_End">
-        <di:waypoint x="980" y="380" />
-        <di:waypoint x="1020" y="380" />
-      </bpmndi:BPMNEdge>
-
-      <!-- ===== Edges: owner-confirmation block ===== -->
-      <bpmndi:BPMNEdge id="Flow_NeedsConfirmation_TrackingEmail_di" bpmnElement="Flow_NeedsConfirmation_TrackingEmail">
-        <di:waypoint x="380" y="225" />
-        <di:waypoint x="380" y="540" />
-        <di:waypoint x="295" y="540" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="290" y="360" width="100" height="14" />
-        </bpmndi:BPMNLabel>
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_TrackingEmail_OwnerSubprocess_di" bpmnElement="Flow_TrackingEmail_OwnerSubprocess">
-        <di:waypoint x="425" y="540" />
-        <di:waypoint x="465" y="540" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_Owner_Start_SendEmail_di" bpmnElement="Flow_Owner_Start_SendEmail">
-        <di:waypoint x="531" y="540" />
-        <di:waypoint x="555" y="540" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_Owner_SendEmail_Wait_di" bpmnElement="Flow_Owner_SendEmail_Wait">
-        <di:waypoint x="685" y="540" />
-        <di:waypoint x="740" y="540" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_Owner_Wait_End_di" bpmnElement="Flow_Owner_Wait_End">
-        <di:waypoint x="870" y="540" />
-        <di:waypoint x="905" y="540" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_OwnerSubprocess_AllConfirmed_di" bpmnElement="Flow_OwnerSubprocess_AllConfirmed">
-        <di:waypoint x="945" y="540" />
-        <di:waypoint x="985" y="540" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_AllConfirmed_WaitSendToProcess_di" bpmnElement="Flow_AllConfirmed_WaitSendToProcess">
-        <di:waypoint x="1035" y="540" />
-        <di:waypoint x="1075" y="540" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="1037" y="520" width="68" height="14" />
-        </bpmndi:BPMNLabel>
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_WaitSendToProcess_GetPrice_di" bpmnElement="Flow_WaitSendToProcess_GetPrice">
-        <di:waypoint x="1140" y="500" />
-        <di:waypoint x="1140" y="430" />
-        <di:waypoint x="510" y="430" />
-        <di:waypoint x="510" y="240" />
-      </bpmndi:BPMNEdge>
-
-      <!-- ===== Edges: send-back loop ===== -->
-      <bpmndi:BPMNEdge id="Flow_SendBack_di" bpmnElement="Flow_SendBack">
-        <di:waypoint x="1060" y="225" />
-        <di:waypoint x="1060" y="700" />
-        <di:waypoint x="730" y="700" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="836" y="682" width="55" height="14" />
-        </bpmndi:BPMNLabel>
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_AllConfirmed_SendBack_di" bpmnElement="Flow_AllConfirmed_SendBack">
-        <di:waypoint x="1010" y="565" />
-        <di:waypoint x="1010" y="740" />
-        <di:waypoint x="730" y="740" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="858" y="722" width="47" height="14" />
-        </bpmndi:BPMNLabel>
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_SendBackEmail_Submit_di" bpmnElement="Flow_SendBackEmail_Submit">
-        <di:waypoint x="600" y="720" />
-        <di:waypoint x="250" y="720" />
-        <di:waypoint x="250" y="240" />
-      </bpmndi:BPMNEdge>
-
-      <!--
-        ===== Documents pipeline (added with the RustFS feature) =====
-        Minimal DI stubs so Cockpit's diagram view doesn't crash on missing
-        shapes for the new BPMN elements. Coordinates are deliberately
-        offset onto a separate band (y = 880) so the new boxes don't
-        overlap the existing main row at y = 160 — at the price of arrow
-        crossings that a BPMN modeler will want to clean up. Functional;
-        not pretty.
-      -->
       <bpmndi:BPMNShape id="Gateway_HasPendingUpload_di" bpmnElement="Gateway_HasPendingUpload" isMarkerVisible="true">
-        <dc:Bounds x="200" y="880" width="50" height="50" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="180" y="940" width="92" height="14" />
-        </bpmndi:BPMNLabel>
+        <dc:Bounds x="650" y="45" width="50" height="50" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Task_AttachIdDocument_di" bpmnElement="Task_AttachIdDocument">
-        <dc:Bounds x="300" y="865" width="120" height="80" />
+        <dc:Bounds x="775" y="30" width="100" height="80" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_StoreApprovalPdf_di" bpmnElement="Task_StoreApprovalPdf">
-        <dc:Bounds x="460" y="865" width="120" height="80" />
+      <bpmndi:BPMNShape id="Gateway_NeedsConfirmation_di" bpmnElement="Gateway_NeedsConfirmation" isMarkerVisible="true">
+        <dc:Bounds x="950" y="45" width="50" height="50" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Gateway_BeforeCertificate_di" bpmnElement="Gateway_BeforeCertificate" isMarkerVisible="true">
-        <dc:Bounds x="620" y="880" width="50" height="50" />
+      <bpmndi:BPMNShape id="Task_GetPrice_di" bpmnElement="Task_GetPrice">
+        <dc:Bounds x="1075" y="30" width="100" height="80" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_GenerateCertificatePdf_di" bpmnElement="Task_GenerateCertificatePdf">
-        <dc:Bounds x="700" y="865" width="130" height="80" />
+      <bpmndi:BPMNShape id="Task_AutoDecide_di" bpmnElement="Task_AutoDecide">
+        <dc:Bounds x="1225" y="30" width="100" height="80" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_StoreCertificatePdf_di" bpmnElement="Task_StoreCertificatePdf">
-        <dc:Bounds x="860" y="865" width="130" height="80" />
+      <bpmndi:BPMNShape id="Gateway_AutoApproval_di" bpmnElement="Gateway_AutoApproval" isMarkerVisible="true">
+        <dc:Bounds x="2000" y="45" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Review_di" bpmnElement="Task_Review">
+        <dc:Bounds x="2125" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BoundaryEvent_ReviewReminder_di" bpmnElement="BoundaryEvent_ReviewReminder">
+        <dc:Bounds x="2157" y="92" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Decision_di" bpmnElement="Gateway_Decision" isMarkerVisible="true">
+        <dc:Bounds x="2300" y="45" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_SendApprovalEmail_di" bpmnElement="Gateway_SendApprovalEmail" isMarkerVisible="true">
+        <dc:Bounds x="2450" y="45" width="50" height="50" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Task_QuoteFee_di" bpmnElement="Task_QuoteFee">
-        <dc:Bounds x="1235" y="40" width="100" height="80" />
+        <dc:Bounds x="2575" y="30" width="100" height="80" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNEdge id="Flow_QuoteFee_Invoice_di" bpmnElement="Flow_QuoteFee_Invoice">
-        <di:waypoint x="1285" y="120" />
-        <di:waypoint x="1285" y="160" />
+      <bpmndi:BPMNShape id="Task_RecordFee_di" bpmnElement="Task_RecordFee">
+        <dc:Bounds x="2725" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_GeneratePdf_di" bpmnElement="Task_GeneratePdf">
+        <dc:Bounds x="2875" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_StoreApprovalPdf_di" bpmnElement="Task_StoreApprovalPdf">
+        <dc:Bounds x="3025" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SendApprovalEmail_di" bpmnElement="Task_SendApprovalEmail">
+        <dc:Bounds x="3175" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_WaitForPayment_di" bpmnElement="Task_WaitForPayment">
+        <dc:Bounds x="3325" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_BeforeCertificate_di" bpmnElement="Gateway_BeforeCertificate" isMarkerVisible="true">
+        <dc:Bounds x="3500" y="45" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_GenerateCertificatePdf_di" bpmnElement="Task_GenerateCertificatePdf">
+        <dc:Bounds x="3625" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_StoreCertificatePdf_di" bpmnElement="Task_StoreCertificatePdf">
+        <dc:Bounds x="3775" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RecordOutcome_di" bpmnElement="Task_RecordOutcome">
+        <dc:Bounds x="3925" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndEvent_Approved_di" bpmnElement="EndEvent_Approved">
+        <dc:Bounds x="4107" y="52" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SendBackEmail_di" bpmnElement="Task_SendBackEmail">
+        <dc:Bounds x="2425" y="170" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SendApplicantTrackingEmail_di" bpmnElement="Task_SendApplicantTrackingEmail">
+        <dc:Bounds x="1075" y="310" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SubProcess_OwnerConfirmations_di" bpmnElement="SubProcess_OwnerConfirmations" isExpanded="true">
+        <dc:Bounds x="1225" y="310" width="700" height="220" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SendReminderEmail_di" bpmnElement="Task_SendReminderEmail">
+        <dc:Bounds x="2575" y="310" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndEvent_ReminderSent_di" bpmnElement="EndEvent_ReminderSent">
+        <dc:Bounds x="2757" y="332" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_AllConfirmed_di" bpmnElement="Gateway_AllConfirmed" isMarkerVisible="true">
+        <dc:Bounds x="4250" y="325" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_WaitSendToProcess_di" bpmnElement="Task_WaitSendToProcess">
+        <dc:Bounds x="4375" y="310" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_Start_RecordOwner_di" bpmnElement="Flow_Start_RecordOwner">
+        <di:waypoint x="93" y="70" />
+        <di:waypoint x="175" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_RecordOwner_Submit_di" bpmnElement="Flow_RecordOwner_Submit">
+        <di:waypoint x="275" y="70" />
+        <di:waypoint x="325" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Submit_LoadFacts_di" bpmnElement="Flow_Submit_LoadFacts">
+        <di:waypoint x="425" y="70" />
+        <di:waypoint x="475" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_LoadFacts_HasPendingUpload_di" bpmnElement="Flow_LoadFacts_HasPendingUpload">
+        <di:waypoint x="575" y="70" />
+        <di:waypoint x="650" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_HasPendingUpload_Attach_di" bpmnElement="Flow_HasPendingUpload_Attach">
+        <di:waypoint x="700" y="70" />
+        <di:waypoint x="775" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_HasPendingUpload_Skip_di" bpmnElement="Flow_HasPendingUpload_Skip">
+        <di:waypoint x="675" y="95" />
+        <di:waypoint x="675" y="140" />
+        <di:waypoint x="975" y="140" />
+        <di:waypoint x="975" y="95" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_AttachIdDocument_NeedsConfirmation_di" bpmnElement="Flow_AttachIdDocument_NeedsConfirmation">
+        <di:waypoint x="875" y="70" />
+        <di:waypoint x="950" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_NeedsConfirmation_GetPrice_di" bpmnElement="Flow_NeedsConfirmation_GetPrice">
+        <di:waypoint x="1000" y="70" />
+        <di:waypoint x="1075" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_NeedsConfirmation_TrackingEmail_di" bpmnElement="Flow_NeedsConfirmation_TrackingEmail">
+        <di:waypoint x="975" y="95" />
+        <di:waypoint x="975" y="350" />
+        <di:waypoint x="1075" y="350" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_GetPrice_AutoDecide_di" bpmnElement="Flow_GetPrice_AutoDecide">
+        <di:waypoint x="1175" y="70" />
+        <di:waypoint x="1225" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_AutoDecide_Gateway_di" bpmnElement="Flow_AutoDecide_Gateway">
+        <di:waypoint x="1325" y="70" />
+        <di:waypoint x="2000" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_AutoApproval_Approved_di" bpmnElement="Flow_AutoApproval_Approved">
+        <di:waypoint x="2025" y="95" />
+        <di:waypoint x="2025" y="140" />
+        <di:waypoint x="2475" y="140" />
+        <di:waypoint x="2475" y="95" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_AutoApproval_Review_di" bpmnElement="Flow_AutoApproval_Review">
+        <di:waypoint x="2050" y="70" />
+        <di:waypoint x="2125" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Review_Gateway_di" bpmnElement="Flow_Review_Gateway">
+        <di:waypoint x="2225" y="70" />
+        <di:waypoint x="2300" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Reminder_Send_di" bpmnElement="Flow_Reminder_Send">
+        <di:waypoint x="2175" y="128" />
+        <di:waypoint x="2175" y="350" />
+        <di:waypoint x="2575" y="350" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Approved_di" bpmnElement="Flow_Approved">
+        <di:waypoint x="2350" y="70" />
+        <di:waypoint x="2450" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_SendBack_di" bpmnElement="Flow_SendBack">
+        <di:waypoint x="2325" y="95" />
+        <di:waypoint x="2325" y="210" />
+        <di:waypoint x="2425" y="210" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_HasEmail_di" bpmnElement="Flow_HasEmail">
+        <di:waypoint x="2500" y="70" />
+        <di:waypoint x="2575" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_NoEmail_Approved_di" bpmnElement="Flow_NoEmail_Approved">
+        <di:waypoint x="2475" y="95" />
+        <di:waypoint x="2475" y="140" />
+        <di:waypoint x="3525" y="140" />
+        <di:waypoint x="3525" y="95" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_QuoteFee_RecordFee_di" bpmnElement="Flow_QuoteFee_RecordFee">
+        <di:waypoint x="2675" y="70" />
+        <di:waypoint x="2725" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_RecordFee_Invoice_di" bpmnElement="Flow_RecordFee_Invoice">
+        <di:waypoint x="2825" y="70" />
+        <di:waypoint x="2875" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_GeneratePdf_StoreApprovalPdf_di" bpmnElement="Flow_GeneratePdf_StoreApprovalPdf">
+        <di:waypoint x="2975" y="70" />
+        <di:waypoint x="3025" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_StoreApprovalPdf_SendApprovalEmail_di" bpmnElement="Flow_StoreApprovalPdf_SendApprovalEmail">
+        <di:waypoint x="3125" y="70" />
+        <di:waypoint x="3175" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ApprovalEmail_WaitPayment_di" bpmnElement="Flow_ApprovalEmail_WaitPayment">
+        <di:waypoint x="3275" y="70" />
+        <di:waypoint x="3325" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Payment_Certificate_di" bpmnElement="Flow_Payment_Certificate">
+        <di:waypoint x="3425" y="70" />
+        <di:waypoint x="3500" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_BeforeCertificate_Generate_di" bpmnElement="Flow_BeforeCertificate_Generate">
+        <di:waypoint x="3550" y="70" />
+        <di:waypoint x="3625" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_GenerateCertificate_Store_di" bpmnElement="Flow_GenerateCertificate_Store">
+        <di:waypoint x="3725" y="70" />
+        <di:waypoint x="3775" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_StoreCertificate_RecordOutcome_di" bpmnElement="Flow_StoreCertificate_RecordOutcome">
+        <di:waypoint x="3875" y="70" />
+        <di:waypoint x="3925" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_RecordOutcome_End_di" bpmnElement="Flow_RecordOutcome_End">
+        <di:waypoint x="4025" y="70" />
+        <di:waypoint x="4107" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_SendBackEmail_Submit_di" bpmnElement="Flow_SendBackEmail_Submit">
+        <di:waypoint x="2475" y="250" />
+        <di:waypoint x="2475" y="280" />
+        <di:waypoint x="375" y="280" />
+        <di:waypoint x="375" y="110" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_TrackingEmail_OwnerSubprocess_di" bpmnElement="Flow_TrackingEmail_OwnerSubprocess">
+        <di:waypoint x="1175" y="350" />
+        <di:waypoint x="1225" y="350" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OwnerSubprocess_AllConfirmed_di" bpmnElement="Flow_OwnerSubprocess_AllConfirmed">
+        <di:waypoint x="1575" y="530" />
+        <di:waypoint x="1575" y="560" />
+        <di:waypoint x="4275" y="560" />
+        <di:waypoint x="4275" y="375" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Reminder_End_di" bpmnElement="Flow_Reminder_End">
+        <di:waypoint x="2675" y="350" />
+        <di:waypoint x="2757" y="350" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_AllConfirmed_SendBack_di" bpmnElement="Flow_AllConfirmed_SendBack">
+        <di:waypoint x="4275" y="375" />
+        <di:waypoint x="4275" y="420" />
+        <di:waypoint x="2475" y="420" />
+        <di:waypoint x="2475" y="250" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_AllConfirmed_WaitSendToProcess_di" bpmnElement="Flow_AllConfirmed_WaitSendToProcess">
+        <di:waypoint x="4300" y="350" />
+        <di:waypoint x="4375" y="350" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_WaitSendToProcess_GetPrice_di" bpmnElement="Flow_WaitSendToProcess_GetPrice">
+        <di:waypoint x="4425" y="390" />
+        <di:waypoint x="4425" y="420" />
+        <di:waypoint x="1125" y="420" />
+        <di:waypoint x="1125" y="110" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="StartEvent_OwnerInstance_di" bpmnElement="StartEvent_OwnerInstance">
+        <dc:Bounds x="1332" y="402" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SendOwnerConfirmEmail_di" bpmnElement="Task_SendOwnerConfirmEmail">
+        <dc:Bounds x="1450" y="380" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ReceiveTask_OwnerConfirmation_di" bpmnElement="ReceiveTask_OwnerConfirmation">
+        <dc:Bounds x="1600" y="380" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndEvent_OwnerInstance_di" bpmnElement="EndEvent_OwnerInstance">
+        <dc:Bounds x="1782" y="402" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_Owner_Start_SendEmail_di" bpmnElement="Flow_Owner_Start_SendEmail">
+        <di:waypoint x="1368" y="420" />
+        <di:waypoint x="1450" y="420" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Owner_SendEmail_Wait_di" bpmnElement="Flow_Owner_SendEmail_Wait">
+        <di:waypoint x="1550" y="420" />
+        <di:waypoint x="1600" y="420" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Owner_Wait_End_di" bpmnElement="Flow_Owner_Wait_End">
+        <di:waypoint x="1700" y="420" />
+        <di:waypoint x="1782" y="420" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>

@@ -41,6 +41,101 @@ for corrections (which loops to the applicant). On approval, the applicant
 is emailed if they provided a valid address. A rejection from any co-owner
 also loops the case back to the applicant, with the rejection reason.
 
+## Flow
+
+Ids are kebab-case; the BPMN id is the kind's prefix (`Task_`, `Gateway_`,
+`SubProcess_`, `EndEvent_`) plus the id in PascalCase, unless `id=` names
+it. A service task without `async` runs in the transaction of the step
+before it: the fee invoice and the certificate are transient values (see
+Process variables) that must not cross a transaction.
+
+```
+start              Registration started                                     initiator=initiator id=StartEvent_1
+service-task       record-owner "Record the owner"                          (see service-tasks/record-owner.md)
+user-task          submit-details "Submit owner & vehicle details"          form=owner-vehicle role=initiator consent=owner
+service-task       load-application-facts "Load application facts"  async   (see service-tasks/load-application-facts.md)
+gateway-exclusive  has-pending-upload "New ID document?"                    default=no-new-id-document
+service-task       attach-id-document "Attach owner ID document"  async     (see service-tasks/attach-id-document.md)
+gateway-exclusive  needs-confirmation "Co-owner signatures needed?"         default=has-co-owners
+service-task       send-applicant-tracking-email "Send owner tracking email"  async  (see service-tasks/send-owner-tracking-email.md)
+subprocess-multi   owner-confirmations "Co-owner signatures"                over=additionalOwners as=owner sequential=false until=${rejectedByOwner == true}
+  service-task     send-owner-confirm-email "Send co-owner signing email"  async  (see service-tasks/send-owner-signing-email.md)
+  receive-task     owner-confirmation "Wait for owner confirmation"         message=OwnerConfirmation correlate=partyId from=${owner.prop('partyId').stringValue()} id=ReceiveTask_OwnerConfirmation
+end-subprocess     owner-confirmations
+gateway-exclusive  all-confirmed "Anyone rejected?"                         default=all-confirmed
+receive-task       wait-send-to-process "Wait for owner to submit"          message=SendToProcess
+service-task       get-price "Look up vehicle in registry"  async           (see service-tasks/look-up-vehicle.md)
+business-rule-task auto-decide "Auto-approval policy"                       decision=vehicle-auto-approval result=autoDecision
+gateway-exclusive  auto-approval "Auto-approve?"                            default=needs-review
+user-task          review "Transport Authority review"                      form=vehicle-review group=civil-servant
+boundary-timer     review-reminder "Every 2 min"                            attached-to=review non-interrupting cycle=R/PT2M id=BoundaryEvent_ReviewReminder
+service-task       send-reminder-email "Send reviewer reminder email"  async  (see service-tasks/send-reviewer-reminder-email.md)
+end                reminder-sent "Reminder sent"
+gateway-exclusive  decision "Decision?"                                     default=sent-back
+gateway-exclusive  has-applicant-email "Has applicant email?"               default=no-email id=Gateway_SendApprovalEmail
+service-task       quote-fee "Quote state fee"  async                       (see service-tasks/quote-state-fee.md)
+service-task       record-fee "Record the fee"  async                       (see service-tasks/record-fee.md)
+service-task       generate-pdf "Generate state fee invoice"  async         (see service-tasks/generate-fee-invoice-pdf.md)
+service-task       store-approval-pdf "Store fee invoice"                   (see service-tasks/store-fee-invoice-pdf.md)
+service-task       send-approval-email "Send state fee invoice email"       (see service-tasks/send-fee-invoice-email.md)
+receive-task       wait-for-payment "Wait for state fee payment"            message=PaymentReceived
+gateway-exclusive  before-certificate "(merge)"
+service-task       generate-certificate-pdf "Generate vehicle registration certificate"  async  (see service-tasks/generate-certificate-pdf.md)
+service-task       store-certificate-pdf "Store registration certificate"   (see service-tasks/store-certificate-pdf.md)
+service-task       record-outcome "Record the outcome"  async               (see service-tasks/record-outcome.md)
+service-task       send-back-email "Send \"sent back\" email"  async        (see service-tasks/send-sendback-email.md)
+end                approved "Vehicle registered"
+
+flow               start -> record-owner
+flow               record-owner -> submit-details
+flow               submit-details -> load-application-facts
+flow               load-application-facts -> has-pending-upload
+flow               has-pending-upload -> attach-id-document         label="yes" if=${execution.hasVariable("pendingIdDocument") and execution.getVariable("pendingIdDocument") != null}
+flow               has-pending-upload -> needs-confirmation         label="no" id=no-new-id-document
+flow               attach-id-document -> needs-confirmation
+flow               needs-confirmation -> get-price                  label="sole owner" if=${additionalOwners.elements().isEmpty()}
+flow               needs-confirmation -> send-applicant-tracking-email  label="has co-owners" id=has-co-owners
+flow               send-applicant-tracking-email -> owner-confirmations
+  flow             start -> send-owner-confirm-email
+  flow             send-owner-confirm-email -> owner-confirmation
+  flow             owner-confirmation -> end
+flow               owner-confirmations -> all-confirmed
+flow               all-confirmed -> send-back-email                 label="rejected" if=${rejectedByOwner == true}
+flow               all-confirmed -> wait-send-to-process            label="all confirmed" id=all-confirmed
+flow               wait-send-to-process -> get-price
+flow               get-price -> auto-decide
+flow               auto-decide -> auto-approval
+flow               auto-approval -> has-applicant-email             label="auto-approved" if=${autoDecision == "approve"}
+flow               auto-approval -> review                          label="needs review" id=needs-review
+flow               review-reminder -> send-reminder-email
+flow               send-reminder-email -> reminder-sent
+flow               review -> decision
+flow               decision -> has-applicant-email                  label="approved" if=${decision == "approve"}
+flow               decision -> send-back-email                      label="sent back" id=sent-back
+flow               has-applicant-email -> quote-fee                 label="valid email" if=${applicantHasEmail}
+flow               has-applicant-email -> before-certificate        id=no-email
+flow               quote-fee -> record-fee
+flow               record-fee -> generate-pdf
+flow               generate-pdf -> store-approval-pdf
+flow               store-approval-pdf -> send-approval-email
+flow               send-approval-email -> wait-for-payment
+flow               wait-for-payment -> before-certificate
+flow               before-certificate -> generate-certificate-pdf
+flow               generate-certificate-pdf -> store-certificate-pdf
+flow               store-certificate-pdf -> record-outcome
+flow               record-outcome -> approved
+flow               send-back-email -> submit-details
+```
+
+The existing BPMN keeps its flow ids (`Flow_HasPendingUpload_Skip`,
+`Flow_NeedsConfirmation_TrackingEmail` and so on); a regeneration names the
+new ones the same way. `consent=owner` on the owner task adds the
+`ConsentPartiesListener` of [`consent.md`](consent.md) on complete; because
+the parties live in the case record, it gets `partiesFromRecord` and only
+resets the confirmations, the consent round and the flags. The parties fact
+`additionalOwners` that the subprocess loops over comes from
+`load-application-facts`.
+
 ## Flow diagram
 
 The block below is generated from the BPMN by
@@ -63,7 +158,7 @@ non-interrupting boundary attachment.
 subprocess; inside each instance the BPMN runs `Send owner confirmation
 email` → `Wait for owner confirmation` (receiveTask, message
 `OwnerConfirmation` correlated on local `partyId`). The instance count
-comes from the `additionalOwners` collection variable at runtime, and the
+comes from the `additionalOwners` fact (party ids) at runtime, and the
 subprocess completes early as soon as any instance writes
 `rejectedByOwner=true` at process scope.
 
@@ -72,6 +167,21 @@ subprocess completes early as soon as any instance writes
 flowchart LR
   %% Vehicle Registration
   StartEvent_1(("Registration started"))
+  Task_RecordOwner[["🔌 Record the owner"]]
+  Task_LoadApplicationFacts[["🔌 Load application facts"]]
+  Task_AttachIdDocument[["🔌 Attach owner ID document"]]
+  Task_SendApplicantTrackingEmail[["🔌 Send owner tracking email"]]
+  Task_GetPrice[["🔌 Look up vehicle in registry"]]
+  Task_SendReminderEmail[["🔌 Send reviewer reminder email"]]
+  Task_QuoteFee[["🔌 Quote state fee"]]
+  Task_RecordFee[["🔌 Record the fee"]]
+  Task_GeneratePdf[["🔌 Generate state fee invoice"]]
+  Task_StoreApprovalPdf[["🔌 Store fee invoice"]]
+  Task_GenerateCertificatePdf[["🔌 Generate vehicle registration certificate"]]
+  Task_StoreCertificatePdf[["🔌 Store registration certificate"]]
+  Task_RecordOutcome[["🔌 Record the outcome"]]
+  Task_SendApprovalEmail[["🔌 Send state fee invoice email"]]
+  Task_SendBackEmail[["🔌 Send &quot;sent back&quot; email"]]
   Task_SubmitDetails["👤 Submit owner & vehicle details"]
   Task_Review["👤 Transport Authority review"]
   Gateway_HasPendingUpload{"New ID document?"}
@@ -81,17 +191,6 @@ flowchart LR
   Gateway_Decision{"Decision?"}
   Gateway_SendApprovalEmail{"Has applicant email?"}
   Gateway_BeforeCertificate{"(merge)"}
-  Task_AttachIdDocument[["🔌 Attach owner ID document"]]
-  Task_SendApplicantTrackingEmail[["🔌 Send owner tracking email"]]
-  Task_GetPrice[["🔌 Look up vehicle in registry"]]
-  Task_SendReminderEmail[["🔌 Send reviewer reminder email"]]
-  Task_QuoteFee[["🔌 Quote state fee"]]
-  Task_GeneratePdf[["🔌 Generate state fee invoice"]]
-  Task_StoreApprovalPdf[["🔌 Store fee invoice"]]
-  Task_GenerateCertificatePdf[["🔌 Generate vehicle registration certificate"]]
-  Task_StoreCertificatePdf[["🔌 Store registration certificate"]]
-  Task_SendApprovalEmail[["🔌 Send state fee invoice email"]]
-  Task_SendBackEmail[["🔌 Send &quot;sent back&quot; email"]]
   SubProcess_OwnerConfirmations[["⊞ Co-owner signatures"]]
   Task_WaitSendToProcess[["📥 Wait for owner to submit"]]
   Task_WaitForPayment[["📥 Wait for state fee payment"]]
@@ -100,8 +199,10 @@ flowchart LR
   EndEvent_ReminderSent((("Reminder sent")))
   EndEvent_Approved((("Vehicle registered")))
   Task_Review -. attached (non-interrupting) .-> BoundaryEvent_ReviewReminder
-  StartEvent_1 --> Task_SubmitDetails
-  Task_SubmitDetails --> Gateway_HasPendingUpload
+  StartEvent_1 --> Task_RecordOwner
+  Task_RecordOwner --> Task_SubmitDetails
+  Task_SubmitDetails --> Task_LoadApplicationFacts
+  Task_LoadApplicationFacts --> Gateway_HasPendingUpload
   Gateway_HasPendingUpload -- "yes" --> Task_AttachIdDocument
   Gateway_HasPendingUpload -. "no (default)" .-> Gateway_NeedsConfirmation
   Task_AttachIdDocument --> Gateway_NeedsConfirmation
@@ -121,13 +222,15 @@ flowchart LR
   Task_Review --> Gateway_Decision
   Gateway_Decision -- "approved" --> Gateway_SendApprovalEmail
   Gateway_SendApprovalEmail -- "valid email" --> Task_QuoteFee
-  Task_QuoteFee --> Task_GeneratePdf
+  Task_QuoteFee --> Task_RecordFee
+  Task_RecordFee --> Task_GeneratePdf
   Task_GeneratePdf --> Task_StoreApprovalPdf
   Task_StoreApprovalPdf --> Task_SendApprovalEmail
   Gateway_SendApprovalEmail -. "default" .-> Gateway_BeforeCertificate
   Gateway_BeforeCertificate --> Task_GenerateCertificatePdf
   Task_GenerateCertificatePdf --> Task_StoreCertificatePdf
-  Task_StoreCertificatePdf --> EndEvent_Approved
+  Task_StoreCertificatePdf --> Task_RecordOutcome
+  Task_RecordOutcome --> EndEvent_Approved
   Task_SendApprovalEmail --> Task_WaitForPayment
   Task_WaitForPayment --> Gateway_BeforeCertificate
   Gateway_Decision -. "sent back (default)" .-> Task_SendBackEmail
@@ -153,10 +256,14 @@ endpoint configured by [`consent.md`](consent.md)
 
 ## Service tasks (integrations)
 
-One spec per BPMN service task; each gives the request, the payload template and the response mapping. Mail and PDF calls go to the core Patchbay integrations `mail-send` and `pdf-render` at `${patchbayBaseUrl}/api/v1/integrations/<slug>`; backend calls go to `${backendBaseUrl}/api/...`, and the engine adds `X-Internal-Token` on `/api/internal/` itself; the vehicle lookup goes to the domain registry at `${registryBaseUrl}/rpc/lookup_vehicles`, where the engine adds its registry token. Email bodies and PDFs are hand-designed pack documents under `cib7/src/main/resources/documents/`, which the payload templates only wrap.
+One spec per BPMN service task; each gives the request, the payload template and the response mapping. Mail and PDF calls go to the core Patchbay integrations `mail-send` and `pdf-render` at `${patchbayBaseUrl}/api/v1/integrations/<slug>`; backend calls go to `${backendBaseUrl}/api/...`, and the engine adds `X-Internal-Token` on `/api/internal/` itself; the vehicle lookup and the case record go to the domain registry at `${registryBaseUrl}/rpc/<fn>_<name>`, where the engine adds its registry token. Email bodies and PDFs are hand-designed pack documents under `cib7/src/main/resources/documents/`, which the payload templates only wrap.
 
 | BPMN task | Name | Kind | Spec |
 |---|---|---|---|
+| `Task_RecordOwner` | Record the owner | case record (domain registry) | [`service-tasks/record-owner.md`](service-tasks/record-owner.md) |
+| `Task_LoadApplicationFacts` | Load application facts | case record (domain registry) | [`service-tasks/load-application-facts.md`](service-tasks/load-application-facts.md) |
+| `Task_RecordFee` | Record the fee | case record (domain registry) | [`service-tasks/record-fee.md`](service-tasks/record-fee.md) |
+| `Task_RecordOutcome` | Record the outcome | case record (domain registry) | [`service-tasks/record-outcome.md`](service-tasks/record-outcome.md) |
 | `Task_AttachIdDocument` | Attach owner ID document | case document (backend) | [`service-tasks/attach-id-document.md`](service-tasks/attach-id-document.md) |
 | `Task_GenerateCertificatePdf` | Generate vehicle registration certificate | PDF (`pdf-render`) | [`service-tasks/generate-certificate-pdf.md`](service-tasks/generate-certificate-pdf.md) |
 | `Task_GeneratePdf` | Generate state fee invoice | PDF (`pdf-render`) | [`service-tasks/generate-fee-invoice-pdf.md`](service-tasks/generate-fee-invoice-pdf.md) |
@@ -205,26 +312,43 @@ itself, so no connector sets any of these headers. The
 `pdf` bean is `PdfHelper`, the `links` bean `CapabilityLinks`. See [`docs/cib7.md`](../../../../docs/cib7.md) for the
 wiring.
 
+## Case record
+
+The application lives in the case record
+[`vehicle-applications`](data/vehicle-applications.md), keyed by the case's
+process instance id. `owner-vehicle` writes its form fields through the
+backend; `Task_RecordOwner` writes the owner's name and email from the
+account (or the assisted case's person); `Task_RecordFee` and
+`Task_RecordOutcome` write the fee and the outcome. The review form, the
+co-owner page, the emails and the PDFs read it. No field of it is a
+process variable; the engine holds only the facts below.
+
 ## Process variables
 
 | Variable | Set by | Type | Notes |
 |---|---|---|---|
-| `initiator` | start event | String | Login of the applicant who started the case. |
-| `firstName`, `lastName`, `age` | `Task_SubmitDetails` | String, String, Integer | |
-| `objectId` | `Task_SubmitDetails` | String | Selected product id (drives `Task_GetPrice`). |
-| `applicantEmail` | `Task_SubmitDetails` | String | Required when `additionalOwners` is non-empty (tracking email + send-back loop); otherwise optional. |
-| `additionalOwners` | `Task_SubmitDetails`, rewritten by `ConsentPartiesListener` | Json (Spin list) | The form writes `[{name, email}]`. The complete listener on `Task_SubmitDetails` keeps only those two fields and adds server-assigned `partyId`s (`p1`, `p2`, ...), so the stored value is `[{partyId, name, email}]`. Always set (empty list when none). Drives the multi-instance subprocess via `${additionalOwners.elements()}`. |
+| `initiator` | start event | String | Login of the owner who started the case. |
+| `caseRecordId` | `Task_RecordOwner`, `Task_LoadApplicationFacts`, `Task_RecordFee`, `Task_RecordOutcome` | String | The record's key as the registry answered it (the process instance id); read only so that a failed registry call is an incident. |
+| `ownerAdult` | `Task_LoadApplicationFacts` (fact) | Boolean | Whether the owner's age is at least 18; the age itself stays in the record. Used by the auto-approval DMN. |
+| `objectId` | `Task_LoadApplicationFacts` (fact) | String | The VIN the owner chose; drives `Task_GetPrice`. |
+| `applicantHasEmail` | `Task_LoadApplicationFacts` (fact) | Boolean | Whether the record's owner email is an address. Routes `Gateway_SendApprovalEmail`. |
+| `additionalOwners` | `Task_LoadApplicationFacts` (fact) | Json (Spin list) | `[{partyId}]` only (`p1`, `p2`, ... as the record assigned them); names and emails stay in the record. Always set (an empty list for a sole owner). Drives the signing subprocess. |
+| `pendingIdDocument` | `Task_SubmitDetails` | Json | `{pendingKey, filename, contentType}` of a fresh ID document upload, or `null` when the earlier one is kept. |
+| `idDocumentAttachmentId` | `Task_AttachIdDocument` | String | The stored ID document. |
 | `consentRound` | `ConsentPartiesListener` | Long | Replaced on every submission (epoch milliseconds). Signed into every confirmation link; links from an earlier round get 404. |
-| `ownerConfirmations` | `ConsentPartiesListener` + `ConsentController (owner)` | Json (Spin map) | `{<partyId>: {status, signedAt, reason?}}`. Reset on every submission to the applicant (`"applicant"`) pre-set to `"approved"`. Updated on every approve / reject. |
+| `ownerConfirmations` | `ConsentPartiesListener` + `ConsentController (owner)` | Json (Spin map) | `{<partyId>: {status, signedAt, reason?}}`. Reset on every submission to the owner (`"applicant"`) pre-set to `"approved"`. Updated on every approve / reject. |
 | `rejectedByOwner` | `ConsentPartiesListener` (reset) + `ConsentController (owner)` (reject) | Boolean | Drives the multi-instance `completionCondition` and the post-subprocess `Gateway_AllConfirmed`. |
 | `sentToProcess` | `ConsentPartiesListener` (reset) + `SendToProcess` correlation | Boolean | Surfaced to the SPA via the status endpoint. |
-| `paymentReceived`, `paymentReference`, `paidAmount` | `PaymentReceived` correlation (signed provider callback) | Boolean, String, Double | Written only by the backend's payment callback after the provider signature and amount check. |
-| `price` | `Task_GetPrice` | Double | Read from the REST response. |
+| `price`, `vehicleMake`, `vehicleModel`, `vehicleYear`, `vehicleFuelType`, `vehicleAgeYears` | `Task_GetPrice` | Double, String, String, Integer, String, Integer | The registry's facts about the vehicle; `price` and `vehicleAgeYears` feed the DMN. |
 | `autoDecision` | `Task_AutoDecide` (DMN) | String | `"approve"` or `"review"`. |
 | `decision` | `Task_Review` | String | `"approve"` or `"sendback"`. |
-| `sendBackReason` | `Task_Review` OR `ConsentController (owner)` (reject) | String | Reason for the loop-back. Owner-reject path writes `"Owner rejected the application: <reason>"` (no name, so no personal data reaches the engine) so the existing `Task_SendBackEmail` can render both kinds of send-back without a separate template. |
-| `approvalPdfBytes` | `Task_GeneratePdf` | byte[] | Raw PDF bytes. Bytes-typed so the engine spills it to `ACT_GE_BYTEARRAY` instead of the 4000-char `TEXT_` column. |
-| `approvalPdfFilename` | `Task_GeneratePdf` | String | Suggested attachment filename (e.g. `approval-<objectId>.pdf`). |
+| `sendBackReason` | `Task_Review` OR `ConsentController (owner)` (reject) | String | Reason for the loop-back. The owner-reject path writes `"Owner rejected the application: <reason>"` (no name, so no personal data reaches the engine). |
+| `stateFee`, `stateFeeCurrency`, `stateFeeVersion` | `Task_QuoteFee` | Double, String, String | The fee the checkout will charge, and the fee rule's version. |
+| `approvalPdfBytes`, `approvalPdfFilename` | `Task_GeneratePdf` | transient byte[], transient String | Live only in the transaction that stores and mails the invoice; never written to the database. |
+| `approvalPdfAttachmentId` | `Task_StoreApprovalPdf` | String | The stored invoice. |
+| `certificatePdfBytes`, `certificatePdfFilename` | `Task_GenerateCertificatePdf` | transient byte[], transient String | Live only in the transaction that stores the certificate. |
+| `certificatePdfAttachmentId` | `Task_StoreCertificatePdf` | String | The stored certificate. |
+| `paymentReceived`, `paymentReference`, `paidAmount` | `PaymentReceived` correlation (signed provider callback) | Boolean, String, Double | Written only by the backend's payment callback after the provider signature and amount check. |
 
 ## Documents
 
@@ -255,6 +379,7 @@ the charge cannot differ.
 | Recipient | Transpordiamet |
 | Currency | EUR |
 | Amount | by `price` (the registry value, set by `look-up-vehicle`): below 5000: 25; below 20000: 75; otherwise 150 |
+| Version | 2026-01 |
 
 The tier variable must be one the engine sets, never one a client writes
 (docs/security.md rule 4); `PackConformanceTest` checks this.
@@ -280,7 +405,8 @@ the amount charged.
 Run on the deployed process by the core's pack checks (`FlowScenariosTest`),
 with the job executor off: a case stops at its first asynchronous step, so
 these cover the routing (gateways, decisions, listeners), not the
-integrations.
+integrations. The completion carries no application data: `record` is what
+the case record's facts answer.
 
 ### Scenario: a sole owner without a new ID document
 
@@ -289,6 +415,14 @@ integrations.
   "start": {
     "initiator": "bart"
   },
+  "http": {
+    "POST /rpc/update_vehicle_applications": {
+      "status": 200,
+      "body": {
+        "caseId": "stub"
+      }
+    }
+  },
   "steps": [
     {
       "expectTask": "Task_SubmitDetails"
@@ -296,12 +430,21 @@ integrations.
     {
       "complete": "Task_SubmitDetails",
       "variables": {
-        "age": 30,
-        "objectId": "WP0AB2A91KS123456",
         "pendingIdDocument": null,
-        "additionalOwners": [],
-        "applicantEmail": "",
         "sendBackReason": ""
+      },
+      "record": {
+        "caseId": "stub",
+        "ownerAdult": true,
+        "objectId": "WP0AB2A91KS123456",
+        "applicantHasEmail": false,
+        "additionalOwners": []
+      }
+    },
+    {
+      "expectVariables": {
+        "ownerAdult": true,
+        "objectId": "WP0AB2A91KS123456"
       }
     },
     {
@@ -318,20 +461,31 @@ integrations.
   "start": {
     "initiator": "bart"
   },
+  "http": {
+    "POST /rpc/update_vehicle_applications": {
+      "status": 200,
+      "body": {
+        "caseId": "stub"
+      }
+    }
+  },
   "steps": [
     {
       "complete": "Task_SubmitDetails",
       "variables": {
-        "age": 30,
-        "objectId": "WP0AB2A91KS123456",
         "pendingIdDocument": {
           "pendingKey": "pending/bart/1/id.pdf",
           "filename": "id.pdf",
           "contentType": "application/pdf"
         },
-        "additionalOwners": [],
-        "applicantEmail": "",
         "sendBackReason": ""
+      },
+      "record": {
+        "caseId": "stub",
+        "ownerAdult": true,
+        "objectId": "WP0AB2A91KS123456",
+        "applicantHasEmail": false,
+        "additionalOwners": []
       }
     },
     {
@@ -348,21 +502,31 @@ integrations.
   "start": {
     "initiator": "bart"
   },
+  "http": {
+    "POST /rpc/update_vehicle_applications": {
+      "status": 200,
+      "body": {
+        "caseId": "stub"
+      }
+    }
+  },
   "steps": [
     {
       "complete": "Task_SubmitDetails",
       "variables": {
-        "age": 30,
-        "objectId": "WP0AB2A91KS123456",
         "pendingIdDocument": null,
+        "sendBackReason": ""
+      },
+      "record": {
+        "caseId": "stub",
+        "ownerAdult": true,
+        "objectId": "WP0AB2A91KS123456",
+        "applicantHasEmail": true,
         "additionalOwners": [
           {
-            "name": "Marge",
-            "email": "marge@example.com"
+            "partyId": "p1"
           }
-        ],
-        "applicantEmail": "bart@example.com",
-        "sendBackReason": ""
+        ]
       }
     },
     {
@@ -388,17 +552,17 @@ table and `VariableWritePolicyFilter` refuses anything else with 403
 
 | Start / form | Client may write | Notes |
 |---|---|---|
-| start | `age`, `objectId` | MCP `start_process` prefill; the SPA starts with no variables. |
-| `owner-vehicle` | `firstName`, `lastName`, `applicantEmail`, `age`, `objectId`, `additionalOwners`, `pendingIdDocument`, `sendBackReason` | Identity fields re-validated by `IdentityValidationListener`. `sendBackReason` is only cleared. SPA-only (not in the MCP schema): `firstName`, `lastName`, `applicantEmail`, `sendBackReason`. |
+| start | none | The case starts empty, from the SPA and from MCP alike. |
+| `owner-vehicle` | `pendingIdDocument`, `sendBackReason` | Record-backed: the form's record fields (`age`, `objectId`, `additionalOwners`) go to the case record through the backend, and its identity fields (`firstName`, `lastName`, `applicantEmail`) are checked against the record and never written. `sendBackReason` is only cleared. SPA-only (not offered over MCP): the identity fields, `sendBackReason`. |
 | `vehicle-review` | `decision`, `sendBackReason` | The reviewer's decision; never on the applicant form. |
 
-**Identity** (set from the signed-in account at start, re-checked on every
-completion; `identity` in the policy): `firstName` = given name, `lastName`
-= family name, `applicantEmail` = email.
+There is no **Identity** line: the owner's name and email are written into
+the case record by `Task_RecordOwner`, not into variables.
 
-System-owned: `initiator`, `ownerConfirmations`,
-`rejectedByOwner`, `sentToProcess`, consent round and party ids, `price`,
-vehicle lookup results, `autoDecision`, PDF and attachment variables.
+System-owned: `initiator`, the facts of `Task_LoadApplicationFacts`,
+`ownerConfirmations`, `rejectedByOwner`, `sentToProcess`, consent round,
+`price`, vehicle lookup results, `autoDecision`, `caseRecordId`, fee, PDF
+and attachment variables.
 
 ## Roles and authorization
 
@@ -419,9 +583,9 @@ vehicle lookup results, `autoDecision`, PDF and attachment variables.
 
 - The boundary reminder uses `R/PT2M` for demo visibility. In production,
   switch to `R/PT1D` or `R/PT8H` in the BPMN.
-- `applicantEmail` validation is defense-in-depth: HTML5 `type=email` in the
-  form plus the exclusive gateway in BPMN. The service task never runs on bad
-  data even if the form is bypassed.
+- The owner's email comes from the account into the case record; the
+  registry's fact `applicantHasEmail` decides whether the owner is invoiced
+  by email, so the mail task never runs on an address that is not one.
 - Send-back loop reuses the same `Task_SubmitDetails`. The form must accept
   both first-submit and resubmit modes — check the form for that.
 - The token carries the process instance id, so lookup needs no scan and

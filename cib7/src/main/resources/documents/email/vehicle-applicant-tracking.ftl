@@ -1,12 +1,12 @@
 <#--
   Email body: vehicle-applicant-tracking. Plain text; the payload template templates/applicant-tracking-email.json.ftl
-  puts it into the Mailpit JSON. Sees the case variables, execution,
+  puts it into the Mailpit JSON. Sees the case variables, the case record as `record`, execution,
   frontendBaseUrl, links and brand (DocumentRenderer).
 -->
-<#assign fullName = (firstName!"") + " " + (lastName!"")>
+<#assign fullName = (record.firstName!"") + " " + (record.lastName!"")>
 <#assign confirmUrl = frontendBaseUrl + "/consent/owner/" + links.consent(execution, "owner", "applicant")>
-<#assign extraCount = additionalOwners.elements()?size>
-Hi ${firstName!""},
+<#assign extraCount = ((record.additionalOwners)![])?size>
+Hi ${record.firstName!""},
 
 Your vehicle registration has been submitted to Transpordiamet and is now
 waiting for ${extraCount} co-owner signature<#if extraCount != 1>s</#if>

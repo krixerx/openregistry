@@ -30,6 +30,12 @@ class SnapshotIdentityTest {
           + "{\"kind\":\"email\",\"value\":\"bart@example.com\",\"primary\":true},"
           + "{\"kind\":\"mobile\",\"value\":\"+372 5555 0001\",\"primary\":true}]}";
 
+  private static final Map<String, IdentityFieldRegistry.Source> BINDINGS =
+      Map.of(
+          "firstName", IdentityFieldRegistry.Source.GIVEN_NAME,
+          "lastName", IdentityFieldRegistry.Source.FAMILY_NAME,
+          "applicantEmail", IdentityFieldRegistry.Source.EMAIL);
+
   @Test
   void readsNameAndPrimaryEmailFromTheSnapshot() {
     DelegateExecution execution = mock(DelegateExecution.class);
@@ -61,10 +67,9 @@ class SnapshotIdentityTest {
   @Test
   void theStartPrefillsTheFieldsFromTheSnapshot() {
     DelegateExecution execution = mock(DelegateExecution.class);
-    when(execution.getProcessDefinitionId()).thenReturn("vehicleRegistration:1:x");
     when(execution.getVariable("personSnapshot")).thenReturn(Spin.JSON(SNAPSHOT));
 
-    new IdentityPopulationListener().notify(execution);
+    assertThat(IdentityPopulationListener.prefillFromSnapshot(execution, BINDINGS)).isTrue();
 
     verify(execution).setVariable("firstName", "Bart");
     verify(execution).setVariable("lastName", "Simpson");
@@ -78,7 +83,7 @@ class SnapshotIdentityTest {
             Map.of(
                 "firstName", "Bart", "lastName", "Simpson", "applicantEmail", "BART@example.com"));
 
-    new IdentityValidationListener().notify(task);
+    assertThat(IdentityValidationListener.checkSnapshot(task, "anyService", BINDINGS)).isTrue();
   }
 
   @Test
@@ -93,7 +98,7 @@ class SnapshotIdentityTest {
                 "applicantEmail",
                 "bart@example.com"));
 
-    assertThatThrownBy(() -> new IdentityValidationListener().notify(task))
+    assertThatThrownBy(() -> IdentityValidationListener.checkSnapshot(task, "anyService", BINDINGS))
         .isInstanceOf(BadUserRequestException.class)
         .hasMessageContaining("firstName")
         .hasMessageContaining("registry record");
@@ -124,7 +129,6 @@ class SnapshotIdentityTest {
 
   private static DelegateTask task(Map<String, String> submitted) {
     DelegateTask task = mock(DelegateTask.class);
-    when(task.getProcessDefinitionId()).thenReturn("vehicleRegistration:1:x");
     when(task.getVariable("personSnapshot")).thenReturn(Spin.JSON(SNAPSHOT));
     submitted.forEach((name, value) -> when(task.getVariable(name)).thenReturn(value));
     return task;

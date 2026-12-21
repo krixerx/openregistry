@@ -233,10 +233,11 @@ credential) is listed in `docs/service-files.md`, "What a service cannot do".
   ...) is writable only from the reviewer form that owns it, never from an
   applicant form or a start.
 - Identity fields (`firstName`, `applicantName`, `applicantEmail`, ...) may be
-  in an applicant form's allowlist, because the SPA resubmits the prefilled
-  value; `IdentityValidationListener` rejects any value that differs from the
-  validated token, so the allowlist entry cannot change them. A service with a
-  case record has no identity variables: the engine writes the owner's name
+  in an applicant form's allowlist of a service without a case record, because
+  the SPA resubmits the prefilled value; `IdentityValidationListener` rejects any
+  value that differs from the validated token, so the allowlist entry cannot
+  change them. Both shipped services have a case record and so no identity
+  variables: the engine writes the owner's name
   and email into the record at start (the `caseOwner` bean, from Keycloak or the
   assisted case's `personSnapshot`), and the backend's form gateway refuses a
   submit whose identity value differs from the record (400

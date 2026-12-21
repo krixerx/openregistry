@@ -890,243 +890,263 @@
       y = 640 - 720    send-back loop (shared between civil-servant send-back
                        AND co-founder reject)
   -->
-  <bpmndi:BPMNDiagram id="BPMNDiagram_BusinessRegistration">
-    <bpmndi:BPMNPlane id="BPMNPlane_BusinessRegistration" bpmnElement="businessRegistration">
-
-      <!-- Main row -->
+  <bpmndi:BPMNDiagram id="BPMNDiagram_businessRegistration">
+    <bpmndi:BPMNPlane id="BPMNPlane_businessRegistration" bpmnElement="businessRegistration">
       <bpmndi:BPMNShape id="StartEvent_1_di" bpmnElement="StartEvent_1">
-        <dc:Bounds x="160" y="182" width="36" height="36" />
-        <bpmndi:BPMNLabel><dc:Bounds x="140" y="225" width="80" height="14" /></bpmndi:BPMNLabel>
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_SubmitBusinessDetails_di" bpmnElement="Task_SubmitBusinessDetails">
-        <dc:Bounds x="240" y="160" width="130" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Gateway_NeedsSignatures_di" bpmnElement="Gateway_NeedsSignatures" isMarkerVisible="true">
-        <dc:Bounds x="415" y="175" width="50" height="50" />
-        <bpmndi:BPMNLabel><dc:Bounds x="392" y="132" width="100" height="27" /></bpmndi:BPMNLabel>
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_AutoDecide_di" bpmnElement="Task_AutoDecide">
-        <dc:Bounds x="510" y="160" width="130" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Gateway_AutoApproval_di" bpmnElement="Gateway_AutoApproval" isMarkerVisible="true">
-        <dc:Bounds x="680" y="175" width="50" height="50" />
-        <bpmndi:BPMNLabel><dc:Bounds x="668" y="145" width="74" height="14" /></bpmndi:BPMNLabel>
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_ReviewBusinessRegistration_di" bpmnElement="Task_ReviewBusinessRegistration">
-        <dc:Bounds x="770" y="160" width="140" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Gateway_Decision_di" bpmnElement="Gateway_Decision" isMarkerVisible="true">
-        <dc:Bounds x="955" y="175" width="50" height="50" />
-        <bpmndi:BPMNLabel><dc:Bounds x="950" y="145" width="60" height="14" /></bpmndi:BPMNLabel>
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_SendApprovalEmail_di" bpmnElement="Task_SendApprovalEmail">
-        <dc:Bounds x="1050" y="160" width="140" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="EndEvent_Approved_di" bpmnElement="EndEvent_Approved">
-        <dc:Bounds x="1240" y="182" width="36" height="36" />
-        <bpmndi:BPMNLabel><dc:Bounds x="1215" y="225" width="86" height="14" /></bpmndi:BPMNLabel>
-      </bpmndi:BPMNShape>
-
-      <!-- Signing block -->
-      <bpmndi:BPMNShape id="Task_SendApplicantTrackingEmail_di" bpmnElement="Task_SendApplicantTrackingEmail">
-        <dc:Bounds x="290" y="400" width="160" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="SubProcess_FounderSignatures_di" bpmnElement="SubProcess_FounderSignatures" isExpanded="true">
-        <dc:Bounds x="490" y="360" width="500" height="160" />
-        <bpmndi:BPMNLabel><dc:Bounds x="666" y="367" width="148" height="14" /></bpmndi:BPMNLabel>
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="StartEvent_FounderInstance_di" bpmnElement="StartEvent_FounderInstance">
-        <dc:Bounds x="520" y="422" width="36" height="36" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_SendFounderSigningEmail_di" bpmnElement="Task_SendFounderSigningEmail">
-        <dc:Bounds x="580" y="400" width="140" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="ReceiveTask_FounderSignature_di" bpmnElement="ReceiveTask_FounderSignature">
-        <dc:Bounds x="760" y="400" width="140" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="EndEvent_FounderInstance_di" bpmnElement="EndEvent_FounderInstance">
-        <dc:Bounds x="935" y="422" width="36" height="36" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Gateway_AllSigned_di" bpmnElement="Gateway_AllSigned" isMarkerVisible="true">
-        <dc:Bounds x="1025" y="415" width="50" height="50" />
-        <bpmndi:BPMNLabel><dc:Bounds x="1015" y="378" width="71" height="14" /></bpmndi:BPMNLabel>
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_WaitSubmitToRegister_di" bpmnElement="Task_WaitSubmitToRegister">
-        <dc:Bounds x="1115" y="400" width="140" height="80" />
-      </bpmndi:BPMNShape>
-
-      <!-- Send-back loop -->
-      <bpmndi:BPMNShape id="Task_SendBackEmail_di" bpmnElement="Task_SendBackEmail">
-        <dc:Bounds x="730" y="640" width="140" height="80" />
-      </bpmndi:BPMNShape>
-
-      <!--
-        Documents pipeline (PR #4 — Articles of Association upload).
-        Minimal stubs on a separate band so the new gateway / service task
-        don't overlap the existing rows. Same pattern as vehicle-registration's
-        documents pipeline: y=820 band, crossing arrows back to the main
-        row. Functional; not pretty — re-flow in cibseven-modeller if needed.
-      -->
-      <bpmndi:BPMNShape id="Gateway_HasPendingAoa_di" bpmnElement="Gateway_HasPendingAoa" isMarkerVisible="true">
-        <dc:Bounds x="415" y="795" width="50" height="50" />
-        <bpmndi:BPMNLabel><dc:Bounds x="380" y="852" width="120" height="14" /></bpmndi:BPMNLabel>
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_AttachAoaDocument_di" bpmnElement="Task_AttachAoaDocument">
-        <dc:Bounds x="515" y="780" width="160" height="80" />
+        <dc:Bounds x="57" y="52" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Task_RecordApplicant_di" bpmnElement="Task_RecordApplicant">
-        <dc:Bounds x="138" y="300" width="80" height="80" />
+        <dc:Bounds x="175" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SubmitBusinessDetails_di" bpmnElement="Task_SubmitBusinessDetails">
+        <dc:Bounds x="325" y="30" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Task_LoadApplicationFacts_di" bpmnElement="Task_LoadApplicationFacts">
-        <dc:Bounds x="240" y="780" width="130" height="80" />
+        <dc:Bounds x="475" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_HasPendingAoa_di" bpmnElement="Gateway_HasPendingAoa" isMarkerVisible="true">
+        <dc:Bounds x="650" y="45" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_AttachAoaDocument_di" bpmnElement="Task_AttachAoaDocument">
+        <dc:Bounds x="775" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_NeedsSignatures_di" bpmnElement="Gateway_NeedsSignatures" isMarkerVisible="true">
+        <dc:Bounds x="950" y="45" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_AutoDecide_di" bpmnElement="Task_AutoDecide">
+        <dc:Bounds x="1075" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_AutoApproval_di" bpmnElement="Gateway_AutoApproval" isMarkerVisible="true">
+        <dc:Bounds x="1250" y="45" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_ReviewBusinessRegistration_di" bpmnElement="Task_ReviewBusinessRegistration">
+        <dc:Bounds x="1975" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Decision_di" bpmnElement="Gateway_Decision" isMarkerVisible="true">
+        <dc:Bounds x="2150" y="45" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_SendApprovalEmail_di" bpmnElement="Gateway_SendApprovalEmail" isMarkerVisible="true">
+        <dc:Bounds x="2300" y="45" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_QuoteFee_di" bpmnElement="Task_QuoteFee">
+        <dc:Bounds x="2425" y="30" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Task_RecordFee_di" bpmnElement="Task_RecordFee">
-        <dc:Bounds x="525" y="1040" width="140" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_RecordOutcome_di" bpmnElement="Task_RecordOutcome">
-        <dc:Bounds x="1295" y="920" width="140" height="80" />
-      </bpmndi:BPMNShape>
-
-      <!-- Edges: main row -->
-      <bpmndi:BPMNEdge id="Flow_Start_di" bpmnElement="Flow_Start">
-        <di:waypoint x="178" y="218" /><di:waypoint x="178" y="300" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_RecordApplicant_Submit_di" bpmnElement="Flow_RecordApplicant_Submit">
-        <di:waypoint x="218" y="340" /><di:waypoint x="230" y="340" /><di:waypoint x="230" y="200" /><di:waypoint x="240" y="200" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_Submit_LoadFacts_di" bpmnElement="Flow_Submit_LoadFacts">
-        <di:waypoint x="305" y="240" /><di:waypoint x="305" y="780" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_LoadFacts_HasPendingAoa_di" bpmnElement="Flow_LoadFacts_HasPendingAoa">
-        <di:waypoint x="370" y="820" /><di:waypoint x="415" y="820" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_HasPendingAoa_Attach_di" bpmnElement="Flow_HasPendingAoa_Attach">
-        <di:waypoint x="465" y="820" /><di:waypoint x="515" y="820" />
-        <bpmndi:BPMNLabel><dc:Bounds x="475" y="800" width="20" height="14" /></bpmndi:BPMNLabel>
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_HasPendingAoa_Skip_di" bpmnElement="Flow_HasPendingAoa_Skip">
-        <di:waypoint x="440" y="795" /><di:waypoint x="440" y="200" /><di:waypoint x="465" y="200" />
-        <bpmndi:BPMNLabel><dc:Bounds x="445" y="500" width="18" height="14" /></bpmndi:BPMNLabel>
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_AttachAoa_NeedsSignatures_di" bpmnElement="Flow_AttachAoa_NeedsSignatures">
-        <di:waypoint x="675" y="820" /><di:waypoint x="720" y="820" /><di:waypoint x="720" y="200" /><di:waypoint x="465" y="200" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_NeedsSignatures_AutoDecide_di" bpmnElement="Flow_NeedsSignatures_AutoDecide">
-        <di:waypoint x="465" y="200" /><di:waypoint x="510" y="200" />
-        <bpmndi:BPMNLabel><dc:Bounds x="468" y="180" width="62" height="14" /></bpmndi:BPMNLabel>
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_AutoDecided_di" bpmnElement="Flow_AutoDecided">
-        <di:waypoint x="640" y="200" /><di:waypoint x="680" y="200" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_AutoApproved_di" bpmnElement="Flow_AutoApproved">
-        <di:waypoint x="705" y="175" /><di:waypoint x="705" y="100" /><di:waypoint x="1120" y="100" /><di:waypoint x="1120" y="160" />
-        <bpmndi:BPMNLabel><dc:Bounds x="880" y="82" width="80" height="14" /></bpmndi:BPMNLabel>
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_NeedsReview_di" bpmnElement="Flow_NeedsReview">
-        <di:waypoint x="730" y="200" /><di:waypoint x="770" y="200" />
-        <bpmndi:BPMNLabel><dc:Bounds x="730" y="180" width="76" height="14" /></bpmndi:BPMNLabel>
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_Reviewed_di" bpmnElement="Flow_Reviewed">
-        <di:waypoint x="910" y="200" /><di:waypoint x="955" y="200" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_Approved_di" bpmnElement="Flow_Approved">
-        <di:waypoint x="1005" y="200" /><di:waypoint x="1050" y="200" />
-        <bpmndi:BPMNLabel><dc:Bounds x="1007" y="180" width="48" height="14" /></bpmndi:BPMNLabel>
-      </bpmndi:BPMNEdge>
-      <!--
-        PR #5: PDF pipeline (Gateway_SendApprovalEmail → fee invoice
-        → store → email → Gateway_BeforeBcard → B-card → store → end).
-        Stub shapes on a separate band at y=960 to avoid expanding the
-        main row — same "functional, not pretty" approach the AoA
-        pipeline uses. Re-flow in cibseven-modeller if needed.
-      -->
-      <bpmndi:BPMNShape id="Gateway_SendApprovalEmail_di" bpmnElement="Gateway_SendApprovalEmail" isMarkerVisible="true">
-        <dc:Bounds x="245" y="935" width="50" height="50" />
-        <bpmndi:BPMNLabel><dc:Bounds x="222" y="998" width="100" height="14" /></bpmndi:BPMNLabel>
+        <dc:Bounds x="2575" y="30" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Task_GenerateFeeInvoicePdf_di" bpmnElement="Task_GenerateFeeInvoicePdf">
-        <dc:Bounds x="345" y="920" width="150" height="80" />
+        <dc:Bounds x="2725" y="30" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Task_StoreFeeInvoicePdf_di" bpmnElement="Task_StoreFeeInvoicePdf">
-        <dc:Bounds x="525" y="920" width="140" height="80" />
+        <dc:Bounds x="2875" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SendApprovalEmail_di" bpmnElement="Task_SendApprovalEmail">
+        <dc:Bounds x="3025" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_WaitForPayment_di" bpmnElement="Task_WaitForPayment">
+        <dc:Bounds x="3175" y="30" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Gateway_BeforeBcard_di" bpmnElement="Gateway_BeforeBcard" isMarkerVisible="true">
-        <dc:Bounds x="855" y="935" width="50" height="50" />
+        <dc:Bounds x="3350" y="45" width="50" height="50" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Task_GenerateBcardPdf_di" bpmnElement="Task_GenerateBcardPdf">
-        <dc:Bounds x="935" y="920" width="150" height="80" />
+        <dc:Bounds x="3475" y="30" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Task_StoreBcardPdf_di" bpmnElement="Task_StoreBcardPdf">
-        <dc:Bounds x="1115" y="920" width="140" height="80" />
+        <dc:Bounds x="3625" y="30" width="100" height="80" />
       </bpmndi:BPMNShape>
-      <!-- PR #7: payment wait. Sits between Task_SendApprovalEmail and
-           Gateway_BeforeBcard. Stub on the same band as the rest of the
-           PDF pipeline. -->
-      <bpmndi:BPMNShape id="Task_WaitForPayment_di" bpmnElement="Task_WaitForPayment">
-        <dc:Bounds x="700" y="920" width="140" height="80" />
+      <bpmndi:BPMNShape id="Task_RecordOutcome_di" bpmnElement="Task_RecordOutcome">
+        <dc:Bounds x="3775" y="30" width="100" height="80" />
       </bpmndi:BPMNShape>
-
-      <!-- Edges: signing block -->
+      <bpmndi:BPMNShape id="EndEvent_Approved_di" bpmnElement="EndEvent_Approved">
+        <dc:Bounds x="3957" y="52" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SendApplicantTrackingEmail_di" bpmnElement="Task_SendApplicantTrackingEmail">
+        <dc:Bounds x="1075" y="170" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SubProcess_FounderSignatures_di" bpmnElement="SubProcess_FounderSignatures" isExpanded="true">
+        <dc:Bounds x="1225" y="170" width="700" height="220" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SendBackEmail_di" bpmnElement="Task_SendBackEmail">
+        <dc:Bounds x="2575" y="170" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_AllSigned_di" bpmnElement="Gateway_AllSigned" isMarkerVisible="true">
+        <dc:Bounds x="4100" y="185" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_WaitSubmitToRegister_di" bpmnElement="Task_WaitSubmitToRegister">
+        <dc:Bounds x="4225" y="170" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_Start_di" bpmnElement="Flow_Start">
+        <di:waypoint x="93" y="70" />
+        <di:waypoint x="175" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_RecordApplicant_Submit_di" bpmnElement="Flow_RecordApplicant_Submit">
+        <di:waypoint x="275" y="70" />
+        <di:waypoint x="325" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Submit_LoadFacts_di" bpmnElement="Flow_Submit_LoadFacts">
+        <di:waypoint x="425" y="70" />
+        <di:waypoint x="475" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_LoadFacts_HasPendingAoa_di" bpmnElement="Flow_LoadFacts_HasPendingAoa">
+        <di:waypoint x="575" y="70" />
+        <di:waypoint x="650" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_HasPendingAoa_Attach_di" bpmnElement="Flow_HasPendingAoa_Attach">
+        <di:waypoint x="700" y="70" />
+        <di:waypoint x="775" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_HasPendingAoa_Skip_di" bpmnElement="Flow_HasPendingAoa_Skip">
+        <di:waypoint x="675" y="95" />
+        <di:waypoint x="675" y="140" />
+        <di:waypoint x="975" y="140" />
+        <di:waypoint x="975" y="95" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_AttachAoa_NeedsSignatures_di" bpmnElement="Flow_AttachAoa_NeedsSignatures">
+        <di:waypoint x="875" y="70" />
+        <di:waypoint x="950" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_NeedsSignatures_AutoDecide_di" bpmnElement="Flow_NeedsSignatures_AutoDecide">
+        <di:waypoint x="1000" y="70" />
+        <di:waypoint x="1075" y="70" />
+      </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_NeedsSignatures_TrackingEmail_di" bpmnElement="Flow_NeedsSignatures_TrackingEmail">
-        <di:waypoint x="440" y="225" /><di:waypoint x="440" y="440" /><di:waypoint x="450" y="440" />
-        <bpmndi:BPMNLabel><dc:Bounds x="345" y="300" width="100" height="14" /></bpmndi:BPMNLabel>
+        <di:waypoint x="975" y="95" />
+        <di:waypoint x="975" y="210" />
+        <di:waypoint x="1075" y="210" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_TrackingEmail_FounderSubprocess_di" bpmnElement="Flow_TrackingEmail_FounderSubprocess">
-        <di:waypoint x="450" y="440" /><di:waypoint x="490" y="440" />
+      <bpmndi:BPMNEdge id="Flow_AutoDecided_di" bpmnElement="Flow_AutoDecided">
+        <di:waypoint x="1175" y="70" />
+        <di:waypoint x="1250" y="70" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_Founder_Start_SendEmail_di" bpmnElement="Flow_Founder_Start_SendEmail">
-        <di:waypoint x="556" y="440" /><di:waypoint x="580" y="440" />
+      <bpmndi:BPMNEdge id="Flow_AutoApproved_di" bpmnElement="Flow_AutoApproved">
+        <di:waypoint x="1275" y="95" />
+        <di:waypoint x="1275" y="140" />
+        <di:waypoint x="2325" y="140" />
+        <di:waypoint x="2325" y="95" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_Founder_SendEmail_Wait_di" bpmnElement="Flow_Founder_SendEmail_Wait">
-        <di:waypoint x="720" y="440" /><di:waypoint x="760" y="440" />
+      <bpmndi:BPMNEdge id="Flow_NeedsReview_di" bpmnElement="Flow_NeedsReview">
+        <di:waypoint x="1300" y="70" />
+        <di:waypoint x="1975" y="70" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_Founder_Wait_End_di" bpmnElement="Flow_Founder_Wait_End">
-        <di:waypoint x="900" y="440" /><di:waypoint x="935" y="440" />
+      <bpmndi:BPMNEdge id="Flow_Reviewed_di" bpmnElement="Flow_Reviewed">
+        <di:waypoint x="2075" y="70" />
+        <di:waypoint x="2150" y="70" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_FounderSubprocess_AllSigned_di" bpmnElement="Flow_FounderSubprocess_AllSigned">
-        <di:waypoint x="990" y="440" /><di:waypoint x="1025" y="440" />
+      <bpmndi:BPMNEdge id="Flow_Approved_di" bpmnElement="Flow_Approved">
+        <di:waypoint x="2200" y="70" />
+        <di:waypoint x="2300" y="70" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_AllSigned_WaitSubmitToRegister_di" bpmnElement="Flow_AllSigned_WaitSubmitToRegister">
-        <di:waypoint x="1075" y="440" /><di:waypoint x="1115" y="440" />
-        <bpmndi:BPMNLabel><dc:Bounds x="1080" y="420" width="60" height="14" /></bpmndi:BPMNLabel>
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_WaitSubmitToRegister_AutoDecide_di" bpmnElement="Flow_WaitSubmitToRegister_AutoDecide">
-        <di:waypoint x="1185" y="400" /><di:waypoint x="1185" y="330" /><di:waypoint x="575" y="330" /><di:waypoint x="575" y="240" />
-      </bpmndi:BPMNEdge>
-
-      <!-- Edges: send-back loop (shared) -->
       <bpmndi:BPMNEdge id="Flow_SentBack_di" bpmnElement="Flow_SentBack">
-        <di:waypoint x="980" y="225" /><di:waypoint x="980" y="680" /><di:waypoint x="870" y="680" />
-        <bpmndi:BPMNLabel><dc:Bounds x="916" y="660" width="55" height="14" /></bpmndi:BPMNLabel>
+        <di:waypoint x="2175" y="95" />
+        <di:waypoint x="2175" y="210" />
+        <di:waypoint x="2575" y="210" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_AllSigned_SendBack_di" bpmnElement="Flow_AllSigned_SendBack">
-        <di:waypoint x="1050" y="465" /><di:waypoint x="1050" y="720" /><di:waypoint x="870" y="720" />
-        <bpmndi:BPMNLabel><dc:Bounds x="950" y="702" width="47" height="14" /></bpmndi:BPMNLabel>
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_SentBackEmail_di" bpmnElement="Flow_SentBackEmail">
-        <di:waypoint x="730" y="700" /><di:waypoint x="305" y="700" /><di:waypoint x="305" y="240" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNShape id="Task_QuoteFee_di" bpmnElement="Task_QuoteFee">
-        <dc:Bounds x="345" y="1040" width="150" height="80" />
-      </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="Flow_HasEmail_GenerateFeeInvoice_di" bpmnElement="Flow_HasEmail_GenerateFeeInvoice">
-        <di:waypoint x="270" y="985" />
-        <di:waypoint x="270" y="1080" />
-        <di:waypoint x="345" y="1080" />
+        <di:waypoint x="2350" y="70" />
+        <di:waypoint x="2425" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_NoEmail_BeforeBcard_di" bpmnElement="Flow_NoEmail_BeforeBcard">
+        <di:waypoint x="2325" y="95" />
+        <di:waypoint x="2325" y="140" />
+        <di:waypoint x="3375" y="140" />
+        <di:waypoint x="3375" y="95" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_QuoteFee_RecordFee_di" bpmnElement="Flow_QuoteFee_RecordFee">
-        <di:waypoint x="495" y="1080" />
-        <di:waypoint x="525" y="1080" />
+        <di:waypoint x="2525" y="70" />
+        <di:waypoint x="2575" y="70" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_RecordFee_Invoice_di" bpmnElement="Flow_RecordFee_Invoice">
-        <di:waypoint x="595" y="1040" />
-        <di:waypoint x="595" y="1020" />
-        <di:waypoint x="420" y="1020" />
-        <di:waypoint x="420" y="1000" />
+        <di:waypoint x="2675" y="70" />
+        <di:waypoint x="2725" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_GenerateFeeInvoice_Store_di" bpmnElement="Flow_GenerateFeeInvoice_Store">
+        <di:waypoint x="2825" y="70" />
+        <di:waypoint x="2875" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_StoreFeeInvoice_SendEmail_di" bpmnElement="Flow_StoreFeeInvoice_SendEmail">
+        <di:waypoint x="2975" y="70" />
+        <di:waypoint x="3025" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_SendEmail_WaitPayment_di" bpmnElement="Flow_SendEmail_WaitPayment">
+        <di:waypoint x="3125" y="70" />
+        <di:waypoint x="3175" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Payment_BeforeBcard_di" bpmnElement="Flow_Payment_BeforeBcard">
+        <di:waypoint x="3275" y="70" />
+        <di:waypoint x="3350" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_BeforeBcard_Generate_di" bpmnElement="Flow_BeforeBcard_Generate">
+        <di:waypoint x="3400" y="70" />
+        <di:waypoint x="3475" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_GenerateBcard_Store_di" bpmnElement="Flow_GenerateBcard_Store">
+        <di:waypoint x="3575" y="70" />
+        <di:waypoint x="3625" y="70" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_StoreBcard_RecordOutcome_di" bpmnElement="Flow_StoreBcard_RecordOutcome">
-        <di:waypoint x="1255" y="960" />
-        <di:waypoint x="1295" y="960" />
+        <di:waypoint x="3725" y="70" />
+        <di:waypoint x="3775" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_RecordOutcome_End_di" bpmnElement="Flow_RecordOutcome_End">
+        <di:waypoint x="3875" y="70" />
+        <di:waypoint x="3957" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_TrackingEmail_FounderSubprocess_di" bpmnElement="Flow_TrackingEmail_FounderSubprocess">
+        <di:waypoint x="1175" y="210" />
+        <di:waypoint x="1225" y="210" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_FounderSubprocess_AllSigned_di" bpmnElement="Flow_FounderSubprocess_AllSigned">
+        <di:waypoint x="1575" y="390" />
+        <di:waypoint x="1575" y="420" />
+        <di:waypoint x="4125" y="420" />
+        <di:waypoint x="4125" y="235" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_SentBackEmail_di" bpmnElement="Flow_SentBackEmail">
+        <di:waypoint x="2625" y="250" />
+        <di:waypoint x="2625" y="280" />
+        <di:waypoint x="375" y="280" />
+        <di:waypoint x="375" y="110" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_AllSigned_SendBack_di" bpmnElement="Flow_AllSigned_SendBack">
+        <di:waypoint x="4125" y="235" />
+        <di:waypoint x="4125" y="280" />
+        <di:waypoint x="2625" y="280" />
+        <di:waypoint x="2625" y="250" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_AllSigned_WaitSubmitToRegister_di" bpmnElement="Flow_AllSigned_WaitSubmitToRegister">
+        <di:waypoint x="4150" y="210" />
+        <di:waypoint x="4225" y="210" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_WaitSubmitToRegister_AutoDecide_di" bpmnElement="Flow_WaitSubmitToRegister_AutoDecide">
+        <di:waypoint x="4275" y="250" />
+        <di:waypoint x="4275" y="280" />
+        <di:waypoint x="1125" y="280" />
+        <di:waypoint x="1125" y="110" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="StartEvent_FounderInstance_di" bpmnElement="StartEvent_FounderInstance">
+        <dc:Bounds x="1332" y="262" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SendFounderSigningEmail_di" bpmnElement="Task_SendFounderSigningEmail">
+        <dc:Bounds x="1450" y="240" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ReceiveTask_FounderSignature_di" bpmnElement="ReceiveTask_FounderSignature">
+        <dc:Bounds x="1600" y="240" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndEvent_FounderInstance_di" bpmnElement="EndEvent_FounderInstance">
+        <dc:Bounds x="1782" y="262" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_Founder_Start_SendEmail_di" bpmnElement="Flow_Founder_Start_SendEmail">
+        <di:waypoint x="1368" y="280" />
+        <di:waypoint x="1450" y="280" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Founder_SendEmail_Wait_di" bpmnElement="Flow_Founder_SendEmail_Wait">
+        <di:waypoint x="1550" y="280" />
+        <di:waypoint x="1600" y="280" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Founder_Wait_End_di" bpmnElement="Flow_Founder_Wait_End">
+        <di:waypoint x="1700" y="280" />
+        <di:waypoint x="1782" y="280" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>

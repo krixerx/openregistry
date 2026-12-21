@@ -739,24 +739,28 @@ paths (`/applicant`, `/civil-servant`, `/openregistry-admin`).
 
 See [Authentication and authorization](#authentication-and-authorization).
 
-**Variables.** Plain typed variables (`firstName: String`, `objectId: String`,
-`price: Double`, `decision: String`, …), not a single `json` Spin variable.
+**Variables.** Plain typed variables (`pendingIdDocument: Json`, `price: Double`,
+`decision: String`, …), not a single `json` Spin variable; a record-backed
+form's application fields go to its case record instead.
 The variable name + type form part of the form contract.
 
 **Reference process — `vehicle-registration.bpmn`** (the OÜ flow in
-`business-registration.bpmn` has the same shape with founder semantics, but
-its application lives in the case record `business-applications`:
-`Task_RecordApplicant` writes the owner into the record at start, the form is
-submitted through the backend's `/api/forms`, `Task_LoadApplicationFacts`
-(async) reads the routing facts back, `Task_RecordFee` and
-`Task_RecordOutcome` write the fee and the outcome, and its PDFs are
-transient):
+`business-registration.bpmn` has the same shape with founder semantics). The
+application lives in the case record `vehicle-applications` (the OÜ flow's in
+`business-applications`): `Task_RecordOwner` writes the owner into the record
+at start, the form is submitted through the backend's `/api/forms`,
+`Task_LoadApplicationFacts` (async) reads the routing facts back,
+`Task_RecordFee` and `Task_RecordOutcome` write the fee and the outcome, and
+the PDFs are transient:
 
 ```
 StartEvent_1 (camunda:initiator="initiator")
+  → Task_RecordOwner              serviceTask      domain registry /rpc/update_vehicle_applications
+                                                    (synchronous, caseOwner bean)
   → Task_SubmitDetails            userTask         formRef="owner-vehicle"
                                                     camunda:assignee="${initiator}"
                                                     (also re-entered on send-back)
+  → Task_LoadApplicationFacts     serviceTask      asyncBefore, /rpc/facts_vehicle_applications
   → Task_AttachIdDocument         serviceTask      http-connector → backend /api/internal/documents/move-pending
   → SubProcess_OwnerConfirmations multi-instance   one branch per co-owner: signing email +
                                                     ReceiveTask_OwnerConfirmation (message
@@ -776,6 +780,7 @@ StartEvent_1 (camunda:initiator="initiator")
   → Gateway_Decision              exclusiveGateway
        decision == "approve"  → invoice + payment path below
        default (sendback)     → Task_SendBackEmail → Task_SubmitDetails (loop)
+  → Task_QuoteFee → Task_RecordFee                 fee quote, stored in the record
   → Task_GeneratePdf → Task_StoreApprovalPdf       fee invoice (pdf-renderer →
                                                     backend /api/internal/documents/server-upload)
   → Task_SendApprovalEmail                          invoice email with /pay link
@@ -784,6 +789,7 @@ StartEvent_1 (camunda:initiator="initiator")
                                                     callback, only for a provider-signed
                                                     PAID callback for the charged amount
   → Task_GenerateCertificatePdf → Task_StoreCertificatePdf
+  → Task_RecordOutcome            serviceTask      asyncBefore, outcome into the record
   → EndEvent_Approved  "Vehicle registered"
 ```
 
@@ -791,15 +797,17 @@ Key process variables:
 - `initiator` — login of the case owner: the applicant who started it, or in
   an assisted case `onBehalfOf` (written at start so the applicant task can be
   reassigned on every loop).
-- `firstName`, `lastName`, `age`, `objectId` (VIN), `applicantEmail`,
-  `additionalOwners` (Json `[{name, email}]`), `pendingIdDocument` (Json) —
-  written by the applicant task.
-- `additionalOwners` rewritten to `[{partyId, name, email}]`,
-  `consentRound`, and the reset `ownerConfirmations` / `rejectedByOwner` /
+- `pendingIdDocument` (Json) and `sendBackReason` — the only variables the
+  applicant task writes; age, VIN, co-owners, name and email go to the case
+  record.
+- `ownerAdult`, `objectId` (VIN), `applicantHasEmail` and `additionalOwners`
+  (Json `[{partyId}]`) — the facts `Task_LoadApplicationFacts` reads from the
+  record after every submission.
+- `consentRound` and the reset `ownerConfirmations` / `rejectedByOwner` /
   `sentToProcess` — written by `ConsentPartiesListener`, a complete
   listener on `Task_SubmitDetails` (same on `Task_SubmitBusinessDetails`
-  for founders). It drops anything else the client sent, so party ids,
-  approvals and the round are server-owned
+  for founders), with `partiesFromRecord` because the registry assigns the
+  party ids. Approvals and the round are server-owned
   ([security rule 3](security.md#3-capability-links)).
 - `price`, `vehicleAgeYears`, `vehicleMake/Model/Year/FuelType` — written by
   `Task_GetPrice` via Spin expressions on the `http-connector` response.
@@ -827,7 +835,7 @@ P14D and `app.links.payment-ttl` P30D). Consent tokens carry the case's
 `CapabilityLinkVerifier` checks the same format (both modules pin a shared
 test vector). `links` is a reserved name in `ReservedBeansPlugin`.
 
-**DMN — `vehicle-auto-approval.dmn`.** Hit policy `FIRST`. Inputs `age`,
+**DMN — `vehicle-auto-approval.dmn`.** Hit policy `FIRST`. Inputs `ownerAdult`,
 `price`, and `vehicleAgeYears`; one output (`autoDecision`). (The OÜ flow's
 `business-auto-approval.dmn` adds `applicantResidency`.) Mapped into the
 process via
@@ -881,10 +889,10 @@ BPMNs: registry lookup (`Task_GetPrice`), document promotion and storage
 `/api/internal/documents/move-pending`; the `Task_Store*Pdf` tasks → backend
 `/api/internal/documents/server-upload`), email sends (Patchbay `mail-send`),
 and PDF renders (Patchbay `pdf-render`). For `Task_GetPrice` the response body is parsed with Spin
-(bundled with the CIB seven engine). `price` has no fallback: the connector
-raises nothing on a non-2xx answer, so a missing VIN (404), a refused token
-or an outage fails that mapping and becomes an incident; the other fields
-keep per-property fallbacks:
+(bundled with the CIB seven engine). `price` has no fallback: the engine fails any
+answer of 300 or above, so a missing VIN (404), a refused token or an outage
+becomes an incident, and a 2xx answer without `value` fails that mapping;
+the other fields keep per-property fallbacks:
 
 ```xml
 <camunda:connector>

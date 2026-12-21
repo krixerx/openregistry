@@ -168,11 +168,18 @@ class DocumentRendererTest {
    */
   @Test
   void theReferenceInvoiceInEnglishIsUnchanged() throws IOException {
+    Map<String, Object> record =
+        Map.of(
+            "firstName",
+            "Ada",
+            "lastName",
+            "Lovelace",
+            "age",
+            36,
+            "applicantEmail",
+            "ada@example.test");
+    com.openregistry.engine.records.RecordSource records = execution -> record;
     Map<String, Object> v = new HashMap<>();
-    v.put("firstName", "Ada");
-    v.put("lastName", "Lovelace");
-    v.put("age", 36);
-    v.put("applicantEmail", "ada@example.test");
     v.put("vehicleMake", "Toyota");
     v.put("vehicleModel", "Corolla");
     v.put("vehicleYear", 2019);
@@ -187,7 +194,8 @@ class DocumentRendererTest {
     when(execution.getVariables()).thenReturn(Variables.fromMap(v));
 
     String html =
-        new DocumentRenderer(name -> null, "documents", "branding")
+        new DocumentRenderer(
+                name -> "records".equals(name) ? records : null, "documents", "branding")
             .html("vehicle-fee-invoice", execution);
 
     assertFalse(html.isBlank());

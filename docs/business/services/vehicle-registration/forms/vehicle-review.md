@@ -14,7 +14,10 @@
 
 ## Summary
 
-Read-only `label: value` rows above the fields.
+Read-only `label: value` rows above the fields. The owner's name and age
+are fields of the case record
+[`vehicle-applications`](../data/vehicle-applications.md), which the backend
+merges into the form's values; none of them is a process variable.
 
 | Label key | Variable | Format | Shown |
 |---|---|---|---|

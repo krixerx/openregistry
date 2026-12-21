@@ -106,10 +106,19 @@ class SignatureFlowWebTest {
     void stubCase(JsonNode confirmations, Boolean rejected, Boolean sent) {
       when(engine.findActiveById(PI)).thenReturn(new ProcessInstanceRef(PI, "vehicleRegistration"));
       when(engine.getRawVariable(PI, "consentRound")).thenReturn(ROUND);
-      when(engine.getStringVariable(PI, "firstName")).thenReturn("Ants");
-      when(engine.getStringVariable(PI, "lastName")).thenReturn("Avaldaja");
-      when(engine.getJsonVariable(PI, "additionalOwners"))
-          .thenReturn(parties("Olga Omanik", "olga@example.com", "Peeter", "peeter@example.com"));
+      // The engine holds only the owners' party ids; names live in the case record.
+      ArrayNode ids = json.createArrayNode();
+      ids.addObject().put("partyId", "p1");
+      ids.addObject().put("partyId", "p2");
+      when(engine.getJsonVariable(PI, "additionalOwners")).thenReturn(ids);
+      ObjectNode record = json.createObjectNode();
+      record.put("caseId", PI);
+      record.put("firstName", "Ants");
+      record.put("lastName", "Avaldaja");
+      record.set(
+          "additionalOwners",
+          parties("Olga Omanik", "olga@example.com", "Peeter", "peeter@example.com"));
+      when(registry.get("vehicle-applications", PI)).thenReturn(Optional.of(record));
       when(engine.getJsonVariable(PI, "ownerConfirmations")).thenReturn(confirmations);
       when(engine.getBooleanVariable(PI, "rejectedByOwner")).thenReturn(rejected);
       when(engine.getBooleanVariable(PI, "sentToProcess")).thenReturn(sent);

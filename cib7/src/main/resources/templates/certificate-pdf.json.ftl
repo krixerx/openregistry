@@ -3,8 +3,8 @@
 
   The document itself (layout, values, fee rules) is the pack's
   documents/pdf/vehicle-certificate.ftlh, rendered by the engine's `documents` bean on
-  the shared documents/_brand.ftlh layout; this template only wraps it
-  in JSON (?json_string) with a file name.
+  the shared documents/_brand.ftlh layout with the case record as `record`; this
+  template only wraps it in JSON (?json_string) with a file name.
 -->
 {
   "html": "${documents.html("vehicle-certificate", execution)?json_string}",

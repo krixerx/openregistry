@@ -1,18 +1,10 @@
 {
-  "$comment": "Generated from docs/business/services/vehicle-registration/README.md (Variable write policy). Top-level variables a client may write per start and per form; enforced by VariableWritePolicyFilter. Do not hand-edit.",
+  "$comment": "Generated from docs/business/services/vehicle-registration (forms/*.md Actions, README Variable write policy, data/vehicle-applications.md). Top-level variables a client may write per start and per form; enforced by VariableWritePolicyFilter. Do not hand-edit.",
   "processDefinitionKey": "vehicleRegistration",
-  "start": [
-    "age",
-    "objectId"
-  ],
+  "record": "vehicle-applications",
+  "start": [],
   "forms": {
     "owner-vehicle": [
-      "firstName",
-      "lastName",
-      "applicantEmail",
-      "age",
-      "objectId",
-      "additionalOwners",
       "pendingIdDocument",
       "sendBackReason"
     ],
@@ -20,10 +12,5 @@
       "decision",
       "sendBackReason"
     ]
-  },
-  "identity": {
-    "firstName": "givenName",
-    "lastName": "familyName",
-    "applicantEmail": "email"
   }
 }

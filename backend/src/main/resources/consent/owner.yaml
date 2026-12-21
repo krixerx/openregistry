@@ -1,8 +1,9 @@
 # Generated from docs/business/services/vehicle-registration/consent.md.
 # Do not hand-edit. Read by the backend's ConsentCatalog.
-platform: 3
+platform: 4
 purpose: owner
 process: vehicleRegistration
+record: vehicle-applications
 applicant: { firstName: firstName, lastName: lastName }
 variables:
   parties: additionalOwners

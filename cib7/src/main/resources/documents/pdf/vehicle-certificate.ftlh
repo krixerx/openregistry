@@ -4,8 +4,8 @@
   /_brand.ftlh; values are HTML-escaped automatically (.ftlh).
 -->
 <#import "/_brand.ftlh" as b>
-<#assign fullName = (firstName!"") + " " + (lastName!"")>
-<#assign hasCoOwners = additionalOwners?? && additionalOwners.elements()?size gt 0>
+<#assign fullName = (record.firstName!"") + " " + (record.lastName!"")>
+<#assign hasCoOwners = ((record.additionalOwners)![])?size gt 0>
 <#assign certificateNumber = "EE" + execution.processInstanceId?substring(0, 8)?upper_case>
 <#-- Same defensive coercion as vehicle-fee-invoice.ftlh — see the
      comment there for the rationale. -->
@@ -45,14 +45,14 @@
     <h2>Registered owner</h2>
     <table>
       <tr><th>Full name</th><td>${fullName}</td></tr>
-      <tr><th>Age</th><td>${(age!0)}</td></tr>
+      <tr><th>Age</th><td>${(record.age!0)}</td></tr>
     </table>
 
     <#if hasCoOwners>
     <h2>Co-owners</h2>
     <ul class="party-list">
-      <#list additionalOwners.elements() as owner>
-        <li>${owner.prop("name").stringValue()}</li>
+      <#list (record.additionalOwners)![] as coOwner>
+        <li>${coOwner.name!""}</li>
       </#list>
     </ul>
     </#if>

@@ -5,6 +5,7 @@ process: vehicleRegistration
 service: Vehicle registration state fee
 recipient: Transpordiamet
 currency: EUR
+version: "2026-01"
 amount:
   tiers:
     variable: price
