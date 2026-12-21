@@ -68,7 +68,6 @@ class FreemarkerTemplateRenderTest {
           Duration.ofDays(30),
           Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
 
-  /** The engine's `documents` bean, reading documents/ and branding/ from the classpath. */
   /** The case record the documents read, as the {@code records} bean answers it. */
   static final RecordSource RECORDS =
       execution ->
@@ -106,20 +105,61 @@ class FreemarkerTemplateRenderTest {
                           "email",
                           "karl@example.com"))));
 
-  static final DocumentRenderer DOCUMENTS =
-      new DocumentRenderer(
-          Map.<String, Object>of(
-                  "frontendBaseUrl", "http://localhost:3000", "links", LINKS, "records", RECORDS)
-              ::get,
-          "documents",
-          "branding");
+  static final String HOSTILE_NAME = "Ka\"rl \\ O'Kaasa\nsutaja";
+  static final String HOSTILE_FIRST = "An\"ts\\";
+  static final String HOSTILE_LAST = "Ava\nldaja\t<b>";
+  static final String HOSTILE_EMAIL = "an\"ts@example.com";
+
+  /** A case record whose applicant-typed values carry quotes, backslashes, newlines and markup. */
+  static final RecordSource HOSTILE_RECORDS =
+      execution ->
+          Map.ofEntries(
+              Map.entry("firstName", HOSTILE_FIRST),
+              Map.entry("lastName", HOSTILE_LAST),
+              Map.entry("applicantEmail", HOSTILE_EMAIL),
+              Map.entry("age", 34),
+              Map.entry(
+                  "additionalOwners",
+                  List.of(Map.of("partyId", "p1", "name", HOSTILE_NAME, "email", HOSTILE_EMAIL))),
+              Map.entry("companyName", "Näidis \"Quoted\" \\ OÜ"),
+              Map.entry("shareCapital", 2500),
+              Map.entry("applicantFirstName", HOSTILE_FIRST),
+              Map.entry("applicantLastName", HOSTILE_LAST),
+              Map.entry(
+                  "boardMembers",
+                  List.of(
+                      Map.of(
+                          "firstName",
+                          "Ma\"ri",
+                          "lastName",
+                          "Maa\nsikas",
+                          "personalCode",
+                          "48001010000"))),
+              Map.entry(
+                  "additionalFounders",
+                  List.of(Map.of("partyId", "p1", "name", HOSTILE_NAME, "email", HOSTILE_EMAIL))));
+
+  /** The engine's `documents` bean, reading documents/ and branding/ from the classpath. */
+  static final DocumentRenderer DOCUMENTS = documentsReading(RECORDS);
+
+  static final DocumentRenderer HOSTILE_DOCUMENTS = documentsReading(HOSTILE_RECORDS);
+
+  private static DocumentRenderer documentsReading(RecordSource records) {
+    return new DocumentRenderer(
+        Map.<String, Object>of(
+                "frontendBaseUrl", "http://localhost:3000", "links", LINKS, "records", records)
+            ::get,
+        "documents",
+        "branding");
+  }
 
   /**
    * Adds the `documents` bean and lets the fake execution hand the model's variables to it, as
    * {@code execution.getVariables()} does in the engine.
    */
-  private static Map<String, Object> withDocuments(Map<String, Object> m) {
-    m.put("documents", DOCUMENTS);
+  private static Map<String, Object> withDocuments(
+      Map<String, Object> m, DocumentRenderer documents) {
+    m.put("documents", documents);
     DelegateExecution execution = (DelegateExecution) m.get("execution");
     when(execution.getVariables()).thenReturn(Variables.fromMap(m));
     return m;
@@ -209,13 +249,12 @@ class FreemarkerTemplateRenderTest {
                 "aoa.pdf",
                 "contentType",
                 "application/pdf")));
-    return withDocuments(m);
+    return withDocuments(m, DOCUMENTS);
   }
-
-  static final String HOSTILE_NAME = "Ka\"rl \\ O'Kaasa\nsutaja";
 
   static Map<String, Object> hostileModel() {
     Map<String, Object> m = baseModel();
+    m.put("records", HOSTILE_RECORDS);
     m.put("firstName", "An\"ts\\");
     m.put("lastName", "Ava\nldaja\t<b>");
     m.put("applicantFirstName", "Fri\"da");
@@ -273,7 +312,7 @@ class FreemarkerTemplateRenderTest {
                 "aoa\n.pdf",
                 "contentType",
                 "application/pdf")));
-    return withDocuments(m);
+    return withDocuments(m, HOSTILE_DOCUMENTS);
   }
 
   private static String render(String templateName, Map<String, Object> model) throws Exception {
@@ -353,12 +392,40 @@ class FreemarkerTemplateRenderTest {
     assertThat(render("owner-confirmation-email.json.ftl", m)).contains("olga@example.com");
   }
 
+  @Test
+  void hostileRecordValuesStayInsideTheirRecipient() throws Exception {
+    String applicant = HOSTILE_FIRST + " " + HOSTILE_LAST;
+    Map<String, String> expectedName =
+        Map.of(
+            "owner-confirmation-email.json.ftl", HOSTILE_NAME,
+            "founder-signing-email.json.ftl", HOSTILE_NAME,
+            "approval-email.json.ftl", applicant,
+            "applicant-tracking-email.json.ftl", applicant,
+            "vehicle-sendback-email.json.ftl", applicant,
+            "founder-tracking-email.json.ftl", applicant,
+            "business-approval-email.json.ftl", applicant);
+    for (Map.Entry<String, String> template : expectedName.entrySet()) {
+      Map<String, Object> m = hostileModel();
+      m.put("owner", spinJson(Map.of("partyId", "p1")));
+      m.put("founder", spinJson(Map.of("partyId", "p1")));
+
+      var to = MAPPER.readTree(render(template.getKey(), m)).path("to");
+
+      assertThat(to.size()).as(template.getKey()).isEqualTo(1);
+      assertThat(to.get(0).path("email").asText()).as(template.getKey()).isEqualTo(HOSTILE_EMAIL);
+      assertThat(to.get(0).path("name").asText())
+          .as(template.getKey())
+          .isEqualTo(template.getValue());
+    }
+  }
+
   /** PDF documents are .ftlh: every value is HTML-escaped without a ?html in the document. */
   @Test
   void pdfDocumentsEscapeValuesForHtml() throws Exception {
     String html =
         MAPPER.readTree(render("approval-pdf.json.ftl", hostileModel())).path("html").asText();
 
+    assertTrue(html.contains("ldaja\t&lt;b&gt;"), html);
     assertTrue(html.contains("via\t&lt;b&gt;"), html);
     assertFalse(html.contains("<b>"), "a variable's markup reached the PDF");
   }
@@ -387,7 +454,7 @@ class FreemarkerTemplateRenderTest {
     Map<String, Object> m = cleanModel();
     m.put("brand", Map.of("name", "Evil Corp", "primary", "red;}", "logo", "javascript:x"));
     m.put("links", "not the links bean");
-    withDocuments(m);
+    withDocuments(m, DOCUMENTS);
     DelegateExecution execution = (DelegateExecution) m.get("execution");
 
     String html = DOCUMENTS.html("vehicle-certificate", execution);

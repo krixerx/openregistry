@@ -103,6 +103,44 @@ class ConsentPartiesListenerTest {
   }
 
   @Test
+  void vehicleRecordSubmitReplacesClientForgedConsentState() {
+    String pi = startAndSubmit("vehicleRegistration", clientVariables());
+
+    assertConsentStateReset(pi, "ownerConfirmations", "rejectedByOwner", "sentToProcess");
+  }
+
+  @Test
+  void businessRecordSubmitReplacesClientForgedConsentState() {
+    Map<String, Object> vars = new HashMap<>();
+    vars.put("applicantToken", "client-chosen-token");
+    vars.put("founderSignatures", "{\"p1\":{\"status\":\"approved\"}}");
+    vars.put("rejectedByFounder", true);
+    vars.put("sentToRegister", true);
+    vars.put("consentRound", FORGED_ROUND);
+    String pi = startAndSubmit("businessRegistration", vars);
+
+    assertConsentStateReset(pi, "founderSignatures", "rejectedByFounder", "sentToRegister");
+  }
+
+  private void assertConsentStateReset(
+      String pi, String confirmationsVariable, String rejectedVariable, String sentVariable) {
+    RuntimeService runtime = processEngine.getRuntimeService();
+    JsonNode confirmations;
+    try {
+      confirmations = MAPPER.readTree(runtime.getVariable(pi, confirmationsVariable).toString());
+    } catch (java.io.IOException e) {
+      throw new IllegalStateException(e);
+    }
+    assertEquals(List.of("applicant"), fieldNames(confirmations));
+    Object round = runtime.getVariable(pi, "consentRound");
+    assertTrue(round instanceof Long, "consentRound is a server-written Long");
+    assertNotEquals(FORGED_ROUND, round);
+    assertEquals(false, runtime.getVariable(pi, rejectedVariable));
+    assertEquals(false, runtime.getVariable(pi, sentVariable));
+    assertFalse(runtime.getVariables(pi).containsKey("applicantToken"));
+  }
+
+  @Test
   void sanitizeAcceptsEveryShapeAClientCanSend() {
     String json = "[{\"name\":\" A \",\"email\":\"a@x.ee\",\"token\":\"t\"},{\"name\":5}]";
     assertEquals(1, ConsentPartiesListener.sanitize(json).size());
