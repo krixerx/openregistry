@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.openregistry.backend.engine.EngineClient;
+import com.openregistry.backend.security.Backoffice;
 import com.openregistry.backend.security.RealmRoleAuthorities;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -95,13 +96,15 @@ class BackofficeCasesControllerTest {
   }
 
   private static RequestPostProcessor user(String name, String role) {
-    return jwt()
-        .jwt(
-            j ->
-                j.subject("sub-of-" + name)
-                    .claim("preferred_username", name)
-                    .claim("realm_access", Map.of("roles", List.of(role))))
-        .authorities(new RealmRoleAuthorities());
+    return Backoffice.through(
+        jwt()
+            .jwt(
+                j ->
+                    j.subject("sub-of-" + name)
+                        .claim("preferred_username", name)
+                        .claim("azp", Backoffice.CLIENT)
+                        .claim("realm_access", Map.of("roles", List.of(role))))
+            .authorities(new RealmRoleAuthorities()));
   }
 
   private static MockHttpServletRequestBuilder start(String body) {

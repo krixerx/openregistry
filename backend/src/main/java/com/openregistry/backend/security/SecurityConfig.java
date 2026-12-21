@@ -2,6 +2,7 @@ package com.openregistry.backend.security;
 
 import com.openregistry.backend.errors.SecurityRefusals;
 import jakarta.servlet.DispatcherType;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -10,6 +11,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
 import org.springframework.security.oauth2.server.resource.web.access.BearerTokenAccessDeniedHandler;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
@@ -79,7 +81,12 @@ public class SecurityConfig {
 
   @Bean
   @Order(2)
-  public SecurityFilterChain userApiSecurity(HttpSecurity http) throws Exception {
+  public SecurityFilterChain userApiSecurity(
+      HttpSecurity http,
+      @Value("${app.backoffice.client-id}") String backofficeClient,
+      @Value("${app.backoffice.roles}") Set<String> backofficeRoles,
+      @Value("${app.backoffice.ingress-token}") String backofficeIngressToken)
+      throws Exception {
     JwtAuthenticationConverter jwtAuthentication = new JwtAuthenticationConverter();
     jwtAuthentication.setJwtGrantedAuthoritiesConverter(new RealmRoleAuthorities());
     AuthenticationEntryPoint unauthorized =
@@ -117,6 +124,9 @@ public class SecurityConfig {
                     .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthentication))
                     .authenticationEntryPoint(unauthorized)
                     .accessDeniedHandler(forbidden))
+        .addFilterAfter(
+            new BackofficeAccessFilter(backofficeClient, backofficeRoles, backofficeIngressToken),
+            BearerTokenAuthenticationFilter.class)
         .build();
   }
 

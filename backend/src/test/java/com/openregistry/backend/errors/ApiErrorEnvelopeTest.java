@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.openregistry.backend.engine.EngineClient;
+import com.openregistry.backend.security.Backoffice;
 import com.openregistry.backend.security.RealmRoleAuthorities;
 import java.util.List;
 import java.util.Map;
@@ -21,10 +22,10 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
@@ -41,13 +42,15 @@ class ApiErrorEnvelopeTest {
   @MockitoBean S3Presigner s3Presigner;
   @MockitoBean EngineClient engine;
 
-  private static JwtRequestPostProcessor user(String... roles) {
-    return jwt()
-        .jwt(
-            j ->
-                j.claim("preferred_username", "bart")
-                    .claim("realm_access", Map.of("roles", List.of(roles))))
-        .authorities(new RealmRoleAuthorities());
+  private static RequestPostProcessor user(String... roles) {
+    return Backoffice.through(
+        jwt()
+            .jwt(
+                j ->
+                    j.claim("preferred_username", "bart")
+                        .claim("azp", Backoffice.CLIENT)
+                        .claim("realm_access", Map.of("roles", List.of(roles))))
+            .authorities(new RealmRoleAuthorities()));
   }
 
   private static void refused(ResultActions result, HttpStatus status, String code)

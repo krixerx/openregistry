@@ -19,14 +19,16 @@ class DefaultSecretsGuardTest {
     return new MockEnvironment()
         .withProperty("app.patchbay.api-key", "a-real-generated-api-key")
         .withProperty("app.backend.internal-token", "a-real-generated-internal-token")
-        .withProperty("app.registry.token", "a.real.token");
+        .withProperty("app.registry.token", "a.real.token")
+        .withProperty("app.backoffice.ingress-token", "a-real-ingress-token");
   }
 
   @ParameterizedTest
   @CsvSource({
     "app.patchbay.api-key, patchbay-api-key-change-me",
     "app.backend.internal-token, internal-task-token-change-me",
-    "app.registry.token, " + DefaultSecretsGuard.REGISTRY_DEV_TOKEN
+    "app.registry.token, " + DefaultSecretsGuard.REGISTRY_DEV_TOKEN,
+    "app.backoffice.ingress-token, backoffice-ingress-token-change-me"
   })
   void devDefaultIsRefusedWhenRealSecretsAreRequired(String property, String devDefault) {
     MockEnvironment env =

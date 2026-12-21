@@ -430,9 +430,9 @@ class BusinessAccountFilterTest {
             "",
             token(ACCOUNT, "openregistry-spa"));
     assertRefused(refused, "group is reserved for the backend's account");
-    member("homer", "openregistry-business");
+    member("otto", "openregistry-business");
     assertRefused(
-        send("GET", "/process-definition?latestVersion=true", "", token("homer", null)),
+        send("GET", "/process-definition?latestVersion=true", "", token("otto", null)),
         "group is reserved for the backend's account");
   }
 

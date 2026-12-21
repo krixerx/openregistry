@@ -66,6 +66,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
+      "app.backoffice.ingress-token=" + VariableWritePolicyFilterTest.INGRESS_TOKEN,
       "camunda.bpm.job-execution.enabled=false",
       // Hidden here so the REST start of a hidden service is tested with a real token.
       "openregistry.hidden-services=vehicle-registration",
@@ -78,6 +79,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     })
 @ActiveProfiles("test")
 class VariableWritePolicyFilterTest {
+
+  /** Every caller here comes through the back office, so staff reach the variable policy. */
+  static final String INGRESS_TOKEN = "test-ingress-token";
 
   private static final String ISSUER = "http://issuer.test/realms/openregistry";
 
@@ -922,6 +926,7 @@ class VariableWritePolicyFilterTest {
     HttpRequest request =
         HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/engine-rest" + path))
             .header("Authorization", "Bearer " + token(user))
+            .header(BackofficeAccessFilter.INGRESS_HEADER, INGRESS_TOKEN)
             .header("Content-Type", "application/json")
             .method(method, HttpRequest.BodyPublishers.ofString(body))
             .build();
@@ -946,6 +951,7 @@ class VariableWritePolicyFilterTest {
                 .subject(subject)
                 .issuer(issuer)
                 .claim("preferred_username", user)
+                .claim("azp", "openregistry-backoffice")
                 .audience(audience)
                 .issueTime(Date.from(now))
                 .expirationTime(Date.from(now.plusSeconds(300)))

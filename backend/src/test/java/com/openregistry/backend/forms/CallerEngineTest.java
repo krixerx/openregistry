@@ -3,6 +3,7 @@ package com.openregistry.backend.forms;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.openregistry.backend.security.BackofficeAccessFilter;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -11,6 +12,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /** The engine calls the form gateway makes with the caller's own Bearer. */
 class CallerEngineTest {
@@ -18,6 +22,7 @@ class CallerEngineTest {
   private HttpServer server;
   private final List<String> queries = new CopyOnWriteArrayList<>();
   private final List<String> bearers = new CopyOnWriteArrayList<>();
+  private final List<String> ingress = new CopyOnWriteArrayList<>();
   private volatile String count = "{\"count\":1}";
 
   @BeforeEach
@@ -28,6 +33,7 @@ class CallerEngineTest {
         ex -> {
           queries.add(ex.getRequestURI().getQuery());
           bearers.add(ex.getRequestHeaders().getFirst("Authorization"));
+          ingress.add(String.valueOf(ex.getRequestHeaders().getFirst("X-Backoffice-Ingress")));
           byte[] body = count.getBytes(StandardCharsets.UTF_8);
           ex.getResponseHeaders().add("Content-Type", "application/json");
           ex.sendResponseHeaders(200, body.length);
@@ -54,7 +60,8 @@ class CallerEngineTest {
   }
 
   private CallerEngine engine() {
-    return new CallerEngine("http://127.0.0.1:" + server.getAddress().getPort());
+    return new CallerEngine(
+        "http://127.0.0.1:" + server.getAddress().getPort(), "test-ingress-token");
   }
 
   @Test
@@ -64,6 +71,28 @@ class CallerEngineTest {
     assertThat(queries)
         .containsExactly("taskId=task-1&candidateUser=homer&includeAssignedTasks=true");
     assertThat(bearers).containsExactly("Bearer caller-token");
+    assertThat(ingress).containsExactly("null");
+  }
+
+  @Test
+  void theBackofficeProofGoesOnlyWithARequestThatBroughtIt() {
+    MockHttpServletRequest proven = new MockHttpServletRequest();
+    proven.setAttribute(BackofficeAccessFilter.THROUGH_BACKOFFICE, Boolean.TRUE);
+    RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(proven));
+    try {
+      engine().isCandidate("caller-token", "task-1", "homer");
+    } finally {
+      RequestContextHolder.resetRequestAttributes();
+    }
+    RequestContextHolder.setRequestAttributes(
+        new ServletRequestAttributes(new MockHttpServletRequest()));
+    try {
+      engine().isCandidate("caller-token", "task-1", "homer");
+    } finally {
+      RequestContextHolder.resetRequestAttributes();
+    }
+
+    assertThat(ingress).containsExactly("test-ingress-token", "null");
   }
 
   @Test

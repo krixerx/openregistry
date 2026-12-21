@@ -33,6 +33,17 @@ class DefaultSecretsGuardTest {
   }
 
   @Test
+  void devDefaultBackofficeIngressTokenIsRefusedWhenRealSecretsAreRequired() {
+    MockEnvironment env =
+        new MockEnvironment()
+            .withProperty("app.require-real-secrets", "true")
+            .withProperty("app.backoffice.ingress-token", "backoffice-ingress-token-change-me");
+    IllegalStateException refused =
+        assertThrows(IllegalStateException.class, new DefaultSecretsGuard(env)::afterPropertiesSet);
+    assertTrue(refused.getMessage().contains("app.backoffice.ingress-token"), refused.getMessage());
+  }
+
+  @Test
   void realDatabasePasswordPasses() {
     MockEnvironment env =
         new MockEnvironment()

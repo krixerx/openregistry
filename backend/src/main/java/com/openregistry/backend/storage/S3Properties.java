@@ -1,5 +1,6 @@
 package com.openregistry.backend.storage;
 
+import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -21,7 +22,7 @@ public class S3Properties {
   private String secretKey;
   private String region;
   private long maxBytes;
-  private String corsAllowedOrigin;
+  private List<String> corsAllowedOrigins = List.of();
 
   public String getEndpoint() {
     return endpoint;
@@ -79,11 +80,11 @@ public class S3Properties {
     this.maxBytes = maxBytes;
   }
 
-  public String getCorsAllowedOrigin() {
-    return corsAllowedOrigin;
+  public List<String> getCorsAllowedOrigins() {
+    return corsAllowedOrigins;
   }
 
-  public void setCorsAllowedOrigin(String corsAllowedOrigin) {
-    this.corsAllowedOrigin = corsAllowedOrigin;
+  public void setCorsAllowedOrigins(List<String> corsAllowedOrigins) {
+    this.corsAllowedOrigins = corsAllowedOrigins;
   }
 }

@@ -1,5 +1,6 @@
 package com.openregistry.backend.forms;
 
+import com.openregistry.backend.security.BackofficeAccessFilter;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Optional;
@@ -13,6 +14,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -28,9 +31,12 @@ public class CallerEngine {
   private static final Logger log = LoggerFactory.getLogger(CallerEngine.class);
 
   private final RestClient rest;
+  private final String backofficeIngressToken;
   private final ObjectMapper json = new ObjectMapper();
 
-  public CallerEngine(@Value("${app.engine-url}") String engineUrl) {
+  public CallerEngine(
+      @Value("${app.engine-url}") String engineUrl,
+      @Value("${app.backoffice.ingress-token}") String backofficeIngressToken) {
     HttpClient http =
         HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(3))
@@ -40,6 +46,21 @@ public class CallerEngine {
     requests.setReadTimeout(Duration.ofSeconds(30));
     this.rest =
         RestClient.builder().baseUrl(engineUrl + "/engine-rest").requestFactory(requests).build();
+    this.backofficeIngressToken = backofficeIngressToken;
+  }
+
+  /**
+   * Passes the back-office proof on only for a request that brought it: the engine decides who is
+   * staff by group, the backend by token role, and the two may disagree.
+   */
+  private void forwardBackofficeProof(RestClient.RequestHeadersSpec<?> request) {
+    RequestAttributes current = RequestContextHolder.getRequestAttributes();
+    if (current != null
+        && Boolean.TRUE.equals(
+            current.getAttribute(
+                BackofficeAccessFilter.THROUGH_BACKOFFICE, RequestAttributes.SCOPE_REQUEST))) {
+      request.header(BackofficeAccessFilter.INGRESS_HEADER, backofficeIngressToken);
+    }
   }
 
   /** The task, or empty when it does not exist or the caller may not see it. */
@@ -97,13 +118,13 @@ public class CallerEngine {
 
   private JsonNode get(String bearer, String uri, Object... vars) {
     try {
-      String answer =
+      RestClient.RequestHeadersSpec<?> request =
           rest.get()
               .uri(uri, vars)
               .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
-              .accept(MediaType.APPLICATION_JSON)
-              .retrieve()
-              .body(String.class);
+              .accept(MediaType.APPLICATION_JSON);
+      forwardBackofficeProof(request);
+      String answer = request.retrieve().body(String.class);
       return answer == null ? json.createObjectNode() : json.readTree(answer);
     } catch (RestClientResponseException e) {
       throw EngineException.of(e, json);
@@ -122,6 +143,7 @@ public class CallerEngine {
               .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
               .contentType(MediaType.APPLICATION_JSON)
               .accept(MediaType.APPLICATION_JSON);
+      forwardBackofficeProof(request);
       if (acceptLanguage != null && !acceptLanguage.isBlank()) {
         request.header(HttpHeaders.ACCEPT_LANGUAGE, acceptLanguage);
       }

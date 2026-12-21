@@ -296,6 +296,60 @@
       ]
     },
     {
+      "clientId": "openregistry-backoffice",
+      "name": "Back-office SPA",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3002/*",
+        "http://localhost:5174/*",
+        "${PUBLIC_BACKOFFICE_URL}/*"
+      ],
+      "webOrigins": [
+        "http://localhost:3002",
+        "http://localhost:5174",
+        "${PUBLIC_BACKOFFICE_URL}"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3002/*##http://localhost:5174/*##${PUBLIC_BACKOFFICE_URL}/*"
+      },
+      "defaultClientScopes": [
+        "openregistry-claims"
+      ],
+      "protocolMappers": [
+        {
+          "name": "audience-openregistry-rest-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "openregistry-rest-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "personal-code",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "personalCode",
+            "claim.name": "personal_code",
+            "jsonType.label": "String",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
       "clientId": "openregistry-backend",
       "name": "CIB seven Backend (Identity Provider Plugin)",
       "enabled": true,

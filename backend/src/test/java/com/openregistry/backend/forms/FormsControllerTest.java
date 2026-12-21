@@ -20,6 +20,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.openregistry.backend.casehistory.CaseFixtures;
 import com.openregistry.backend.casehistory.CaseHistoryIngest;
 import com.openregistry.backend.engine.EngineClient;
+import com.openregistry.backend.security.Backoffice;
 import com.openregistry.backend.security.RealmRoleAuthorities;
 import java.time.Instant;
 import java.util.List;
@@ -170,12 +171,14 @@ class FormsControllerTest {
   }
 
   private static RequestPostProcessor user(String name, String... roles) {
-    return jwt()
-        .jwt(
-            j ->
-                j.claim("preferred_username", name)
-                    .claim("realm_access", Map.of("roles", List.of(roles))))
-        .authorities(new RealmRoleAuthorities());
+    return Backoffice.through(
+        jwt()
+            .jwt(
+                j ->
+                    j.claim("preferred_username", name)
+                        .claim("azp", Backoffice.CLIENT)
+                        .claim("realm_access", Map.of("roles", List.of(roles))))
+            .authorities(new RealmRoleAuthorities()));
   }
 
   private RequestPostProcessor homer() {

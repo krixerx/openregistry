@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.openregistry.backend.engine.EngineClient;
+import com.openregistry.backend.security.Backoffice;
 import com.openregistry.backend.security.RealmRoleAuthorities;
 import java.util.List;
 import java.util.Map;
@@ -76,13 +77,15 @@ class BackofficePersonsControllerTest {
   }
 
   private static RequestPostProcessor user(String name, String... roles) {
-    return jwt()
-        .jwt(
-            j ->
-                j.subject("0b7c2a5e-sub-of-" + name)
-                    .claim("preferred_username", name)
-                    .claim("realm_access", Map.of("roles", List.of(roles))))
-        .authorities(new RealmRoleAuthorities());
+    return Backoffice.through(
+        jwt()
+            .jwt(
+                j ->
+                    j.subject("0b7c2a5e-sub-of-" + name)
+                        .claim("preferred_username", name)
+                        .claim("azp", Backoffice.CLIENT)
+                        .claim("realm_access", Map.of("roles", List.of(roles))))
+            .authorities(new RealmRoleAuthorities()));
   }
 
   private static RequestPostProcessor homer() {

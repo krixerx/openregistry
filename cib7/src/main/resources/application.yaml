@@ -101,6 +101,14 @@ openregistry:
   hidden-services: ${HIDDEN_SERVICES:}
 
 app:
+  # The back office (docs/security.md §14): a member of one of these engine
+  # groups is served only for a token issued to the back-office client that
+  # arrived through the internal ingress, which adds the ingress token as the
+  # X-Backoffice-Ingress header. Anyone else in these groups is refused.
+  backoffice:
+    client-id: openregistry-backoffice
+    groups: civil-servant,openregistry-admin
+    ingress-token: ${BACKOFFICE_INGRESS_TOKEN:backoffice-ingress-token-change-me}
   # The backend's service account: the engine group it is the only member of, and
   # the client its tokens must be issued to (azp). BusinessAccountFilter allows
   # that group only the engine calls the backend makes.

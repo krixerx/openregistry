@@ -22,6 +22,7 @@ Contents:
 13. [Containers and supply chain](#11-containers-and-supply-chain)
 14. [Secrets](#12-secrets)
 15. [Every security rule has a test](#13-every-security-rule-has-a-test)
+16. [The back office](#14-the-back-office)
 
 ---
 
@@ -598,6 +599,10 @@ the caller's own grant on the task.
   as `registry_anon`; any other method is refused and any other `/registry/`
   path 404. nginx also drops the query; Traefik keeps it, which reaches only
   the same public list (PostgREST filters, or a 404 for unknown arguments).
+- The citizen portal's ingresses (frontend and mobile nginx, Traefik) do not
+  route the staff APIs (`/api/backoffice`, `/api/review`, `/api/admin`,
+  `/api/statistics`) and remove `X-Backoffice-Ingress` from every request;
+  only the back-office ingress serves them (rule 14).
 - Where these headers are set: the frontend and mobile nginx for everything
   they answer (`frontend/nginx.conf`, `frontend/docker/snippets/`), Traefik's
   `security-headers` / `api-headers` middlewares on every TLS router (HSTS is
@@ -695,6 +700,8 @@ the caller's own grant on the task.
   before any tool runs, so a new tool or method can never answer anonymously.
 - Applicant-written text returned to an LLM is wrapped as untrusted data and
   never placed where it reads as instructions.
+- MCP serves applicants only. A staff account's token is issued to another
+  client than the back office's, so the engine refuses its every call (rule 14).
 - Tools that complete a task tell the agent, in the tool description, to show
   the decision to the human and get explicit confirmation before calling.
   Engine authorization (rule 1), not the agent's judgement, decides what the
@@ -761,7 +768,37 @@ The tests that hold the outbound boundary and the trust in the service files:
 | 6 | `CaseAccessServiceTest` | another user's case from the record or from the runtime fallback, a deleted draft, identity by `sub` instead of the username |
 | 6 | `DraftCaseControllerTest` | a draft delete by another applicant or a reviewer, of a submitted case, and a late event bringing a deleted draft back |
 | 12 | `DefaultSecretsGuardTest` (engine and backend) | starting with a `-change-me` default when real secrets are required |
+| 14 | `BackofficeAccessFilterTest` (engine), `BackofficeAccessTest` (backend) | a staff role with a citizen-portal, MCP or client-less token, or without, with an empty or with a wrong ingress token |
+| 14 | `e2e/tests/portal-split.spec.ts` | the staff APIs at the citizen portal, even with a forged ingress header; a civil servant in the citizen portal and an applicant in the back office |
 
 Still proved by hand on the running stack, not by a test: Patchbay's 401
 without `X-API-Key`; that Patchbay cannot reach Keycloak or Graylog (task 8.2
 of `replace-esb-with-patchbay`).
+
+## 14. The back office
+
+The back office is a separate portal (the `openregistry-backoffice` image) for the internal network
+only. A staff role works nowhere else: a request from a member of a back-office group or role is
+served only when both hold, and is answered 403 otherwise, whatever it asks for.
+
+- **The token was issued to the back office.** Its `azp` is `openregistry-backoffice`, the client
+  only the back-office portal uses. A staff member's login at the citizen portal or through MCP
+  gets a token for another client.
+- **The request came through the back-office ingress.** It carries `X-Backoffice-Ingress` with
+  `BACKOFFICE_INGRESS_TOKEN`, which only that ingress adds (`frontend/nginx-backoffice.conf`) and
+  every public ingress removes (rule 8). The token is compared in constant time and refused at its
+  dev default when real secrets are required (rule 12).
+
+The backend checks the realm roles `civil-servant`, `openregistry-admin` and `statistics-viewer`
+(`BackofficeAccessFilter`, after the JWT is validated); the engine checks membership of the groups
+`civil-servant` and `openregistry-admin` (its own `BackofficeAccessFilter`, after the caller's
+groups are known). An applicant is never affected. Staff who want to apply for a service use a
+separate citizen account.
+
+The backend's form gateway forwards the caller's Bearer to the engine with the ingress token. That
+is safe because the backend has already refused a staff caller who did not come through the back
+office, so whatever it forwards did.
+
+What this does not give: the ingress token proves the network path only as well as the internal
+network is kept internal. Bind `BACKOFFICE_HTTP_PORT` to an internal interface, never a public
+one.

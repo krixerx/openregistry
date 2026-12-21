@@ -54,9 +54,9 @@ public class BucketBootstrap {
       applyCors();
       applyLifecycle();
       LOG.info(
-          "RustFS bucket '{}' ready (CORS allowed origin: {})",
+          "RustFS bucket '{}' ready (CORS allowed origins: {})",
           props.getBucket(),
-          props.getCorsAllowedOrigin());
+          props.getCorsAllowedOrigins());
     } catch (Exception e) {
       LOG.error("Failed to bootstrap RustFS bucket '{}': {}", props.getBucket(), e.getMessage(), e);
     }
@@ -83,7 +83,7 @@ public class BucketBootstrap {
   private void applyCors() {
     CORSRule rule =
         CORSRule.builder()
-            .allowedOrigins(props.getCorsAllowedOrigin())
+            .allowedOrigins(props.getCorsAllowedOrigins())
             .allowedMethods("PUT", "GET", "HEAD")
             .allowedHeaders("*")
             .exposeHeaders("ETag")

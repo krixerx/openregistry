@@ -27,6 +27,7 @@ public class DefaultSecretsGuard implements InitializingBean {
   private static final Map<String, String> DEV_DEFAULTS =
       Map.of(
           "app.internal-task-token", "internal-task-token-change-me",
+          "app.backoffice.ingress-token", "backoffice-ingress-token-change-me",
           "app.patchbay.api-key", "patchbay-api-key-change-me",
           "app.registry.backend-token",
               "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoicmVnaXN0cnlfYmFja2VuZCJ9"

@@ -393,7 +393,7 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
     return null;
   }
 
-  private static String authorizedParty() {
+  static String authorizedParty() {
     org.springframework.security.core.Authentication authentication =
         SecurityContextHolder.getContext().getAuthentication();
     if (authentication == null) {

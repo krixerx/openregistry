@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.openregistry.backend.engine.EngineClient;
+import com.openregistry.backend.security.Backoffice;
 import com.openregistry.backend.security.RealmRoleAuthorities;
 import java.util.List;
 import java.util.Map;
@@ -40,12 +41,14 @@ class BackofficePersonsReadOnlyTest {
   @MockitoBean S3Presigner s3Presigner;
 
   private static final RequestPostProcessor HOMER =
-      jwt()
-          .jwt(
-              j ->
-                  j.claim("preferred_username", "homer")
-                      .claim("realm_access", Map.of("roles", List.of("civil-servant"))))
-          .authorities(new RealmRoleAuthorities());
+      Backoffice.through(
+          jwt()
+              .jwt(
+                  j ->
+                      j.claim("preferred_username", "homer")
+                          .claim("azp", Backoffice.CLIENT)
+                          .claim("realm_access", Map.of("roles", List.of("civil-servant"))))
+              .authorities(new RealmRoleAuthorities()));
 
   @Test
   void createAndEditAreRefusedAsNotSupported() throws Exception {

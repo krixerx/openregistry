@@ -55,6 +55,14 @@ openregistry:
   languages: [en, es]
 
 app:
+  # The back office (docs/security.md §14): a caller with one of these realm roles is served only
+  # with a token issued to the back-office client that arrived through the internal ingress, which
+  # adds the ingress token as X-Backoffice-Ingress. CallerEngine passes the token on to the engine
+  # only for a request that brought it, and the engine applies the same rule.
+  backoffice:
+    client-id: openregistry-backoffice
+    roles: civil-servant,openregistry-admin,statistics-viewer
+    ingress-token: ${BACKOFFICE_INGRESS_TOKEN:backoffice-ingress-token-change-me}
   # Automatic reviewer assignment (ReviewerAssignment), switched on per service on the admin
   # page: the candidate group whose new tasks it assigns, the days a reviewer's pace is
   # measured over, and the most open tasks a reviewer gets unless the admin sets another.
@@ -122,9 +130,9 @@ app:
     # via signed PUT headers so the browser can't smuggle a larger blob.
     # 10 MiB matches the SPA-side cap.
     max-bytes:        10485760
-    # CORS origin allowed on the bucket — the SPA origin, so the browser's
+    # CORS origins allowed on the bucket: both portals, so the browser's
     # preflight on direct PUT/GET passes.
-    cors-allowed-origin: ${FRONTEND_BASE_URL:http://localhost:3000}
+    cors-allowed-origins: ${FRONTEND_BASE_URL:http://localhost:3000},${BACKOFFICE_BASE_URL:http://localhost:3002}
 
 logging:
   level:

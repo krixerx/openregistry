@@ -34,6 +34,7 @@ public class DefaultSecretsGuard implements InitializingBean {
       Map.of(
           "app.patchbay.api-key", "patchbay-api-key-change-me",
           "app.backend.internal-token", "internal-task-token-change-me",
+          "app.backoffice.ingress-token", "backoffice-ingress-token-change-me",
           "app.registry.token", REGISTRY_DEV_TOKEN);
 
   private final Environment env;
