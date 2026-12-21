@@ -145,8 +145,9 @@ The runtime pieces:
   moved to their account when they first sign in with their personal code),
   automatic reviewer assignment (`/api/admin/assignment`: per service an
   administrator turns it on; each new unassigned review task is then claimed
-  for the available reviewer expected to finish it soonest, by open tasks and
-  pace over the last 14 days from the case history, and the decision is
+  for the available reviewer expected to finish it soonest, never the case's own
+  applicant, by open tasks and pace over the last 14 days from the case
+  history, and the decision is
   recorded with its reason; `ReviewerAssignment`), and the engine-only
   `/api/internal/**` endpoints (document filing, case history events). Talks to the engine only over `/engine-rest`, authenticated
   with the `openregistry-business` Keycloak service account (client_credentials; the

@@ -102,6 +102,20 @@ class ReviewerAssignmentTest {
   }
 
   @Test
+  void theApplicantIsNeverTheReviewerOfTheirOwnCase() {
+    when(engine.claimTask(anyString(), anyString())).thenReturn(ClaimOutcome.CLAIMED);
+    var c = fixtures.start("pi-" + UUID.randomUUID(), AUTOMATIC, fast, now);
+    String step = c.stepId("Task_Review");
+    c.openUser("Task_Review", "Task_Review", "review", GROUP, null).apply();
+
+    verify(engine, never()).claimTask(step, fast);
+    verify(engine).claimTask(step, slow);
+    assertThat(decision(step).get("assignee")).isEqualTo(slow);
+    assertThat((String) decision(step).get("reason"))
+        .contains(fast + " applied for the case and does not review it");
+  }
+
+  @Test
   void aManualServiceIsLeftAlone() {
     String step = openReview(MANUAL);
 

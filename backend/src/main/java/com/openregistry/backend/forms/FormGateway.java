@@ -137,6 +137,9 @@ public class FormGateway {
       return notFound();
     }
     TaskInfo task = found.get();
+    if (reviewsOwnCase(task)) {
+      return ownCase(task);
+    }
     Optional<Descriptor> descriptor = descriptors.forProcess(task.processKey());
     Optional<Form> form = descriptor.flatMap(d -> d.form(task.formId()));
     try {
@@ -193,6 +196,9 @@ public class FormGateway {
       return notFound();
     }
     TaskInfo task = found.get();
+    if (reviewsOwnCase(task)) {
+      return ownCase(task);
+    }
     Optional<Descriptor> descriptor = descriptors.forProcess(task.processKey());
     Optional<Form> form = descriptor.flatMap(d -> d.form(task.formId()));
     ObjectNode engineFields;
@@ -243,6 +249,26 @@ public class FormGateway {
       };
     }
     return new Answer(204, null);
+  }
+
+  /**
+   * A task on a case the caller applied for that is not assigned to them: nobody reviews their own
+   * application. An applicant's tasks are always assigned to the applicant, while an assisted case
+   * also offers them to the civil servants' group, so the group cannot tell the two apart.
+   */
+  private boolean reviewsOwnCase(TaskInfo task) {
+    return !Objects.equals(caseAccess.callerUsername(), task.assignee())
+        && caseAccess.isCaseStarter(task.caseId());
+  }
+
+  private Answer ownCase(TaskInfo task) {
+    log.warn(
+        "Refused task {} of case {} to {}: they applied for the case themselves",
+        task.taskId(),
+        task.caseId(),
+        caseAccess.callerUsername());
+    return Answer.error(
+        403, "own_case", "A case cannot be reviewed by the person who applied for it.");
   }
 
   /**

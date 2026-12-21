@@ -1,6 +1,8 @@
 package com.openregistry.backend.assignment;
 
+import com.openregistry.backend.casehistory.CaseHistory;
 import com.openregistry.backend.casehistory.CaseHistoryIngest.ReviewStepOpened;
+import com.openregistry.backend.casehistory.CaseHistoryReader;
 import com.openregistry.backend.engine.EngineClient;
 import com.openregistry.backend.engine.EngineClient.ClaimOutcome;
 import java.time.Clock;
@@ -22,9 +24,9 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * Assigns a new review task of a service with automatic assignment to a reviewer, by {@link
- * ReviewerRule}, once the case history has recorded the task. A task nobody fits, or one the engine
- * would not give to anyone, stays with its candidate group; every decision is recorded with its
- * reason.
+ * ReviewerRule}, once the case history has recorded the task, never to the case's own applicant. A
+ * task nobody fits, or one the engine would not give to anyone, stays with its candidate group;
+ * every decision is recorded with its reason.
  */
 @Service
 public class ReviewerAssignment {
@@ -36,6 +38,7 @@ public class ReviewerAssignment {
 
   private final AssignmentStore store;
   private final EngineClient engine;
+  private final CaseHistoryReader cases;
   private final Clock clock;
   private final String reviewerGroup;
   private final int windowDays;
@@ -48,21 +51,24 @@ public class ReviewerAssignment {
   public ReviewerAssignment(
       AssignmentStore store,
       EngineClient engine,
+      CaseHistoryReader cases,
       @Value("${app.assignment.reviewer-group:civil-servant}") String reviewerGroup,
       @Value("${app.assignment.window-days:14}") int windowDays,
       @Value("${app.assignment.default-max-open:20}") int defaultMaxOpen) {
-    this(store, engine, Clock.systemUTC(), reviewerGroup, windowDays, defaultMaxOpen);
+    this(store, engine, cases, Clock.systemUTC(), reviewerGroup, windowDays, defaultMaxOpen);
   }
 
   ReviewerAssignment(
       AssignmentStore store,
       EngineClient engine,
+      CaseHistoryReader cases,
       Clock clock,
       String reviewerGroup,
       int windowDays,
       int defaultMaxOpen) {
     this.store = store;
     this.engine = engine;
+    this.cases = cases;
     this.clock = clock;
     this.reviewerGroup = reviewerGroup;
     this.windowDays = windowDays;
@@ -106,7 +112,12 @@ public class ReviewerAssignment {
       if (store.isDecided(opened.stepId())) {
         return;
       }
-      ReviewerRule.Ranking ranking = ReviewerRule.rank(reviewers(), windowDays);
+      String applicant =
+          cases.find(opened.processInstanceId()).map(CaseHistory::getStartedBy).orElse(null);
+      List<ReviewerRule.Reviewer> everyone = reviewers();
+      List<ReviewerRule.Reviewer> eligible =
+          everyone.stream().filter(r -> !r.username().equals(applicant)).toList();
+      ReviewerRule.Ranking ranking = ReviewerRule.rank(eligible, windowDays);
       List<String> refused = new ArrayList<>();
       String assignee = null;
       String outcome = null;
@@ -124,6 +135,9 @@ public class ReviewerAssignment {
         refused.add(candidate);
       }
       String reason = ranking.reason();
+      if (eligible.size() < everyone.size()) {
+        reason += "; " + applicant + " applied for the case and does not review it";
+      }
       if (!refused.isEmpty()) {
         reason += "; the engine refused " + String.join(", ", refused);
       }

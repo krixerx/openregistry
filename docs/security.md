@@ -804,6 +804,7 @@ The tests that hold the outbound boundary and the trust in the service files:
 | 6 | `DraftCaseControllerTest` | a draft delete by another applicant or a reviewer, of a submitted case, and a late event bringing a deleted draft back |
 | 12 | `DefaultSecretsGuardTest` (engine and backend) | starting with a `-change-me` default when real secrets are required |
 | 14 | `BackofficeAccessFilterTest` (engine), `BackofficeAccessTest` (backend) | a staff role with a citizen-portal, MCP or client-less token, or without, with an empty or with a wrong ingress token, counts for nothing; a staff member's own review task cannot be completed from outside; an administrator who is no applicant is refused |
+| 14 | `FormsControllerTest`, `ReviewerAssignmentTest` | a civil servant drafting or submitting the review of a case they applied for; automatic assignment of a case to its own applicant |
 | 14 | `CaseSearchControllerWebTest` | a civil servant at the citizen portal finds only their own cases |
 | 5, 6 | `TasksControllerTest`, `ServiceModelControllerTest` | the task and flow reads without a token, another person's task or form (404, as an unknown one), a malformed id or key, which never reaches the engine |
 | 8 | `ServiceModelTest` | a BPMN with a DOCTYPE; expressions, connectors and candidate groups in the flow model |
@@ -844,6 +845,13 @@ group (its assignee holds a personal right on it). An applicant is never affecte
 The backend's form gateway forwards the caller's Bearer to the engine with the ingress token only
 for a request the backend itself found came through the back office, so it never lends the proof to
 a request that lacked it.
+
+Nobody reviews their own application. A staff member who applied for a case may not act on its
+staff tasks: the form gateway refuses a draft or a submission of a task on a case the caller
+started unless the task is assigned to them, as an applicant's tasks always are, with 403
+`own_case` and a WARN log, and automatic assignment
+never picks the case's applicant. A civil servant who started a case at the desk for someone else
+is not its applicant and may handle it.
 
 What this does not give: the ingress token proves the network path only as well as the internal
 network is kept internal. Bind `BACKOFFICE_HTTP_PORT` to an internal interface, never a public

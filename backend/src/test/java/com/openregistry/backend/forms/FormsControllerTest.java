@@ -459,6 +459,56 @@ class FormsControllerTest {
   }
 
   @Test
+  void aCivilServantCannotReviewACaseTheyAppliedFor() throws Exception {
+    String servant = "servant-" + UUID.randomUUID();
+    String ownCase = "pi-" + UUID.randomUUID();
+    String review = "review-" + UUID.randomUUID();
+    fixtures
+        .start(ownCase, "testCases", servant, T0)
+        .engineTaskIds()
+        .openUser(review, "Task_Review", "case-form", "civil-servant", null)
+        .apply();
+    tasks.put(review, task(review, ownCase, "case-form", null));
+    when(engine.isCandidate(anyString(), eq(review), eq(servant))).thenReturn(true);
+
+    mvc.perform(
+            post("/api/forms/tasks/{t}", review)
+                .with(user(servant, "civil-servant", "applicant"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(complete("Mine")))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("own_case"));
+    mvc.perform(
+            put("/api/forms/tasks/{t}/draft", review)
+                .with(user(servant, "civil-servant", "applicant"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(complete("Mine")))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("own_case"));
+
+    verify(engine, never()).claim(anyString(), eq(review), anyString());
+    verify(engine, never()).complete(anyString(), eq(review), any());
+    verify(engine, never()).saveLocal(anyString(), eq(review), any());
+    verify(registry, never()).submit(anyString(), eq(ownCase), anyString(), any(), any());
+  }
+
+  @Test
+  void anApplicantSubmitsTheirOwnTaskEvenWhenTheDeskMayAlsoFillItIn() throws Exception {
+    String own = "owner-" + UUID.randomUUID();
+    history.openUser(own, "Task_Owner", "case-form", "civil-servant", bart).apply();
+    tasks.put(own, task(own, caseId, "case-form", bart));
+
+    mvc.perform(
+            post("/api/forms/tasks/{t}", own)
+                .with(user(bart, "applicant"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(complete("Mine")))
+        .andExpect(status().isNoContent());
+
+    verify(engine).complete(anyString(), eq(own), any());
+  }
+
+  @Test
   void aFailedClaimDoesNotStopTheSubmission() throws Exception {
     tasks.put(taskId, task(taskId, caseId, "case-form", null));
     when(engine.isCandidate(anyString(), eq(taskId), eq("homer"))).thenReturn(true);
