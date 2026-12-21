@@ -20,8 +20,8 @@ test('Swagger UI signs in and calls the citizen API', async ({ page, context }) 
   await popup.locator('#username').fill('bart');
   await popup.locator('#password').fill('bart');
   await popup.locator('#kc-login').click();
-  await popup.waitForEvent('close');
-  await expect(page.getByRole('button', { name: 'Remove authorization' })).toBeVisible();
+  // The popup may close before a close listener added now would hear it; the result is what counts.
+  await expect(page.getByRole('button', { name: 'Remove authorization' })).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Close', exact: true }).click();
 
   const operation = page.locator('#operations-tasks-tasks, .opblock-get:has([data-path="/api/tasks"])').first();
