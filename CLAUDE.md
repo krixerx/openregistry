@@ -292,6 +292,7 @@ Lessons that apply to one area live in its skill in `.claude/skills/`, each with
 - DMN files declare `historyTimeToLive`, and the namespace is `camunda:`. See `process-artifacts` P5, P6.
 - An inline FreeMarker script starting with `${` is evaluated as JUEL first; start it with a FreeMarker comment. See `process-artifacts` P7.
 - Every document needs a `<name>_<lang>` variant per language other than `en`; a missing one is an incident. See `process-artifacts` P8.
+- Service tasks call out through the http-connector, never an external task: no worker exists, so the case would wait forever. See `process-artifacts` P10.
 - Variables over ~4 kB must be `byte[]`. See `backend-conventions` B11.
 - A CIB seven upgrade or an entity change needs a Flyway migration. See `backend-conventions` B10.
 - The `graylog` profile turns GELF on; `MdcUserFilter` stays at order `-99`. See `backend-conventions` B21.

@@ -26,6 +26,7 @@ to skip. **INFO** is advice. `/review` uses these levels.
 | [P7](#p7) | BLOCKER P2 | An inline FreeMarker `camunda:script` whose text starts with `${` is evaluated as JUEL first |
 | [P8](#p8) | BLOCKER P2 | Every document has a `<name>_<lang>` variant of every document per declared language other than `en` |
 | [P9](#p9) | WARNING | A user task's outcome is the `decision` variable written when it completes |
+| [P10](#p10) | BLOCKER P2 | A service task that calls out uses the http-connector, never `camunda:type="external"` |
 
 ## Details
 
@@ -129,3 +130,16 @@ writes it as `decision`; a service that needs another outcome variable needs an 
 field in its spec first. `decision`, `sendBackReason`, `caseNumber`, `paymentReceived` and
 `caseLanguage` are the only system variables the case history carries; any other variable reaches
 it only through the service's variable policy.
+
+### P10
+
+**BLOCKER P2.** A service task that calls out uses the http-connector, never `camunda:type="external"`.
+
+No external task worker exists, so an external task would wait forever, and without an incident to
+show it. Connectors are the chosen approach: the calls to the domain registry are short, and a
+failed call is already retried and then an incident. A worker would add a service, an account and an
+exception in `VariableWritePolicyFilter`, which lets only administrators complete external tasks.
+
+Introducing a worker is a core change with its own OpenSpec proposal. It is justified for a single
+task when the call is slow or waits on an external system, when the logic outgrows FreeMarker and
+BPMN expressions, or when the load must scale separately from the engine.
