@@ -22,3 +22,12 @@
 ## 4. Docs
 
 - [x] 4.1 Describe the rosette and its rules in `docs/frontend.md` (`docs/api.md` does not list summary fields)
+
+## 5. Bolder version, after the first one went unnoticed on real data
+
+- [x] 5.1 Draw all four rings always, strong per step done, and seal approved cases as a solid disc, with tests
+- [x] 5.2 Enlarge the rosette on My cases and make it the backdrop of the case header
+- [x] 5.3 Turn the Services list into cards with a rosette per service
+- [x] 5.4 Look at all three pages in the running stack with real cases, at desktop and phone width, and right to left
+- [x] 5.5 Check My cases with 200 cases, and run the frontend quality gate
+- [x] 5.6 Update `docs/frontend.md`

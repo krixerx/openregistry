@@ -318,6 +318,85 @@ html[dir='rtl'] svg.lucide-arrow-left {
   --cat-soft: var(--cat-other-soft);
 }
 
+/* ---- rosette ------------------------------------------------------------ */
+
+.rosette {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  align-self: start;
+  width: var(--rosette-size);
+  height: var(--rosette-size);
+  color: var(--cat-accent);
+}
+
+.rosette > * {
+  grid-area: 1 / 1;
+}
+
+.rosette > svg.lucide {
+  width: 19%;
+  height: 19%;
+}
+
+.rosette-lines {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 0.9;
+}
+
+.rosette.coarse .rosette-lines {
+  stroke-width: 2;
+}
+
+.rosette.coarse > svg.lucide {
+  width: 24%;
+  height: 24%;
+}
+
+/* Larger than a card's: hairlines, or the pattern turns into lace. */
+.case-detail-head .rosette-lines,
+.svc-art .rosette-lines {
+  stroke-width: 0.5;
+}
+
+.case-detail-head .rosette > svg.lucide,
+.svc-art .rosette > svg.lucide {
+  width: 15%;
+  height: 15%;
+  stroke-width: 1.5;
+}
+
+.rosette-lines path {
+  opacity: 0.28;
+}
+
+.rosette-lines path.done {
+  opacity: 1;
+}
+
+.rosette-disc,
+.rosette-centre {
+  fill: var(--cat-soft);
+  stroke: none;
+}
+
+.rosette-centre {
+  fill: var(--surface);
+}
+
+.rosette.sealed {
+  color: var(--surface);
+}
+
+.rosette.sealed .rosette-disc,
+.rosette.sealed .rosette-centre {
+  fill: var(--cat-accent);
+}
+
 /* ---- motion ----------------------------------------------------------- */
 
 /* The portal does not animate content in; only state changes (hover, focus,

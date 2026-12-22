@@ -9,7 +9,7 @@ import { firstTaskId } from '../api/firstTask';
 import { listServices } from '../api/servicesApi';
 import { useAuth } from '../auth/AuthProvider';
 import { CATEGORIES, categoryOf } from '../services/categories';
-import { CategoryIcon } from '../services/CategoryIcon';
+import Rosette from '../components/Rosette';
 import { translateBackendName } from '../i18n/backendNames';
 import { failureText, type Failure } from '../i18n/errorText';
 
@@ -96,9 +96,9 @@ export default function ServicesPage() {
             const cat = categoryOf(s.key);
             const text = summary(s.key);
             return (
-              <li key={s.id} className="svc-row">
-                <span className={`svc-icon cat-${cat}`} aria-hidden="true">
-                  <CategoryIcon id={cat} size={18} />
+              <li key={s.id} className={`svc-row cat-${cat}`}>
+                <span className="svc-art">
+                  <Rosette seed={s.key} category={cat} />
                 </span>
                 <span className="svc-main">
                   <strong>{s.name ? translateBackendName(t, s.name) : s.key}</strong>
@@ -106,7 +106,7 @@ export default function ServicesPage() {
                 </span>
                 <button
                   type="button"
-                  className="btn"
+                  className="btn btn-primary"
                   onClick={() => startService(s.key)}
                   disabled={startingKey !== null}
                 >

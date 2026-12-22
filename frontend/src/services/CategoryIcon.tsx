@@ -19,9 +19,9 @@ const ICONS: Record<CategoryId, LucideIcon> = {
 };
 
 /**
- * Lucide icon per service category. Shared by ServicesPage (life-event
- * tiles), MyProcessesPage and the case header so a service always reads with
- * the same glyph as the tile the user clicked.
+ * Lucide icon per service category. Shared by the rosettes of services and
+ * cases and the back office's case header, so a service always reads with the
+ * same glyph.
  */
 export function CategoryIcon({ id, size = 24 }: { id: CategoryId; size?: number }) {
   const Icon = ICONS[id];

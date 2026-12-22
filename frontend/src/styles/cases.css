@@ -5,42 +5,6 @@
  * reuses the stepper, documents and upload inside its detail pane.
  */
 
-/* ---- a case's rosette --------------------------------------------------- */
-
-.rosette {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  align-self: start;
-}
-
-.rosette > * {
-  grid-area: 1 / 1;
-}
-
-.rosette > svg.lucide {
-  color: var(--cat-accent, var(--primary));
-}
-
-.rosette-lines {
-  display: block;
-  fill: none;
-  stroke: var(--primary);
-}
-
-.rosette-edge {
-  stroke: var(--border-strong);
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-dasharray: 0.1 9;
-}
-
-.rosette.sealed .rosette-edge {
-  stroke: var(--primary);
-  stroke-width: 5;
-  stroke-dasharray: none;
-}
-
 /* ---- My cases --------------------------------------------------------- */
 
 .mp {
@@ -94,8 +58,16 @@
 
 .mp-action-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
   gap: 14px;
+}
+
+.mp-action .rosette {
+  --rosette-size: 128px;
+}
+
+.mp-row .rosette {
+  --rosette-size: 64px;
 }
 
 .mp-action {
@@ -103,7 +75,7 @@
   display: grid;
   grid-template-columns: auto 1fr;
   grid-template-rows: 1fr auto;
-  gap: 14px;
+  gap: 14px 20px;
   padding: 18px;
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -143,6 +115,7 @@
 .mp-action-body {
   display: grid;
   gap: 4px;
+  align-content: center;
   min-width: 0;
 }
 
@@ -352,6 +325,39 @@ html[dir='rtl'] .mp-completed > summary::before {
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow);
+}
+
+/* The applicant's header: text at the inline start, the case's rosette cropped
+   behind it, out of the flow so nothing moves when the history arrives. */
+.case-detail-head.banner {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 14px;
+  min-height: 210px;
+  padding: 22px 26px;
+  padding-inline-end: 400px;
+}
+
+.case-detail-head.banner > .rosette {
+  --rosette-size: 380px;
+  position: absolute;
+  z-index: -1;
+  inset-inline-end: 12px;
+  inset-block-start: calc(50% - var(--rosette-size) / 2);
+}
+
+/* The status has its own background, so it may reach over the pattern. */
+.case-detail-head.banner .case-detail-status {
+  margin-inline-end: -110px;
+  white-space: normal;
+}
+
+.case-detail-head.banner .case-detail-title {
+  font-size: clamp(24px, 3vw, 36px);
+  line-height: 1.12;
 }
 
 .case-detail-back {
@@ -951,24 +957,39 @@ html[dir='rtl'] .case-detail-back svg.lucide {
   .case-detail-sidebar {
     position: static;
   }
+
+  .case-detail-head.banner {
+    padding-inline-end: 270px;
+  }
+
+  .case-detail-head.banner > .rosette {
+    inset-inline-end: -120px;
+  }
 }
 
 @media (max-width: 600px) {
   .case-detail-head {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
 
-  .case-detail-head > * {
-    grid-column: 1;
+  .case-detail-head.banner {
+    min-height: 0;
+    padding: 18px;
+    padding-inline-end: 130px;
   }
 
-  .case-detail-head > .rosette {
-    grid-area: 1 / 2 / span 2;
+  .case-detail-head.banner > .rosette {
+    --rosette-size: 230px;
+    inset-inline-end: -110px;
   }
 
-  .case-detail-head > .case-detail-status {
-    grid-column: 1 / -1;
+  .mp-action .rosette {
+    --rosette-size: 104px;
+  }
+
+  .mp-row .rosette {
+    --rosette-size: 56px;
   }
 
   .case-detail-back,

@@ -55,7 +55,9 @@ export default function CaseDetailLayout({
   const { t } = useTranslation('components');
   return (
     <div className="case-detail">
-      <header className={`case-detail-head${category ? ` cat-${category}` : ''}`}>
+      <header
+        className={`case-detail-head${category ? ` cat-${category}` : ''}${BACKOFFICE ? '' : ' banner'}`}
+      >
         <button
           type="button"
           className="case-detail-back"

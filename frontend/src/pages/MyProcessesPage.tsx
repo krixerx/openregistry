@@ -20,7 +20,7 @@ import {
 } from '../api/tasksApi';
 import { listMyCases, type CaseSummary } from '../api/caseHistoryApi';
 import { isApproved } from '../api/caseOutcome';
-import CaseRosette from '../components/CaseRosette';
+import Rosette from '../components/Rosette';
 import { useAuth } from '../auth/AuthProvider';
 import { deleteDraftCase, listDraftCaseIds } from '../api/draftCaseApi';
 import { getPaymentLink } from '../api/paymentLinkApi';
@@ -341,7 +341,7 @@ function ActionCard({ row, onDeleted }: { row: ProcessRow; onDeleted: () => void
       onClick={payInstead ? openPayment : undefined}
       className={`mp-action cat-${row.category}${isSentBack || isPayment ? ' sent-back' : ''}`}
     >
-      <RowRosette row={row} size={72} />
+      <RowRosette row={row} detail="fine" />
       <span className="mp-action-body">
         <span className="mp-action-title">{translateBackendName(t, row.serviceName)}</span>
         <span className="mp-action-status">
@@ -417,14 +417,14 @@ function ActionCard({ row, onDeleted }: { row: ProcessRow; onDeleted: () => void
   );
 }
 
-function RowRosette({ row, size }: { row: ProcessRow; size: number }) {
+function RowRosette({ row, detail }: { row: ProcessRow; detail: 'coarse' | 'fine' }) {
   return (
-    <CaseRosette
+    <Rosette
       seed={row.c.caseNumber ?? row.c.processInstanceId}
       category={row.category}
-      rings={row.c.stepsDone}
+      done={row.c.stepsDone}
       sealed={row.status === 'approved'}
-      size={size}
+      detail={detail}
     />
   );
 }
@@ -436,7 +436,7 @@ function ProgressRow({ row, compact = false }: { row: ProcessRow; compact?: bool
   const action = isEnded ? t('row.view') : t('row.viewSubmission');
   return (
     <Link to={to} className={`mp-row cat-${row.category}${compact ? ' compact' : ''}`}>
-      <RowRosette row={row} size={48} />
+      <RowRosette row={row} detail="coarse" />
       <span className="mp-row-body">
         <span className="mp-row-title">{translateBackendName(t, row.serviceName)}</span>
         <span className="mp-row-meta">

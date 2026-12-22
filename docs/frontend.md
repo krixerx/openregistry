@@ -87,7 +87,7 @@ frontend/src/
 │   ├── PublicFrame.tsx            — banner + brand bar + footer for the email-link pages
 │   ├── LanguageSwitcher.tsx       — buttons for the catalog's languages
 │   ├── CaseDetailLayout.tsx       — shared case-detail chrome (header + sticky Documents sidebar)
-│   ├── CaseRosette.tsx            — the case's own mark, drawn by rosette.ts; CaseHeaderRosette.tsx loads it for the case page
+│   ├── Rosette.tsx                — line pattern of a case or service, drawn by rosettePaths.ts; CaseHeaderRosette.tsx loads it for the case page
 │   ├── ProcessTimeline.tsx        — "Case progress" card: milestone stepper + payment alert
 │   ├── DocumentsCard.tsx          — submitted/generated documents list with presigned downloads
 │   └── FileUpload.tsx             — drag-and-drop upload via /api/documents presigned PUT
@@ -147,16 +147,18 @@ how did it get here" without opening Cockpit:
   (`GET /api/cases/{id}/payment-link`, only for the user who started the
   case) and opens `/pay/{token}`.
 
-**`CaseRosette`** is the case's own mark on My cases and in the applicant's
-case page header (never in the back office). Its line pattern comes from the
-case number, or the process instance id without one, so a case looks the same
-everywhere. It has one ring per step done (`stepsDone` in the case summary and
-history), from the edge inwards and at most five; a send-back takes rings away.
-The service's icon fills the middle for up to two rings. An approved case gets
-a solid edge, every other case a dotted one. It is drawn in `--primary`, so it
-follows the brand. It is decoration: `aria-hidden`, with the same facts as text
-beside it, and no text may present it as proof that a case or document is
-genuine.
+**`Rosette`** is the portal's visual signature: a line pattern in the service's
+colour around its icon, used on Services, My cases and the applicant's case page
+header (never in the back office). `rosettePaths.ts` derives the pattern from a
+seed: the case number, or the process instance id without one, so a case looks the
+same everywhere; on Services it is the service key. All four rings are always
+drawn. In a case, one ring from the edge inwards is strong per step done
+(`stepsDone` in the case summary and history) and the others are pale; a send-back
+makes rings pale again. An approved case turns into a solid seal with every ring
+strong, however few steps it took. Colours are the `--cat-*` tokens, which a brand
+does not override. The size is set in CSS with `--rosette-size`. It is decoration:
+`aria-hidden`, with the same facts as text beside it, and no text may present it as
+proof that a case or document is genuine.
 
 ## Routing
 

@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { getCaseHistory, type CaseHistory } from '../api/caseHistoryApi';
 import { isApproved } from '../api/caseOutcome';
 import type { CategoryId } from '../services/categories';
-import CaseRosette from './CaseRosette';
+import Rosette from './Rosette';
 
 /**
- * The rosette in the case page's header. Reads the case itself, because the
+ * The large rosette behind the case page's header. Reads the case itself, because the
  * form view beside it never loads the history.
  */
 export default function CaseHeaderRosette({
@@ -33,12 +33,11 @@ export default function CaseHeaderRosette({
 
   if (!history) return null;
   return (
-    <CaseRosette
+    <Rosette
       seed={history.caseNumber ?? history.processInstanceId}
       category={category}
-      rings={history.stepsDone}
+      done={history.stepsDone}
       sealed={isApproved(history)}
-      size={88}
     />
   );
 }
