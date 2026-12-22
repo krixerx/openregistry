@@ -20,8 +20,8 @@ public interface CaseHistoryStepRepository extends JpaRepository<CaseHistoryStep
 
   List<CaseHistoryStep> findByProcessInstanceIdOrderByPosition(String processInstanceId);
 
-  List<CaseHistoryStep> findByProcessInstanceIdInAndStatusOrderByPosition(
-      Collection<String> processInstanceIds, String status);
+  List<CaseHistoryStep> findByProcessInstanceIdInOrderByPosition(
+      Collection<String> processInstanceIds);
 
   int countByProcessInstanceId(String processInstanceId);
 

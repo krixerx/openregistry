@@ -5,6 +5,42 @@
  * reuses the stepper, documents and upload inside its detail pane.
  */
 
+/* ---- a case's rosette --------------------------------------------------- */
+
+.rosette {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  align-self: start;
+}
+
+.rosette > * {
+  grid-area: 1 / 1;
+}
+
+.rosette > svg.lucide {
+  color: var(--cat-accent, var(--primary));
+}
+
+.rosette-lines {
+  display: block;
+  fill: none;
+  stroke: var(--primary);
+}
+
+.rosette-edge {
+  stroke: var(--border-strong);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 9;
+}
+
+.rosette.sealed .rosette-edge {
+  stroke: var(--primary);
+  stroke-width: 5;
+  stroke-dasharray: none;
+}
+
 /* ---- My cases --------------------------------------------------------- */
 
 .mp {
@@ -104,16 +140,6 @@
   background: var(--warn);
 }
 
-.mp-action-icon {
-  width: 46px;
-  height: 46px;
-  border-radius: var(--radius-lg);
-  display: grid;
-  place-items: center;
-  background: var(--cat-soft, var(--primary-soft));
-  color: var(--cat-accent, var(--primary));
-}
-
 .mp-action-body {
   display: grid;
   gap: 4px;
@@ -199,16 +225,6 @@
 
 .mp-row:hover {
   background: var(--surface-hover);
-}
-
-.mp-row-icon {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius);
-  display: grid;
-  place-items: center;
-  background: var(--cat-soft, var(--surface-2));
-  color: var(--cat-accent, var(--muted));
 }
 
 .mp-row-body {
@@ -328,7 +344,7 @@ html[dir='rtl'] .mp-completed > summary::before {
 
 .case-detail-head {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 18px;
   padding: 14px 18px;
@@ -939,8 +955,20 @@ html[dir='rtl'] .case-detail-back svg.lucide {
 
 @media (max-width: 600px) {
   .case-detail-head {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 10px;
+  }
+
+  .case-detail-head > * {
+    grid-column: 1;
+  }
+
+  .case-detail-head > .rosette {
+    grid-area: 1 / 2 / span 2;
+  }
+
+  .case-detail-head > .case-detail-status {
+    grid-column: 1 / -1;
   }
 
   .case-detail-back,

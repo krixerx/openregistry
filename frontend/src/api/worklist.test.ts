@@ -39,6 +39,7 @@ function running(overrides: Partial<CaseSummary> = {}): CaseSummary {
     startedAt: '2026-06-01T10:00:00.000Z',
     endedAt: null,
     openStep: step(),
+    stepsDone: 0,
     sendBackReason: null,
     applicantName: null,
     assistedBy: null,

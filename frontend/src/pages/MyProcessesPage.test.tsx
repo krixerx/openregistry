@@ -42,6 +42,7 @@ function summary(overrides: Partial<CaseSummary>): CaseSummary {
     startedAt: '2026-10-01T09:00:00Z',
     endedAt: null,
     openStep: null,
+    stepsDone: 0,
     sendBackReason: null,
     applicantName: null,
     assistedBy: null,
@@ -140,5 +141,11 @@ describe('MyProcessesPage', () => {
       '/processes/pi-done',
     ]);
     expect(container.querySelector('.mp-completed .pill-ok')).not.toBeNull();
+  });
+
+  it('gives every case a rosette and seals only the approved one', () => {
+    expect(container.querySelectorAll('.mp-action .rosette, .mp-row .rosette')).toHaveLength(5);
+    const sealed = [...container.querySelectorAll('.rosette.sealed')];
+    expect(sealed.map((r) => r.closest('a')?.getAttribute('href'))).toEqual(['/processes/pi-done']);
   });
 });

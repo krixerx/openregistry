@@ -98,6 +98,7 @@ function history(overrides: Partial<CaseHistory>): CaseHistory {
     startedAt: '2026-10-01T09:00:00Z',
     endedAt: null,
     openStep: null,
+    stepsDone: 0,
     sendBackReason: null,
     applicantName: null,
     assistedBy: null,

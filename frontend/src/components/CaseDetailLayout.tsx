@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { ArrowLeft } from 'lucide-react';
 import { translateBackendName } from '../i18n/backendNames';
 import DocumentsCard from './DocumentsCard';
+import CaseHeaderRosette from './CaseHeaderRosette';
+import { BACKOFFICE } from '../portal';
 import { CategoryIcon } from '../services/CategoryIcon';
 import type { CategoryId } from '../services/categories';
 
@@ -66,14 +68,19 @@ export default function CaseDetailLayout({
         <div className="case-detail-bread">
           {category && serviceName && (
             <span className="case-detail-eyebrow">
-              <span className="case-detail-eyebrow-icon" aria-hidden="true">
-                <CategoryIcon id={category} size={14} />
-              </span>
+              {BACKOFFICE && (
+                <span className="case-detail-eyebrow-icon" aria-hidden="true">
+                  <CategoryIcon id={category} size={14} />
+                </span>
+              )}
               {translateBackendName(t, serviceName)}
             </span>
           )}
           <h1 className="case-detail-title">{title}</h1>
         </div>
+        {!BACKOFFICE && processInstanceId && category && (
+          <CaseHeaderRosette processInstanceId={processInstanceId} category={category} />
+        )}
         {outcome && (
           <span className={`case-detail-status${isInFlight ? ' in-flight' : ' ended'}`}>
             {translateBackendName(t, outcome)}

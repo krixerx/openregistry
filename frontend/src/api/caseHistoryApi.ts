@@ -38,6 +38,8 @@ export interface CaseSummary {
   startedAt: string;
   endedAt: string | null;
   openStep: CaseStep | null;
+  /** Distinct tasks done; goes down when the case returns to an earlier one. */
+  stepsDone: number;
   sendBackReason: string | null;
   applicantName: string | null;
   /** The civil servant who started the case for the person; null for a self-started case. */

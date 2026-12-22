@@ -6,11 +6,13 @@ import com.openregistry.backend.casehistory.CaseViews.CaseStepView;
 import com.openregistry.backend.casehistory.CaseViews.CaseSummary;
 import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -37,6 +39,9 @@ public class CaseHistoryReader {
   /** The case statuses a reader may filter on; {@code deleted} is never shown. */
   public static final Set<String> STATUSES =
       Set.of(CaseHistory.RUNNING, CaseHistory.COMPLETED, CaseHistory.CANCELLED);
+
+  /** The outcome of a review step that returned the case to the applicant. */
+  private static final String SEND_BACK = "sendback";
 
   private static final Sort NEWEST_FIRST =
       Sort.by(Sort.Order.desc("startedAt"), Sort.Order.asc("processInstanceId"));
@@ -121,10 +126,9 @@ public class CaseHistoryReader {
         .filter(c -> !c.isDeleted())
         .map(
             c -> {
-              List<CaseStepView> all =
-                  steps.findByProcessInstanceIdOrderByPosition(processInstanceId).stream()
-                      .map(CaseStepView::of)
-                      .toList();
+              List<CaseHistoryStep> recorded =
+                  steps.findByProcessInstanceIdOrderByPosition(processInstanceId);
+              List<CaseStepView> all = recorded.stream().map(CaseStepView::of).toList();
               CaseStepView open =
                   all.stream()
                       .filter(s -> CaseHistoryStep.OPEN.equals(s.status()))
@@ -142,6 +146,7 @@ public class CaseHistoryReader {
                   c.getStartedAt(),
                   c.getEndedAt(),
                   open,
+                  stepsDone(recorded),
                   sendBackReason(c, open, data),
                   c.getApplicantName(),
                   c.getAssistedBy(),
@@ -183,18 +188,24 @@ public class CaseHistoryReader {
 
   private CasePage toPage(Page<CaseHistory> result) {
     List<CaseHistory> records = result.getContent();
-    Map<String, CaseStepView> openSteps = new LinkedHashMap<>();
-    if (!records.isEmpty()) {
-      for (CaseHistoryStep step :
-          steps.findByProcessInstanceIdInAndStatusOrderByPosition(
-              records.stream().map(CaseHistory::getProcessInstanceId).toList(),
-              CaseHistoryStep.OPEN)) {
-        openSteps.putIfAbsent(step.getProcessInstanceId(), CaseStepView.of(step));
-      }
-    }
+    Map<String, List<CaseHistoryStep>> stepsByCase =
+        records.isEmpty()
+            ? Map.of()
+            : steps
+                .findByProcessInstanceIdInOrderByPosition(
+                    records.stream().map(CaseHistory::getProcessInstanceId).toList())
+                .stream()
+                .collect(Collectors.groupingBy(CaseHistoryStep::getProcessInstanceId));
     List<CaseSummary> items = new ArrayList<>(records.size());
     for (CaseHistory c : records) {
-      CaseStepView open = openSteps.get(c.getProcessInstanceId());
+      List<CaseHistoryStep> recorded =
+          stepsByCase.getOrDefault(c.getProcessInstanceId(), List.of());
+      CaseStepView open =
+          recorded.stream()
+              .filter(s -> CaseHistoryStep.OPEN.equals(s.getStatus()))
+              .findFirst()
+              .map(CaseStepView::of)
+              .orElse(null);
       ObjectNode data = data(c);
       items.add(
           new CaseSummary(
@@ -208,12 +219,42 @@ public class CaseHistoryReader {
               c.getStartedAt(),
               c.getEndedAt(),
               open,
+              stepsDone(recorded),
               sendBackReason(c, open, data),
               c.getApplicantName(),
               c.getAssistedBy(),
               ownerContacts(c, data)));
     }
     return new CasePage(items, result.getTotalElements(), result.getNumber(), result.getSize());
+  }
+
+  /**
+   * How many distinct tasks are done, from a case's steps in position order. While a step is open,
+   * a task that first appeared after the open one does not count: the case went back, so that task
+   * comes again.
+   */
+  static int stepsDone(List<CaseHistoryStep> recorded) {
+    Map<String, CaseHistoryStep> latest = new LinkedHashMap<>();
+    Set<String> open = new HashSet<>();
+    for (CaseHistoryStep step : recorded) {
+      if (step.getTaskKey() == null || CaseHistoryStep.CANCELLED.equals(step.getStatus())) {
+        continue;
+      }
+      latest.put(step.getTaskKey(), step);
+      if (CaseHistoryStep.OPEN.equals(step.getStatus())) {
+        open.add(step.getTaskKey());
+      }
+    }
+    int done = 0;
+    for (Map.Entry<String, CaseHistoryStep> task : latest.entrySet()) {
+      if (open.contains(task.getKey())) {
+        break;
+      }
+      if (!SEND_BACK.equals(task.getValue().getOutcome())) {
+        done++;
+      }
+    }
+    return done;
   }
 
   /**

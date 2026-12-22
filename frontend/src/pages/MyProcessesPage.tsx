@@ -19,6 +19,8 @@ import {
   type ProcessDefinition,
 } from '../api/tasksApi';
 import { listMyCases, type CaseSummary } from '../api/caseHistoryApi';
+import { isApproved } from '../api/caseOutcome';
+import CaseRosette from '../components/CaseRosette';
 import { useAuth } from '../auth/AuthProvider';
 import { deleteDraftCase, listDraftCaseIds } from '../api/draftCaseApi';
 import { getPaymentLink } from '../api/paymentLinkApi';
@@ -26,7 +28,6 @@ import { translateBackendName } from '../i18n/backendNames';
 import { formatDate } from '../i18n/format';
 import { failureText, type Failure } from '../i18n/errorText';
 import { categoryOf, type CategoryId } from '../services/categories';
-import { CategoryIcon } from '../services/CategoryIcon';
 
 /**
  * PartA — the applicant's "My cases" page. Action-first inbox: a
@@ -117,9 +118,7 @@ function buildRow(
     isDraft,
   };
   if (c.status !== 'running') {
-    const status: RowStatus =
-      c.status === 'completed' && c.outcome === 'EndEvent_Approved' ? 'approved' : 'ended';
-    return { ...base, status };
+    return { ...base, status: isApproved(c) ? 'approved' : 'ended' };
   }
 
   const step = c.openStep;
@@ -342,9 +341,7 @@ function ActionCard({ row, onDeleted }: { row: ProcessRow; onDeleted: () => void
       onClick={payInstead ? openPayment : undefined}
       className={`mp-action cat-${row.category}${isSentBack || isPayment ? ' sent-back' : ''}`}
     >
-      <span className="mp-action-icon" aria-hidden="true">
-        <CategoryIcon id={row.category} size={28} />
-      </span>
+      <RowRosette row={row} size={72} />
       <span className="mp-action-body">
         <span className="mp-action-title">{translateBackendName(t, row.serviceName)}</span>
         <span className="mp-action-status">
@@ -420,6 +417,18 @@ function ActionCard({ row, onDeleted }: { row: ProcessRow; onDeleted: () => void
   );
 }
 
+function RowRosette({ row, size }: { row: ProcessRow; size: number }) {
+  return (
+    <CaseRosette
+      seed={row.c.caseNumber ?? row.c.processInstanceId}
+      category={row.category}
+      rings={row.c.stepsDone}
+      sealed={row.status === 'approved'}
+      size={size}
+    />
+  );
+}
+
 function ProgressRow({ row, compact = false }: { row: ProcessRow; compact?: boolean }) {
   const { t } = useTranslation('my-processes');
   const isEnded = row.c.endedAt !== null;
@@ -427,9 +436,7 @@ function ProgressRow({ row, compact = false }: { row: ProcessRow; compact?: bool
   const action = isEnded ? t('row.view') : t('row.viewSubmission');
   return (
     <Link to={to} className={`mp-row cat-${row.category}${compact ? ' compact' : ''}`}>
-      <span className="mp-row-icon" aria-hidden="true">
-        <CategoryIcon id={row.category} size={20} />
-      </span>
+      <RowRosette row={row} size={48} />
       <span className="mp-row-body">
         <span className="mp-row-title">{translateBackendName(t, row.serviceName)}</span>
         <span className="mp-row-meta">
