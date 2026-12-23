@@ -272,26 +272,31 @@ host_checks() {
   esac
   # Read the candidates out of the compose file the host will run, so a new
   # secret is covered without anyone remembering to list it here: every
-  # ${VAR:-default} whose default says change-me, plus every *_SECRET and
-  # *_TOKEN (a token signed with a dev-default secret has no change-me in it).
-  local m var def seen=" " value unset="" defaulted=""
+  # ${VAR:-default} whose default says change-me, plus every *_SECRET, *_TOKEN
+  # (a token signed with a dev-default secret has no change-me in it),
+  # *_PASSWORD and *_PASSWORD_SHA2. One with an empty default is optional.
+  local m var def seen=" " value unset="" defaulted="" placeholder=""
   while IFS= read -r m; do
     var=${m#\$\{}; var=${var%%:-*}
     def=${m#*:-}; def=${def%\}}
     case "$def" in
       *change-me*) ;;
-      *) case "$var" in *_SECRET|*_TOKEN) ;; *) continue ;; esac ;;
+      *) case "$var" in *_SECRET|*_TOKEN|*_PASSWORD|*_PASSWORD_SHA2) ;; *) continue ;; esac ;;
     esac
     case "$seen" in *" $var "*) continue ;; esac
     seen="$seen$var "
     value=$(env_get "$var")
-    if [ -z "$value" ]; then unset="$unset $var"
+    case "$value" in
+      [Cc][Hh][Aa][Nn][Gg][Ee][_-][Mm][Ee]*) placeholder="$placeholder $var"; continue ;;
+    esac
+    if [ -z "$value" ]; then [ -z "$def" ] || unset="$unset $var"
     elif [ "$value" = "$def" ]; then defaulted="$defaulted $var"
     fi
   done < <(grep -oE '\$\{[A-Z0-9_]+:-[^}]*\}' docker-compose.yml)
-  if [ -n "$unset$defaulted" ]; then
+  if [ -n "$unset$defaulted$placeholder" ]; then
     [ -n "$unset" ] && echo "FAIL  not set in .env:$unset"
     [ -n "$defaulted" ] && echo "FAIL  still the committed dev default:$defaulted"
+    [ -n "$placeholder" ] && echo "FAIL  still the placeholder of .env.example:$placeholder"
     echo "      compose would run $public on secrets published in the repo; set each"
     echo "      to a fresh value, e.g. openssl rand -hex 32"
     bad=1

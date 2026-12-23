@@ -331,21 +331,22 @@ refused, so users and MCP clients sign in again. Accounts are not affected.
 
 ## Day-2 operations
 
-**Back up and restore the databases.** All four live in the `postgres`
+**Back up and restore the databases.** All five live in the `postgres`
 container: `openregistry_cib7` (cases), `openregistry_backend` (document
 metadata, payments, case cards), `openregistry_keycloak` (every account, its
-password hash and groups) and `openregistry_persons` (the person registry). Back
+password hash and groups), `openregistry_persons` (the person registry) and
+`openregistry_registry` (the registries and every submitted application). Back
 them up together, so document rows never point at process instances the
 engine no longer has and cases never name an account that is gone. The
 `keycloak` dump holds every password hash, so keep it readable by you only.
-The `openregistry_persons` dump holds the person registry's personal data, so
-treat it the same way. The deploy kit's `deploy.sh` takes these four dumps
+The `openregistry_persons` and `openregistry_registry` dumps hold personal data,
+so treat them the same way. The deploy kit's `deploy.sh` takes these five dumps
 before every deploy ([`deploy/README.md`](../deploy/README.md)); from source,
 take them by hand:
 
 ```bash
 (umask 077
- for db in openregistry_cib7 openregistry_backend openregistry_keycloak openregistry_persons; do
+ for db in openregistry_cib7 openregistry_backend openregistry_keycloak openregistry_persons openregistry_registry; do
    docker exec openregistry-postgres pg_dump -U postgres -Fc "$db" > "$db.dump"
  done)
 ```
@@ -357,12 +358,13 @@ their owners and grants:
 
 ```bash
 compose="docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile traefik"
-$compose stop cib7 backend mcp keycloak
-for db in cib7 backend keycloak; do
+$compose stop cib7 backend mcp keycloak person-registry domain-registry
+dbs="openregistry_cib7 openregistry_backend openregistry_keycloak openregistry_persons openregistry_registry"
+for db in $dbs; do
   docker exec openregistry-postgres dropdb -U postgres "$db"
 done
 $compose run --rm postgres-setup
-for db in cib7 backend keycloak; do
+for db in $dbs; do
   docker exec -i openregistry-postgres pg_restore -U postgres -d "$db" < "$db.dump"
 done
 $compose up -d
@@ -685,14 +687,13 @@ you have to make before exposing the stack to real users.
 
 | Gap | What's actually there | What production needs |
 |---|---|---|
-| **Databases** | One Postgres 17 container on a named volume holds the engine's, the backend's, Keycloak's and the person registry's databases, with no replication and no TLS between the services and the database (it is reachable only on the internal `db`, `idp-db` and `persons-db` networks). Backups are `pg_dump` files on the same host: taken by `deploy.sh` before every kit deploy, by hand from source (Day-2 operations). | A managed Postgres or a replicated pair with scheduled, tested, off-host backups; TLS to the database once it leaves the host. |
+| **Databases** | One Postgres 17 container on a named volume holds the engine's, the backend's, Keycloak's, the person registry's and the domain registry's databases, with no replication and no TLS between the services and the database (it is reachable only on the internal `db`, `idp-db` and `persons-db` networks). Backups are `pg_dump` files on the same host: taken by `deploy.sh` before every kit deploy, by hand from source (Day-2 operations). | A managed Postgres or a replicated pair with scheduled, tested, off-host backups; TLS to the database once it leaves the host. |
 | **Keycloak mode and registration** | `start-dev` on Postgres: accounts persist, but there is no build step, hostname checks are relaxed and Keycloak serves plain HTTP. Anyone can register, with no email verification. Password-reset mail goes through the `KEYCLOAK_SMTP_*` relay (a personal Gmail account on the VM). | `start --optimized` with HTTPS and strict hostname settings; email verification or another check on registration; a transactional mail provider on the organisation's own domain. |
-| **Mailpit as mail backend** | The BPMN's email service tasks POST to Mailpit's `/api/v1/send` JSON endpoint — a Mailpit-specific wire format, not standard SMTP. | Either keep Mailpit and forward its SMTP relay to a real mail server (cleanest), or rewrite the connector calls in `cib7/src/main/resources/processes/*/*.bpmn` + `templates/*.ftl` to talk to your mail provider's API. |
+| **Mailpit as mail backend** | The email service tasks call Patchbay's `mail-send` integration, which delivers to Mailpit's JSON endpoint, so no mail reaches a real mailbox. | Point the `mail-send` package in `patchbay/packages/` at your mail provider's API, or have Mailpit relay to a real mail server. The BPMN and templates stay as they are. |
 | **Webapps client secrets in YAML defaults** | `application.yaml` has `${KEYCLOAK_*_CLIENT_SECRET:openregistry-*-secret}` defaults that match the dev realm export. Forgetting to set the env var falls back to the dev secret silently. | Remove the defaults, fail-fast on missing env vars, manage secrets via Docker secrets or your platform's secret store. |
 | **Bart/Homer demo users** | Seeded by the users file (`keycloak/openregistry-users-0.json`, `deploy/keycloak/` on a host) with username-equals-password. | Remove or disable them before going live. |
 | **Curated vehicle registry** | The "Look up vehicle in registry" service task calls the domain registry, which serves the ten-vehicle seed (`/rpc/lookup_vehicles`, and the public list at `/registry/vehicles`, from `data/vehicles.md`) — a stand-in for the real Liiklusregister. | Move the lookup behind a Patchbay integration to the real registry API, with retry / circuit-breaker handling. |
 | **Mock payment provider** | Fees are paid through `MockPaymentProvider` (`backend/.../payment/mockprovider`), a demo bank that signs its callback with `PAYMENT_PROVIDER_SECRET`. The merchant side already verifies a signed callback for the server-computed amount. | Replace only the `mockprovider` package with a client for a real provider (implementing `PaymentProvider`) and point the provider's webhook at `POST /api/public/payments/callback` with its own signing secret. |
-| **Document read authorization** | Any authenticated user who knows a process-instance id can list/download its documents — the engine's per-instance permission check was dropped when documents moved to the backend (documented in `DocumentsController`). | Forward the caller's Bearer to `/engine-rest` and require READ_INSTANCE on the case before serving metadata or presigned URLs. |
 
 For the runtime topology these all sit inside, read
 [`architecture.md`](architecture.md). For BPMN / engine wiring, see
