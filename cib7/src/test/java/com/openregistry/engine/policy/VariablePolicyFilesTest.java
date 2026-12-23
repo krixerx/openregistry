@@ -2,6 +2,8 @@ package com.openregistry.engine.policy;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -41,6 +43,11 @@ class VariablePolicyFilesTest {
 
   private static final Pattern PROCESS = Pattern.compile("<bpmn:process\\s[^>]*id=\"([^\"]+)\"");
   private static final Pattern FORM_REF = Pattern.compile("camunda:formRef=\"([^\"]+)\"");
+  private static final Pattern ASSIGNEE = Pattern.compile("camunda:assignee=\"([^\"]*)\"");
+  private static final Pattern CANDIDATE_GROUPS =
+      Pattern.compile("camunda:candidateGroups=\"([^\"]*)\"");
+  private static final Pattern REVIEWER_GROUPS =
+      Pattern.compile("(?m)^\\s+reviewer-groups: *(\\S.*)$");
   private static final Pattern USER_TASK =
       Pattern.compile("<bpmn:userTask\\s([^>]*)>", Pattern.DOTALL);
   private static final Pattern SYSTEM_OUTPUT =
@@ -164,6 +171,67 @@ class VariablePolicyFilesTest {
                 }
               });
     }
+  }
+
+  /** Who may take a task decides who may decide a case, so only declared reviewer groups may. */
+  @Tag("pack")
+  @Test
+  void aTaskGoesToTheApplicantOrToAReviewerGroup() throws IOException {
+    for (Path service : services()) {
+      for (Path bpmn : files(service, ".bpmn")) {
+        Matcher task = USER_TASK.matcher(Files.readString(bpmn));
+        while (task.find()) {
+          assertNull(audienceProblem(task.group(1), reviewerGroups()), bpmn + ": " + task.group(1));
+        }
+      }
+    }
+  }
+
+  @Test
+  void aTaskOfferedToAnyoneElseIsRefused() {
+    Set<String> reviewers = Set.of("civil-servant");
+    assertNull(audienceProblem("camunda:candidateGroups=\"civil-servant\"", reviewers));
+    assertNull(audienceProblem("camunda:assignee=\"${initiator}\"", reviewers));
+    for (String attributes :
+        List.of(
+            "camunda:candidateGroups=\"applicant\"",
+            "camunda:candidateGroups=\"civil-servant, applicant\"",
+            "camunda:candidateGroups=\"civil-servants\"",
+            "camunda:candidateGroups=\"${group}\"",
+            "camunda:candidateUsers=\"bart\"",
+            "camunda:assignee=\"bart\"",
+            "name=\"Nobody\"")) {
+      assertNotNull(audienceProblem(attributes, reviewers), attributes);
+    }
+  }
+
+  private static String audienceProblem(String taskAttributes, Set<String> reviewers) {
+    if (taskAttributes.contains("camunda:candidateUsers")) {
+      return "a task may not name candidate users";
+    }
+    Matcher assignee = ASSIGNEE.matcher(taskAttributes);
+    boolean hasAssignee = assignee.find();
+    if (hasAssignee && !assignee.group(1).equals("${initiator}")) {
+      return "a task may only be assigned to ${initiator}";
+    }
+    Matcher groups = CANDIDATE_GROUPS.matcher(taskAttributes);
+    if (!groups.find()) {
+      return hasAssignee ? null : "a task needs an assignee or a reviewer group";
+    }
+    for (String group : groups.group(1).split(",")) {
+      if (!reviewers.contains(group.trim())) {
+        return "'" + group.trim() + "' is not one of the reviewer groups " + reviewers;
+      }
+    }
+    return null;
+  }
+
+  /** The groups {@code app.business-account.reviewer-groups} declares. */
+  private static Set<String> reviewerGroups() throws IOException {
+    Matcher declared =
+        REVIEWER_GROUPS.matcher(Files.readString(Path.of("src/main/resources/application.yaml")));
+    assertTrue(declared.find(), "application.yaml declares no reviewer-groups");
+    return Set.of(declared.group(1).trim().split("\\s*,\\s*"));
   }
 
   /**

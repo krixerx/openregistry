@@ -502,7 +502,7 @@ class PackIntegrationTest {
   static {
     REFLECTION.put("getClass", Pattern.compile("getClass"));
     REFLECTION.put("forName", Pattern.compile("forName"));
-    REFLECTION.put("processEngine", Pattern.compile("processEngine"));
+    REFLECTION.put("processEngine", Pattern.compile("processEngine", Pattern.CASE_INSENSITIVE));
     REFLECTION.put("?new", Pattern.compile("\\?\\s*new\\b"));
     REFLECTION.put("?api", Pattern.compile("\\?\\s*api\\b"));
     REFLECTION.put("Execute", Pattern.compile("\\bExecute\\b"));
@@ -545,6 +545,8 @@ class PackIntegrationTest {
     cases.put("${''.getClass().forName('java.lang.System')}", "getClass");
     cases.put("${Class.forName('java.lang.System')}", "forName");
     cases.put("${execution.processEngine.processEngineConfiguration.dataSource}", "processEngine");
+    cases.put("${execution.getProcessEngineServices().runtimeService}", "processEngine");
+    cases.put("${execution.getProcessEngine()}", "processEngine");
     cases.put("${\"freemarker.template.utility.ObjectConstructor\"?new()}", "?new");
     cases.put("${x ? new()}", "?new");
     cases.put("${\"freemarker.template.utility.Execute\"?new()(\"id\")}", "Execute");
