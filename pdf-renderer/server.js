@@ -34,6 +34,8 @@ app.post('/render', async (req, res) => {
   // available natively on Node 18+ (undici), so no extra dependency.
   const form = new FormData();
   form.set('files', new Blob([html], { type: 'text/html' }), 'index.html');
+  form.set('paperWidth', '210mm');
+  form.set('paperHeight', '297mm');
 
   let upstream;
   try {

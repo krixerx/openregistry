@@ -17,12 +17,12 @@
 ## 3. Services issue certificates
 
 - [x] 3.1 Test first that a document rendered in the same transaction sees a transient token unchanged, beside `TransientPdfTest`; if not, use the fallback in the design's risks. Verify the test passes and that the token is in no runtime or history table.
-- [ ] 3.2 Accept `issue_certificate` as a core registry function in `PackIntegrationTest`, `FlowScenariosTest`'s stub and `docs/service-files.md`. Verify a BPMN calling `withdraw_certificate` or `verify_certificate` is still refused.
-- [ ] 3.3 Teach the `service-builder` and `service-spec` skills the certificate name in the Documents table (design D5) and the `issue-certificate` task. Verify the generated `catalog` texts have the name in every language, and that `src/pack` fails when one is missing.
-- [ ] 3.4 Change the vehicle registration spec: the new task, its payload and examples, the certificate tasks, the variables and the certificate's name. Run `/service-builder` and update both language files of the document. Verify `mvn -f cib7/pom.xml test -Dgroups=pack` passes, with an example proving that the payload holds no owner or co-owner name.
-- [ ] 3.5 Do the same for business registration and the B-card extract, with an example proving that no founder or board member is in the payload. Verify the pack checks pass.
-- [ ] 3.6 Test that a failed render followed by a retry gives a document with the token the register returned the first time. Verify the test passes for both services.
-- [ ] 3.7 Test that the colour each certificate passes equals its category's colour in `tokens.css`. Verify it fails when one is changed.
+- [x] 3.2 Accept `issue_certificate` as a core registry function in `PackIntegrationTest`, `FlowScenariosTest`'s stub and `docs/service-files.md`. Verify a BPMN calling `withdraw_certificate` or `verify_certificate` is still refused.
+- [x] 3.3 Teach the `service-builder` and `service-spec` skills the certificate name in the Documents table (design D5) and the `issue-certificate` task. Verify the generated `catalog` texts have the name in every language, and that `src/pack` fails when one is missing.
+- [x] 3.4 Change the vehicle registration spec: the new task, its payload and examples, the certificate tasks, the variables and the certificate's name. Run `/service-builder` and update both language files of the document. Verify `mvn -f cib7/pom.xml test -Dgroups=pack` passes, with an example proving that the payload holds no owner or co-owner name.
+- [x] 3.5 Do the same for business registration and the B-card extract, with an example proving that no founder or board member is in the payload. Verify the pack checks pass.
+- [x] 3.6 Test that a failed render followed by a retry gives a document with the token the register returned the first time. Verify the test passes for both services.
+- [x] 3.7 Test that the colour each certificate passes equals its category's colour in `tokens.css`. Verify it fails when one is changed.
 
 ## 4. Backend
 
@@ -42,6 +42,6 @@
 ## 6. Whole flow
 
 - [ ] 6.1 On a fresh local stack, take one case of each service to its certificate. Verify the QR code of a printed A4 page and of the PDF on a screen opens the right page on a phone (with the portal's address set to one the phone can reach), and that the rosettes match by eye.
-- [ ] 6.2 Withdraw one certificate as `homer`. Verify that the open page says no longer valid after a reload, and that a changed token gives the not-in-register page.
+- [x] 6.2 Withdraw one certificate as `homer`. Verify that the open page says no longer valid after a reload, and that a changed token gives the not-in-register page.
 - [ ] 6.3 Look at the page at phone width, right to left and with a screen reader, and at the certificate printed in black and white. Verify that status and details stay readable in each.
-- [ ] 6.4 Send a burst to the public endpoint through nginx. Verify that it answers 429.
+- [x] 6.4 Send a burst to the public endpoint through nginx. Verify that it answers 429.

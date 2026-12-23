@@ -65,7 +65,7 @@ right-to-left check on a dev server, run
 
 - From: programmer-backend
 - To: process-modeller
-- Status: open
+- Status: done
 - Task: 3.2 to 3.7 in tasks.md
 
 Transients reach a document, so task 3.1 needed no fallback: the document reads `certificateToken` directly, as long as the document is rendered in the transaction that issued it (no async boundary between `issue-certificate` and `generate-certificate-pdf`).
@@ -110,3 +110,24 @@ The pack check `TransientOutputs` finds a reader of a transient across an async 
 - Task: 5.2 in tasks.md
 
 A link such as `/verify/abc%2Fdef` or `/verify/abc;def` gives a 400 with an empty body from the backend, not the 404 `not_found` (see the contract above; the firewall stays as it is). `VerifyPage` shows every answer but 404 `not_found` as "check not possible right now", while the spec wants a malformed link to get the same answer as an unknown one. Check the token against `^[A-Za-z0-9_-]{22}$` before calling, and show the not-in-register state when it does not match, with a test for both examples.
+
+## PDFs came out in US Letter
+
+- From: process-modeller
+- To: programmer-backend
+- Status: done
+- Task: 6.1 in tasks.md
+
+`pdf-renderer/server.js` sent Gotenberg no paper size, so every PDF was US Letter while the
+spec's scan scenario is about A4. It now asks for 210 x 297 mm, for every document.
+
+## Spanish and Arabic texts need a native reader
+
+- From: process-modeller, programmer-frontend
+- To: analyst
+- Status: open
+- Task: 3.3, 3.4, 3.5, 5.4 in tasks.md
+
+The new Spanish and Arabic texts are drafts: the verification page, the certificate card, the
+verification block of both PDFs and the certificate names in the specs. The Arabic term for the
+B-card extract is uncertain.
