@@ -9,13 +9,13 @@ docker compose up --build                        # full stack on http://localhos
 docker compose --profile dev up -d mailpit-ui    # Mailpit inbox on :8025 (opt-in)
 ```
 
-**Logins:** `bart`/`bart` (applicant, PartA), `homer`/`homer` (civil servant, PartB), `admin`/`admin` (Camunda webapps under `/camunda/*`). Keycloak is on `:8180`.
+**Logins:** `bart`/`bart` (applicant, PartA), `homer`/`homer` (civil servant, PartB) and `admin`/`admin` (administrator), both in the back office at `http://127.0.0.1:3002`. Keycloak is on `:8180`.
 
 Per-module dev loop:
 ```bash
 cd cib7 && mvn spring-boot:run       # engine :8080
 cd backend && mvn spring-boot:run    # API :8085
-cd frontend && npm run dev           # Vite :5173, proxies /engine-rest and /api
+cd frontend && npm run dev           # Vite :5173, proxies /api
 cd mcp && npm run dev                # MCP sidecar
 ```
 
@@ -40,11 +40,12 @@ Checks of the service files only: `mvn -f cib7/pom.xml test -Dgroups=pack && mvn
 ## Architecture essentials
 
 - **`cib7/`**: the engine and plugins, no business endpoints. The services' BPMN, DMN, variable policies, FreeMarker payloads and PDF/email documents live in `src/main/resources/{processes,templates,documents}`.
-- **`backend/`**: owns every `/api/**` path (public token links, registries, documents, payments). Reaches the engine only through `/engine-rest` as the `openregistry-business` service account.
+- **`backend/`**: owns every `/api/**` path (tasks, forms, public token links, documents, payments). The only gateway to the engine, which it reaches through `/engine-rest` as the `openregistry-business` service account or with the caller's Bearer.
+- **`domain-registry/`**, **`person-registry/`**: PostgREST over Postgres. The services' own data and case records live in the domain registry, not in the backend or in engine variables.
 - **`patchbay/`**: the integration service. The engine reaches external systems (mail, PDF) only through Patchbay integrations, and the backend only at its own address. A new integration is a new package under `patchbay/packages/`.
-- **`mcp/`**: stateless Bearer proxy that forwards the caller's own token to `/engine-rest`. No AI service account.
+- **`mcp/`**: stateless Bearer proxy that forwards the caller's own token to the engine and the backend. No AI service account.
 - **No packs.** Every service (`vehicleRegistration` and `businessRegistration`, in `en` and `es`) is a set of files in the modules that read them; `docs/service-files.md` lists them.
-- **Postgres**: one container, databases `cib7`, `backend` and `keycloak`. Flyway owns the two Java schemas. `docker compose down -v` wipes everything.
+- **Postgres**: one container, databases `openregistry_cib7`, `_backend`, `_keycloak`, `_persons` and `_registry`. Flyway owns the two Java schemas. `docker compose down -v` wipes everything.
 
 ## Changing a service
 
@@ -61,7 +62,7 @@ Services are spec-first. The markdown under `docs/business/services/<service>/` 
 - **The realm file is applied by `keycloak-config` on every `up`**; the users file only when the realm is created. `keycloak/` and `deploy/keycloak/` copies stay identical.
 - **A CIB seven upgrade or an entity change needs a Flyway migration.**
 - **The `graylog` Spring profile turns GELF on**; `MdcUserFilter` stays at servlet order `-99`.
-- **Cockpit (`/camunda/app/cockpit/`) is the debugger.** Connector, DMN and FreeMarker failures surface there as incidents.
+- **Incidents are the debugger.** Connector, DMN and FreeMarker failures surface on the back office's Incidents page; Cockpit has no route.
 
 Per-module rule tables with the reasoning behind each rule are the conventions skills in `.claude/skills/`.
 

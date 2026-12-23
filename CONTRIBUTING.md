@@ -58,7 +58,7 @@ always count as needing one:
   or external service;
 - a new pattern where the codebase already has one (a state library, a
   component library, a second HTTP client, an engine call to anything other
-  than Patchbay and the backend);
+  than Patchbay, the backend and the domain registry);
 - a change to `docs/security.md` or to the formats in `docs/service-files.md`;
 - a new or changed rule in `.claude/skills/`, or a change to `.claude/agents/`
   or `.claude/commands/`.
@@ -82,7 +82,9 @@ above, it needs a proposal after all.
   pull request's files select (`docs/ci-cd.md`, "CI path filters"), so read
   its `ci-ok` job, not the list of jobs: a skipped job is not a gap, and a
   red `ci-ok` is not reviewed. The local commands in `CLAUDE.md` stay the
-  full set.
+  full set. While GitHub Actions is turned off for this repository no `ci-ok`
+  appears: run those commands yourself and paste their result into the
+  description.
 - **Tests** prove the change: service examples for a service change, unit or
   component tests for core code, a negative test for every security fix.
 - **Docs** change in the same pull request as the code they describe.
@@ -116,7 +118,8 @@ allowed.
 
 Dependabot pull requests need no ticket, description or `/review` verdict;
 the rest of the rules above apply. Minor and patch updates are merged when
-`quality.yml`'s `ci-ok` is green and `security.yml` is no worse than on
+`quality.yml`'s `ci-ok` is green (while GitHub Actions is turned off: when the
+local gates in `CLAUDE.md` pass on the branch) and `security.yml` is no worse than on
 `main` (it is not a merge gate, see `docs/ci-cd.md`). An update under
 `scripts/`, `pdf-renderer/`, `mobile/` or `patchbay/` outside
 `patchbay/packages/` selects no quality job; there `security.yml` and, for

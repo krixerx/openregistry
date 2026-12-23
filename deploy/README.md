@@ -2,7 +2,7 @@
 
 This guide is for the **administrator deploying the application**. You do
 not need the source code, a Java/Node toolchain, or any build step — all
-seven application images are pre-built and published to
+application images are pre-built and published to
 [Docker Hub](https://hub.docker.com/u/krixerx) on every change. Everything
 you need is in this `deploy/` folder:
 
@@ -87,9 +87,8 @@ with `docker compose logs -f` until things go quiet, then open
 | Who | URL | Login |
 |---|---|---|
 | Applicant (citizen) | <http://localhost:3000> | `bart` / `bart` |
-| Civil servant (case worker) | <http://localhost:3000> | `homer` / `homer` |
+| Civil servant (case worker), back office | <http://127.0.0.1:3002> | `homer` / `homer` |
 | Mobile applicant app (Flutter, POC) | <http://localhost:3000/mobile/> | `bart` / `bart` |
-| CIB seven Cockpit / Tasklist / Admin | <http://localhost:3000/camunda/> | `admin` / `admin` |
 | Keycloak admin console | <http://localhost:8180/admin/> | `admin` / `admin` |
 | Process-sent emails (Mailpit) | <http://localhost:8025/mailpit/> — needs `docker compose --profile mail up -d mailpit-ui`; on a TLS host `${PUBLIC_FRONTEND_URL}/mailpit/` behind a Keycloak login | — locally; any account on TLS |
 | MCP endpoint for AI clients | `http://localhost:3000/mcp` | OAuth2 (browser pops; log in as `bart`) |
@@ -114,7 +113,7 @@ curl -sI http://localhost:8180/realms/openregistry/.well-known/openid-configurat
 ```
 
 Then in a browser: log in as `bart`, start a *Vehicle registration*, and
-the case appears under *My processes*.
+the case appears under *My cases*.
 
 ## Configuration reference
 
@@ -409,9 +408,8 @@ docker compose logs graylog           # cold start takes a couple of minutes
 Budget roughly **2 GB of extra memory** for the three Graylog containers
 (Graylog, OpenSearch, MongoDB) on top of the rest of the stack.
 
-Graylog is **not** a replacement for Cockpit: a failed connector, DMN or
-FreeMarker template still shows up as a retryable engine incident at
-`/camunda/app/cockpit/`.
+A failed connector, DMN or FreeMarker template also shows up as a retryable
+incident on the back office's **Incidents** page.
 
 ### Patchbay console
 

@@ -1,7 +1,7 @@
 # OpenRegistry
 
 An open-source platform for e-government registration services, built on the
-[CIB seven](https://cibseven.org) 2.2 process engine.
+[CIB seven](https://cibseven.org) 3.0 process engine.
 
 This repository is the public edition of OpenRegistry. The original development
 repository became private, so this public repository starts with a single
@@ -12,8 +12,10 @@ specification and generated from it. The platform around the engine:
 
 - a **React** portal where applicants start and follow their cases and civil
   servants review them, rendering every human task from its form definition;
-- a **business backend** for registries, documents (S3 storage), co-signing
-  links and state fee payments;
+- a **business backend**, the only gateway to the engine, for tasks, forms,
+  documents (S3 storage), co-signing links and state fee payments;
+- a **domain registry** and a **person registry** (PostgREST over Postgres) that
+  hold the services' own data;
 - **Patchbay**, the integration service through which the engine reaches every
   external system: email, PDF rendering via [Gotenberg](https://gotenberg.dev/),
   outside registries;
@@ -46,8 +48,12 @@ anything.
 | User | Password | Role | Sees |
 |---|---|---|---|
 | `bart`  | `bart`  | applicant      | PartA — start & fill applications |
-| `homer` | `homer` | civil servant  | PartB — review / accept / send back |
+| `homer` | `homer` | civil servant  | PartB, in the back office only |
 | `admin` | `admin` | administrator  | back office admin pages (`/assignment`) |
+
+The back office is not on the demo's public address, so on the demo you can only
+play the applicant; in the portal `homer` is an applicant too. Run the stack
+locally to review cases.
 
 Keycloak admin:
 <https://keycloak.companylab.ai/admin/> · **demo email inbox** (registration &
@@ -55,31 +61,29 @@ notification mail): <https://companylab.ai/mailpit>. The Traefik dashboard is
 local-dev only. The table below is the **local `docker compose` equivalent** —
 same logins, just swap `localhost:3000` for `companylab.ai`.
 
-> **Shared inbox — don't enter real data.** The demo has Keycloak email
-> verification on, and all mail (verification links + process notifications)
-> lands in one **public** Mailpit inbox that any visitor can read. New
-> registrants must open <https://companylab.ai/mailpit> to click their
-> verification link. The SPA shows a demo banner (warning + a "Demo email
-> inbox" link) above its header, and the Keycloak registration / verify-email
-> pages carry the same warning inline.
+> **Shared inbox — don't enter real data.** All mail the processes send
+> lands in one shared Mailpit inbox that every signed-in visitor can read.
+> Anyone can register, and email addresses are not verified. The SPA shows a demo banner (warning + a "Demo email
+> inbox" link) above its header, and the Keycloak registration page
+> carries the same warning inline.
 
 ## Test logins & consoles
 
 | Console | URL | Login | Password |
 |---|---|---|---|
-| **React SPA** (PartA & PartB) | <http://localhost:3000> | `bart` / `homer` | same as username |
-| &nbsp;&nbsp;↳ PartA — applicant | | `bart` | `bart` |
-| &nbsp;&nbsp;↳ PartB — civil servant | | `homer` | `homer` |
+| **Applicant portal** (PartA) | <http://localhost:3000> | `bart` | `bart` |
 | **Back office** (PartB, incidents) | <http://127.0.0.1:3002> | `homer` / `admin` | same as username |
 | **Mailpit inbox** (process-sent emails) | <http://localhost:8025> (needs `docker compose --profile dev up -d mailpit-ui`) | — | — |
 | **Keycloak admin console** (realm / users / clients) | <http://localhost:8180/admin/> | `admin` | `admin` |
 | **Traefik dashboard** (inspect ingress routes) | <http://localhost:8081/dashboard/> | — | — |
 | **Graylog** (centralised logs from every service) | <http://localhost:9900> (SSH tunnel on a server — see [Centralised logging](#centralised-logging-graylog)) | `admin` | `admin` |
-| **MCP endpoint** (Claude Desktop, Cursor, Codex, …) | <http://localhost:3000/mcp> | OAuth2 PKCE via Keycloak | (browser pops, log in as `bart` / `homer`) |
+| **MCP endpoint** (Claude Desktop, Cursor, Codex, …) | <http://localhost:3000/mcp> | OAuth2 PKCE via Keycloak | (browser pops, log in as `bart`) |
 | &nbsp;&nbsp;↳ OAuth resource metadata | <http://localhost:3000/.well-known/oauth-protected-resource> | — | — |
 
-Everything except Keycloak comes in through a single Traefik ingress on port
-3000. The engine container's 8080, the MCP container's 8090, the frontend's
+Everything public except Keycloak comes in through one ingress on port 3000: the
+frontend's nginx, or Traefik with `--profile traefik`. The back office has an
+ingress of its own on `127.0.0.1:3002`. The engine container's 8080, the MCP
+container's 8090, the frontend's
 80, and Mailpit's 8025/1025 are no longer published to the host — they are
 reachable only via the path-routed front door (or, for Mailpit's web UI,
 the opt-in `dev` profile). Keycloak stays on its own port to avoid moving
@@ -88,7 +92,8 @@ the issuer URL stamped into existing JWTs.
 Role notes:
 
 - **`bart`** (Bart Simpson) — `/applicant` group, sees PartA on the SPA.
-- **`homer`** (Homer Simpson) — `/civil-servant` group, sees PartB on the SPA.
+- **`homer`** (Homer Simpson) — `/civil-servant` group, reviews cases in the back office
+  (PartB); in the applicant portal Homer is an applicant.
 - **`admin`** — `/openregistry-admin` group only, the deployment's administrator
   (back-office admin pages); not used in the applicant flows.
 - Engine authorizations for `/applicant` and `/civil-servant` are bootstrapped
@@ -101,9 +106,10 @@ Role notes:
   users,
   [`keycloak/openregistry-users-0.json`](keycloak/openregistry-users-0.json).
 
-The SPA picks the role-appropriate UI from the JWT's realm roles:
+The SPA has two builds, the applicant portal and the back office. Staff roles
+work only in the back office (`docs/security.md` §14):
 
-- **PartA — applicant:** Services + My processes. Bart starts a process, fills
+- **PartA — applicant:** Services + My cases. Bart starts a process, fills
   the applicant form, and watches the status. If a civil servant sends the
   case back, the row's status shows "Sent back for corrections" and Bart can
   reopen the form (with the send-back reason shown as a banner) and resubmit.
@@ -211,8 +217,8 @@ For the step-by-step workflow see
 - The browser logs in against **Keycloak** (OIDC, PKCE) and then calls the
   same-origin path `/api/...` (backend) with a Bearer JWT where required. The
   backend is the only public gateway to the engine: no public ingress routes
-  `/engine-rest` or `/camunda`; the internal back-office ingress proxies
-  `/engine-rest` for incidents. In Docker, **nginx**/Traefik route the paths;
+  `/engine-rest` or `/camunda`, and neither does the internal back-office
+  ingress. In Docker, **nginx**/Traefik route the paths;
   in dev, the **Vite** dev server does. No CORS configuration needed.
 - The engine validates JWTs (Spring Security OAuth2 Resource Server) and the
   **CIB seven Keycloak Identity Provider Plugin** (`cibseven-keycloak` 2.2.1)
@@ -235,9 +241,9 @@ For the step-by-step workflow see
 - The **Look up vehicle in registry** service task calls the domain
   registry's `/rpc/lookup_vehicles` directly via the official
   `http-connector`, with the engine's registry token. The email service
-  tasks reuse the same connector against Mailpit's `/api/v1/send` JSON
-  endpoint; the PDF tasks call a tiny Node sidecar (`pdf-renderer/`) that
-  fronts Gotenberg, then store the result through the backend's
+  and PDF tasks use the same connector against Patchbay's `mail-send` and
+  `pdf-render` integrations, which reach Mailpit and the `pdf-renderer/`
+  service in front of Gotenberg; the PDF tasks then store the result through the backend's
   `/api/internal/documents/server-upload`.
 - The **CIB seven webapps** (Cockpit / Tasklist / Admin) are configured
   under `/camunda/*` on the engine, but no ingress routes them. A second `SecurityFilterChain` drives the
@@ -323,15 +329,15 @@ Then in `%APPDATA%\Claude\claude_desktop_config.json`:
 
 Fully quit Claude Desktop (tray → Quit) and reopen. The first MCP call
 pops a browser to Keycloak — log in as a seeded user (`bart` / `bart`
-applicant, `homer` / `homer` civil-servant) **or click "Register"** to
-create your own account (verification email lands at Mailpit). The
+applicant) **or click "Register"** to
+create your own account. The
 client now has a valid Bearer and remembers it for the session.
 
-**What you can do, end-to-end.** Eleven MCP tools cover the applicant
-round trip, civil-servant review, and onboarding without anyone opening
-the React SPA:
+**What you can do, end-to-end.** Sixteen MCP tools cover the applicant
+round trip and onboarding without anyone opening the React SPA. Reviewing
+cases is not offered over MCP: staff roles work only in the back office.
 
-**Process tools** (forward the caller's Bearer to `/engine-rest`):
+**Process tools** (forward the caller's Bearer to the engine or the backend):
 
 | Tool | Purpose |
 |---|---|
@@ -342,12 +348,17 @@ the React SPA:
 | `get_form_schema(taskId)` | Schema for a specific task's form. |
 | `complete_task(taskId, variables)` | Validates against the task schema, auto-claims if needed, completes. |
 | `list_my_processes` | Newest-first list of instances started by the current user, with state. |
+| `save_draft(taskId, variables)` | Saves a partial, type-checked draft of a task's form. |
+| `upload_document(category, filename, contentType, base64)` | Stages a PDF, JPEG or PNG (up to 10 MB) for a form. |
+| `search_cases(query?, service?, status?)` | Keyword search over the caller's case history. |
+| `get_my_profile()` | Everything known for autofill in one call. |
 | `query_user_history(variableName)` | Most recent value the user has ever entered — the autofill primitive. |
 
 **Identity tools** (Keycloak; never handle a password):
 
 | Tool | Purpose |
 |---|---|
+| `get_started` | Who is signed in, which services there are and which tools to use next. |
 | `get_signup_url` | Returns the hosted Keycloak sign-up URL + steps. Pure URL lookup. |
 | `get_password_reset_url` | Returns the hosted Keycloak password-reset URL + steps. Pure URL lookup. |
 | `send_account_invitation(username, email, firstName, lastName)` | Creates an invite-pending Keycloak user and emails them a magic link. The invitee sets their own password in Keycloak's form. |
@@ -370,14 +381,9 @@ A canonical session as a new user:
 > Keycloak's hosted form, and lands in the SPA signed in. The MCP
 > service never sees a password — Claude never asks for one.
 
-For the Homer (civil-servant) side, log in as `homer` / `homer` in the
-same OAuth pop — Claude's `list_my_tasks` then surfaces the review tasks
-even though they're owned by the `civil-servant` candidate group (the
-tool merges assigned + claimable, and `complete_task` auto-claims).
-
 The MCP sidecar is a **stateless Bearer-proxy** — every tool call
-forwards the AI client's Bearer token to `/engine-rest`, the engine
-validates issuer + audience + signature, and authorization runs against
+forwards the AI client's Bearer token to the engine or the backend, which
+validate issuer + audience + signature, and authorization runs against
 the same `IdentityService` the SPA uses. There's no separate user store,
 no separate audit trail, no "AI service account." Everything an AI
 agent does is attributable to a real Keycloak user.
@@ -455,7 +461,7 @@ openregistry/
 │   ├── openregistry-bridge.mjs             stdio↔HTTP launcher for Claude Desktop on Windows
 │   ├── package.json                @modelcontextprotocol/sdk, express, ajv, jose, tsx
 │   ├── tsconfig.json
-│   ├── Dockerfile                  node:20-alpine; build context is repo root
+│   ├── Dockerfile                  node:24-alpine; build context is repo root
 │   └── README.md                   quick-start + verify steps + troubleshooting
 └── frontend/                       React + TypeScript + Vite app
     ├── public/content/             catalog.json, form definitions, service texts (/content/)
@@ -463,13 +469,13 @@ openregistry/
     └── src/
         ├── api/
         │   ├── tasksApi.ts             /api/tasks and /api/services/{key}/model client
-        │   ├── camundaClient.ts        back-office /engine-rest calls (incidents, job retries)
+        │   ├── incidentsApi.ts        /api/backoffice/incidents client (incidents, job retries)
         │   ├── bpmn.ts                 flow graph and step names from the service model
         │   ├── documentsApi.ts         /api/documents client (uploads, downloads)
         │   └── *Api.ts                 payments / confirmations
         ├── pages/                      role-aware pages
         │   ├── ServicesPage.tsx        PartA — start a service
-        │   ├── MyProcessesPage.tsx     PartA — applicant's instances + status
+        │   ├── MyProcessesPage.tsx     PartA — applicant's cases + status
         │   ├── TasksPage.tsx           PartB — back-office task tree
         │   ├── IncidentsPage.tsx       PartB — open incidents + retry
         │   ├── TaskDetailPage.tsx      shared task form host
@@ -497,18 +503,19 @@ All URLs and credentials are listed in the
 [Test logins & consoles](#test-logins--consoles) table above.
 
 When the SPA loads it redirects to Keycloak's login form. Use `bart` / `bart`
-to play the applicant or `homer` / `homer` to play the back-office reviewer.
+to play the applicant. To play the reviewer, open the back office at
+<http://127.0.0.1:3002> as `homer` / `homer`.
 Every `/api` call carries the JWT, the backend forwards it to the engine, and the engine enforces
 `candidateGroups` / `assignee` against the user's realm roles + group
 membership.
 
 As **Bart (PartA):** start a service on the **Services** page, fill the
-applicant form, and watch the row appear under **My processes** with a live
+applicant form, and watch the row appear under **My cases** with a live
 status. If the back office sends the case back, reopen the row to see the
 reason banner and resubmit.
 
-As **Homer (PartB):** the **Tasks** page groups every service's user tasks
-with the active instances waiting at each step. Open a review task, then
+As **Homer (PartB)**, in the back office: the **Tasks** page lists the cases
+and marks the ones waiting for a reviewer. Open one, then
 **Accept** (process ends) or **Send back** with a reason (loops to the
 applicant).
 
@@ -539,8 +546,7 @@ npm run dev
 ```
 
 Then open <http://localhost:5173>. The Vite dev server proxies `/api` to the
-backend on port 8085 and, for the back-office pages, `/engine-rest` to the
-engine on port 8080.
+backend on port 8085.
 
 ---
 
@@ -633,7 +639,7 @@ not something to work around in the spec.
   (`deploy/`, the Deploy to VM workflow takes the commit as input) and walk
   the happy path and at least one edge case:
   1. **PartA — start the service as `bart`**, fill each user form, watch
-     the row in **My processes** advance through each step.
+     the row in **My cases** advance through each step.
   2. **PartB — pick up the task as `homer`**, exercise every gateway
      branch (approve, send-back, timer-driven side effects, …).
   3. Check the **Mailpit** inbox for the notification emails the flow
@@ -746,10 +752,11 @@ button).
 
 The
 [`vehicle-auto-approval.dmn`](cib7/src/main/resources/processes/vehicle-registration/vehicle-auto-approval.dmn)
-is deployed alongside the BPMN. It has two inputs — `age` (Integer) and
-`price` (Double) — and a single string output `autoDecision`. Hit policy is
-`FIRST`: minors always go to review, adults with cheap picks auto-approve,
-everything else goes to review.
+is deployed alongside the BPMN. It has three inputs — `ownerAdult`
+(Boolean), `price` (Double) and `vehicleAgeYears` (Integer) — and a single string output `autoDecision`. Hit policy is
+`FIRST`: minors and vehicles from €50,000 go to review, an adult's vehicle under
+€5,000 that is at least ten years old is approved, and everything else goes to
+review.
 
 The Business Rule Task references it inline, bound to the decision version
 that shipped in the same service deployment:
@@ -951,8 +958,8 @@ with the caller's Bearer:
 | `GET  /api/forms/tasks/{id}` | Values for the form | `GET /task/{id}/form-variables` |
 | `POST /api/forms/tasks/{id}` | Submit the form | `POST /task/{id}/claim` (if unassigned), `POST /task/{id}/complete` |
 
-The back office also calls `/engine-rest` directly, through its internal
-ingress, for incidents and job retries.
+The back office's incidents and job retries go through the backend too, at
+`/api/backoffice/incidents`.
 
 ---
 
@@ -962,8 +969,8 @@ Where OpenRegistry differs from `docs/human-role-react-forms-spec.md`:
 
 | Spec | OpenRegistry | Why |
 |------|----------|-----|
-| `cib:` BPMN namespace (§5.3) | Standard **`camunda:`** namespace | CIB seven 2.2 uses `camunda:` — confirmed against the official `cibseven-get-started-spring-boot` example. The spec's §5.3 is inaccurate. |
-| BFF between React and engine (D11) | The backend's `/api` is the gateway; the engine has no public route | The back office still calls `/engine-rest` for incidents, through its internal ingress. |
+| `cib:` BPMN namespace (§5.3) | Standard **`camunda:`** namespace | CIB seven uses `camunda:` — confirmed against the official `cibseven-get-started-spring-boot` example. The spec's §5.3 is inaccurate. |
+| BFF between React and engine (D11) | The backend's `/api` is the gateway; the engine has no public route | The back office uses the same gateway; incidents are at `/api/backoffice/incidents`. |
 | `camunda:formKey` → React form registry (§6, §8) | `camunda:formRef` → a Camunda form (`.form`) deployed with the process | The form belongs to the process version, and every portal (applicant, back office, MCP) reads the same form from the engine. |
 | Form manifest + publish-time validation (§11) | A generated `variable-policy.json` and JSON schema per form | The service generator writes both from the spec; the engine refuses any variable or value a form may not write. |
 | Single `json` Spin variable (§10) | Plain typed variables (`firstName`, `objectId`, `price`, `decision`, …) | Each variable is checked on its own against the form's schema; no Spin needed. |

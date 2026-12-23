@@ -36,8 +36,8 @@ links, document storage) lives in `backend/`,
 a separate Spring Boot 4 microservice that reaches the engine exclusively
 over `/engine-rest`, with the `openregistry-business` Keycloak service account
 or the caller's own Bearer. The engine has no public route: browsers reach it
-only through the backend's `/api`, and only the internal back-office ingress
-proxies `/engine-rest` (incidents and job retries).
+only through the backend's `/api`, and the back office's ingress answers
+`/engine-rest` with 404 as well.
 
 **Domain data.** The platform's own domain data (the registries a service
 declares, and the case records that hold an application such as
@@ -339,10 +339,9 @@ main source file names `/history/`.
 | Environment | SPA origin | Engine + backend | Keycloak | How `/engine-rest` reaches the engine |
 |---|---|---|---|---|
 | Docker (`docker compose up`) | `http://localhost:3000` (the frontend nginx, container port 8080; Traefik with `--profile traefik`); back office `http://127.0.0.1:3002` | network-internal (nginx, or Traefik, routes `/api` to `backend:8085`, except `/api/internal/**` and the staff APIs, which answer 404; `/engine-rest` and `/camunda` answer 404) | `http://localhost:8180` (exposed) | only from the backend and MCP over `app`; every ingress answers `/engine-rest` with 404 |
-| Local dev | `http://localhost:5173` (Vite) | `http://localhost:8080` (`mvn spring-boot:run`) | `http://localhost:8180` (run Keycloak separately or via `docker compose up keycloak`) | Vite `server.proxy['/engine-rest']` → `http://localhost:8080` |
+| Local dev | `http://localhost:5173` (Vite) | `http://localhost:8080` (`mvn spring-boot:run`) | `http://localhost:8180` (run Keycloak separately or via `docker compose up keycloak`) | only from the backend, at `http://localhost:8080`; Vite proxies `/api` to the backend |
 
-The SPA **always uses same-origin paths**: `/api/...`, and in the back-office
-build also `/engine-rest/...`. That removes CORS from all engine and backend traffic: no
+The SPA **always uses same-origin paths**: `/api/...`. That removes CORS from all engine and backend traffic: no
 `Access-Control-*` config on either Java service. (One browser call still
 crosses origins: document uploads/downloads go directly to RustFS on
 `localhost:9000` with presigned URLs; the backend's `BucketBootstrap` sets
