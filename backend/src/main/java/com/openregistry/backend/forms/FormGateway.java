@@ -528,7 +528,7 @@ public class FormGateway {
       case INVALID -> Answer.error(400, "invalid_values", e.getMessage());
       case CONSUMED ->
           Answer.error(409, "submission_closed", "This form was already submitted and processed.");
-      case SUBMITTED, NOT_FOUND ->
+      case SUBMITTED, NOT_FOUND, WITHDRAWN ->
           Answer.error(409, "registry_conflict", "The case record is not in the expected state.");
       case UNAVAILABLE ->
           Answer.error(

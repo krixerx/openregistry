@@ -50,23 +50,24 @@ import org.junit.jupiter.api.Test;
  * hostile name}). Each holds the case variables in a {@code json} code block (an object or a list
  * becomes a Spin JSON variable, as the engine stores it; {@code {"$bytes": "text"}} becomes a
  * {@code byte[]}) and optionally a table {@code | Path | Expected |}: a JSON pointer into the
- * rendered payload and a JSON literal it must equal, {@code contains "text"} or {@code matches
- * "regex"}. The core supplies what the engine does: {@code execution}, {@code pdf}, {@code links},
- * {@code documents} and {@code frontendBaseUrl}; {@code "$record"} is what {@code
- * records.get(execution)} (and a document's {@code record}) answers, and {@code "$caseOwner"} what
- * {@code caseOwner.of(execution)} answers, both as plain maps and lists.
+ * rendered payload and a JSON literal it must equal, {@code contains "text"}, {@code matches
+ * "regex"} or {@code lacks "text"} (nowhere in that value, nested values included). The core
+ * supplies what the engine does: {@code execution}, {@code pdf}, {@code links}, {@code documents}
+ * and {@code frontendBaseUrl}; {@code "$record"} is what {@code records.get(execution)} (and a
+ * document's {@code record}) answers, and {@code "$caseOwner"} what {@code caseOwner.of(execution)}
+ * answers, both as plain maps and lists.
  *
  * <p>Every example also renders with a hostile suffix (a quote, a backslash, a line break and
  * markup) appended to each string of text (not to a formatted number or a lower-case code such as
  * an id, an enum value or an email), and must still give a JSON object: the {@code ?json_string}
- * contract, for every template of every pack.
+ * contract, for every template of every pack. A {@code lacks} expectation holds there too.
  */
 @Tag("pack")
 class TemplateExamplesTest {
 
   private static final Path SPECS = RepoPaths.SPECS;
   private static final Pattern TEMPLATE = Pattern.compile("payload-template:\\s*(\\S+)");
-  private static final Pattern RULE = Pattern.compile("^(contains|matches)\\s+(\".*\")$");
+  private static final Pattern RULE = Pattern.compile("^(contains|matches|lacks)\\s+(\".*\")$");
   private static final String HOSTILE = "\"\\\n<b>";
   private static final Pattern FORMATTED_NUMBER = Pattern.compile("[0-9][0-9 .,]*");
   private static final Pattern CODE = Pattern.compile("[a-z0-9][a-z0-9._/@+-]*");
@@ -151,9 +152,14 @@ class TemplateExamplesTest {
         JsonNode rendered = render(where, template.group(1), variables, problems);
         if (rendered != null) {
           SpecTables.under(md, heading)
-              .ifPresent(table -> expectations(where, rendered, table, problems));
+              .ifPresent(table -> expectations(where, rendered, table, false, problems));
         }
-        render(where + " [hostile]", template.group(1), hostile(variables), problems);
+        String hostileWhere = where + " [hostile]";
+        JsonNode hostile = render(hostileWhere, template.group(1), hostile(variables), problems);
+        if (hostile != null) {
+          SpecTables.under(md, heading)
+              .ifPresent(table -> expectations(hostileWhere, hostile, table, true, problems));
+        }
       }
     }
     assertEquals(List.of(), problems);
@@ -184,13 +190,20 @@ class TemplateExamplesTest {
   }
 
   private static void expectations(
-      String where, JsonNode rendered, SpecTables.Table table, List<String> problems) {
+      String where,
+      JsonNode rendered,
+      SpecTables.Table table,
+      boolean onlyLacks,
+      List<String> problems) {
     if (!table.header().contains("Path") || !table.header().contains("Expected")) {
       return;
     }
     for (Map<String, String> row : table.rows()) {
       String path = SpecTables.unquote(row.get("Path"));
       String expected = SpecTables.unquote(row.get("Expected"));
+      if (onlyLacks && !expected.startsWith("lacks ")) {
+        continue;
+      }
       JsonNode actual = rendered.at(path);
       if (actual.isMissingNode()) {
         problems.add(where + ": " + path + " is missing");
@@ -201,9 +214,11 @@ class TemplateExamplesTest {
         if (rule.matches()) {
           String text = JSON.readTree(rule.group(2)).asText();
           boolean ok =
-              rule.group(1).equals("contains")
-                  ? actual.asText().contains(text)
-                  : Pattern.compile(text, Pattern.DOTALL).matcher(actual.asText()).find();
+              switch (rule.group(1)) {
+                case "contains" -> actual.asText().contains(text);
+                case "lacks" -> !actual.toString().contains(text);
+                default -> Pattern.compile(text, Pattern.DOTALL).matcher(actual.asText()).find();
+              };
           if (!ok) {
             problems.add(where + ": " + path + " does not " + expected + ": " + actual.asText());
           }

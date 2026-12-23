@@ -6,7 +6,6 @@
 <#import "/_brand.ftlh" as b>
 <#assign fullName = (record.applicantFirstName!"") + " " + (record.applicantLastName!"")>
 <#assign reference = execution.processInstanceId>
-<#assign regCode = "1" + reference?replace("-", "")?substring(0, 7)>
 <#assign capitalNumber = record.shareCapital!0>
 <#assign hasFounders = ((record.additionalFounders)![])?size gt 0>
 <#assign residencyRaw = (record.applicantResidency!"citizen")>
@@ -26,7 +25,7 @@
       </div>
       <div class="meta">
         Registration code
-        <strong class="code">${regCode}</strong>
+        <strong class="code">${certificateNumber}</strong>
       </div>
     </div>
 
@@ -67,4 +66,11 @@
       <div>Process instance: <span class="ref">${reference}</span></div>
     </div>
   </div>
+  <@b.verification token=certificateToken number=certificateNumber
+    issuedOn=certificateIssuedOn?date("yyyy-MM-dd")?string("dd/MM/yyyy")
+    seed=execution.processInstanceId colour="#16294a"
+    heading="Check this extract"
+    instruction="Scan the code, then compare the details on the page with this extract."
+    addressLabel="The page opens at" numberLabel="Registration code"
+    issuedOnLabel="Issued on" />
 </@b.page>

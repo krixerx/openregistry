@@ -62,6 +62,7 @@ class OpenApiDocsTest {
           "GET /api/documents/{processInstanceId}",
           "GET /api/documents/mine",
           "GET /api/documents/attachments/{attachmentId}/download-url",
+          "GET /api/public/certificates/{token}",
           "GET /api/public/payments/{token}",
           "POST /api/public/payments/{token}/checkout",
           "GET /api/public/consent/{purpose}/{token}/status",

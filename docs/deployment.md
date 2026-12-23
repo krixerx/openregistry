@@ -329,13 +329,20 @@ another address means setting `PUBLIC_KEYCLOAK_URL` in `.env` and running
 gives every service the new issuer; tokens issued under the old URL are then
 refused, so users and MCP clients sign in again. Accounts are not affected.
 
+**Changing the portal's address.** Every certificate printed so far carries a
+QR code with the address the portal had then (`PUBLIC_FRONTEND_URL`). An address
+that is no longer used must keep redirecting `/verify/` to the new one, path
+included, for as long as those certificates are in use; otherwise their QR
+codes stop working.
+
 ## Day-2 operations
 
 **Back up and restore the databases.** All five live in the `postgres`
 container: `openregistry_cib7` (cases), `openregistry_backend` (document
 metadata, payments, case cards), `openregistry_keycloak` (every account, its
 password hash and groups), `openregistry_persons` (the person registry) and
-`openregistry_registry` (the registries and every submitted application). Back
+`openregistry_registry` (the registries, every submitted application and the
+register that says which certificates are valid). Back
 them up together, so document rows never point at process instances the
 engine no longer has and cases never name an account that is gone. The
 `keycloak` dump holds every password hash, so keep it readable by you only.

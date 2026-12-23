@@ -116,7 +116,7 @@ and ask** rather than guessing.
 | `<service>/forms/*.md` (Actions `complete-with`) + `<service>/README.md` (§ Variable write policy) | `cib7/src/main/resources/processes/<service>/variable-policy.json` (client-writable variables per start and per form; docs/security.md rule 2; plus `identity`: variable to `givenName`, `familyName`, `fullName` or `email` from the README's **Identity** line, and `completedBy` from its **Completed by** line; with a case record `record: <entity>`, only engine fields and no `identity`) |
 | `<service>/forms/*.md` + the case record `<service>/data/<entity>.md` | `backend/src/main/resources/forms/<service>.yaml` (form descriptor: which field goes to the record, which to the engine; step 9d) |
 | `<service>/consent.md` | `backend/src/main/resources/consent/<purpose>.yaml` (co-signing descriptor, `platform: 3`, or `4` with a `**Record:**` line; step 9c) and the error overrides `<purpose>.errors.<code>` in `frontend/public/content/locales/<lang>/consent.json` |
-| Every `<service>/README.md` § Documents | `backend/src/main/resources/documents.json` (`platform: 3`, `categories: { <name>: { by: applicant \| system } }`, without the core's `generated-certificate`; read by the backend's `DocumentCategories`) and the labels as `documents.<category>` in `frontend/public/content/locales/<lang>/catalog.json` |
+| Every `<service>/README.md` § Documents | `backend/src/main/resources/documents.json` (`platform: 3`, `categories: { <name>: { by: applicant \| system } }`, without the core's `generated-certificate`; read by the backend's `DocumentCategories`) and the labels as `documents.<category>` in `frontend/public/content/locales/<lang>/catalog.json`; the `generated-certificate` row's label is the certificate's name and becomes `certificates.<processKey>` there instead |
 | `<service>/README.md` § State fee | `backend/src/main/resources/payment/<service>.yaml`: `platform: 3`, `process`, `service` (fee name), `recipient`, `currency`, `version` (the table's Version row, quoted text; left out without one), and `amount: { flat: N }` or `amount: { tiers: { variable, below: [{limit, amount}, ...] ascending, otherwise } }`; read by the backend's `FeeCatalog` |
 | `<service>/data/<entity>.md` | `domain-registry/db/migration/V1.<n>__<entity>.sql` (table, seed, API functions and grants, part of the domain registry's V1 baseline; for a case record the six case-record functions instead; step 9b) |
 | `<service>/forms/<id>.md` (Fields `Validation`, Conditional rules) | `cib7/src/main/resources/processes/<service>/schemas/<id>.json`, `schemas/<id>.engine.json` for a record-backed form, and `schemas/start.json` (value rules the engine and the backend enforce on every client; step 9a) |
@@ -735,6 +735,7 @@ short-circuit on the first one.
 | Variable policy matches form and MCP | Each `forms.<id>` list equals the names derived from that form's Actions table (step 9), and equals the matching MCP `userTasks[].fields` plus its `notOffered`; `start` equals the MCP `start.fields` plus `start.notOffered`. For a record-backed form, `fields` plus `notOffered` equals the descriptor's `record`, `identity` and `engine` lists together (step 9d), and the policy equals `engine`. `VariablePolicyFilesTest` holds them equal. A field the MCP manifest offers but neither the policy nor the descriptor has makes `complete_task` fail; a field the policy has but neither the form nor the README names is an open write. |
 | Case record | At most one form writes record fields, the start writes none, a record-backed form's record and identity fields are not in the policy, every fact rule is one of step 9b's, and every field the descriptor, a consent descriptor or a document names is a field of the data spec (`DomainRegistrySpecsTest`, `FormDescriptorsTest`, `VariablePolicyFilesTest`). |
 | Transient outputs | An output mapped through `pdf.transientBytes` or `pdf.transientName` has no asynchronous boundary (`asyncBefore`, `asyncAfter`, a receive task, a timer, a user task) between its connector and the last task that reads it; the readers of a transient output have no `asyncBefore`. |
+| Certificates | A service that files `generated-certificate` has the task `issue-certificate` (`async`) right before the task that renders it, the certificate's name in every declared language in its `generated-certificate` row, and `certificateToken`, `certificateNumber` and `certificateIssuedOn` among the system-owned variables; the issue example has a `lacks` expectation for every person in it. |
 | Security: no wildcard grants | The spec never asks for engine grants; access comes from `camunda:assignee="${initiator}"` and `candidateGroups`. If a spec needs a new role, stop and ask (docs/security.md rule 1). |
 | Security: endpoint class | Connector calls to the backend use `/api/internal/**` for anything that writes data or returns personal data (docs/security.md rule 5). |
 | services.json completeness | `docs/business/services/build/services.json` lists every service whose folder has a `build/mcp-service.json`. No orphan entries; no missing entries. |
@@ -967,11 +968,57 @@ transaction (`TransientPdfTest` proves CIB seven keeps it there and out of
 spec that puts an asynchronous boundary between a transient output and a
 reader.
 
+**Issuing a certificate.** A service that files `generated-certificate`
+issues it first. Flow lines, the middle and last without `async`:
+
+```
+service-task   issue-certificate "Issue the certificate"  async   (see service-tasks/issue-certificate.md)
+service-task   generate-<document>-pdf "…"                        (see service-tasks/generate-<document>-pdf.md)
+service-task   store-<document>-pdf "…"                           (see service-tasks/store-<document>-pdf.md)
+```
+
+`Task_IssueCertificate` posts to `${registryBaseUrl}/rpc/issue_certificate`
+with a payload template of its own name (`templates/` is shared, so
+`issue-<document>.json.ftl`):
+
+```ftl
+{
+  "case_id": "${execution.processInstanceId?json_string}",
+  "row": {
+    "serviceKey": "<processKey>",
+    "number": "${<the spec's number formula>?json_string}",
+    "subject": "${<the spec's subject>?json_string}",
+    "rosetteSeed": "${<caseNumber, or execution.processInstanceId without one>?json_string}"
+  }
+}
+```
+
+and exactly these outputs:
+
+```xml
+<camunda:outputParameter name="certificateToken">${pdf.transientName(S(response).prop('token').stringValue())}</camunda:outputParameter>
+<camunda:outputParameter name="certificateNumber">${S(response).prop('number').stringValue()}</camunda:outputParameter>
+<camunda:outputParameter name="certificateIssuedOn">${S(response).prop('issuedOn').stringValue()}</camunda:outputParameter>
+```
+
+The token is transient, so the three tasks share one transaction and a retry
+of any starts at issuing, which answers with the same token
+(`TransientOutputsTest` refuses another mapping and an async render;
+`CertificateRetryTest` runs the retry). `subject` is public, so it names no
+person: the spec proves it with `lacks "…"` expectations, one per name, email
+and code in its example's `$record`; refuse a spec without them. No default on
+a value the certificate cannot do without. The document prints
+`certificateNumber`, never a number of its own, and ends with
+`<@b.verification …>` (`_brand.ftlh` lists its parameters): `colour` is the
+`--cat-<category>` of `frontend/src/styles/tokens.css`, and the date is
+formatted as the catalog's `dateFormat` (§ 8.0).
+
 Flow scenarios (README `## Flow scenarios`, `FlowScenariosTest`) pass the
 asynchronous steps with `{"runJobs": true}` (runs every due job until none
 is left; connectors call a loopback stub that answers `pdf-render`,
 `mail-send` and `documents/server-upload`, echoes the body of a registry
-upsert (`POST /rpc/upsert_<name>`) with a 200, and answers 404 to everything else
+upsert (`POST /rpc/upsert_<name>`) with a 200, answers `issue_certificate`
+with a fixed token and date and the number sent, and answers 404 to everything else
 unless the scenario's `"http"` says otherwise, e.g. an `increment`'s row),
 fire a timer with
 `{"fireTimer": "<event id>"}`, count calls with `{"expectCalls":
@@ -1013,6 +1060,7 @@ other, and any query, fragment, `..` or escape such as `%2f` or `%3f`):
 | `${patchbayBaseUrl}/api/v1/integrations/<slug>` | another integration declared by a package in `patchbay/packages/` | another external system |
 | `${backendBaseUrl}/api/internal/documents/move-pending`, `.../server-upload`, `.../payments/quote/${execution.processInstanceId}` | backend | case documents, the fee quote |
 | `${registryBaseUrl}/rpc/<op>_<name>` | domain registry | a function step 9b generated for a declared registry: `list_`, `lookup_`, `upsert_`, `increment_`; for a case record only `facts_` and `update_` |
+| `${registryBaseUrl}/rpc/issue_certificate` | domain registry | record the certificate in the core's register ("Issuing a certificate" above); no other function of the register |
 
 The service-task spec's "Downstream:" line names the integration
 (`Patchbay integration mail-send (v1)`), the backend module or the domain
@@ -1301,8 +1349,13 @@ before the first render.
   its payment header. Several services can share one issuer.
 - **`locales/<lang>/catalog.json`** holds the texts:
   `services.<processKey>.summary` (the line under the service name),
-  `services.<processKey>.fee` (the fee name on the payment page) and
-  `issuers.<issuer-id>.name` / `.sub`.
+  `services.<processKey>.fee` (the fee name on the payment page),
+  `issuers.<issuer-id>.name` / `.sub`, `documents.<category>` and, for a
+  service that issues a certificate, `certificates.<processKey>`: the
+  certificate's name from the `generated-certificate` row of its Documents
+  section, which the public page `/verify/<token>` shows. `src/pack` fails
+  when a service whose BPMN calls `issue_certificate` lacks it in a declared
+  language.
 - **`locales/<lang>/names.json`** translates display names: every `name=`
   of a process, task or activity in the generated BPMN, the English name
   as the key (dots and colons are fine), e.g.

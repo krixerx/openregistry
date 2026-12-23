@@ -61,4 +61,5 @@ Rendered with these case variables by the core's pack checks
 
 ## Notes
 
+- The third task of the transaction [`issue-certificate`](issue-certificate.md) starts: a failure here issues (the same entry), renders and stores again.
 - The category is the one the mobile wallet and the approval-status signal look for.

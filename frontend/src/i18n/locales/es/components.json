@@ -51,5 +51,24 @@
     "ended": "Su sesión ha terminado",
     "endedHint": "Sus respuestas se guardan en el caso a medida que las introduce. Inicie sesión de nuevo para continuar.",
     "signIn": "Iniciar sesión de nuevo"
+  },
+  "certificate": {
+    "title": "Certificado",
+    "status": {
+      "valid": "Válido",
+      "withdrawn": "Revocado"
+    },
+    "number": "Número de certificado",
+    "subject": "Emitido para",
+    "issuedOn": "Fecha de emisión",
+    "withdrawnAt": "Fecha de revocación",
+    "withdrawnBy": "Revocado por",
+    "reason": "Motivo",
+    "withdraw": "Revocar certificado",
+    "withdrawing": "Revocando…",
+    "reasonLabel": "Motivo de la revocación",
+    "reasonHint": "De 1 a 500 caracteres. La página pública no muestra el motivo.",
+    "confirmTitle": "¿Revocar este certificado?",
+    "confirmBody": "Esta acción es definitiva. El certificado no podrá volver a ser válido y su página pública indicará que ya no es válido."
   }
 }

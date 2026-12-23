@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -182,6 +183,65 @@ class RegistryClientTest {
     answers.put(
         "/rpc/delete_draft_test_cases", new String[] {"404", "{\"message\":\"not_found\"}"});
     assertThat(client.deleteDraft("test-cases", "pi-1")).isEqualTo(RegistryClient.Deleted.NONE);
+  }
+
+  @Test
+  void theCertificateCallsSendTheirArgumentsAndAnswerTheEntry() {
+    String entry = "{\"number\":\"EE1\",\"status\":\"valid\"}";
+    answers.put("/rpc/verify_certificate", new String[] {"200", entry});
+    answers.put("/rpc/get_certificate", new String[] {"200", entry});
+    answers.put("/rpc/withdraw_certificate", new String[] {"200", "{\"status\":\"withdrawn\"}"});
+
+    assertThat(client.verifyCertificate("a-token")).contains((ObjectNode) json.readTree(entry));
+    assertThat(client.certificate("pi-1")).contains((ObjectNode) json.readTree(entry));
+    assertThat(client.withdrawCertificate("pi-1", "homer", "Issued in error"))
+        .isEqualTo(json.readTree("{\"status\":\"withdrawn\"}"));
+
+    assertThat(bodies.stream().map(json::readTree).toList())
+        .containsExactly(
+            json.readTree("{\"token\":\"a-token\"}"),
+            json.readTree("{\"case_id\":\"pi-1\"}"),
+            json.readTree(
+                "{\"case_id\":\"pi-1\",\"by\":\"homer\",\"reason\":\"Issued in error\"}"));
+    assertThat(authorizations).containsOnly("Bearer " + TOKEN);
+  }
+
+  @Test
+  void aMissingCertificateIsEmptyAndAWithdrawnOneItsOwnKind() {
+    String[] notFound = {"404", "{\"message\":\"not_found\"}"};
+    answers.put("/rpc/verify_certificate", notFound);
+    answers.put("/rpc/get_certificate", notFound);
+    answers.put("/rpc/withdraw_certificate", notFound);
+
+    assertThat(client.verifyCertificate("a-token")).isEmpty();
+    assertThat(client.certificate("pi-1")).isEmpty();
+    assertKind(
+        () -> client.withdrawCertificate("pi-1", "homer", "r"), RegistryException.Kind.NOT_FOUND);
+
+    answers.put("/rpc/withdraw_certificate", new String[] {"409", "{\"message\":\"withdrawn\"}"});
+    assertKind(
+        () -> client.withdrawCertificate("pi-1", "homer", "r"), RegistryException.Kind.WITHDRAWN);
+    answers.put(
+        "/rpc/withdraw_certificate", new String[] {"400", "{\"message\":\"invalid_reason\"}"});
+    assertKind(
+        () -> client.withdrawCertificate("pi-1", "homer", ""), RegistryException.Kind.INVALID);
+  }
+
+  @Test
+  void anUnreachableRegistryIsNotAMissingCertificate() {
+    server.stop(0);
+
+    assertKind(() -> client.verifyCertificate("a-token"), RegistryException.Kind.UNAVAILABLE);
+    assertKind(() -> client.certificate("pi-1"), RegistryException.Kind.UNAVAILABLE);
+    assertKind(
+        () -> client.withdrawCertificate("pi-1", "homer", "r"), RegistryException.Kind.UNAVAILABLE);
+  }
+
+  private static void assertKind(ThrowingCallable call, RegistryException.Kind kind) {
+    assertThatThrownBy(call)
+        .isInstanceOf(RegistryException.class)
+        .extracting(e -> ((RegistryException) e).kind())
+        .isEqualTo(kind);
   }
 
   @Test

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readCamundaForm } from '../form-renderer/schema/camundaForm';
 import {
+  certificateNameProblems,
   formRefProblems,
   formTextProblems,
   namespaceProblems,
@@ -40,6 +41,26 @@ describe('formRefProblems', () => {
         new Set(['apply']),
       ),
     ).toEqual(['svc Task_A: formRefBinding is not deployment']);
+  });
+});
+
+describe('certificateNameProblems', () => {
+  const model = (url: string) =>
+    `<bpmn:process id="landRegistration" name="x"><camunda:inputParameter name="url">${url}</camunda:inputParameter></bpmn:process>`;
+  const issuing = model('${registryBaseUrl}/rpc/issue_certificate');
+
+  it('names the missing text of a service that issues a certificate', () => {
+    expect(certificateNameProblems([issuing], 'es', new Set(['services.x.summary']))).toEqual([
+      'es/catalog.json lacks certificates.landRegistration',
+    ]);
+  });
+
+  it('accepts a named certificate and a service without one', () => {
+    const keys = new Set(['certificates.landRegistration']);
+    expect(certificateNameProblems([issuing], 'en', keys)).toEqual([]);
+    expect(
+      certificateNameProblems([model('${registryBaseUrl}/rpc/list_x')], 'en', new Set()),
+    ).toEqual([]);
   });
 });
 

@@ -6,7 +6,6 @@
 <#import "/_brand.ftlh" as b>
 <#assign fullName = (record.firstName!"") + " " + (record.lastName!"")>
 <#assign hasCoOwners = ((record.additionalOwners)![])?size gt 0>
-<#assign certificateNumber = "EE" + execution.processInstanceId?substring(0, 8)?upper_case>
 <#-- Same defensive coercion as vehicle-fee-invoice.ftlh — see the
      comment there for the rationale. -->
 <#assign rawPrice = (price!0)>
@@ -62,4 +61,11 @@
       <div>Process instance: <span class="ref">${execution.processInstanceId}</span></div>
     </div>
   </div>
+  <@b.verification token=certificateToken number=certificateNumber
+    issuedOn=certificateIssuedOn?date("yyyy-MM-dd")?string("dd/MM/yyyy")
+    seed=execution.processInstanceId colour="#1f6b45"
+    heading="Check this certificate"
+    instruction="Scan the code, then compare the details on the page with this certificate."
+    addressLabel="The page opens at" numberLabel="Certificate number"
+    issuedOnLabel="Issued on" />
 </@b.page>

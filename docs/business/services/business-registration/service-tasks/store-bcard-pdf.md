@@ -70,4 +70,5 @@ Rendered with these case variables by the core's pack checks
 
 ## Notes
 
+- The third task of the transaction [`issue-certificate`](issue-certificate.md) starts: a failure here issues (the same entry), renders and stores again.
 - Category `generated-certificate`, not a B-card category: the extract is this service's issued certificate, so the mobile wallet and the approval-status signal treat it like any other. The filename keeps its identity.

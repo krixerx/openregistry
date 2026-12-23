@@ -39,6 +39,22 @@ describe('selection', () => {
     assert.equal(r.all, false);
   });
 
+  test('the shared rosette test data runs java cib7 and the frontend', () => {
+    assert.deepEqual(pr('frontend/src/components/rosette-vectors.json').outputs, {
+      ...NONE,
+      java: ['cib7'],
+      frontend: true,
+    });
+  });
+
+  test('the category colours certificates repeat run java cib7 and the frontend', () => {
+    assert.deepEqual(pr('frontend/src/styles/tokens.css').outputs, {
+      ...NONE,
+      java: ['cib7'],
+      frontend: true,
+    });
+  });
+
   test('a service spec runs both Java legs, the frontend and mcp', () => {
     assert.deepEqual(pr('docs/business/services/vehicle-registration/README.md').outputs, {
       ...NONE,

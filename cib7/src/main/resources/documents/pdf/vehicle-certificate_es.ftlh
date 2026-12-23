@@ -1,7 +1,6 @@
 <#import "/_brand.ftlh" as b>
 <#assign fullName = (record.firstName!"") + " " + (record.lastName!"")>
 <#assign hasCoOwners = ((record.additionalOwners)![])?size gt 0>
-<#assign certificateNumber = "EE" + execution.processInstanceId?substring(0, 8)?upper_case>
 <#assign rawPrice = (price!0)>
 <#if rawPrice?is_number>
   <#assign vehicleValue = rawPrice>
@@ -55,4 +54,11 @@
       <div>Instancia del proceso: <span class="ref">${execution.processInstanceId}</span></div>
     </div>
   </div>
+  <@b.verification token=certificateToken number=certificateNumber
+    issuedOn=certificateIssuedOn?date("yyyy-MM-dd")?string("dd/MM/yyyy")
+    seed=execution.processInstanceId colour="#1f6b45"
+    heading="Verifique este certificado"
+    instruction="Escanee el código y compare los datos de la página con los de este certificado."
+    addressLabel="La página se abre en" numberLabel="Número de certificado"
+    issuedOnLabel="Fecha de emisión" />
 </@b.page>

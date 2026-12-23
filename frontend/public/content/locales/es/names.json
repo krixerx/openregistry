@@ -50,5 +50,6 @@
   "Record the owner": "Registrar al titular",
   "Load application facts": "Leer los datos de la solicitud",
   "Record the fee": "Registrar la tarifa",
-  "Record the outcome": "Registrar el resultado"
+  "Record the outcome": "Registrar el resultado",
+  "Issue the certificate": "Emitir el certificado"
 }

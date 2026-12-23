@@ -5,6 +5,7 @@ import { readCamundaForm } from '../form-renderer/schema/camundaForm';
 import { parseCatalog } from './catalog';
 import { packLanguages } from './packLanguages';
 import {
+  certificateNameProblems,
   formRefProblems,
   formTextProblems,
   leafKeys,
@@ -165,6 +166,18 @@ describe('the pack', () => {
         expect(keys.has(`documents.${category}`), `${lang} label for ${category}`).toBe(true);
       }
     }
+  });
+
+  it('names the certificate of every service that issues one, in every language', () => {
+    const bpmn = readdirSync(PROCESSES).flatMap((service) =>
+      readdirSync(resolve(PROCESSES, service))
+        .filter((f) => f.endsWith('.bpmn'))
+        .map((f) => readFileSync(resolve(PROCESSES, service, f), 'utf-8')),
+    );
+    expect(bpmn.filter((xml) => xml.includes('issue_certificate')).length).toBeGreaterThan(0);
+    expect(
+      LANGS.flatMap((lang) => certificateNameProblems(bpmn, lang, packKeys(lang, 'catalog'))),
+    ).toEqual([]);
   });
 
   it('describes every catalog service and issuer in the catalog texts', () => {

@@ -117,10 +117,15 @@ service-builder generates for the MCP sidecar — write it for both audiences.>
 |---|---|---|
 | `<kebab-name>` | applicant | <label> / <label in each other language> |
 | `generated-<kebab-name>` | system | <label> / <label in each other language> |
+| `generated-certificate` | system (core) | <the certificate's name> / <the name in each other language> |
 
 `by: applicant` = a signed-in user may upload it; `by: system` = only the
 engine files it (rendered PDFs), and its name starts with `generated-`. The
-issued certificate is the core's `generated-certificate`; do not declare it.
+issued certificate is the core's `generated-certificate`: its row (only when
+the service issues one) gives the certificate's name, which the public
+verification page shows, and declares no category. Such a service has an
+`issue-certificate` task before the one that renders the certificate; skill
+§ 5, "Issuing a certificate", says what its spec holds.
 
 ## State fee (optional, only for a service with a payment step)
 

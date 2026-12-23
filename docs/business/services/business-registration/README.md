@@ -54,8 +54,8 @@ registry, and the engine reads back only the facts it routes on.
 Ids are kebab-case; the BPMN id is the kind's prefix (`Task_`, `Gateway_`,
 `SubProcess_`, `EndEvent_`) plus the id in PascalCase, unless `id=` names
 it. A service task without `async` runs in the transaction of the step
-before it: the B-card and the fee invoice are transient values (see Process
-variables) that must not cross a transaction.
+before it: the B-card, its link's token and the fee invoice are transient
+values (see Process variables) that must not cross a transaction.
 
 ```
 start              Registration started                                     initiator=initiator id=StartEvent_1
@@ -84,7 +84,8 @@ service-task       store-fee-invoice-pdf "Store fee invoice"                (see
 service-task       send-approval-email "Send approval email"                (see service-tasks/send-business-approval-email.md)
 receive-task       wait-for-payment "Wait for state fee payment"            message=PaymentReceived
 gateway-exclusive  before-bcard "(merge)"
-service-task       generate-bcard-pdf "Generate B-card extract"  async      (see service-tasks/generate-bcard-pdf.md)
+service-task       issue-certificate "Issue the certificate"  async        (see service-tasks/issue-certificate.md)
+service-task       generate-bcard-pdf "Generate B-card extract"             (see service-tasks/generate-bcard-pdf.md)
 service-task       store-bcard-pdf "Store B-card extract"                   (see service-tasks/store-bcard-pdf.md)
 service-task       record-outcome "Record the outcome"  async               (see service-tasks/record-outcome.md)
 service-task       send-back-email "Send sent-back email"  async            (see service-tasks/send-business-sendback-email.md)
@@ -121,7 +122,8 @@ flow               generate-fee-invoice-pdf -> store-fee-invoice-pdf
 flow               store-fee-invoice-pdf -> send-approval-email
 flow               send-approval-email -> wait-for-payment
 flow               wait-for-payment -> before-bcard
-flow               before-bcard -> generate-bcard-pdf
+flow               before-bcard -> issue-certificate
+flow               issue-certificate -> generate-bcard-pdf
 flow               generate-bcard-pdf -> store-bcard-pdf
 flow               store-bcard-pdf -> record-outcome
 flow               record-outcome -> approved
@@ -143,7 +145,7 @@ the subprocess loops over comes from `load-application-facts`.
 
 ## Service tasks
 
-One spec per BPMN service task; each gives the request, the payload template and the response mapping. Mail and PDF calls go to the core Patchbay integrations `mail-send` and `pdf-render` at `${patchbayBaseUrl}/api/v1/integrations/<slug>`; backend calls go to `${backendBaseUrl}/api/...`, and the engine adds `X-Internal-Token` on `/api/internal/` itself. Email bodies and PDFs are hand-designed pack documents under `cib7/src/main/resources/documents/`, which the payload templates only wrap.
+One spec per BPMN service task; each gives the request, the payload template and the response mapping. Mail and PDF calls go to the core Patchbay integrations `mail-send` and `pdf-render` at `${patchbayBaseUrl}/api/v1/integrations/<slug>`; backend calls go to `${backendBaseUrl}/api/...`, and the engine adds `X-Internal-Token` on `/api/internal/` itself; the case record and the certificate register (`issue_certificate`) are functions of the domain registry at `${registryBaseUrl}/rpc/`, where the engine adds its registry token. Email bodies and PDFs are hand-designed pack documents under `cib7/src/main/resources/documents/`, which the payload templates only wrap.
 
 | BPMN task | Name | Kind | Spec |
 |---|---|---|---|
@@ -152,6 +154,7 @@ One spec per BPMN service task; each gives the request, the payload template and
 | `Task_RecordFee` | Record the fee | case record (domain registry) | [`service-tasks/record-fee.md`](service-tasks/record-fee.md) |
 | `Task_RecordOutcome` | Record the outcome | case record (domain registry) | [`service-tasks/record-outcome.md`](service-tasks/record-outcome.md) |
 | `Task_AttachAoaDocument` | Attach Articles of Association | case document (backend) | [`service-tasks/attach-aoa-document.md`](service-tasks/attach-aoa-document.md) |
+| `Task_IssueCertificate` | Issue the certificate | certificate register (domain registry) | [`service-tasks/issue-certificate.md`](service-tasks/issue-certificate.md) |
 | `Task_GenerateBcardPdf` | Generate B-card extract | PDF (`pdf-render`) | [`service-tasks/generate-bcard-pdf.md`](service-tasks/generate-bcard-pdf.md) |
 | `Task_GenerateFeeInvoicePdf` | Generate state fee invoice | PDF (`pdf-render`) | [`service-tasks/generate-business-fee-invoice-pdf.md`](service-tasks/generate-business-fee-invoice-pdf.md) |
 | `Task_QuoteFee` | Quote state fee | fee quote (backend) | [`service-tasks/quote-business-state-fee.md`](service-tasks/quote-business-state-fee.md) |
@@ -198,6 +201,8 @@ process variable; the engine holds only the facts below.
 | `stateFee`, `stateFeeCurrency`, `stateFeeVersion` | `Task_QuoteFee` | Double, String, String | The fee the checkout will charge, and the fee rule's version. |
 | `feeInvoicePdfBytes`, `feeInvoicePdfFilename` | `Task_GenerateFeeInvoicePdf` | transient byte[], transient String | Live only in the transaction that stores and mails the invoice; never written to the database. |
 | `feeInvoicePdfAttachmentId` | `Task_StoreFeeInvoicePdf` | String | The stored invoice. |
+| `certificateToken` | `Task_IssueCertificate` | transient String | The secret part of the certificate's public link. Lives only in the transaction that renders and stores the certificate; read by its document. |
+| `certificateNumber`, `certificateIssuedOn` | `Task_IssueCertificate` | String, String | The registration code and the issue date (`YYYY-MM-DD`), as the certificate register answered them. Printed on the certificate. |
 | `bcardPdfBytes`, `bcardPdfFilename` | `Task_GenerateBcardPdf` | transient byte[], transient String | Live only in the transaction that stores the B-card. |
 | `bcardPdfAttachmentId` | `Task_StoreBcardPdf` | String | The stored B-card extract. |
 | `consentRound` | `ConsentPartiesListener` | Long | Replaced on every submission (epoch milliseconds). Signed into every signing link; links from an earlier round get 404. |
@@ -243,13 +248,15 @@ callback must report exactly that amount.
 ## Documents
 
 The document categories this service files (see the vehicle registration
-README for the rules). Generated into the pack's `backend/documents.json`.
+README for the rules). Generated into the pack's `backend/documents.json`;
+the name of the issued certificate becomes `certificates.businessRegistration`
+in the `catalog` texts.
 
 | Category | By | Label (en / ar / es) |
 |---|---|---|
 | `founder-articles-of-association` | applicant | Articles of Association / عقد التأسيس / Estatutos sociales |
 | `generated-business-fee-invoice` | system | State fee invoice / فاتورة الرسوم الحكومية / Factura de la tarifa estatal |
-| `generated-certificate` | system (core) | the B-card extract |
+| `generated-certificate` | system (core) | B-card extract / مستخرج بطاقة الشركة (B-kaart) / Extracto de la tarjeta B |
 
 ## State fee
 
@@ -280,7 +287,7 @@ Run through the backend's fee code by the core's pack checks
 Run on the deployed process by the core's pack checks (`FlowScenariosTest`),
 with the job executor off: a case stops at its first asynchronous step, so
 these cover the routing (gateways, decisions, listeners), not the
-integrations.
+integrations; the last one runs the jobs, with every call answered by a stub.
 
 ### Scenario: a sole founder completed with only the MCP fields
 
@@ -333,6 +340,77 @@ so the record's facts are an empty party list and the residency default
 The completion carries no application data at all: the engine reads the
 facts from the record.
 
+### Scenario: the B-card extract is issued, rendered and stored
+
+`certificateToken` is transient, so the ended case's history does not hold it.
+
+```json
+{
+  "start": {
+    "initiator": "bart"
+  },
+  "http": {
+    "POST /rpc/update_business_applications": {
+      "status": 200,
+      "body": {
+        "caseId": "stub"
+      }
+    },
+    "POST /rpc/get_business_applications": {
+      "status": 200,
+      "body": {
+        "caseId": "stub",
+        "companyName": "Näidis OÜ",
+        "shareCapital": 2500,
+        "applicantFirstName": "Frida",
+        "applicantLastName": "Asutaja",
+        "boardMembers": [],
+        "additionalFounders": []
+      }
+    }
+  },
+  "steps": [
+    {
+      "complete": "Task_SubmitBusinessDetails",
+      "variables": {},
+      "record": {
+        "caseId": "stub",
+        "shareCapital": 2500.0,
+        "applicantAdult": true,
+        "applicantResidency": "citizen",
+        "applicantHasEmail": false,
+        "additionalFounders": []
+      }
+    },
+    {
+      "complete": "Task_ReviewBusinessRegistration",
+      "variables": {
+        "decision": "approve"
+      }
+    },
+    {
+      "runJobs": true
+    },
+    {
+      "expectEnded": "EndEvent_Approved"
+    },
+    {
+      "expectCalls": {
+        "POST /rpc/issue_certificate": 1,
+        "POST /api/v1/integrations/pdf-render": 1,
+        "POST /api/internal/documents/server-upload": 1
+      }
+    },
+    {
+      "expectVariables": {
+        "certificateIssuedOn": "2026-01-31",
+        "certificateToken": null
+      }
+    }
+  ]
+}
+```
+
 ## Variable write policy
 
 The variables a client (SPA, MCP agent) may write, per start and per form.
@@ -352,7 +430,8 @@ into the case record by `Task_RecordApplicant`, not into variables.
 
 System-owned: `initiator`, the facts of `Task_LoadApplicationFacts`,
 `founderSignatures`, `rejectedByFounder`, `sentToRegister`, consent round,
-`autoDecision`, `caseRecordId`, fee, PDF and attachment variables.
+`autoDecision`, `caseRecordId`, fee, PDF and attachment variables,
+`certificateToken`, `certificateNumber` and `certificateIssuedOn`.
 
 ## Roles and authorization
 
@@ -379,8 +458,12 @@ both, or widen to `ProcessDefinition:*` as captured in eng-review T9).
   minimum was relaxed in 2023 but the POC keeps the historical floor for
   demo clarity (auto-approve vs review story).
 - **No registry-code allocation.** Real OÜ registration assigns a
-  state-issued 8-digit registry code. The POC skips this — the only
-  output is an internal process instance id.
+  state-issued 8-digit registry code. The POC skips this: the registration
+  code on the B-card is made from the process instance id.
+- **Issuing, rendering and storing the B-card share one transaction.** A
+  failure in any of them runs all three again. The register returns the same
+  entry, and nothing of the certificate's link is kept in the engine. The
+  price is that an entry can exist for a moment before its PDF is stored.
 - **Send-back loop reuses the same applicant task.** The form must accept
   both first-submit and resubmit modes — banner with the reason on
   resubmit, cleared on next submit. Same pattern as vehicle-registration.
@@ -441,6 +524,7 @@ flowchart LR
   Task_GenerateFeeInvoicePdf[["🔌 Generate state fee invoice"]]
   Task_StoreFeeInvoicePdf[["🔌 Store fee invoice"]]
   Task_SendApprovalEmail[["🔌 Send approval email"]]
+  Task_IssueCertificate[["🔌 Issue the certificate"]]
   Task_GenerateBcardPdf[["🔌 Generate B-card extract"]]
   Task_StoreBcardPdf[["🔌 Store B-card extract"]]
   Task_RecordOutcome[["🔌 Record the outcome"]]
@@ -480,7 +564,8 @@ flowchart LR
   Task_StoreFeeInvoicePdf --> Task_SendApprovalEmail
   Task_SendApprovalEmail --> Task_WaitForPayment
   Task_WaitForPayment --> Gateway_BeforeBcard
-  Gateway_BeforeBcard --> Task_GenerateBcardPdf
+  Gateway_BeforeBcard --> Task_IssueCertificate
+  Task_IssueCertificate --> Task_GenerateBcardPdf
   Task_GenerateBcardPdf --> Task_StoreBcardPdf
   Task_StoreBcardPdf --> Task_RecordOutcome
   Task_RecordOutcome --> EndEvent_Approved

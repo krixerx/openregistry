@@ -97,7 +97,8 @@ front of it.
                           │  models /api/services/{key}/model (caller's Bearer)
                           ├──▶ /engine-rest  (openregistry-business service account,
                           │                   or the caller's Bearer for the above)
-                          ├──▶ domain registry /rpc/ (registry_backend: case records)
+                          ├──▶ domain registry /rpc/ (registry_backend: case records,
+                          │                              certificates)
                           └──▶ RustFS (S3)   ◀── browser presigned PUT/GET
 
                        mcp sidecar ◀── Claude Desktop / Cursor / Codex
@@ -276,7 +277,9 @@ A single "Vehicle Registration" process instance:
      Provider → signed POST /api/public/payments/callback (HMAC, amount checked)
      Backend correlates PaymentReceived via /engine-rest/message
      ↓
-9. Engine generates the registration certificate, process ends (Approved)
+9. Engine records the certificate in the certificate register, generates and
+   stores its PDF, process ends (Approved)
+     Engine → {registryBaseUrl}/rpc/issue_certificate, then pdf-render and server-upload as above
 ```
 
 The full REST surface used by the SPA is listed in
@@ -362,7 +365,7 @@ so it reaches the compose Patchbay through that loopback binding.
 | Graylog GELF inputs (`12201` UDP) | shippers are sibling containers | docker networks only (one `gelf-<shipper>` network each, see [Networks](#networks)), no host port |
 | Backend `/api/internal/**` | engine-only endpoints, called by the engine with `X-Internal-Token` | the `app` network, token checked in constant time; nginx and Traefik answer 404 |
 | Patchbay console and admin API | HTTP Basic, no lockout; the Test button calls any host Patchbay reaches | published on `127.0.0.1:8090` only (`PATCHBAY_HTTP_PORT`) — `ssh -N -L 8090:127.0.0.1:8090 <user>@<host>` |
-| Domain registry API (PostgREST) | the platform's registries; only public lists are routed (`GET /registry/<entity>`, anonymous) | the engine over `registry` with `REGISTRY_TOKEN`, the backend's form gateway over `registry-backend` with `REGISTRY_BACKEND_TOKEN` (case records only); administrators on `127.0.0.1:9911` only (`REGISTRY_PORT`), with a one-hour token from `deploy/domain-registry-token.sh` |
+| Domain registry API (PostgREST) | the platform's registries; only public lists are routed (`GET /registry/<entity>`, anonymous) | the engine over `registry` with `REGISTRY_TOKEN`, the backend over `registry-backend` with `REGISTRY_BACKEND_TOKEN` (case records and the certificate register only); administrators on `127.0.0.1:9911` only (`REGISTRY_PORT`), with a one-hour token from `deploy/domain-registry-token.sh` |
 | Person registry API (PostgREST) | every person's personal code, names and contacts | Patchbay over `persons`; administrators on `127.0.0.1:9910` only (`PERSON_REGISTRY_PORT`): `ssh -N -L 9910:127.0.0.1:9910 <user>@<host>`, with a one-hour token from `deploy/person-registry-token.sh`; no request without a token |
 | Patchbay integration API, Gotenberg, pdf-renderer, Mailpit API | integration plumbing | only from the services that call each (Patchbay: the engine and the backend), see [Networks](#networks) |
 | Mailpit web UI | unauthenticated inbox | opt-in `dev` compose profile |
@@ -536,7 +539,7 @@ networks have explicit names (`openregistry-<name>`), so
 | `persons-db` (internal) | postgres, person-registry, person-registry-migrate | the person registry's database; no route off the host, and nothing on `db` reaches PostgREST |
 | `registry-db` (internal) | postgres, domain-registry, domain-registry-migrate | the domain registry's database; no route off the host |
 | `registry` (internal) | cib7, domain-registry | the engine calling the domain registry's `/rpc/` with its token; no route off the host |
-| `registry-backend` (internal) | backend, domain-registry | the backend's form gateway writing case records with `REGISTRY_BACKEND_TOKEN`; no route off the host |
+| `registry-backend` (internal) | backend, domain-registry | the backend writing case records, and checking and withdrawing certificates, with `REGISTRY_BACKEND_TOKEN`; no route off the host |
 | `registry-public` | frontend, traefik, domain-registry | the ingress's public lists (`GET /registry/<entity>`); not internal, because Docker publishes no port of a container whose networks are all internal |
 | `persons` | patchbay, person-registry | Patchbay's person integrations calling PostgREST; not internal, because Docker publishes no port of a container whose networks are all internal |
 | `idp-mail` (internal) | keycloak, mailpit | Keycloak's account mail (password reset) to Mailpit's SMTP while no relay is set; no route off the host |
@@ -663,6 +666,13 @@ so a changed registry needs a fresh database (`docker compose down -v`).
   `/rpc/list_<entity>` without the caller's token, so the anonymous role
   decides; every other function needs the engine's token
   (`docs/security.md` §5).
+- The certificate register (`data.certificates`) is the one hand-written table,
+  in `V1__baseline.sql`, because it serves every service. The engine records
+  each certificate there before its PDF is stored (`issue_certificate`); the
+  backend answers the public page `/verify/<token>` from it and withdraws an
+  entry for a civil servant. The random token in the QR code has no expiry,
+  so `docker compose down -v` ends every printed certificate: its link then
+  answers that it is not in the register.
 - Checks: `DomainRegistrySpecsTest` (cib7, tagged `pack`) compares each file
   with its spec; `domain-registry/test/run-tests.sh` runs the SQL and a live
   PostgREST, the anonymous refusals included.

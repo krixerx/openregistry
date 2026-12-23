@@ -13,7 +13,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -27,6 +29,15 @@ import org.w3c.dom.NodeList;
 final class TransientOutputs {
 
   private static final Pattern TRANSIENT = Pattern.compile("pdf\\.transient(Bytes|Name)\\(");
+
+  private static final Pattern DOCUMENT = Pattern.compile("documents\\.html\\(\"([a-z0-9-]+)\"");
+
+  private static final String TOKEN = "certificateToken";
+  private static final String ISSUE = "/rpc/issue_certificate";
+  private static final Pattern STORED_ANSWER =
+      Pattern.compile("\\$\\{S\\(response\\)\\.prop\\('(number|issuedOn)'\\)\\.stringValue\\(\\)}");
+  private static final String TOKEN_ANSWER =
+      "${pdf.transientName(S(response).prop('token').stringValue())}";
 
   private static final Set<String> FLOW_NODES =
       Set.of(
@@ -62,6 +73,59 @@ final class TransientOutputs {
   private TransientOutputs() {}
 
   /**
+   * Every mapping that could store a certificate's token: an output that is named or reads {@code
+   * certificateToken}, or one of the issuing connector other than its number and date, whose value
+   * is not exactly {@link #TOKEN_ANSWER}; and a task's own input that reads it, which becomes a
+   * stored local variable. The token opens the certificate's public page and must reach neither the
+   * engine's tables nor its history.
+   */
+  static List<String> tokenProblems(String name, String xml) {
+    List<String> problems = new ArrayList<>();
+    for (Element output : all(root(xml))) {
+      if ("inputParameter".equals(output.getLocalName())
+          && !"connector".equals(output.getParentNode().getParentNode().getLocalName())
+          && output.getTextContent().contains(TOKEN)) {
+        problems.add(
+            name
+                + ": task input "
+                + output.getAttribute("name")
+                + " stores the certificate's token");
+      }
+      if (!"outputParameter".equals(output.getLocalName())) {
+        continue;
+      }
+      String value = output.getTextContent().strip();
+      boolean token = TOKEN.equals(output.getAttribute("name")) || value.contains(TOKEN);
+      boolean issued = output.getParentNode().getTextContent().contains(ISSUE);
+      if ((token || issued && !STORED_ANSWER.matcher(value).matches())
+          && !TOKEN_ANSWER.equals(value)) {
+        problems.add(
+            name
+                + ": output "
+                + output.getAttribute("name")
+                + " may store the certificate's token; map it as certificateToken through"
+                + " "
+                + TOKEN_ANSWER);
+      }
+    }
+    return problems;
+  }
+
+  private static Element root(String xml) {
+    try {
+      DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+      factory.setNamespaceAware(true);
+      factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+      return factory
+          .newDocumentBuilder()
+          .parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)))
+          .getDocumentElement();
+    } catch (Exception e) {
+      throw new IllegalArgumentException("not readable XML (" + e.getMessage() + ")", e);
+    }
+  }
+
+  /**
    * Every reader of a transient output in {@code xml} that its producer does not reach in the same
    * transaction, prefixed with {@code name}. {@code resources} resolves a task's {@code
    * camunda:script resource}, whose template counts as part of the task.
@@ -69,16 +133,9 @@ final class TransientOutputs {
   static List<String> problems(String name, String xml, Path resources) {
     Element root;
     try {
-      DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-      factory.setNamespaceAware(true);
-      factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-      root =
-          factory
-              .newDocumentBuilder()
-              .parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)))
-              .getDocumentElement();
-    } catch (Exception e) {
-      return List.of(name + ": not readable XML (" + e.getMessage() + ")");
+      root = root(xml);
+    } catch (IllegalArgumentException e) {
+      return List.of(name + ": " + e.getMessage());
     }
     Map<String, Element> nodes = new HashMap<>();
     Map<String, List<String>> next = new HashMap<>();
@@ -171,7 +228,10 @@ final class TransientOutputs {
     return null;
   }
 
-  /** A node's own text without its documentation, plus the templates it names. */
+  /**
+   * A node's own text without its documentation, plus the templates it names and the documents
+   * those render.
+   */
   private static String text(Element node, Path resources) {
     StringBuilder out = new StringBuilder();
     collect(node, resources, out);
@@ -187,7 +247,12 @@ final class TransientOutputs {
       Path file = resources.resolve(resource);
       try {
         if (Files.isRegularFile(file)) {
-          out.append(Files.readString(file)).append('\n');
+          String template = Files.readString(file);
+          out.append(template).append('\n');
+          Matcher document = DOCUMENT.matcher(template);
+          while (document.find()) {
+            appendDocument(resources, document.group(1), out);
+          }
         }
       } catch (IOException ex) {
         out.append(resource).append('\n');
@@ -200,6 +265,23 @@ final class TransientOutputs {
         collect(child, resources, out);
       } else if (c.getNodeType() == Node.TEXT_NODE || c.getNodeType() == Node.CDATA_SECTION_NODE) {
         out.append(c.getNodeValue());
+      }
+    }
+  }
+
+  /** A PDF document in every language it has. */
+  private static void appendDocument(Path resources, String name, StringBuilder out)
+      throws IOException {
+    Path folder = resources.resolve("documents/pdf");
+    if (!Files.isDirectory(folder)) {
+      return;
+    }
+    try (Stream<Path> files = Files.list(folder)) {
+      for (Path file :
+          files
+              .filter(f -> f.getFileName().toString().matches(name + "(_[a-z]{2})?\\.ftlh"))
+              .toList()) {
+        out.append(Files.readString(file)).append('\n');
       }
     }
   }

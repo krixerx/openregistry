@@ -50,5 +50,24 @@
     "ended": "Your session has ended",
     "endedHint": "Your answers are saved with the case as you enter them. Sign in again to continue.",
     "signIn": "Sign in again"
+  },
+  "certificate": {
+    "title": "Certificate",
+    "status": {
+      "valid": "Valid",
+      "withdrawn": "Withdrawn"
+    },
+    "number": "Certificate number",
+    "subject": "Issued for",
+    "issuedOn": "Issue date",
+    "withdrawnAt": "Withdrawn",
+    "withdrawnBy": "Withdrawn by",
+    "reason": "Reason",
+    "withdraw": "Withdraw certificate",
+    "withdrawing": "Withdrawing…",
+    "reasonLabel": "Reason for the withdrawal",
+    "reasonHint": "1 to 500 characters. The public page does not show the reason.",
+    "confirmTitle": "Withdraw this certificate?",
+    "confirmBody": "This is final. The certificate cannot be made valid again, and its public page will say that it is no longer valid."
   }
 }

@@ -78,7 +78,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  * step. Connectors call a stub on loopback, never a real system: {@code patchbayBaseUrl}, {@code
  * backendBaseUrl} and {@code registryBaseUrl} point at it. It answers {@code pdf-render} with a
  * small PDF, {@code mail-send} and {@code documents/server-upload} with an id, a registry {@code
- * POST /rpc/upsert_<entity>} (3.2) with its own body, and every other call 404 (a registry lookup
+ * POST /rpc/upsert_<entity>} (3.2) with its own body, {@code POST /rpc/issue_certificate} with a
+ * fixed token and date and the number it was sent, and every other call 404 (a registry lookup
  * finds nobody), unless the scenario's {@code "http": {"<METHOD> <path>": {"status": 200, "body":
  * {...}}}} says otherwise; the key carries the raw query when the request has one, so two calls
  * differing only in the query answer differently. A start or a {@code complete} step may carry
@@ -606,6 +607,14 @@ class FlowScenariosTest {
       // body, so an output mapping that reads the key back sees it.
       status = 200;
       body = new String(request, StandardCharsets.UTF_8);
+    } else if (call.equals("POST /rpc/issue_certificate")) {
+      status = 200;
+      body =
+          JSON.createObjectNode()
+              .put("token", "stub-certificate-token")
+              .put("number", JSON.readTree(request).path("row").path("number").asText())
+              .put("issuedOn", "2026-01-31")
+              .toString();
     } else {
       status = 404;
       body = "{}";

@@ -52,4 +52,20 @@ describe('Rosette', () => {
   it('is hidden from assistive technology', () => {
     expect(markup(3)).toContain('aria-hidden="true"');
   });
+
+  it('draws no service icon where the centre is to stay empty', () => {
+    expect(markup(3)).toContain('lucide');
+    const bare = renderToStaticMarkup(<Rosette seed="VR000417" category="travel" icon={false} />);
+    expect(bare).not.toContain('lucide');
+    expect(bare).toContain('rosette-centre');
+  });
+
+  it('reads as an image with its text where one is given', () => {
+    const html = renderToStaticMarkup(
+      <Rosette seed="VR000417" category="travel" label="Pattern on the certificate" />,
+    );
+    expect(html).toContain('role="img"');
+    expect(html).toContain('aria-label="Pattern on the certificate"');
+    expect(html.split('<svg')[0]).not.toContain('aria-hidden');
+  });
 });

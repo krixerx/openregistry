@@ -223,8 +223,8 @@ The bean's own configuration loads from the classpath, so documents share
 `_brand.ftlh` and `_footer.ftl`.
 
 A document sees the case's variables (`execution.getVariables()`, loop
-variables included), then `frontendBaseUrl`, `links`, `execution` and
-`brand`, which win over variables of the same name. `.ftlh` escapes every
+variables included), then `frontendBaseUrl`, `links`, `execution`, `brand`
+and `marks`, which win over variables of the same name. `.ftlh` escapes every
 value for HTML (no `?html` needed or allowed); `?new` and `?api` are off;
 the locale is `en_US` with number format `computer`, so a year prints as
 2017, not 2,017. A name outside lowercase-kebab is refused. A subject
@@ -251,6 +251,18 @@ that the variants exist.
 language (`locales/<lang>/brand.json`, else the English one), the light `primary` colour (hex only, since it lands in a `<style>`
 block) and the light logo as a data URI, because Gotenberg renders the HTML
 with no base URL. Missing or invalid values fall back to built-in defaults.
+
+`documents/DocumentMarks.java` is `marks`: the QR code (`com.google.zxing:core`,
+error correction M) and the case's rosette of a certificate, both as inline SVG.
+It returns FreeMarker markup output, so `.ftlh` does not escape it, and builds
+the SVG only from numbers and a checked `#rrggbb` colour. A certificate places
+them with the macro `verification` of `_brand.ftlh`, 30 mm wide each, next to
+the portal's address, the certificate number and the issue date.
+`RosettePaths.java` repeats the geometry of the portal's `rosettePaths.ts`; the
+tests of both modules read `frontend/src/components/rosette-vectors.json`, so
+the paper and the page draw the same shape. The certificate's token reaches a
+document as a transient variable (`pdf.transientName`), read in the transaction
+that issued it and never stored (`TransientTokenDocumentTest`).
 
 ### `AuthorizationBootstrap.java`
 
@@ -800,7 +812,9 @@ StartEvent_1 (camunda:initiator="initiator")
                                                     correlated by the backend's payment
                                                     callback, only for a provider-signed
                                                     PAID callback for the charged amount
+  → Task_IssueCertificate         serviceTask      asyncBefore, entry in the certificate register
   → Task_GenerateCertificatePdf → Task_StoreCertificatePdf
+                                                    same transaction: the link's token is transient
   → Task_RecordOutcome            serviceTask      asyncBefore, outcome into the record
   → EndEvent_Approved  "Vehicle registered"
 ```

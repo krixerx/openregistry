@@ -81,7 +81,10 @@
     "answerConsent": "No se pudo registrar su respuesta: {{reason}}",
     "searchPerson": "No se pudo buscar a la persona: {{reason}}",
     "savePerson": "No se pudo guardar a la persona: {{reason}}",
-    "startAssistedCase": "No se pudo iniciar el trámite: {{reason}}"
+    "startAssistedCase": "No se pudo iniciar el trámite: {{reason}}",
+    "checkCertificate": "No se pudo consultar el certificado: {{reason}}",
+    "loadCertificate": "No se pudo cargar el certificado: {{reason}}",
+    "withdrawCertificate": "No se pudo revocar el certificado: {{reason}}"
   },
   "person_not_found": "No hay ninguna persona con este código personal.",
   "invalid_personal_code": "El código personal debe tener 11 letras o dígitos.",
@@ -97,5 +100,7 @@
   "acting_user_required": "No se pudo atribuir el cambio a un usuario. Inicie sesión de nuevo.",
   "invalid_username": "El nombre de usuario no es válido. Use letras minúsculas, dígitos, puntos, guiones bajos y guiones.",
   "invalid_reviewer": "El máximo de tareas abiertas debe ser un número entero entre 1 y 500.",
-  "invalid_mode": "Elija la asignación automática o manual."
+  "invalid_mode": "Elija la asignación automática o manual.",
+  "already_withdrawn": "El certificado ya fue revocado.",
+  "invalid_reason": "El motivo debe tener entre 1 y 500 caracteres."
 }

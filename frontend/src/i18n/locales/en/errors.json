@@ -81,7 +81,10 @@
     "answerConsent": "Could not record your answer: {{reason}}",
     "searchPerson": "Could not search for the person: {{reason}}",
     "savePerson": "Could not save the person: {{reason}}",
-    "startAssistedCase": "Could not start the case: {{reason}}"
+    "startAssistedCase": "Could not start the case: {{reason}}",
+    "checkCertificate": "Could not check the certificate: {{reason}}",
+    "loadCertificate": "Could not load the certificate: {{reason}}",
+    "withdrawCertificate": "Could not withdraw the certificate: {{reason}}"
   },
   "person_not_found": "No person has this personal code.",
   "invalid_personal_code": "The personal code must have 11 letters or digits.",
@@ -97,5 +100,7 @@
   "acting_user_required": "The change could not be attributed to a user. Sign in again.",
   "invalid_username": "The username is not valid. Use lowercase letters, digits, dots, underscores and hyphens.",
   "invalid_reviewer": "The maximum of open tasks must be a whole number from 1 to 500.",
-  "invalid_mode": "Choose automatic or manual assignment."
+  "invalid_mode": "Choose automatic or manual assignment.",
+  "already_withdrawn": "The certificate has already been withdrawn.",
+  "invalid_reason": "The reason must be 1 to 500 characters."
 }

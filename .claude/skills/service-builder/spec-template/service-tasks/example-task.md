@@ -101,8 +101,9 @@ list becomes a Spin JSON variable, `{"$bytes": "text"}` a `byte[]`. The core
 adds `execution`, `pdf`, `links`, `documents` and `frontendBaseUrl`. It also
 renders with a quote, a backslash, a line break and markup appended to every
 string of text, which must still give valid JSON. Optional expectations: a
-JSON pointer and a JSON literal it equals, `contains "text"` or
-`matches "regex"`. Add `## Example: <case>` sections for further cases.
+JSON pointer and a JSON literal it equals, `contains "text"`,
+`matches "regex"` or `lacks "text"` (checked with the appended text too; use
+it to prove that a payload names no person). Add `## Example: <case>` sections for further cases.
 
 ```json
 {"<variable>": "<value>"}

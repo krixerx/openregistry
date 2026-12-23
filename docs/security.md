@@ -312,6 +312,23 @@ alone names the case and party an action applies to. Payment links carry
 round 0: they are bound to the case's applicant and expire after 30 days,
 and work only while the case waits for the payment: before that, and once it is
 paid or over, there is nothing to pay (`PaymentFlowTest`).
+
+**Exception: the link in a certificate's QR code** (`/verify/<token>`) has no
+expiry, no round and no party. It is printed on paper that must stay checkable
+for as long as the certificate exists, whoever holds it, so an expiry would end
+genuine certificates and a signature would end with a changed
+`LINK_SIGNING_SECRET`. What bounds it instead: it grants reading only, of what
+the paper itself shows plus a later withdrawal, and names no person; it is 128
+random bits made by the domain registry (`issue_certificate`), which answers
+them only to the engine; and it is looked up by its SHA-256, so comparing it
+leaks nothing through timing. A service maps it through `pdf.transientName`, so
+it reaches the document and is never stored in the engine's database. The
+register keeps it readable, because a
+retried certificate step must print the same link. The access logs of nginx and
+Traefik hold the path, and so the token, like that of every capability link.
+That is accepted here although the link does not expire, because it opens only
+what the public page shows. The backend's own logs never hold it.
+
 The SPA gets a payment link for the signed-in applicant's own case from
 `GET /api/cases/{id}/payment-link`, which mints one only for the user who
 started the case, and only while the fee is due.
@@ -353,7 +370,7 @@ Every `/api/**` path belongs to exactly one class, chosen by its prefix:
 
 | Prefix | Who calls it | Authentication |
 |---|---|---|
-| `/api/public/**` | a citizen following a capability link, or anonymous read-only reference data (the service list, the citizen API's OpenAPI description and Swagger UI under `/api/public/docs`, [`api.md`](api.md)) | the capability token (rule 3); read-only reference data only if it holds no personal data |
+| `/api/public/**` | a citizen following a capability link, anyone checking a certificate, or anonymous read-only reference data (the service list, the citizen API's OpenAPI description and Swagger UI under `/api/public/docs`, [`api.md`](api.md)) | the capability token (rule 3); read-only reference data only if it holds no personal data |
 | `/api/internal/**` | the engine, directly | `X-Internal-Token`, which the engine attaches only to its calls to the backend's `/api/internal/`; never routed by the ingress |
 | everything else | the SPA, the mobile app, MCP | Keycloak JWT with the `openregistry-rest-api` audience |
 
@@ -426,7 +443,16 @@ gives its failed job one more attempt, so a caller never names a job: an
 incident they cannot see is 404 `not_found`, one that is no failed job 409
 `not_retryable`.
 
-The acting user the registry records is always the caller's
+A certificate is checked by anyone and withdrawn by a civil servant
+(`CertificateVerificationControllerTest`, `BackofficeCertificateControllerTest`):
+
+| Path | What it does |
+|---|---|
+| `GET /api/public/certificates/{token}` | the public fields of the certificate with this token: status, service, number, subject, issue date, withdrawal date and rosette seed, never the reason of a withdrawal or who made it; one 404 `not_found` for a malformed and an unknown token (a path with `;` or an encoded `/` or `%` is refused with 400 before any controller, for every path alike); 503 `registry_unavailable` in an outage, which says nothing about validity; `Cache-Control: no-store` |
+| `GET /api/backoffice/cases/{id}/certificate` | the case's register entry, without its token; 404 `not_found` when it has none |
+| `POST /api/backoffice/cases/{id}/certificate/withdrawal` | withdraws it for good, with the body's `reason` (1 to 500 characters, 400 `invalid_reason`) and the caller's `preferred_username`, never a body field; 403 `own_case` for the person who applied for the case (rule 14); 409 `already_withdrawn` |
+
+The acting user the person registry records is always the caller's
 `preferred_username`, never a body field. Only a refusal whose status and
 `message` match one of the registry's published codes is passed on; any other
 answer (Patchbay's own 404 for a missing integration, a wrong key, a timeout)
@@ -525,8 +551,8 @@ registry (`domain-registry/`), PostgREST over `openregistry_registry`, outside
 | Role | Who | What it may run |
 |---|---|---|
 | `registry_anon` | anyone, through the ingress's `GET /registry/<entity>` | `api.list_<entity>()` of a registry whose spec marks the list `public` (rule 5: harmless reference data only) |
-| `registry_engine` | the engine, with `REGISTRY_TOKEN` | a registry's list, lookup, upsert and increment; a case record's `get_`, `facts_` and `update_` (owner and engine fields only) |
-| `registry_backend` | the backend's form gateway, with `REGISTRY_BACKEND_TOKEN` | a case record's `get_`, `save_draft_`, `submit_` and `delete_draft_`: never `facts_`, `update_` or a registry's functions |
+| `registry_engine` | the engine, with `REGISTRY_TOKEN` | a registry's list, lookup, upsert and increment; a case record's `get_`, `facts_` and `update_` (owner and engine fields only); `issue_certificate` |
+| `registry_backend` | the backend, with `REGISTRY_BACKEND_TOKEN` | a case record's `get_`, `save_draft_`, `submit_` and `delete_draft_`; `verify_certificate`, `get_certificate` and `withdraw_certificate`: never `facts_`, `update_`, `issue_certificate` or a registry's functions |
 
 A case record (`data/<entity>.md` of kind case record) is keyed by the
 process instance id. The backend writes the form fields, the engine the owner
@@ -538,6 +564,14 @@ the age), so no personal data reaches an engine variable. `submit_` stores an
 `operationId` it read, and `submit_` then refuses that id (409 `consumed`), so
 a late submit of the same task cannot replace the application the engine
 routed on; `delete_draft_` refuses a submitted record (409).
+
+The certificate register (`data.certificates`) is split the same way: only the
+engine can issue, only the backend can check and withdraw, and the anonymous
+role can do none of it, so the ingress's `/registry/` route does not reach it.
+Issuing again for a case answers the first entry unchanged, and a withdrawal is
+one conditional `UPDATE`, so of two parallel ones the second is refused (409)
+and the first one's reason and username stay (`registry_test.sql`,
+`run-tests.sh`).
 
 Only a list may be public; a public lookup or a public write is a spec gap
 the generator refuses (`DomainRegistrySpecsTest`). Every generated function is
@@ -656,7 +690,7 @@ caller's grant on the task.
   back-office nginx, Traefik) shares a network with the engine. The frontend nginx and Traefik reach the
   domain registry over `registry-public` for the public lists; the backend
   reaches it over `registry-backend` (backend and domain registry only,
-  internal), for its form gateway; Patchbay has no network to it. The backend calls Patchbay for the `person-*`
+  internal), for its form gateway and the certificate register; Patchbay has no network to it. The backend calls Patchbay for the `person-*`
   integrations only, over `persons-integration` (backend and Patchbay only,
   internal); see the exception below. Patchbay reaches
   Mailpit (`mail`) and the PDF renderer (`pdf`); only the PDF renderer reaches
@@ -809,6 +843,11 @@ The tests that hold the outbound boundary and the trust in the service files:
 | 12 | `DefaultSecretsGuardTest` (engine and backend) | starting with a `-change-me` default when real secrets are required |
 | 14 | `BackofficeAccessFilterTest` (engine), `BackofficeAccessTest` (backend) | a staff role with a citizen-portal, MCP or client-less token, or without, with an empty or with a wrong ingress token, counts for nothing; a staff member's own review task cannot be completed from outside; an administrator who is no applicant is refused |
 | 14 | `FormsControllerTest`, `ReviewerAssignmentTest` | a civil servant drafting or submitting the review of a case they applied for; automatic assignment of a case to its own applicant |
+| 3 | `TransientTokenDocumentTest` | a token mapped through `pdf.transientName` in any table of the engine's database |
+| 3, 5 | `CertificateVerificationControllerTest` | a malformed token told apart from an unknown one; a withdrawal's reason or civil servant in the public answer; an outage answered as "not in the register"; the token in the backend's logs |
+| 5, 6, 14 | `BackofficeCertificateControllerTest` | reading or withdrawing a certificate without a token, as an applicant or administrator, or as a civil servant outside the back office; withdrawing the certificate of one's own case, twice, without a reason, or under another username |
+| 5 | `domain-registry/test/run-tests.sh` | issuing with the backend's token, checking or withdrawing with the engine's, any of it without one; the second of two parallel withdrawals |
+| 7 | `DocumentMarksTest` | a rosette colour that is not `#rrggbb`; a case variable replacing `marks` in a document |
 | 14 | `CaseSearchControllerWebTest` | a civil servant at the citizen portal finds only their own cases |
 | 5, 6 | `TasksControllerTest`, `ServiceModelControllerTest` | the task and flow reads without a token, another person's task or form (404, as an unknown one), a malformed id or key, which never reaches the engine |
 | 8 | `ServiceModelTest` | a BPMN with a DOCTYPE; expressions, connectors and candidate groups in the flow model |
@@ -855,7 +894,8 @@ staff tasks: the form gateway refuses a draft or a submission of a task on a cas
 started unless the task is assigned to them, as an applicant's tasks always are, with 403
 `own_case` and a WARN log, and automatic assignment
 never picks the case's applicant. A civil servant who started a case at the desk for someone else
-is not its applicant and may handle it.
+is not its applicant and may handle it. The same rule holds for withdrawing a
+certificate (`BackofficeCertificateController`).
 
 What this does not give: the ingress token proves the network path only as well as the internal
 network is kept internal. Bind `BACKOFFICE_HTTP_PORT` to an internal interface, never a public

@@ -60,3 +60,9 @@ export function formatCurrency(amount: number, currency = 'EUR'): string {
 export function formatNumber(n: number, opts?: Intl.NumberFormatOptions): string {
   return n.toLocaleString(uiLocale(), opts);
 }
+
+/** A date without a time (`YYYY-MM-DD`): `new Date` would read it as UTC and can show the day before. */
+export function formatDay(isoDate: string): string {
+  const [year, month, day] = isoDate.split('-').map(Number);
+  return formatDate(new Date(year, month - 1, day));
+}

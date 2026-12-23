@@ -46,8 +46,8 @@ also loops the case back to the applicant, with the rejection reason.
 Ids are kebab-case; the BPMN id is the kind's prefix (`Task_`, `Gateway_`,
 `SubProcess_`, `EndEvent_`) plus the id in PascalCase, unless `id=` names
 it. A service task without `async` runs in the transaction of the step
-before it: the fee invoice and the certificate are transient values (see
-Process variables) that must not cross a transaction.
+before it: the fee invoice, the certificate and its link's token are
+transient values (see Process variables) that must not cross a transaction.
 
 ```
 start              Registration started                                     initiator=initiator id=StartEvent_1
@@ -80,7 +80,8 @@ service-task       store-approval-pdf "Store fee invoice"                   (see
 service-task       send-approval-email "Send state fee invoice email"       (see service-tasks/send-fee-invoice-email.md)
 receive-task       wait-for-payment "Wait for state fee payment"            message=PaymentReceived
 gateway-exclusive  before-certificate "(merge)"
-service-task       generate-certificate-pdf "Generate vehicle registration certificate"  async  (see service-tasks/generate-certificate-pdf.md)
+service-task       issue-certificate "Issue the certificate"  async        (see service-tasks/issue-certificate.md)
+service-task       generate-certificate-pdf "Generate vehicle registration certificate"  (see service-tasks/generate-certificate-pdf.md)
 service-task       store-certificate-pdf "Store registration certificate"   (see service-tasks/store-certificate-pdf.md)
 service-task       record-outcome "Record the outcome"  async               (see service-tasks/record-outcome.md)
 service-task       send-back-email "Send \"sent back\" email"  async        (see service-tasks/send-sendback-email.md)
@@ -120,7 +121,8 @@ flow               generate-pdf -> store-approval-pdf
 flow               store-approval-pdf -> send-approval-email
 flow               send-approval-email -> wait-for-payment
 flow               wait-for-payment -> before-certificate
-flow               before-certificate -> generate-certificate-pdf
+flow               before-certificate -> issue-certificate
+flow               issue-certificate -> generate-certificate-pdf
 flow               generate-certificate-pdf -> store-certificate-pdf
 flow               store-certificate-pdf -> record-outcome
 flow               record-outcome -> approved
@@ -177,6 +179,7 @@ flowchart LR
   Task_RecordFee[["🔌 Record the fee"]]
   Task_GeneratePdf[["🔌 Generate state fee invoice"]]
   Task_StoreApprovalPdf[["🔌 Store fee invoice"]]
+  Task_IssueCertificate[["🔌 Issue the certificate"]]
   Task_GenerateCertificatePdf[["🔌 Generate vehicle registration certificate"]]
   Task_StoreCertificatePdf[["🔌 Store registration certificate"]]
   Task_RecordOutcome[["🔌 Record the outcome"]]
@@ -227,7 +230,8 @@ flowchart LR
   Task_GeneratePdf --> Task_StoreApprovalPdf
   Task_StoreApprovalPdf --> Task_SendApprovalEmail
   Gateway_SendApprovalEmail -. "default" .-> Gateway_BeforeCertificate
-  Gateway_BeforeCertificate --> Task_GenerateCertificatePdf
+  Gateway_BeforeCertificate --> Task_IssueCertificate
+  Task_IssueCertificate --> Task_GenerateCertificatePdf
   Task_GenerateCertificatePdf --> Task_StoreCertificatePdf
   Task_StoreCertificatePdf --> Task_RecordOutcome
   Task_RecordOutcome --> EndEvent_Approved
@@ -256,7 +260,7 @@ endpoint configured by [`consent.md`](consent.md)
 
 ## Service tasks (integrations)
 
-One spec per BPMN service task; each gives the request, the payload template and the response mapping. Mail and PDF calls go to the core Patchbay integrations `mail-send` and `pdf-render` at `${patchbayBaseUrl}/api/v1/integrations/<slug>`; backend calls go to `${backendBaseUrl}/api/...`, and the engine adds `X-Internal-Token` on `/api/internal/` itself; the vehicle lookup and the case record go to the domain registry at `${registryBaseUrl}/rpc/<fn>_<name>`, where the engine adds its registry token. Email bodies and PDFs are hand-designed pack documents under `cib7/src/main/resources/documents/`, which the payload templates only wrap.
+One spec per BPMN service task; each gives the request, the payload template and the response mapping. Mail and PDF calls go to the core Patchbay integrations `mail-send` and `pdf-render` at `${patchbayBaseUrl}/api/v1/integrations/<slug>`; backend calls go to `${backendBaseUrl}/api/...`, and the engine adds `X-Internal-Token` on `/api/internal/` itself; the vehicle lookup, the case record and the certificate register (`issue_certificate`) go to the domain registry at `${registryBaseUrl}/rpc/<fn>_<name>`, where the engine adds its registry token. Email bodies and PDFs are hand-designed pack documents under `cib7/src/main/resources/documents/`, which the payload templates only wrap.
 
 | BPMN task | Name | Kind | Spec |
 |---|---|---|---|
@@ -265,6 +269,7 @@ One spec per BPMN service task; each gives the request, the payload template and
 | `Task_RecordFee` | Record the fee | case record (domain registry) | [`service-tasks/record-fee.md`](service-tasks/record-fee.md) |
 | `Task_RecordOutcome` | Record the outcome | case record (domain registry) | [`service-tasks/record-outcome.md`](service-tasks/record-outcome.md) |
 | `Task_AttachIdDocument` | Attach owner ID document | case document (backend) | [`service-tasks/attach-id-document.md`](service-tasks/attach-id-document.md) |
+| `Task_IssueCertificate` | Issue the certificate | certificate register (domain registry) | [`service-tasks/issue-certificate.md`](service-tasks/issue-certificate.md) |
 | `Task_GenerateCertificatePdf` | Generate vehicle registration certificate | PDF (`pdf-render`) | [`service-tasks/generate-certificate-pdf.md`](service-tasks/generate-certificate-pdf.md) |
 | `Task_GeneratePdf` | Generate state fee invoice | PDF (`pdf-render`) | [`service-tasks/generate-fee-invoice-pdf.md`](service-tasks/generate-fee-invoice-pdf.md) |
 | `Task_GetPrice` | Look up vehicle in registry | registry read (domain registry) | [`service-tasks/look-up-vehicle.md`](service-tasks/look-up-vehicle.md) |
@@ -346,6 +351,8 @@ process variable; the engine holds only the facts below.
 | `stateFee`, `stateFeeCurrency`, `stateFeeVersion` | `Task_QuoteFee` | Double, String, String | The fee the checkout will charge, and the fee rule's version. |
 | `approvalPdfBytes`, `approvalPdfFilename` | `Task_GeneratePdf` | transient byte[], transient String | Live only in the transaction that stores and mails the invoice; never written to the database. |
 | `approvalPdfAttachmentId` | `Task_StoreApprovalPdf` | String | The stored invoice. |
+| `certificateToken` | `Task_IssueCertificate` | transient String | The secret part of the certificate's public link. Lives only in the transaction that renders and stores the certificate; read by its document. |
+| `certificateNumber`, `certificateIssuedOn` | `Task_IssueCertificate` | String, String | The certificate number and the issue date (`YYYY-MM-DD`), as the certificate register answered them. Printed on the certificate. |
 | `certificatePdfBytes`, `certificatePdfFilename` | `Task_GenerateCertificatePdf` | transient byte[], transient String | Live only in the transaction that stores the certificate. |
 | `certificatePdfAttachmentId` | `Task_StoreCertificatePdf` | String | The stored certificate. |
 | `paymentReceived`, `paymentReference`, `paidAmount` | `PaymentReceived` correlation (signed provider callback) | Boolean, String, Double | Written only by the backend's payment callback after the provider signature and amount check. |
@@ -357,13 +364,15 @@ other services' categories, into the pack's `backend/documents.json`; labels
 go into the `catalog` texts as `documents.<category>`. `by: applicant` may be
 uploaded by a signed-in user; `by: system` is filed only by the engine
 through the internal endpoints (its name starts with `generated-`). The
-issued certificate is the core's `generated-certificate`.
+issued certificate is the core's `generated-certificate`; its label is the
+certificate's name, generated as `certificates.vehicleRegistration` and shown
+on the public page that checks a certificate.
 
 | Category | By | Label (en / ar / es) |
 |---|---|---|
 | `applicant-id-document` | applicant | ID document / وثيقة الهوية / Documento de identidad |
 | `generated-approval-pdf` | system | Approval PDF / مستند الموافقة (PDF) / PDF de aprobación |
-| `generated-certificate` | system (core) | the vehicle registration certificate |
+| `generated-certificate` | system (core) | Vehicle registration certificate / شهادة تسجيل المركبة / Certificado de registro del vehículo |
 
 ## State fee
 
@@ -405,7 +414,7 @@ the amount charged.
 Run on the deployed process by the core's pack checks (`FlowScenariosTest`),
 with the job executor off: a case stops at its first asynchronous step, so
 these cover the routing (gateways, decisions, listeners), not the
-integrations. The completion carries no application data: `record` is what
+integrations; the last one runs the jobs, with every call answered by a stub. The completion carries no application data: `record` is what
 the case record's facts answer.
 
 ### Scenario: a sole owner without a new ID document
@@ -542,6 +551,84 @@ the case record's facts answer.
 }
 ```
 
+### Scenario: the certificate is issued, rendered and stored
+
+`certificateToken` is transient, so the ended case's history does not hold it.
+
+```json
+{
+  "start": {
+    "initiator": "bart"
+  },
+  "http": {
+    "POST /rpc/update_vehicle_applications": {
+      "status": 200,
+      "body": {
+        "caseId": "stub"
+      }
+    },
+    "POST /rpc/lookup_vehicles": {
+      "status": 200,
+      "body": {
+        "vin": "TMBJC23456789012X",
+        "make": "Škoda",
+        "model": "Octavia",
+        "year": 2010,
+        "value": 3000,
+        "fuelType": "petrol",
+        "ageYears": 16
+      }
+    },
+    "POST /rpc/get_vehicle_applications": {
+      "status": 200,
+      "body": {
+        "caseId": "stub",
+        "firstName": "Ants",
+        "lastName": "Avaldaja",
+        "age": 34,
+        "additionalOwners": []
+      }
+    }
+  },
+  "steps": [
+    {
+      "complete": "Task_SubmitDetails",
+      "variables": {
+        "pendingIdDocument": null,
+        "sendBackReason": ""
+      },
+      "record": {
+        "caseId": "stub",
+        "ownerAdult": true,
+        "objectId": "TMBJC23456789012X",
+        "applicantHasEmail": false,
+        "additionalOwners": []
+      }
+    },
+    {
+      "runJobs": true
+    },
+    {
+      "expectEnded": "EndEvent_Approved"
+    },
+    {
+      "expectCalls": {
+        "POST /rpc/issue_certificate": 1,
+        "POST /api/v1/integrations/pdf-render": 1,
+        "POST /api/internal/documents/server-upload": 1
+      }
+    },
+    {
+      "expectVariables": {
+        "autoDecision": "approve",
+        "certificateIssuedOn": "2026-01-31",
+        "certificateToken": null
+      }
+    }
+  ]
+}
+```
+
 ## Variable write policy
 
 The variables a client (SPA, MCP agent) may write, per start and per form.
@@ -562,7 +649,8 @@ the case record by `Task_RecordOwner`, not into variables.
 System-owned: `initiator`, the facts of `Task_LoadApplicationFacts`,
 `ownerConfirmations`, `rejectedByOwner`, `sentToProcess`, consent round,
 `price`, vehicle lookup results, `autoDecision`, `caseRecordId`, fee, PDF
-and attachment variables.
+and attachment variables, `certificateToken`, `certificateNumber` and
+`certificateIssuedOn`.
 
 ## Roles and authorization
 
@@ -603,6 +691,10 @@ and attachment variables.
   `Task_GetPrice` rather than routing it to review: the form only offers
   VINs from the list, so a missing one means a tampered or stale value, and
   an incident is where an officer looks at it.
+- Issuing, rendering and storing the certificate share one transaction, so a
+  failure in any of them runs all three again. The register returns the same
+  entry, and nothing of the certificate's link is kept in the engine. The
+  price is that an entry can exist for a moment before its PDF is stored.
 - Treat the `FRONTEND_BASE_URL` env var like a secret-bearing redirect:
   the links it prefixes are credentials, so only set it to a host you
   control.

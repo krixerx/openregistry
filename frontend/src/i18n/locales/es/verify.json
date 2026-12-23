@@ -1,0 +1,32 @@
+{
+  "loading": "Consultando el registro…",
+  "certificate": "Certificado",
+  "status": {
+    "valid": "Este certificado es válido",
+    "withdrawn": "Este certificado ya no es válido"
+  },
+  "withdrawnNote": "Se revocó el {{date}}.",
+  "compare": {
+    "title": "Compare con el documento en papel",
+    "body": "Estos son los datos del registro para este enlace. Si el papel dice algo distinto, no es este certificado."
+  },
+  "details": {
+    "number": "Número de certificado",
+    "subject": "Emitido para",
+    "issuedOn": "Fecha de emisión",
+    "withdrawnOn": "Fecha de revocación"
+  },
+  "rosette": {
+    "valid": "Diseño impreso en el certificado. Estado: válido.",
+    "withdrawn": "Diseño impreso en el certificado. Estado: ya no es válido.",
+    "note": "El certificado lleva el mismo diseño. Un diseño se puede copiar, así que compare también los datos."
+  },
+  "unknown": {
+    "title": "No figura en el registro",
+    "body": "No hay en el registro ningún certificado con este enlace. Compruebe que la dirección esté completa o vuelva a escanear el código."
+  },
+  "unavailable": {
+    "title": "No es posible hacer la consulta en este momento",
+    "retry": "Reintentar"
+  }
+}

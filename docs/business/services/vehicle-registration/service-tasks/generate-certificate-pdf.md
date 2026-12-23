@@ -4,7 +4,7 @@
 **BPMN task id:** `Task_GenerateCertificatePdf`
 **Display name:** `Generate vehicle registration certificate`
 **Connector:** `http-connector`
-**Async-before:** `true`
+**Async-before:** `false` (reads the transient token of `Task_IssueCertificate` in the same transaction)
 
 Renders the vehicle registration certificate once the state fee is paid.
 
@@ -66,9 +66,58 @@ Rendered with these case variables by the core's pack checks
   "vehicleMake": "Škoda",
   "vehicleModel": "Octavia",
   "objectId": "VIN-1234567",
-  "price": 38000
+  "price": 38000,
+  "certificateToken": "Zk3-uQ_9bXv0LmT7rYpAeg",
+  "certificateNumber": "EEA1B2C3D4",
+  "certificateIssuedOn": "2026-12-23"
 }
 ```
+
+| Path | Expected |
+|---|---|
+| `/html` | `contains "EEA1B2C3D4"` |
+| `/html` | `contains "23/12/2026"` |
+| `/html` | `contains "<svg class=\"qr\""` |
+| `/html` | `contains "<svg class=\"rosette\""` |
+| `/html` | `contains "Check this certificate"` |
+| `/html` | `lacks "Zk3-uQ_9bXv0LmT7rYpAeg"` |
+
+## Example: a case in Spanish
+
+```json
+{
+  "initiator": "lisa",
+  "$record": {
+    "age": 34,
+    "objectId": "VIN-1234567",
+    "additionalOwners": [
+      {
+        "name": "Olga Omanik",
+        "email": "olga@example.com",
+        "partyId": "p1"
+      }
+    ],
+    "firstName": "Ants",
+    "lastName": "Avaldaja"
+  },
+  "vehicleMake": "Škoda",
+  "vehicleModel": "Octavia",
+  "objectId": "VIN-1234567",
+  "price": 38000,
+  "certificateToken": "Zk3-uQ_9bXv0LmT7rYpAeg",
+  "certificateNumber": "EEA1B2C3D4",
+  "certificateIssuedOn": "2026-12-23",
+  "caseLanguage": "es"
+}
+```
+
+| Path | Expected |
+|---|---|
+| `/html` | `contains "EEA1B2C3D4"` |
+| `/html` | `contains "23/12/2026"` |
+| `/html` | `contains "Verifique este certificado"` |
+| `/html` | `lacks "Check this certificate"` |
+| `/html` | `lacks "Zk3-uQ_9bXv0LmT7rYpAeg"` |
 
 ## Response mapping
 
@@ -79,4 +128,6 @@ Rendered with these case variables by the core's pack checks
 
 ## Notes
 
-- Both outputs are transient: the certificate carries the owners' data, so it lives only in this transaction, up to `Task_StoreCertificatePdf`, and never reaches the database. A retry renders the PDF again.
+- Both outputs are transient: the certificate carries the owners' data, so it lives only in this transaction, up to `Task_StoreCertificatePdf`, and never reaches the database.
+- The document prints `certificateNumber` and `certificateIssuedOn` as the register answered them, and ends with the block for checking it: the QR code of `${frontendBaseUrl}/verify/<certificateToken>`, the portal's address, the number, the issue date (`dd/mm/yyyy`, the catalog's date format) and the case's rosette in the colour of the category `travel`. The token is only in the QR code, never in readable text.
+- A failed render rolls back to [`issue-certificate`](issue-certificate.md) and retries from there; the register returns the same token, so the PDF of the retry carries it too.

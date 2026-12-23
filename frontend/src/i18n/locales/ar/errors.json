@@ -81,7 +81,10 @@
     "answerConsent": "تعذّر تسجيل ردّك: {{reason}}",
     "searchPerson": "تعذّر البحث عن الشخص: {{reason}}",
     "savePerson": "تعذّر حفظ بيانات الشخص: {{reason}}",
-    "startAssistedCase": "تعذّر بدء المعاملة: {{reason}}"
+    "startAssistedCase": "تعذّر بدء المعاملة: {{reason}}",
+    "checkCertificate": "تعذّر التحقق من الشهادة: {{reason}}",
+    "loadCertificate": "تعذّر تحميل الشهادة: {{reason}}",
+    "withdrawCertificate": "تعذّر سحب الشهادة: {{reason}}"
   },
   "person_not_found": "لا يوجد شخص بهذا الرمز الشخصي.",
   "invalid_personal_code": "يجب أن يتكوّن الرمز الشخصي من 11 حرفًا أو رقمًا.",
@@ -97,5 +100,7 @@
   "acting_user_required": "تعذّر نسب التغيير إلى مستخدم. يُرجى تسجيل الدخول مرة أخرى.",
   "invalid_username": "اسم المستخدم غير صحيح. استخدم الأحرف اللاتينية الصغيرة والأرقام والنقاط والشرطات السفلية والشرطات.",
   "invalid_reviewer": "يجب أن يكون الحد الأقصى للمهام المفتوحة عددًا صحيحًا من 1 إلى 500.",
-  "invalid_mode": "اختر الإسناد التلقائي أو اليدوي."
+  "invalid_mode": "اختر الإسناد التلقائي أو اليدوي.",
+  "already_withdrawn": "سبق سحب هذه الشهادة.",
+  "invalid_reason": "يجب أن يتكوّن السبب من 1 إلى 500 حرف."
 }

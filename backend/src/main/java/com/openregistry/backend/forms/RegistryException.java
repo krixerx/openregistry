@@ -9,6 +9,8 @@ public class RegistryException extends RuntimeException {
     SUBMITTED,
     /** The submission was already read by the engine, so it can no longer change. */
     CONSUMED,
+    /** The certificate was already withdrawn. */
+    WITHDRAWN,
     INVALID,
     UNAVAILABLE
   }

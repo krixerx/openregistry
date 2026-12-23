@@ -20,8 +20,9 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The case-record functions the backend may call as {@code registry_backend}: read, save a draft,
- * submit, delete a draft. Only the registry's published refusals are passed on.
+ * The functions the backend may call as {@code registry_backend}: a case record's read, draft,
+ * submit and draft deletion, and the certificate register's check, read and withdrawal. Only the
+ * registry's published refusals are passed on.
  */
 @Component
 public class RegistryClient {
@@ -52,18 +53,11 @@ public class RegistryClient {
 
   /** The case record, or empty when the registry holds none for this case. */
   public Optional<ObjectNode> get(String entity, String caseId) {
-    try {
-      return Optional.of(call("get", entity, Map.of("case_id", caseId)));
-    } catch (RegistryException e) {
-      if (e.kind() == RegistryException.Kind.NOT_FOUND) {
-        return Optional.empty();
-      }
-      throw e;
-    }
+    return found(function("get", entity), Map.of("case_id", caseId));
   }
 
   public ObjectNode saveDraft(String entity, String caseId, ObjectNode row) {
-    return call("save_draft", entity, Map.of("case_id", caseId, "row", row));
+    return call(function("save_draft", entity), Map.of("case_id", caseId, "row", row));
   }
 
   public ObjectNode submit(
@@ -73,7 +67,7 @@ public class RegistryClient {
     body.put("operation_id", operationId);
     body.put("meta", meta);
     body.put("row", row);
-    return call("submit", entity, body);
+    return call(function("submit", entity), body);
   }
 
   /** How deleting a draft record came out. */
@@ -85,7 +79,7 @@ public class RegistryClient {
 
   public Deleted deleteDraft(String entity, String caseId) {
     try {
-      call("delete_draft", entity, Map.of("case_id", caseId));
+      call(function("delete_draft", entity), Map.of("case_id", caseId));
       return Deleted.DELETED;
     } catch (RegistryException e) {
       return switch (e.kind()) {
@@ -96,11 +90,39 @@ public class RegistryClient {
     }
   }
 
-  private ObjectNode call(String operation, String entity, Map<String, Object> body) {
+  /** What anyone holding a certificate's token may know, or empty when no entry has the token. */
+  public Optional<ObjectNode> verifyCertificate(String token) {
+    return found("verify_certificate", Map.of("token", token));
+  }
+
+  /** The certificate issued for a case, without its token. */
+  public Optional<ObjectNode> certificate(String caseId) {
+    return found("get_certificate", Map.of("case_id", caseId));
+  }
+
+  public ObjectNode withdrawCertificate(String caseId, String by, String reason) {
+    return call("withdraw_certificate", Map.of("case_id", caseId, "by", by, "reason", reason));
+  }
+
+  private Optional<ObjectNode> found(String function, Map<String, Object> body) {
+    try {
+      return Optional.of(call(function, body));
+    } catch (RegistryException e) {
+      if (e.kind() == RegistryException.Kind.NOT_FOUND) {
+        return Optional.empty();
+      }
+      throw e;
+    }
+  }
+
+  private static String function(String operation, String entity) {
     if (entity == null || !ENTITY.matcher(entity).matches()) {
       throw new IllegalArgumentException("not a registry entity: " + entity);
     }
-    String function = operation + "_" + entity.replace('-', '_');
+    return operation + "_" + entity.replace('-', '_');
+  }
+
+  private ObjectNode call(String function, Map<String, Object> body) {
     String answer;
     try {
       answer =
@@ -150,7 +172,10 @@ public class RegistryClient {
     if (status == 409 && "consumed".equals(message)) {
       return new RegistryException(RegistryException.Kind.CONSUMED, "consumed");
     }
-    if (status == 400 && message != null && message.matches("invalid_(row|key|meta)")) {
+    if (status == 409 && "withdrawn".equals(message)) {
+      return new RegistryException(RegistryException.Kind.WITHDRAWN, "withdrawn");
+    }
+    if (status == 400 && message != null && message.matches("invalid_(row|key|meta|reason)")) {
       log.warn("Registry function {} refused the values: {} {}", function, message, details);
       return new RegistryException(
           RegistryException.Kind.INVALID, details == null ? message : message + ": " + details);

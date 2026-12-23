@@ -7,7 +7,7 @@ import SiteFooter from './SiteFooter';
 
 /**
  * Frame for the pages people open from an email link without signing in
- * (co-owner confirmation, founder signature, payment). They carry the same
+ * (co-owner confirmation, founder signature, payment) or a certificate's QR code. They carry the same
  * official banner, brand bar and footer as the portal, so a recipient can
  * tell the link leads to the real service, and the language
  * switch, so an Arabic-speaking recipient can switch before reading.

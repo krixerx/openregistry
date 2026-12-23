@@ -109,6 +109,21 @@ export function leafKeys(value: unknown, prefix = ''): string[] {
   return Object.entries(value).flatMap(([k, v]) => leafKeys(v, prefix ? `${prefix}.${k}` : k));
 }
 
+const PROCESS_ID = /<bpmn:process\b[^>]*?\bid="([^"]*)"/;
+
+/** Every service whose model issues a certificate has the certificate's name in the catalog texts. */
+export function certificateNameProblems(
+  bpmn: string[],
+  lang: string,
+  catalogKeys: Set<string>,
+): string[] {
+  return bpmn
+    .filter((xml) => xml.includes('/rpc/issue_certificate<'))
+    .map((xml) => `certificates.${PROCESS_ID.exec(xml)?.[1] ?? '?'}`)
+    .filter((key) => !catalogKeys.has(key))
+    .map((key) => `${lang}/catalog.json lacks ${key}`);
+}
+
 /** A key exists when it is a leaf, or exists as plural forms (`_one`, `_other`). */
 export function hasKey(keys: Set<string>, key: string): boolean {
   return keys.has(key) || (keys.has(`${key}_one`) && keys.has(`${key}_other`));

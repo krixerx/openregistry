@@ -38,8 +38,9 @@ public class OpenApiConfig {
   private static final String DESCRIPTION =
       """
       The endpoints a citizen portal uses: the service list, starting a service, a case's tasks \
-      and forms, documents, the state fee and co-signing. With them a third party can build its \
-      own portal on the same deployment; the engine itself is never exposed.
+      and forms, documents, the state fee, co-signing and checking a certificate. With them a \
+      third party can build its own portal on the same deployment; the engine itself is never \
+      exposed.
 
       **Two security classes.** Paths under `/api/public/` are anonymous: either harmless \
       reference data or a capability link, where the token in the path is the permission. Every \
@@ -76,7 +77,11 @@ public class OpenApiConfig {
                 tag(
                     "Co-signing",
                     "A co-signer's page, reached through the link sent to them; the token is the"
-                        + " permission.")))
+                        + " permission."),
+                tag(
+                    "Certificates",
+                    "Whether a certificate is valid, for anyone who holds it; the token comes from"
+                        + " its QR code.")))
         .components(
             new Components()
                 .addSecuritySchemes(

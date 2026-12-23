@@ -12,6 +12,19 @@
   `dir` come from `caseLanguage`, the language the document is rendered in.
   Classes a document may use: border, header (rule), org, meta, code, lead,
   party-list, muted, amount-due, stamp, ref, footer.
+  `verification` is the block a certificate ends with, so that anyone can check
+  it: QR code, portal address, number, issue date and rosette. Its texts have no
+  defaults, so a variant cannot print another language's by omission:
+
+    <@b.verification token=certificateToken number=certificateNumber
+      issuedOn=certificateIssuedOn seed=execution.processInstanceId colour="#16294a"
+      heading="Check this certificate"
+      instruction="Scan the code, then compare the details on the page with this paper."
+      addressLabel="The page opens at" numberLabel="Certificate number"
+      issuedOnLabel="Issued on" />
+
+  `seed` is the case number, or the process instance id when there is none;
+  `colour` is the service category's colour. No text may call the rosette proof.
   Rendered by the engine's `documents` bean (DocumentRenderer); values are
   HTML-escaped automatically.
 -->
@@ -62,4 +75,25 @@
   <#nested>
 </body>
 </html>
+</#macro>
+<#macro verification token number issuedOn seed colour heading instruction addressLabel numberLabel issuedOnLabel>
+  <style>
+    .verification { display: flex; align-items: center; gap: 6mm; margin-top: 2rem; padding-top: 1rem; border-top: 1px solid #ddd; break-inside: avoid; }
+    .verification svg { flex: none; width: 30mm; height: 30mm; }
+    .verification-text { flex: 1; font-size: 0.8rem; line-height: 1.45; color: #444; }
+    .verification-text strong { display: block; color: #1a1a1a; font-size: 0.9rem; }
+    .verification-text p { margin: 0.15rem 0 0.4rem; }
+    .verification-text bdi { color: #1a1a1a; }
+  </style>
+  <div class="verification">
+    ${marks.qr(frontendBaseUrl + "/verify/" + token?url("UTF-8"))}
+    <div class="verification-text">
+      <strong>${heading}</strong>
+      <p>${instruction}</p>
+      <div>${addressLabel}: <bdi>${frontendBaseUrl}</bdi></div>
+      <div>${numberLabel}: <bdi class="ref">${number}</bdi></div>
+      <div>${issuedOnLabel}: <bdi>${issuedOn}</bdi></div>
+    </div>
+    ${marks.rosette(seed, colour)}
+  </div>
 </#macro>

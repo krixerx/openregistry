@@ -4,6 +4,15 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('../components/CertificateCard', () => ({ default: () => <p>certificate-card</p> }));
+let backoffice = false;
+vi.mock('../portal', () => ({
+  get BACKOFFICE() {
+    return backoffice;
+  },
+}));
+let civilServant = true;
+vi.mock('../auth/AuthProvider', () => ({ useAuth: () => ({ isCivilServant: civilServant }) }));
 vi.mock('../components/DocumentsCard', () => ({ default: () => null }));
 vi.mock('../components/ProcessTimeline', () => ({ default: () => null }));
 vi.mock('../form-renderer/DeployedForm', () => ({
@@ -43,6 +52,7 @@ const step = (over: object) => ({
 });
 
 beforeEach(() => {
+  backoffice = false;
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
@@ -107,5 +117,28 @@ describe('ProcessHistoryView', () => {
     );
     await mount();
     expect(host.querySelector('.form-error')).not.toBeNull();
+  });
+
+  it.each([
+    ['a civil servant on an ended case', true, true, 'completed', true],
+    ['a civil servant on a running case', true, true, 'running', false],
+    ['an administrator on an ended case', true, false, 'completed', false],
+    ['an applicant on an ended case', false, false, 'completed', false],
+  ])('shows the certificate card to %s', async (_who, staff, desk, status, shown) => {
+    backoffice = staff;
+    civilServant = desk;
+    vi.mocked(getCaseHistory).mockResolvedValue({
+      processInstanceId: 'p1',
+      processDefinitionId: 'svc:1:2',
+      serviceKey: 'svc',
+      status,
+      startedAt: '2026-01-01T00:00:00Z',
+      endedAt: null,
+      openStep: null,
+      steps: [step({})],
+    } as never);
+    vi.mocked(getCaseFormValues).mockResolvedValue({});
+    await mount();
+    expect(host.textContent?.includes('certificate-card')).toBe(shown);
   });
 });

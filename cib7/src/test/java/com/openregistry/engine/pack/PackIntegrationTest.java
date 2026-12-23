@@ -34,10 +34,10 @@ import org.xml.sax.InputSource;
 
 /**
  * What a service's BPMN may call (docs/service-files.md). The engine reaches outside only through
- * Patchbay integrations, the backend's own paths and the domain registry's generated functions, and
- * adds each credential itself; these rules keep the BPMN on those destinations. Every rule has a
- * negative case on an inline fixture below, so a rule that stopped firing fails here rather than
- * passing silently.
+ * Patchbay integrations, the backend's own paths, the domain registry's generated functions and its
+ * {@code issue_certificate}, and adds each credential itself; these rules keep the BPMN on those
+ * destinations. Every rule has a negative case on an inline fixture below, so a rule that stopped
+ * firing fails here rather than passing silently.
  */
 @Tag("pack")
 class PackIntegrationTest {
@@ -57,6 +57,12 @@ class PackIntegrationTest {
   /** A function a connector may call: a registry operation, or a case record's facts or update. */
   private static final Pattern REGISTRY_FUNCTION =
       Pattern.compile("(list|lookup|upsert|increment|facts|update)_[a-z][a-z0-9_]*");
+
+  /**
+   * The functions of the core's certificate register (V1__baseline.sql) a process may call: it
+   * issues, while checking and withdrawing are the backend's.
+   */
+  private static final Set<String> CORE_REGISTRY_FUNCTIONS = Set.of("issue_certificate");
 
   /** The API functions a generated registry file creates. */
   private static final Pattern CREATED_FUNCTION =
@@ -146,6 +152,9 @@ class PackIntegrationTest {
     }
     if (url.startsWith(REGISTRY_RPC)) {
       String function = url.substring(REGISTRY_RPC.length());
+      if (CORE_REGISTRY_FUNCTIONS.contains(function)) {
+        return Optional.empty();
+      }
       if (!REGISTRY_FUNCTION.matcher(function).matches()) {
         return Optional.of("registry function '" + function + "' is not one generated name");
       }
@@ -289,6 +298,39 @@ class PackIntegrationTest {
     assertEquals(List.of(), problems);
   }
 
+  @Test
+  void theCoreRegistryFunctionsExistAndTheIssueTemplatesSendTheirFields() throws IOException {
+    String baseline = Files.readString(RepoPaths.DOMAIN_REGISTRY.resolve("V1__baseline.sql"));
+    Set<String> created = new TreeSet<>();
+    Matcher function = CREATED_FUNCTION.matcher(baseline);
+    while (function.find()) {
+      created.add(function.group(1));
+    }
+    assertTrue(created.containsAll(CORE_REGISTRY_FUNCTIONS), created.toString());
+
+    String issue = baseline.substring(baseline.indexOf("api.issue_certificate("));
+    Matcher required = Pattern.compile("check_required\\(r, ARRAY\\[([^]]*)]").matcher(issue);
+    assertTrue(required.find());
+    Set<String> fields = new TreeSet<>(List.of(required.group(1).replace("'", "").split(",\\s*")));
+    int templates = 0;
+    for (Path template : files(ENGINE.resolve("templates"), ".json.ftl")) {
+      String text = Files.readString(template);
+      if (!text.contains("issue_certificate payload")) {
+        continue;
+      }
+      templates++;
+      Set<String> sent = new TreeSet<>();
+      Matcher key =
+          Pattern.compile("(?m)^\\s*\"(\\w+)\":")
+              .matcher(text.substring(text.indexOf("\"row\": {") + 8));
+      while (key.find()) {
+        sent.add(key.group(1));
+      }
+      assertEquals(fields, sent, template.toString());
+    }
+    assertTrue(templates > 0);
+  }
+
   private static String bpmn(String url, String headers) {
     return """
         <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
@@ -331,6 +373,7 @@ class PackIntegrationTest {
             BACKEND + "/api/internal/documents/move-pending",
             REGISTRY_RPC + "lookup_vehicles",
             REGISTRY_RPC + "list_vehicles",
+            REGISTRY_RPC + "issue_certificate",
             BACKEND + "/api/internal/payments/quote/${execution.processInstanceId}")) {
       assertEquals(List.of(), connectorProblemsOf(allowed, ""), allowed);
     }
@@ -411,6 +454,12 @@ class PackIntegrationTest {
     refused.put(REGISTRY_RPC + "submit_business_applications", "not one generated name");
     refused.put(REGISTRY_RPC + "save_draft_business_applications", "not one generated name");
     refused.put(REGISTRY_RPC + "get_business_applications", "not one generated name");
+    // The backend checks and withdraws certificates; a process only issues them.
+    refused.put(REGISTRY_RPC + "withdraw_certificate", "not one generated name");
+    refused.put(REGISTRY_RPC + "verify_certificate", "not one generated name");
+    refused.put(REGISTRY_RPC + "get_certificate", "not one generated name");
+    refused.put(REGISTRY_RPC + "issue_certificate/", "not one generated name");
+    refused.put(REGISTRY_RPC + "issue_certificates", "not one generated name");
     refused.put(REGISTRY_RPC + "lookup_vehicles/", "not one generated name");
     refused.put(REGISTRY_RPC, "not one generated name");
     refused.put("${registryBaseUrl}/vehicles", "must start with");

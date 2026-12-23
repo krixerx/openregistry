@@ -37,7 +37,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>A document sees the case's variables, {@code execution}, the reserved beans {@code
  * frontendBaseUrl} and {@code links} (which win over variables of the same name, as in BPMN),
- * {@code brand}, and {@code record}, the case's record from the domain registry when its service
+ * {@code brand}, {@code marks} (the QR code and rosette of a certificate, see {@link
+ * DocumentMarks}), and {@code record}, the case's record from the domain registry when its service
  * has one, read on first access. {@code .ftlh} documents escape every value for HTML by default;
  * {@code ?new} and {@code ?api} are off.
  *
@@ -61,6 +62,7 @@ public class DocumentRenderer {
   private final Function<String, Object> beans;
   private final Languages languages;
   private final Map<String, Map<String, Object>> brands;
+  private final DocumentMarks marks = new DocumentMarks();
 
   @Autowired
   public DocumentRenderer(ApplicationContext applicationContext) {
@@ -157,6 +159,7 @@ public class DocumentRenderer {
           "record", new LazyRecord(() -> records.get(execution), configuration.getObjectWrapper()));
     }
     model.put("brand", brands.get(language));
+    model.put("marks", marks);
     model.put(CaseLanguage.VARIABLE, language);
     Object condition = "en".equals(language) ? null : language;
     StringWriter out = new StringWriter();

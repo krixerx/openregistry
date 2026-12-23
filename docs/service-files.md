@@ -79,7 +79,7 @@ of it.
 | `keycloak/<realm>-users-0.json` | Keycloak users file (`realm`, `users`), imported after the core realm `keycloak/openregistry-realm.json` from the same directory, only when the realm is created on an empty `keycloak` database; users join core groups only (`/applicant`, `/civil-servant`, `/openregistry-admin`) and get their roles from them | Keycloak (`--import-realm`) | `RealmFilesTest` |
 | `frontend/public/content/catalog.json` | catalog v1: namespaces, services (category, issuer), issuers (tone), `languages` (the same list as `openregistry.languages`), optional `dateFormat` (`dd/mm/yyyy`, `mm/dd/yyyy` or `yyyy-mm-dd`: every date shown and typed in it, values stay ISO `YYYY-MM-DD`). Without a readable catalog the SPA offers `en` only | `src/pack/catalog.ts` (`parseCatalog`, `loadPack`), then `src/i18n/languages.ts` restricts the portal to the list | `src/pack/pack.test.ts` (parses the catalog); `src/pack/catalog.test.ts` (the `languages` rules); the engine's language agreement test |
 | `cib7/src/main/resources/processes/<service>/<form-id>.form` | Camunda Forms (form-js) schema carrying the form model v1 in `openregistry` properties, with the form's texts in every declared language; see [Form files](#form-files) | the engine (deployed with the BPMN, served by `GET /engine-rest/task/{id}/deployed-form`, which browsers reach as `GET /api/tasks/{id}/form`), the backend (`GET /api/cases/{id}/last-form`), `frontend/src/form-renderer/schema/camundaForm.ts` | `src/pack/pack.test.ts` (frontend), `PackConformanceTest` (engine) |
-| `frontend/public/content/locales/<lang>/<ns>.json` | i18next JSON; `catalog`, `names` and `consent` (form texts live in the `.form` file); one file per language, all with the same keys, none for an undeclared language | `loadPack()`, for each catalog language; the mobile app reads `en` `catalog` (document labels) | `src/pack/pack.test.ts`: reads the languages from `catalog.json`, fails per key with `<lang>/<ns>.json lacks <key>` (plural forms compared by base key), names a missing file, and refuses a folder for an undeclared language (also: every BPMN `name=` translated) |
+| `frontend/public/content/locales/<lang>/<ns>.json` | i18next JSON; `catalog`, `names` and `consent` (form texts live in the `.form` file); one file per language, all with the same keys, none for an undeclared language | `loadPack()`, for each catalog language; the mobile app reads `en` `catalog` (document labels) | `src/pack/pack.test.ts`: reads the languages from `catalog.json`, fails per key with `<lang>/<ns>.json lacks <key>` (plural forms compared by base key), names a missing file, and refuses a folder for an undeclared language (also: every BPMN `name=` translated, and `certificates.<process key>` in `catalog` for every service that issues a certificate) |
 | `frontend/public/branding/brand.json` | brand v1: `logo.light`, `logo.dark`, `favicon` (bare image file names) | `src/pack/brand.ts`, `DocumentBrand`, the login theme (`keycloak/themes/openregistry/login/template.ftl`) | `src/pack/brand.test.ts` |
 | `frontend/public/branding/tokens.json` | brand v1: [brand tokens](#brand-tokens) per scheme (hex), `fonts.display` / `fonts.body` (family names) | `src/pack/brand.ts`, `DocumentBrand`, the login theme, the mobile app (`mobile/lib/pack.dart`) | `src/pack/brand.test.ts` (with WCAG AA contrast) |
 | `frontend/public/branding/locales/<lang>/brand.json` | `name`, `sub`, `portal`; one per declared language | `loadBrand()`, `DocumentBrand` (per declared language, English as fallback), the login theme, the mobile app (`mobile/lib/pack.dart`) | `src/pack/brand.test.ts`: `brand.json` for exactly the declared languages (the login theme reads them), a folder for an undeclared language refused, the core keys in each (`<lang>/brand.json lacks <key>`) |
@@ -146,6 +146,7 @@ The form model v1 the `openregistry` keys describe: 3.3 adds conditions, rules, 
 | `record` | documents | the case record, the same map as `records.get(execution)`, loaded on first access, so a document that does not use it makes no call |
 | `documents` | templates | `html("<name>", execution)`, `html("<name>", "<lang>", execution)` (a fixed language instead of the case's), `text("<name>", execution)`; `text("<name>-subject", execution)` comes back collapsed to one line |
 | `brand` | documents | `name` (in the document's language), `primary`, `logo` (data URI or null) |
+| `marks` | documents | `qr(url)` and `rosette(seed, colour)`, each an `<svg>` element: the QR code of an address with its quiet zone, and the sealed rosette of a case in the `#rrggbb` colour given. A certificate uses them through the macro `verification` of `_brand.ftlh`, which lists its parameters |
 | `caseLanguage` | BPMN, templates, documents | the case language (below) |
 | `S(…)` | BPMN, templates | Spin JSON |
 
@@ -155,7 +156,8 @@ over case variables of the same name
 (`ReservedBeansPlugin.RESERVED_NAMES`), so a client cannot redirect a
 connector or a link by writing a variable. No other
 Spring bean resolves by name in an expression or a template
-(`BeanExposureTest`).
+(`BeanExposureTest`). `brand`, `marks` and `record` exist only in a document,
+where they win over case variables too.
 
 **The case language.** `caseLanguage` is a case variable the engine sets
 when a process starts (`CaseLanguageListener`): the first language of the
@@ -367,7 +369,29 @@ after one atomic update). A bad body answers 400 `invalid_row`,
 `invalid_key` or `invalid_increment`. The engine fails a call answered
 with 300 or above (a 404 passes only with the connector input
 `acceptNotFound=true`), so an error status becomes an incident.
-`PackIntegrationTest` refuses a function no generated file creates.
+`PackIntegrationTest` refuses a function no generated file creates, except
+the one core function below.
+
+**Issuing a certificate.** `issue_certificate`
+(`{"case_id": ..., "row": {"serviceKey", "number", "subject", "rosetteSeed"}}`)
+records the case's certificate in the core's certificate register and answers
+`{"token", "number", "issuedOn"}`; a case that already has an entry gets it
+back unchanged, so a retry prints the same certificate. The four fields are
+required text of at most 255, 64, 500 and 64 characters. `subject` is what the
+certificate was issued for, in one line, and is shown to anyone who holds the
+paper: it names no person. The task is asynchronous and the tasks that render
+and store the PDF run in its transaction, because the token is transient:
+
+| Output | Mapped as |
+|---|---|
+| `certificateToken` | `${pdf.transientName(S(response).prop('token').stringValue())}`, never otherwise (`TransientOutputsTest`) |
+| `certificateNumber`, `certificateIssuedOn` | `${S(response).prop('number').stringValue()}`, `${S(response).prop('issuedOn').stringValue()}`; ordinary variables the engine sets, which the document prints |
+
+The document ends with the macro `verification` of `_brand.ftlh`, whose
+`colour` is the `--cat-<category>` of `frontend/src/styles/tokens.css`
+for the service's category (`CertificateColourTest`). The register's other
+functions (`verify_`, `get_` and `withdraw_certificate`) are the backend's, and
+a connector may not call them.
 
 For a [case record](#case-records) the engine calls only `facts_<name>`
 and `update_<name>`, both with `{"case_id": "<the process instance id>", ...}`.
@@ -503,7 +527,7 @@ service's expected behaviour holds on every change:
 | `forms/<id>.md` `## Submission examples` | `SubmissionExamplesTest` (engine) | the form's value schema, the one the engine checks completions with |
 | `forms/<id>.md` `## Behaviour examples` | `src/pack/behaviour.test.ts` (frontend) | the portal's form renderer on `processes/<service>/<id>.form`: what an action sends, or the errors it shows; `(initial)` the starting inputs |
 | README `## Flow scenarios`, one `### Scenario: <name>` each | `FlowScenariosTest` (engine) | the deployed process with the job executor off: start, complete tasks, expected tasks, variables and the step the case waits at; since 3.2 also `runJobs` (run due jobs, connectors answered by a loopback stub or the scenario's `http`), `fireTimer`, `expectCalls` and `as` (start or complete as a user); `http` and `expectCalls` keys are `<METHOD> <path>`, since 3.6 `<METHOD> <path>?<raw query>` for a call with a query (matched exactly), and an `expectCalls` key ending in `*` counts every call whose `<METHOD> <path>` starts with the rest. A step completing a [record-backed form](#case-records) is `{"complete": "<task>", "variables": {<engine fields only, may be {}>}, "record": {<the facts_ answer>}}`: the test serves `record` as the answer of `facts_<name>` from a stub registry and runs the facts job itself |
-| `service-tasks/<task>.md` `## Example` (and `## Example: <case>`) | `TemplateExamplesTest` (engine) | the payload template with the engine's beans, expectations by JSON pointer; again with a hostile suffix on every string of text, which must still give a JSON object. Two top-level keys of an example are not case variables: `"$record"` is what `records.get(execution)` (and a document's `record`) answers, and `"$caseOwner"` what `caseOwner.of(execution)` answers |
+| `service-tasks/<task>.md` `## Example` (and `## Example: <case>`) | `TemplateExamplesTest` (engine) | the payload template with the engine's beans, expectations by JSON pointer (a JSON literal, `contains "…"`, `matches "…"` or `lacks "…"`); again with a hostile suffix on every string of text, which must still give a JSON object and keep every `lacks`. Two top-level keys of an example are not case variables: `"$record"` is what `records.get(execution)` (and a document's `record`) answers, and `"$caseOwner"` what `caseOwner.of(execution)` answers |
 
 Cells are JSON literals in backticks. Examples are required wherever the
 section exists; flow scenarios are recommended, not required.

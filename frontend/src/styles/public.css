@@ -313,3 +313,163 @@
   font-size: 12px;
   color: var(--muted);
 }
+
+/* ---- certificate verification ------------------------------------------- */
+
+/* The page reads as the certificate itself: a ruled sheet with the issuer at the top and the
+   case's rosette as its seal. A withdrawn one loses its solid frame and band. */
+.verify-page {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 920px;
+}
+
+.verify-sheet {
+  background: var(--surface);
+  border: 6px double var(--cat-accent, var(--border-strong));
+  border-radius: var(--radius);
+  padding: clamp(16px, 4vw, 44px);
+  overflow-wrap: anywhere;
+}
+
+.verify-sheet.withdrawn {
+  border: 4px dashed var(--danger);
+}
+
+.verify-issuer {
+  text-align: center;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.verify-authority {
+  display: grid;
+  margin: 0;
+  color: var(--muted);
+}
+
+.verify-authority strong {
+  color: var(--text);
+  font-size: 18px;
+}
+
+.verify-kind {
+  margin: 12px 0 0;
+  font-family: var(--font-display);
+  font-size: clamp(22px, 4vw, 30px);
+  line-height: 1.2;
+}
+
+.verify-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-block: 24px;
+  padding: 18px 20px;
+  border-radius: var(--radius);
+  background: var(--ok);
+  color: var(--primary-ink);
+}
+
+.verify-status h1 {
+  margin: 0;
+  color: inherit;
+  font-size: clamp(24px, 5vw, 36px);
+}
+
+.verify-status p {
+  margin: 4px 0 0;
+  font-weight: 600;
+}
+
+.withdrawn .verify-status {
+  background: var(--danger-soft);
+  border: 2px solid var(--danger);
+  color: var(--danger);
+}
+
+.verify-body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: clamp(24px, 4vw, 44px);
+  align-items: start;
+}
+
+.verify-seal {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin: 0;
+}
+
+.verify-seal .rosette {
+  --rosette-size: min(360px, 72vw);
+  align-self: center;
+}
+
+.verify-seal .rosette-lines {
+  stroke-width: 0.6;
+}
+
+.verify-seal figcaption {
+  max-width: 34ch;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.verify-details h2 {
+  margin: 0 0 6px;
+  font-size: 20px;
+}
+
+.verify-details p {
+  margin: 0 0 12px;
+}
+
+.verify-details dl {
+  margin: 0;
+}
+
+.verify-details dl > div {
+  padding-block: 12px;
+  border-top: 1px solid var(--border-strong);
+}
+
+.verify-details dt {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.verify-details dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.verify-notice {
+  text-align: center;
+}
+
+.verify-notice .btn {
+  margin-top: 16px;
+}
+
+.verify-notice-title {
+  margin-top: 0;
+}
+
+@media (max-width: 760px) {
+  .verify-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media print {
+  .verify-status {
+    background: none;
+    border: 3px solid;
+    color: var(--text);
+  }
+}

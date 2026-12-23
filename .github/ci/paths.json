@@ -15,6 +15,8 @@
           "frontend/public/content/",
           "frontend/public/branding/",
           "frontend/src/i18n/locales/",
+          "frontend/src/components/rosette-vectors.json",
+          "frontend/src/styles/tokens.css",
           "keycloak/",
           "deploy/keycloak/",
           "docker-compose.yml",

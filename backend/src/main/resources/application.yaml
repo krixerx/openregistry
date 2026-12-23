@@ -71,6 +71,7 @@ springdoc:
     - /api/public/services
     - /api/public/payments/**
     - /api/public/consent/**
+    - /api/public/certificates/**
     - /api/forms/**
     - /api/tasks/**
     - /api/services/**
@@ -114,9 +115,9 @@ app:
     url: ${PATCHBAY_URL:http://localhost:8090}
     api-key: ${PATCHBAY_API_KEY:patchbay-api-key-change-me}
   # The domain registry (PostgREST), for the case records the form gateway (/api/forms) drafts,
-  # submits and reads, as the role registry_backend: a token signed with REGISTRY_JWT_SECRET
-  # (deploy/domain-registry-token.sh --role backend --no-expiry). RegistryClient sends it only on
-  # this origin's /rpc/ paths. The default is signed with the dev secret.
+  # submits and reads and for checking and withdrawing certificates, as the role registry_backend:
+  # a token signed with REGISTRY_JWT_SECRET (deploy/domain-registry-token.sh --role backend --no-expiry).
+  # RegistryClient sends it only on this origin's /rpc/ paths. The default is signed with the dev secret.
   registry:
     url: ${REGISTRY_URL:http://localhost:9911}
     backend-token: ${REGISTRY_BACKEND_TOKEN:eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoicmVnaXN0cnlfYmFja2VuZCJ9.wRz5Jm8VzFOOKe1ErztLqe3qu_XwpvK1W5woPHeDRwo}

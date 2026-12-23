@@ -2,7 +2,8 @@
 
 The domain registry: the platform's own registers, one table per entity a service declares in
 `docs/business/services/<service>/data/<entity>.md` (today the registry `vehicles` and the case
-records `business-applications` and `vehicle-applications`). Its data model is the SQL in
+records `business-applications` and `vehicle-applications`), and the register of every certificate
+issued. Its data model is the SQL in
 `db/migration`; the official PostgREST image serves it as an HTTP API (`docker-compose.yml`,
 service `domain-registry`). Unlike the person registry, which stands in for an external national
 registry and is reached only through Patchbay, this data is ours: the engine calls it directly,
@@ -12,7 +13,7 @@ it.
 ## The model
 
 Schema `data`, private: no API role can read it. `V1__baseline.sql` creates the schemas and the
-shared checks; every entity is a generated `V1.<n>__<entity>.sql` (the `service-builder` skill,
+shared checks, and the certificate register; every entity is a generated `V1.<n>__<entity>.sql` (the `service-builder` skill,
 step 9b) holding its table, seed rows and API functions. All of them together are the V1
 baseline: a changed spec rewrites its file, so a changed registry needs a fresh database
 (`docker compose down -v`), never an upgrade migration.
@@ -42,9 +43,30 @@ application, keyed by `case_id`, the process instance id. Its functions are fixe
 | `facts_<entity>(case_id)` | engine | the derived facts the spec lists, only for a submitted row, never the personal data they come from |
 | `update_<entity>(case_id, row)` | engine | writes the owner and engine fields only, creating the row at start |
 
+The certificate register, `data.certificates`, is hand-written, because it belongs to no single
+service. It holds one entry per case: the number, the service, what the certificate was issued
+for, the issue date and whether it is `valid` or `withdrawn`. It names no applicant, owner or
+founder; the only account in it is the civil servant's who withdrew a certificate.
+
+| Function | Role | Does |
+|---|---|---|
+| `issue_certificate(case_id, row)` | engine | `row` is `serviceKey`, `number`, `subject` and `rosetteSeed`; answers `token`, `number` and `issuedOn`. A case that has an entry gets it back unchanged, so a retried step prints the same link |
+| `verify_certificate(token)` | backend | what the public page shows: `status`, `serviceKey`, `number`, `subject`, `issuedOn`, `withdrawnOn`, `rosetteSeed`; `404 not_found` |
+| `get_certificate(case_id)` | backend | `number`, `subject`, `issuedOn`, `status`, `withdrawnAt`, `withdrawnBy`, `withdrawnReason`, never the token; `404 not_found` |
+| `withdraw_certificate(case_id, by, reason)` | backend | marks it withdrawn, for good, and answers as `get_certificate`; `404 not_found`, `409 withdrawn` when it already is |
+
+`issuedOn` and `withdrawnOn` are dates in the database's time zone, UTC in the shipped stack, so shortly
+after midnight local time they show the previous day. The certificate and the public page print the
+same `issuedOn`; the back office shows `withdrawnAt` in the reader's own zone.
+
+The token is 128 random bits in 22 characters. It opens the certificate's public page for as long
+as the entry exists, and it is looked up by its SHA-256. The register is the only proof that a
+certificate is genuine, so losing it ends every printed certificate: after
+`docker compose down -v` their links answer that no such certificate is in the register.
+
 A refused call answers with a status and a JSON body whose `message` is a fixed code:
-`not_found` (404), `submitted` (409), `invalid_row`, `invalid_key`, `invalid_meta`,
-`invalid_increment` (400). The functions run as
+`not_found` (404), `submitted`, `consumed`, `withdrawn` (409), `invalid_row`, `invalid_key`,
+`invalid_meta`, `invalid_increment`, `invalid_reason` (400). The functions run as
 their owner (`SECURITY DEFINER`, empty `search_path`), so the API roles need nothing but
 `EXECUTE` on them, and every generated file revokes the `EXECUTE` that PostgreSQL gives `PUBLIC`.
 
@@ -54,9 +76,10 @@ their owner (`SECURITY DEFINER`, empty `search_path`), so the API roles need not
 `registry` owns it and runs the migrations; `registry_authenticator` is PostgREST's login and
 can do nothing but switch roles; `registry_anon` is the role of a request without a token and may
 execute only the lists a spec marks `public`; `registry_engine` may execute a registry's functions
-and a case record's `get_`, `facts_` and `update_`, and is the role of the token the engine sends
+a case record's `get_`, `facts_` and `update_`, and `issue_certificate`, and is the role of the token the engine sends
 (`REGISTRY_TOKEN`, signed with `REGISTRY_JWT_SECRET`); `registry_backend` may execute only a case
-record's `get_`, `save_draft_`, `submit_` and `delete_draft_`, and is the role of the backend's
+record's `get_`, `save_draft_`, `submit_` and `delete_draft_` and the certificate register's
+`verify_`, `get_` and `withdraw_certificate`, and is the role of the backend's
 token (`REGISTRY_BACKEND_TOKEN`), which it uses over the internal network `registry-backend`.
 The OpenAPI document is off (`PGRST_OPENAPI_MODE=disabled`), so `GET /` answers 404 to everyone.
 

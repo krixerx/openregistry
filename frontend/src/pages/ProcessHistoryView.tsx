@@ -6,11 +6,14 @@ import { activityNames as namesOf } from '../api/bpmn';
 import { getCaseFormValues } from '../api/formsApi';
 import { getLastForm } from '../api/caseFormApi';
 import DeployedForm from '../form-renderer/DeployedForm';
+import CertificateCard from '../components/CertificateCard';
 import DocumentsCard from '../components/DocumentsCard';
 import ProcessTimeline from '../components/ProcessTimeline';
 import { translateBackendName } from '../i18n/backendNames';
 import { formatDateTime } from '../i18n/format';
 import { failureText, type Failure } from '../i18n/errorText';
+import { useAuth } from '../auth/AuthProvider';
+import { BACKOFFICE } from '../portal';
 
 /**
  * Read-only view of a process instance. Loads the case's history from the
@@ -73,6 +76,7 @@ export default function ProcessHistoryView({
   hideOwnHeader = false,
   onLoaded,
 }: ProcessHistoryViewProps) {
+  const { isCivilServant } = useAuth();
   const { t } = useTranslation('process-detail');
   const [state, setState] = useState<LoadedState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -160,6 +164,12 @@ export default function ProcessHistoryView({
           question this read-only view usually answers — the submitted form
           below is the supporting detail. */}
       <ProcessTimeline processInstanceId={state.pi.processInstanceId} />
+      {BACKOFFICE && isCivilServant && !isInFlight && (
+        <CertificateCard
+          key={state.pi.processInstanceId}
+          processInstanceId={state.pi.processInstanceId}
+        />
+      )}
       <div className="card">
         {!hideOwnHeader && (
           <>

@@ -137,6 +137,45 @@ expect "forged backend token submit"          401 ''             -- POST /rpc/su
 expect "forged engine token facts"            401 ''             -- POST /rpc/facts_test_cases "$forged" '{"case_id": "pi-http"}'
 expect "a token naming the owner role"        403 ''             -- GET  /rpc/list_vehicles "$owner"
 
+issue='{"case_id": "cert-http", "row": {"serviceKey": "testCases", "number": "EE1", "subject": "Skoda", "rosetteSeed": "cert-http"}}'
+withdraw='{"case_id": "cert-http", "by": "homer", "reason": "Issued in error"}'
+expect "engine issues a certificate"          200 '"token"'      -- POST /rpc/issue_certificate "$engine" "$issue"
+token=$(http POST /rpc/issue_certificate "$engine" "$issue" | sed -n 's/.*"token": *"\([A-Za-z0-9_-]*\)".*/\1/p')
+verify="{\"token\": \"$token\"}"
+for role in anonymous engine; do
+  case "$role" in anonymous) bearer='' refused=401 ;; *) bearer=$engine refused=403 ;; esac
+  expect "$role verify of a certificate"      "$refused" ''      -- POST /rpc/verify_certificate "$bearer" "$verify"
+  expect "$role get of a certificate"         "$refused" ''      -- POST /rpc/get_certificate "$bearer" '{"case_id": "cert-http"}'
+  expect "$role withdrawal"                   "$refused" ''      -- POST /rpc/withdraw_certificate "$bearer" "$withdraw"
+done
+expect "anonymous issue"                      401 ''             -- POST /rpc/issue_certificate "" "$issue"
+expect "backend issue"                        403 ''             -- POST /rpc/issue_certificate "$backend" "$issue"
+expect "backend verify"                       200 '"valid"'      -- POST /rpc/verify_certificate "$backend" "$verify"
+expect "backend verify of an unknown token"   404 '"not_found"'  -- POST /rpc/verify_certificate "$backend" '{"token": "AAAAAAAAAAAAAAAAAAAAAA"}'
+expect "backend get of no certificate"        404 '"not_found"'  -- POST /rpc/get_certificate "$backend" '{"case_id": "none"}'
+expect "backend withdrawal without a reason"  400 '"invalid_reason"' -- POST /rpc/withdraw_certificate "$backend" '{"case_id": "cert-http", "by": "homer", "reason": ""}'
+
+# The first of two overlapping withdrawals holds the row; the second must wait and be refused.
+sql() { docker exec -i "$name-db" psql -q -t -A -v ON_ERROR_STOP=1 -U postgres -d openregistry_registry 2>&1; }
+echo "BEGIN; SELECT api.withdraw_certificate('cert-http', 'first', 'First'); SELECT pg_sleep(3); COMMIT;" | sql >/dev/null &
+first=$!
+i=0
+until [ "$(echo "SELECT count(*) FROM pg_stat_activity WHERE query LIKE '%pg_sleep(3)%' AND pid <> pg_backend_pid();" | sql)" = 1 ]; do
+  i=$((i + 1))
+  [ "$i" -lt 20 ] || { echo "the first withdrawal did not start" >&2; exit 1; }
+done
+expect "a parallel withdrawal"                409 '"withdrawn"'  -- POST /rpc/withdraw_certificate "$backend" "$withdraw"
+wait "$first"
+expect "the first withdrawal stays"           200 '"withdrawnBy": *"first"' -- POST /rpc/get_certificate "$backend" '{"case_id": "cert-http"}'
+expect "backend verify after a withdrawal"    200 '"status": *"withdrawn"' -- POST /rpc/verify_certificate "$backend" "$verify"
+fields=$(http POST /rpc/verify_certificate "$backend" "$verify" | grep -o '"[A-Za-z]*" *:' | tr -d '": ' | LC_ALL=C sort | tr '\n' ' ')
+if [ "$fields" = 'issuedOn number rosetteSeed serviceKey status subject withdrawnOn ' ]; then
+  echo "ok    verify answers exactly the seven public fields"
+else
+  echo "FAIL  verify answers the fields: $fields"
+  failed=1
+fi
+
 [ "$failed" = 0 ] || exit 1
 echo 'domain registry HTTP checks passed'
 
@@ -180,6 +219,7 @@ same "a lookup's name"                   GET  /registry/lookup_vehicles
 same "a write's name"                    GET  /registry/upsert_test_books
 same "a case record's facts"             GET  /registry/facts_test_cases
 same "a case record"                     GET  /registry/get_test_cases "$backend"
+same "a certificate"                     GET  "/registry/verify_certificate?token=$token" "$backend"
 same "a POST"                            POST /registry/vehicles "" '{}'
 same "the bare prefix"                   GET  /registry/
 same "a nested path"                     GET  /registry/rpc/lookup_vehicles

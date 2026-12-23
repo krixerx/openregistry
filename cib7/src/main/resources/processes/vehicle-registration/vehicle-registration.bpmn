@@ -35,7 +35,9 @@
              yes -> (Quote state fee) -> (Record the fee) -> (Generate state fee invoice)
                     -> (Store fee invoice) -> (Send state fee invoice email)
                     -> [Wait for state fee payment]
-        -> (Generate certificate) -> (Store certificate) -> (Record the outcome) -> end
+        -> (Issue the certificate) -> (Generate certificate) -> (Store certificate)
+                    one transaction: the certificate link's token is transient
+        -> (Record the outcome) -> end
 
     The application (age, VIN, co-owners, the owner's name and email, fee and
     outcome) lives in the case record vehicle-applications, keyed by the
@@ -43,7 +45,8 @@
     bean. The engine holds only the facts of Task_LoadApplicationFacts
     (ownerAdult, objectId, applicantHasEmail, additionalOwners as party ids),
     the consent state, the lookup results, the decisions and the fee quote.
-    The generated PDFs are transient and never reach the database.
+    The generated PDFs and the certificate's token are transient and never
+    reach the database.
   -->
 
   <!--
@@ -719,19 +722,55 @@
     <bpmn:exclusiveGateway id="Gateway_BeforeCertificate" name="(merge)">
       <bpmn:incoming>Flow_NoEmail_Approved</bpmn:incoming>
       <bpmn:incoming>Flow_Payment_Certificate</bpmn:incoming>
-      <bpmn:outgoing>Flow_BeforeCertificate_Generate</bpmn:outgoing>
+      <bpmn:outgoing>Flow_BeforeCertificate_Issue</bpmn:outgoing>
     </bpmn:exclusiveGateway>
 
-    <bpmn:sequenceFlow id="Flow_BeforeCertificate_Generate"
-                       sourceRef="Gateway_BeforeCertificate" targetRef="Task_GenerateCertificatePdf" />
+    <bpmn:sequenceFlow id="Flow_BeforeCertificate_Issue"
+                       sourceRef="Gateway_BeforeCertificate" targetRef="Task_IssueCertificate" />
+
+    <!--
+      Records the certificate in the certificate register. Asynchronous, and the
+      last boundary: rendering and storing run in this transaction, because the
+      token of the certificate's public link is transient. A retry starts here
+      and the register answers with the same token.
+    -->
+    <bpmn:serviceTask id="Task_IssueCertificate" name="Issue the certificate"
+                      camunda:asyncBefore="true">
+      <bpmn:extensionElements>
+        <camunda:connector>
+          <camunda:connectorId>http-connector</camunda:connectorId>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="url">${registryBaseUrl}/rpc/issue_certificate</camunda:inputParameter>
+            <camunda:inputParameter name="method">POST</camunda:inputParameter>
+            <camunda:inputParameter name="headers">
+              <camunda:map>
+                <camunda:entry key="Content-Type">application/json</camunda:entry>
+                <camunda:entry key="Accept">application/json</camunda:entry>
+              </camunda:map>
+            </camunda:inputParameter>
+            <camunda:inputParameter name="payload">
+              <camunda:script scriptFormat="freemarker" resource="templates/issue-vehicle-certificate.json.ftl" />
+            </camunda:inputParameter>
+            <camunda:outputParameter name="certificateToken">${pdf.transientName(S(response).prop('token').stringValue())}</camunda:outputParameter>
+            <camunda:outputParameter name="certificateNumber">${S(response).prop('number').stringValue()}</camunda:outputParameter>
+            <camunda:outputParameter name="certificateIssuedOn">${S(response).prop('issuedOn').stringValue()}</camunda:outputParameter>
+          </camunda:inputOutput>
+        </camunda:connector>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_BeforeCertificate_Issue</bpmn:incoming>
+      <bpmn:outgoing>Flow_IssueCertificate_Generate</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_IssueCertificate_Generate"
+                       sourceRef="Task_IssueCertificate" targetRef="Task_GenerateCertificatePdf" />
 
     <!--
       Renders the vehicle registration certificate for every approved case.
-      Both outputs are transient and live only up to Task_StoreCertificatePdf
-      in this transaction.
+      Runs in the transaction of Task_IssueCertificate, whose transient token it
+      prints. Both outputs are transient and live only up to
+      Task_StoreCertificatePdf in the same transaction.
     -->
-    <bpmn:serviceTask id="Task_GenerateCertificatePdf" name="Generate vehicle registration certificate"
-                      camunda:asyncBefore="true">
+    <bpmn:serviceTask id="Task_GenerateCertificatePdf" name="Generate vehicle registration certificate">
       <bpmn:extensionElements>
         <camunda:connector>
           <camunda:connectorId>http-connector</camunda:connectorId>
@@ -751,7 +790,7 @@
           </camunda:inputOutput>
         </camunda:connector>
       </bpmn:extensionElements>
-      <bpmn:incoming>Flow_BeforeCertificate_Generate</bpmn:incoming>
+      <bpmn:incoming>Flow_IssueCertificate_Generate</bpmn:incoming>
       <bpmn:outgoing>Flow_GenerateCertificate_Store</bpmn:outgoing>
     </bpmn:serviceTask>
 
@@ -986,17 +1025,20 @@
       <bpmndi:BPMNShape id="Gateway_BeforeCertificate_di" bpmnElement="Gateway_BeforeCertificate" isMarkerVisible="true">
         <dc:Bounds x="3500" y="45" width="50" height="50" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_GenerateCertificatePdf_di" bpmnElement="Task_GenerateCertificatePdf">
+      <bpmndi:BPMNShape id="Task_IssueCertificate_di" bpmnElement="Task_IssueCertificate">
         <dc:Bounds x="3625" y="30" width="100" height="80" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_StoreCertificatePdf_di" bpmnElement="Task_StoreCertificatePdf">
+      <bpmndi:BPMNShape id="Task_GenerateCertificatePdf_di" bpmnElement="Task_GenerateCertificatePdf">
         <dc:Bounds x="3775" y="30" width="100" height="80" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_RecordOutcome_di" bpmnElement="Task_RecordOutcome">
+      <bpmndi:BPMNShape id="Task_StoreCertificatePdf_di" bpmnElement="Task_StoreCertificatePdf">
         <dc:Bounds x="3925" y="30" width="100" height="80" />
       </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RecordOutcome_di" bpmnElement="Task_RecordOutcome">
+        <dc:Bounds x="4075" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="EndEvent_Approved_di" bpmnElement="EndEvent_Approved">
-        <dc:Bounds x="4107" y="52" width="36" height="36" />
+        <dc:Bounds x="4257" y="52" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Task_SendBackEmail_di" bpmnElement="Task_SendBackEmail">
         <dc:Bounds x="2425" y="170" width="100" height="80" />
@@ -1014,10 +1056,10 @@
         <dc:Bounds x="2757" y="332" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Gateway_AllConfirmed_di" bpmnElement="Gateway_AllConfirmed" isMarkerVisible="true">
-        <dc:Bounds x="4250" y="325" width="50" height="50" />
+        <dc:Bounds x="4400" y="325" width="50" height="50" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Task_WaitSendToProcess_di" bpmnElement="Task_WaitSendToProcess">
-        <dc:Bounds x="4375" y="310" width="100" height="80" />
+        <dc:Bounds x="4525" y="310" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="Flow_Start_RecordOwner_di" bpmnElement="Flow_Start_RecordOwner">
         <di:waypoint x="93" y="70" />
@@ -1128,21 +1170,25 @@
         <di:waypoint x="3425" y="70" />
         <di:waypoint x="3500" y="70" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_BeforeCertificate_Generate_di" bpmnElement="Flow_BeforeCertificate_Generate">
+      <bpmndi:BPMNEdge id="Flow_BeforeCertificate_Issue_di" bpmnElement="Flow_BeforeCertificate_Issue">
         <di:waypoint x="3550" y="70" />
         <di:waypoint x="3625" y="70" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_GenerateCertificate_Store_di" bpmnElement="Flow_GenerateCertificate_Store">
+      <bpmndi:BPMNEdge id="Flow_IssueCertificate_Generate_di" bpmnElement="Flow_IssueCertificate_Generate">
         <di:waypoint x="3725" y="70" />
         <di:waypoint x="3775" y="70" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_StoreCertificate_RecordOutcome_di" bpmnElement="Flow_StoreCertificate_RecordOutcome">
+      <bpmndi:BPMNEdge id="Flow_GenerateCertificate_Store_di" bpmnElement="Flow_GenerateCertificate_Store">
         <di:waypoint x="3875" y="70" />
         <di:waypoint x="3925" y="70" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_RecordOutcome_End_di" bpmnElement="Flow_RecordOutcome_End">
+      <bpmndi:BPMNEdge id="Flow_StoreCertificate_RecordOutcome_di" bpmnElement="Flow_StoreCertificate_RecordOutcome">
         <di:waypoint x="4025" y="70" />
-        <di:waypoint x="4107" y="70" />
+        <di:waypoint x="4075" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_RecordOutcome_End_di" bpmnElement="Flow_RecordOutcome_End">
+        <di:waypoint x="4175" y="70" />
+        <di:waypoint x="4257" y="70" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_SendBackEmail_Submit_di" bpmnElement="Flow_SendBackEmail_Submit">
         <di:waypoint x="2475" y="250" />
@@ -1157,26 +1203,26 @@
       <bpmndi:BPMNEdge id="Flow_OwnerSubprocess_AllConfirmed_di" bpmnElement="Flow_OwnerSubprocess_AllConfirmed">
         <di:waypoint x="1575" y="530" />
         <di:waypoint x="1575" y="560" />
-        <di:waypoint x="4275" y="560" />
-        <di:waypoint x="4275" y="375" />
+        <di:waypoint x="4425" y="560" />
+        <di:waypoint x="4425" y="375" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_Reminder_End_di" bpmnElement="Flow_Reminder_End">
         <di:waypoint x="2675" y="350" />
         <di:waypoint x="2757" y="350" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_AllConfirmed_SendBack_di" bpmnElement="Flow_AllConfirmed_SendBack">
-        <di:waypoint x="4275" y="375" />
-        <di:waypoint x="4275" y="420" />
+        <di:waypoint x="4425" y="375" />
+        <di:waypoint x="4425" y="420" />
         <di:waypoint x="2475" y="420" />
         <di:waypoint x="2475" y="250" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_AllConfirmed_WaitSendToProcess_di" bpmnElement="Flow_AllConfirmed_WaitSendToProcess">
-        <di:waypoint x="4300" y="350" />
-        <di:waypoint x="4375" y="350" />
+        <di:waypoint x="4450" y="350" />
+        <di:waypoint x="4525" y="350" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_WaitSendToProcess_GetPrice_di" bpmnElement="Flow_WaitSendToProcess_GetPrice">
-        <di:waypoint x="4425" y="390" />
-        <di:waypoint x="4425" y="420" />
+        <di:waypoint x="4575" y="390" />
+        <di:waypoint x="4575" y="420" />
         <di:waypoint x="1125" y="420" />
         <di:waypoint x="1125" y="110" />
       </bpmndi:BPMNEdge>

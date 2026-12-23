@@ -8,6 +8,7 @@ import PublicFrame from './components/PublicFrame';
 import ConsentPage from './pages/ConsentPage';
 import PayPage from './pages/PayPage';
 import MockBankPage from './pages/MockBankPage';
+import VerifyPage from './pages/VerifyPage';
 import i18n from './i18n';
 import { applyPackLanguages, visibleLanguages } from './i18n/languages';
 import { loadBrand } from './pack/brand';
@@ -42,6 +43,7 @@ function Standalone({ children }: { children: React.ReactNode }) {
  * email links without a Keycloak session: the engine-signed capability token in the URL
  * is the credential (docs/security.md rule 3). `/mock-bank/:sessionId` is
  * the demo payment provider's page, which stands in for an external site.
+ * `/verify/:token` is the page a certificate's QR code opens.
  * Every other route falls through to the catch-all, which mounts the
  * authenticated SPA.
  */
@@ -77,6 +79,14 @@ void start().then(() =>
             element={
               <PublicFrame>
                 <PayPage />
+              </PublicFrame>
+            }
+          />
+          <Route
+            path="/verify/:token"
+            element={
+              <PublicFrame>
+                <VerifyPage />
               </PublicFrame>
             }
           />

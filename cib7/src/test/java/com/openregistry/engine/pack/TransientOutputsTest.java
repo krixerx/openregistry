@@ -123,6 +123,90 @@ class TransientOutputsTest {
   }
 
   @Test
+  void theRealCertificateFlowsAreRefusedOnceTheirRenderTaskIsAsync() throws Exception {
+    for (String[] service :
+        new String[][] {
+          {"vehicle-registration", "Task_GenerateCertificatePdf"},
+          {"business-registration", "Task_GenerateBcardPdf"}
+        }) {
+      Path bpmn = RepoPaths.ENGINE.resolve("processes/" + service[0] + "/" + service[0] + ".bpmn");
+      String xml =
+          Files.readString(bpmn)
+              .replace(
+                  "<bpmn:serviceTask id=\"" + service[1] + "\"",
+                  "<bpmn:serviceTask camunda:asyncBefore=\"true\" id=\"" + service[1] + "\"");
+
+      assertThat(TransientOutputs.problems("mutated", xml, RepoPaths.ENGINE))
+          .anySatisfy(p -> assertThat(p).contains(service[1], "certificateToken"));
+    }
+  }
+
+  @Test
+  void everyServiceKeepsItsCertificateTokenTransient() throws Exception {
+    List<String> problems = new ArrayList<>();
+    int tokens = 0;
+    try (Stream<Path> walk = Files.walk(RepoPaths.ENGINE.resolve("processes"))) {
+      for (Path bpmn : walk.filter(p -> p.toString().endsWith(".bpmn")).sorted().toList()) {
+        String xml = Files.readString(bpmn);
+        tokens += xml.contains("name=\"certificateToken\"") ? 1 : 0;
+        problems.addAll(TransientOutputs.tokenProblems(bpmn.getFileName().toString(), xml));
+      }
+    }
+    assertThat(problems).isEmpty();
+    assertThat(tokens).isPositive();
+  }
+
+  @Test
+  void aCertificateTokenThatWouldBeStoredIsRefused() {
+    String read = "S(response).prop('token').stringValue()";
+    assertThat(issue("certificateToken", "${pdf.transientName(" + read + ")}")).isEmpty();
+    assertThat(issue("certificateNumber", "${S(response).prop('number').stringValue()}")).isEmpty();
+    assertThat(issue("certificateToken", "${" + read + "}")).hasSize(1);
+    assertThat(issue("certificateLink", "${frontendBaseUrl}/verify/${" + read + "}")).hasSize(1);
+    assertThat(issue("registerAnswer", "${response}")).hasSize(1);
+    assertThat(issue("copy", "${certificateToken}")).hasSize(1);
+    assertThat(issue("certificateToken", "x${pdf.transientName(" + read + ")}")).hasSize(1);
+    assertThat(issue("certificateToken", "${pdf.transientName(" + read + ").getValue()}"))
+        .hasSize(1);
+  }
+
+  @Test
+  void aTaskInputThatCopiesTheCertificateTokenIsRefused() {
+    String input =
+        "<camunda:inputOutput><camunda:inputParameter name=\"copy\">${certificateToken}"
+            + "</camunda:inputParameter></camunda:inputOutput>";
+    assertThat(TransientOutputs.tokenProblems("fixture", taskWith(input))).hasSize(1);
+    assertThat(
+            TransientOutputs.tokenProblems(
+                "fixture", taskWith("<camunda:connector>" + input + "</camunda:connector>")))
+        .isEmpty();
+  }
+
+  private static String taskWith(String extension) {
+    return HEAD
+        + "<bpmn:serviceTask id=\"Task_Any\"><bpmn:extensionElements>"
+        + extension
+        + "</bpmn:extensionElements></bpmn:serviceTask>"
+        + TAIL;
+  }
+
+  private static List<String> issue(String output, String value) {
+    String xml =
+        HEAD
+            + "<bpmn:serviceTask id=\"Task_IssueCertificate\"><bpmn:extensionElements>"
+            + "<camunda:connector><camunda:inputOutput><camunda:inputParameter name=\"url\">"
+            + "${registryBaseUrl}/rpc/issue_certificate</camunda:inputParameter>"
+            + "<camunda:outputParameter name=\""
+            + output
+            + "\">"
+            + value
+            + "</camunda:outputParameter></camunda:inputOutput></camunda:connector>"
+            + "</bpmn:extensionElements></bpmn:serviceTask>"
+            + TAIL;
+    return TransientOutputs.tokenProblems("fixture", xml);
+  }
+
+  @Test
   void aMentionInDocumentationIsNotARead() {
     String xml =
         HEAD

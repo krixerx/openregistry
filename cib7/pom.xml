@@ -22,6 +22,7 @@
     <java.version>25</java.version>
     <logback-gelf.version>6.1.2</logback-gelf.version>
     <cibseven.version>3.0.0</cibseven.version>
+    <zxing.version>3.6.0</zxing.version>
     <!-- The Keycloak identity-provider extension. 2.2.x is its Spring
          Framework 7 line; 2.1.0 is built against Spring 6.2 and fails in the
          running engine on Spring 7 ("HttpHeaders does not implement
@@ -206,6 +207,14 @@
       <groupId>com.networknt</groupId>
       <artifactId>json-schema-validator</artifactId>
       <version>2.0.8</version>
+    </dependency>
+
+    <!-- Encodes the QR code on certificates (DocumentMarks); the tests read
+         it back with the same library. No transitive dependencies. -->
+    <dependency>
+      <groupId>com.google.zxing</groupId>
+      <artifactId>core</artifactId>
+      <version>${zxing.version}</version>
     </dependency>
 
     <!-- JUnit 5 + AssertJ + Mockito + Spring Test. The DMN tests run the

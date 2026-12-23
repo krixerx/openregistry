@@ -204,6 +204,9 @@ class FreemarkerTemplateRenderTest {
     m.put("applicantLastName", "Asutaja");
     m.put("companyName", "Näidis OÜ");
     m.put("vehicleMake", "Škoda");
+    m.put("certificateToken", "Zk3-uQ_9bXv0LmT7rYpAeg");
+    m.put("certificateNumber", "EEA1B2C3D4");
+    m.put("certificateIssuedOn", "2026-12-23");
     m.put("vehicleModel", "Octavia");
     m.put("sendBackReason", "Please fix the share capital.");
     m.put("price", 38_000);
@@ -261,6 +264,9 @@ class FreemarkerTemplateRenderTest {
     m.put("applicantLastName", "Asu\\taja");
     m.put("companyName", "Näidis \"Quoted\" \\ OÜ");
     m.put("vehicleMake", "Ško\"da");
+    m.put("certificateToken", "Zk3\"<b>");
+    m.put("certificateNumber", "EE\"<b>");
+    m.put("certificateIssuedOn", "2026-12-23");
     m.put("vehicleModel", "Octa\nvia\t<b>");
     m.put("sendBackReason", "Line one,\nthen \"line two\" with a \\ backslash.");
     // Numerics as locale-formatted Strings — the engine→FreeMarker shape

@@ -1,8 +1,9 @@
 -- The domain registry: the platform's own registers and case records, one table per entity a
 -- service declares in docs/business/services/<service>/data/<entity>.md. Runs as the database
 -- owner `registry`. Tables live in the private schema `data`; PostgREST serves only the functions
--- in `api`. This file holds what every entity shares; each entity is a generated
--- V1.<n>__<entity>.sql beside it (the service-builder skill, step 9b), part of the same baseline.
+-- in `api`. This file holds what every entity shares and the certificate register, which belongs to
+-- no single service; each entity is a generated V1.<n>__<entity>.sql beside it (the
+-- service-builder skill, step 9b), part of the same baseline.
 
 CREATE SCHEMA data;
 CREATE SCHEMA api;
@@ -143,7 +144,159 @@ BEGIN
 END
 $$;
 
+-- The certificate register: every certificate issued, for any service, and whether it still holds.
+-- The token opens the public verification page and is looked up by its hash.
+CREATE TABLE data.certificates (
+  case_id          varchar(64)  NOT NULL,
+  token            varchar(22)  NOT NULL,
+  token_hash       bytea        NOT NULL GENERATED ALWAYS AS (sha256(token::bytea)) STORED,
+  service_key      varchar(255) NOT NULL,
+  number           varchar(64)  NOT NULL,
+  subject          varchar(500) NOT NULL,
+  rosette_seed     varchar(64)  NOT NULL,
+  issued_on        date         NOT NULL DEFAULT current_date,
+  status           varchar(10)  NOT NULL DEFAULT 'valid' CHECK (status IN ('valid', 'withdrawn')),
+  withdrawn_at     timestamptz,
+  withdrawn_by     varchar(255),
+  withdrawn_reason varchar(500),
+  PRIMARY KEY (case_id),
+  UNIQUE (token_hash),
+  CHECK (num_nonnulls(withdrawn_at, withdrawn_by, withdrawn_reason)
+      = CASE status WHEN 'withdrawn' THEN 3 ELSE 0 END)
+);
+
+-- 128 random bits as 22 base64url characters. One UUID has only 122 random bits, so two are hashed.
+CREATE FUNCTION data.new_certificate_token() RETURNS text
+LANGUAGE sql VOLATILE SET search_path = '' AS $$
+  SELECT rtrim(translate(encode(substring(
+    sha256(uuid_send(gen_random_uuid()) || uuid_send(gen_random_uuid())) from 1 for 16),
+    'base64'), '+/', '-_'), '=')
+$$;
+
+-- An entry as the back office sees it, without the token.
+CREATE FUNCTION data.certificates_json(c data.certificates) RETURNS jsonb
+LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT jsonb_build_object(
+    'number', c.number,
+    'subject', c.subject,
+    'issuedOn', c.issued_on,
+    'status', c.status,
+    'withdrawnAt', c.withdrawn_at,
+    'withdrawnBy', c.withdrawn_by,
+    'withdrawnReason', c.withdrawn_reason)
+$$;
+
+CREATE FUNCTION api.issue_certificate(case_id text, "row" jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  k text := data.check_case_id(issue_certificate.case_id);
+  r jsonb := issue_certificate."row";
+  stored data.certificates;
+BEGIN
+  PERFORM data.check_row(r, '{"serviceKey": {"type": "string", "maxLength": 255},
+    "number": {"type": "string", "maxLength": 64},
+    "subject": {"type": "string", "maxLength": 500},
+    "rosetteSeed": {"type": "string", "maxLength": 64}}');
+  PERFORM data.check_required(r, ARRAY['serviceKey', 'number', 'subject', 'rosetteSeed']);
+  INSERT INTO data.certificates (case_id, token, service_key, number, subject, rosette_seed)
+  VALUES (k, data.new_certificate_token(), r ->> 'serviceKey', r ->> 'number', r ->> 'subject',
+      r ->> 'rosetteSeed')
+  ON CONFLICT ON CONSTRAINT certificates_pkey DO NOTHING;
+  SELECT * INTO STRICT stored FROM data.certificates c WHERE c.case_id = k;
+  RETURN jsonb_build_object(
+    'token', stored.token, 'number', stored.number, 'issuedOn', stored.issued_on);
+END
+$$;
+
+CREATE FUNCTION api.verify_certificate(token text) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  hit data.certificates;
+BEGIN
+  SELECT * INTO hit FROM data.certificates c
+  WHERE c.token_hash = sha256(convert_to(verify_certificate.token, 'UTF8'));
+  IF NOT FOUND THEN
+    RAISE SQLSTATE 'PT404' USING MESSAGE = 'not_found';
+  END IF;
+  RETURN jsonb_build_object(
+    'status', hit.status,
+    'serviceKey', hit.service_key,
+    'number', hit.number,
+    'subject', hit.subject,
+    'issuedOn', hit.issued_on,
+    'withdrawnOn', hit.withdrawn_at::date,
+    'rosetteSeed', hit.rosette_seed);
+END
+$$;
+
+CREATE FUNCTION api.get_certificate(case_id text) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  hit data.certificates;
+BEGIN
+  SELECT * INTO hit FROM data.certificates c WHERE c.case_id = get_certificate.case_id;
+  IF NOT FOUND THEN
+    RAISE SQLSTATE 'PT404' USING MESSAGE = 'not_found';
+  END IF;
+  RETURN data.certificates_json(hit);
+END
+$$;
+
+CREATE FUNCTION api.withdraw_certificate(case_id text, "by" text, reason text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  k text := data.check_case_id(withdraw_certificate.case_id);
+  who text := withdraw_certificate."by";
+  why text := withdraw_certificate.reason;
+  stored data.certificates;
+BEGIN
+  IF who IS NULL OR who !~ '[^[:space:]]' OR char_length(who) > 255 THEN
+    RAISE SQLSTATE 'PT400' USING MESSAGE = 'invalid_key', DETAIL = 'by is 1 to 255 characters.';
+  END IF;
+  IF why IS NULL OR why !~ '[^[:space:]]' OR char_length(why) > 500 THEN
+    RAISE SQLSTATE 'PT400' USING MESSAGE = 'invalid_reason', DETAIL = 'reason is 1 to 500 characters.';
+  END IF;
+  UPDATE data.certificates c
+  SET status = 'withdrawn', withdrawn_at = now(), withdrawn_by = who, withdrawn_reason = why
+  WHERE c.case_id = k AND c.status = 'valid'
+  RETURNING * INTO stored;
+  IF FOUND THEN
+    RETURN data.certificates_json(stored);
+  END IF;
+  IF EXISTS (SELECT 1 FROM data.certificates c WHERE c.case_id = k) THEN
+    RAISE SQLSTATE 'PT409' USING MESSAGE = 'withdrawn';
+  END IF;
+  RAISE SQLSTATE 'PT404' USING MESSAGE = 'not_found';
+END
+$$;
+
+COMMENT ON FUNCTION api.issue_certificate(text, jsonb) IS
+  'Register a certificate
+Answers its token, number and issue date; a case that already has one gets it back unchanged. 400 invalid_row, invalid_key.';
+COMMENT ON FUNCTION api.verify_certificate(text) IS
+  'Check a certificate by its token
+Answers only what the public page shows. 404 not_found.';
+COMMENT ON FUNCTION api.get_certificate(text) IS
+  'Certificate of a case
+The entry without its token. 404 not_found.';
+COMMENT ON FUNCTION api.withdraw_certificate(text, text, text) IS
+  'Withdraw a certificate
+Final. 400 invalid_key, invalid_reason; 404 not_found; 409 withdrawn when it already is.';
+
+REVOKE EXECUTE ON FUNCTION
+    api.issue_certificate(text, jsonb),
+    api.verify_certificate(text),
+    api.get_certificate(text),
+    api.withdraw_certificate(text, text, text)
+  FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION api.issue_certificate(text, jsonb) TO registry_engine;
+GRANT EXECUTE ON FUNCTION
+    api.verify_certificate(text),
+    api.get_certificate(text),
+    api.withdraw_certificate(text, text, text)
+  TO registry_backend;
+
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA data FROM PUBLIC;
 
 COMMENT ON SCHEMA api IS
-  'Domain registry. list_<entity>, lookup_<entity>, upsert_<entity> and increment_<entity> per declared operation; get_, save_draft_, submit_, delete_draft_, facts_ and update_<entity> per case record.';
+  'Domain registry. list_<entity>, lookup_<entity>, upsert_<entity> and increment_<entity> per declared operation; get_, save_draft_, submit_, delete_draft_, facts_ and update_<entity> per case record; issue_, verify_, get_ and withdraw_certificate for the certificate register.';

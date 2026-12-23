@@ -21,8 +21,8 @@ matches the running code:
 | Swagger UI | `/api/public/docs/index.html` (redirects to `/api/public/docs/swagger-ui/index.html`) |
 
 Both are anonymous. They cover listing the services, starting a case, reading and filling in the
-applicant's tasks, the applicant's own cases and their history, documents, payments and co-signing
-links. Staff, internal and administration paths (`/api/backoffice`, `/api/review`, `/api/admin`,
+applicant's tasks, the applicant's own cases and their history, documents, payments, co-signing
+links and checking a certificate. Staff, internal and administration paths (`/api/backoffice`, `/api/review`, `/api/admin`,
 `/api/statistics`, `/api/internal`, `/api/cases/search`), the payment provider's callback and the
 mock payment provider are not in the description; the citizen ingress does not route the first five
 at all.
@@ -36,12 +36,19 @@ A form's fields are not fixed by the API: `GET /api/tasks/{taskId}/form` returns
 form, and `POST /api/forms/tasks/{taskId}` accepts the variables that form and its schema allow
 (`{ "variables": { "<name>": { "value": ..., "type": "String" } } }`).
 
+`GET /api/public/certificates/{token}` tells anyone who holds a certificate whether it is valid,
+with the details to compare with the paper. The token is the last part of the address in the
+certificate's QR code (`/verify/<token>`) and does not expire. A withdrawn certificate is a 200 with
+`status` `withdrawn`; 404 means that the register has no such certificate; 503
+`registry_unavailable` means that the check was not possible, and a client must not read it as
+either. Do not cache the answer.
+
 ## Signing in
 
 There are two security classes:
 
 - **`/api/public/**`** needs no sign-in. A capability token in the path (payment and co-signing
-  links) is the credential, or the data is harmless reference data (the service list).
+  links, a certificate's QR code) is the credential, or the data is harmless reference data (the service list).
 - **Everything else** needs a Keycloak access token as `Authorization: Bearer <token>`, for the
   person the portal acts for. The token's issuer is the deployment's public Keycloak URL with
   realm `openregistry`, and its audience must contain `openregistry-rest-api`.

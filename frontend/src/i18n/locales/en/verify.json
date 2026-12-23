@@ -1,0 +1,32 @@
+{
+  "loading": "Checking the register…",
+  "certificate": "Certificate",
+  "status": {
+    "valid": "This certificate is valid",
+    "withdrawn": "This certificate is no longer valid"
+  },
+  "withdrawnNote": "It was withdrawn on {{date}}.",
+  "compare": {
+    "title": "Compare with the paper",
+    "body": "The register holds these details for this link. If your paper says something else, it is not this certificate."
+  },
+  "details": {
+    "number": "Certificate number",
+    "subject": "Issued for",
+    "issuedOn": "Issue date",
+    "withdrawnOn": "Withdrawn on"
+  },
+  "rosette": {
+    "valid": "Pattern printed on the certificate. Status: valid.",
+    "withdrawn": "Pattern printed on the certificate. Status: no longer valid.",
+    "note": "The certificate carries the same pattern. A pattern can be copied, so compare the details too."
+  },
+  "unknown": {
+    "title": "Not in the register",
+    "body": "No certificate with this link is in the register. Check that you have the whole address, or scan the code again."
+  },
+  "unavailable": {
+    "title": "The check is not possible right now",
+    "retry": "Try again"
+  }
+}

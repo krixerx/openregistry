@@ -24,5 +24,9 @@
     "founder-articles-of-association": "Estatutos sociales",
     "generated-approval-pdf": "PDF de aprobación",
     "generated-business-fee-invoice": "Factura de la tarifa estatal"
+  },
+  "certificates": {
+    "businessRegistration": "Extracto de la tarjeta B",
+    "vehicleRegistration": "Certificado de registro del vehículo"
   }
 }

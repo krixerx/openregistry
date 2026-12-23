@@ -1791,3 +1791,44 @@
   flex: 1;
   margin: 0;
 }
+
+/* ---- certificate card ---------------------------------------------------- */
+
+.certificate-card {
+  max-width: none;
+  border-inline-start: 4px solid var(--ok);
+}
+
+.certificate-card.withdrawn {
+  border-inline-start-color: var(--danger);
+}
+
+.certificate-facts {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: 6px 16px;
+  overflow-wrap: anywhere;
+}
+
+.certificate-facts dt {
+  color: var(--muted);
+}
+
+.certificate-facts dd {
+  margin: 0;
+}
+
+.certificate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.certificate-confirm blockquote {
+  margin: 0;
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid var(--border-strong);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

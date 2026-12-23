@@ -77,19 +77,21 @@ frontend/src/
 │   ├── draftCaseApi.ts            — /api/cases/drafts + DELETE /api/cases/{id} (applicant's unsubmitted cases)
 │   ├── mockBankApi.ts             — /api/public/mock-provider client (demo bank page)
 │   ├── servicesApi.ts             — /api/public/services client (anonymous service list on the landing page)
-│   └── consentApi.ts              — /api/public/consent/<purpose> client (the consent page)
+│   ├── consentApi.ts              : /api/public/consent/<purpose> client (the consent page)
+│   └── certificatesApi.ts         : certificate check (/api/public/certificates) and the back office's view and withdrawal
 ├── services/
 │   ├── categories.ts              — PartA life-event categories (`catalog.json` maps services to them)
 │   └── CategoryIcon.tsx           — Lucide icon per category
 ├── components/
 │   ├── OfficialBanner.tsx         — "official portal" strip + demo warning and Mailpit link
 │   ├── SiteFooter.tsx             — shared footer (brand and demo note)
-│   ├── PublicFrame.tsx            — banner + brand bar + footer for the email-link pages
+│   ├── PublicFrame.tsx            : banner + brand bar + footer for the pages opened without signing in
 │   ├── LanguageSwitcher.tsx       — buttons for the catalog's languages
 │   ├── CaseDetailLayout.tsx       — shared case-detail chrome (header + sticky Documents sidebar)
 │   ├── Rosette.tsx                — line pattern of a case or service, drawn by rosettePaths.ts; CaseHeaderRosette.tsx loads it for the case page
 │   ├── ProcessTimeline.tsx        — "Case progress" card: milestone stepper + payment alert
 │   ├── DocumentsCard.tsx          — submitted/generated documents list with presigned downloads
+│   ├── CertificateCard.tsx        : a case's certificate and its withdrawal (back office)
 │   └── FileUpload.tsx             — drag-and-drop upload via /api/documents presigned PUT
 ├── pages/
 │   ├── ServicesPage.tsx           — PartA route "/" (list of live services)
@@ -108,6 +110,7 @@ frontend/src/
 │   ├── ProcessHistoryView.tsx     — embeddable read-only history view (route page + worklist right pane)
 │   ├── ConsentPage.tsx            — public route "/consent/:purpose/:token": co-signing for every declared purpose (no Keycloak; token is the credential)
 │   ├── PayPage.tsx                — public route "/pay/:token" (no Keycloak)
+│   ├── VerifyPage.tsx             : public route "/verify/:token" (the page a certificate's QR code opens)
 │   └── MockBankPage.tsx           — public route "/mock-bank/:sessionId" (demo payment provider)
 └── form-renderer/
     ├── types.ts                   — FormProps contract
@@ -156,9 +159,25 @@ drawn. In a case, one ring from the edge inwards is strong per step done
 (`stepsDone` in the case summary and history) and the others are pale; a send-back
 makes rings pale again. An approved case turns into a solid seal with every ring
 strong, however few steps it took. Colours are the `--cat-*` tokens, which a brand
-does not override. The size is set in CSS with `--rosette-size`. It is decoration:
-`aria-hidden`, with the same facts as text beside it, and no text may present it as
-proof that a case or document is genuine.
+does not override. The size is set in CSS with `--rosette-size`. In the portal's own
+pages it is decoration: `aria-hidden`, with the same facts as text beside it. The
+verification page draws it with an empty centre (`icon={false}`) and a text equivalent
+(`label`), as the certificate prints it. No text may present it as proof that a case or
+document is genuine.
+
+The engine draws the same geometry in Java for the certificate PDF.
+`src/components/rosette-vectors.json` holds seeds with their expected paths, and the tests
+of both modules read it. After an intended change to `rosettePaths.ts`, regenerate it from
+`frontend/` and update the Java code:
+
+```bash
+node --input-type=module -e "
+const {rosettePaths}=await import('./src/components/rosettePaths.ts');
+const {writeFileSync}=await import('node:fs');
+const seeds=['3f2b8c1e-9a47-4d0b-bc55-6e1f0a7d2c94','BR000001','VR000417','VR000418'];
+writeFileSync('src/components/rosette-vectors.json',JSON.stringify(seeds.map(seed=>({seed,detail:'fine',rings:rosettePaths(seed,'fine')})),null,2)+'\n');
+"
+```
 
 ## Routing
 
@@ -193,6 +212,12 @@ both builds.
 | `/incidents` | `IncidentsPage` | Open engine incidents across all services; retry (the worklist also shows incidents inline; this page is the cross-service overview) |
 | `/assignment` | `AssignmentPage` | Administrators only (`canAdminister`, the `openregistry-admin` realm role). Per service manual or automatic assignment of review tasks, each reviewer's availability and maximum of open tasks, and the latest automatic decisions with their reasons, through `/api/admin/assignment` (`api/assignmentApi.ts`). |
 | `/statistics` | `StatisticsPage` | Case indicators against the previous period, case flow, per-service comparison, back-office team figures and open failures. Follows the `statistics-viewer` realm role (`canViewStatistics`), not `isCivilServant`; all PartB users have it through their group, and a statistics viewer without the civil-servant role lands here. See [`statistics.md`](statistics.md). |
+
+### Public, without signing in
+
+These routes sit in `main.tsx` outside `AuthProvider`, in both builds; the token in the URL is the
+credential: `/consent/:purpose/:token`, `/pay/:token` and `/verify/:token` (with
+`PublicFrame`), and the demo bank's `/mock-bank/:sessionId`.
 
 ### Shared
 
@@ -397,6 +422,17 @@ other roles are redirected to `/`; the backend enforces the `civil-servant` role
 - Charts are plain HTML/SVG coloured by the `--stat-*` and `--flow-*` tokens;
   every value is also in text (tiles, node labels, legends, tables, tooltips).
 
+### `VerifyPage` (`src/pages/VerifyPage.tsx`): public
+
+The page a certificate's QR code opens, read from `GET /api/public/certificates/{token}`
+on every visit. The status is the heading, in words; a valid certificate has a solid frame
+and a sealed rosette, a withdrawn one a dashed frame, the withdrawal date and four pale
+rings. Below are the kind (`catalog:certificates.<service key>`, else a general word),
+issuer (`issuerOf`), number, subject and issue date, for comparing with the paper. Only the
+endpoint's own `404 not_found` (or a token with characters no token has) reads "not in the
+register"; every other failure reads as a check that is not possible now, says nothing
+about validity and offers to try again.
+
 ### `TaskDetailView` + `TaskDetailPage` — shared
 
 `TaskDetailView` is the reusable form host. `TaskDetailPage` is a thin route
@@ -430,6 +466,10 @@ is a thin route wrapper.
 - Header line adapts: `Submitted {date} · Currently with {step}` for in-flight,
   `Completed {date} · {outcome}` for ended.
 - Same `topSlot` pattern as `TaskDetailView`.
+- In the back office an ended or cancelled case also gets `CertificateCard`, so both the
+  route page and the worklist pane have it. It shows the case's certificate
+  (`GET /api/backoffice/cases/{id}/certificate`, nothing on 404) and withdraws a valid one:
+  a reason of 1 to 500 characters, then a confirmation step that says it is final.
 
 ## Forms
 

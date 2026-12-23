@@ -35,11 +35,15 @@ BEGIN
     ASSERT NOT has_function_privilege('registry_anon', f.oid, 'EXECUTE') OR f.proname LIKE 'list\_%',
       format('registry_anon may run api.%I, which is not a list', f.proname);
     ASSERT NOT has_function_privilege('registry_backend', f.oid, 'EXECUTE')
-        OR f.proname ~ '^(get|save_draft|submit|delete_draft)_',
+        OR f.proname ~ '^(get|save_draft|submit|delete_draft)_'
+        OR f.proname IN ('verify_certificate', 'withdraw_certificate'),
       format('registry_backend may run api.%I', f.proname);
     ASSERT NOT has_function_privilege('registry_engine', f.oid, 'EXECUTE')
         OR f.proname !~ '^(save_draft|submit|delete_draft)_',
       format('registry_engine may run api.%I, which writes the application', f.proname);
+    ASSERT NOT has_function_privilege('registry_engine', f.oid, 'EXECUTE')
+        OR f.proname NOT IN ('verify_certificate', 'get_certificate', 'withdraw_certificate'),
+      format('registry_engine may run api.%I', f.proname);
   END LOOP;
   ASSERT NOT has_function_privilege('registry_anon', 'api.list_test_books()', 'EXECUTE'),
     'an internal list is not anonymous';
@@ -295,10 +299,104 @@ BEGIN
   ASSERT f -> 'ownerHasEmail' = 'false'::jsonb, 'not an email';
 END $$;
 
+-- The certificate register: the engine issues once per case, the backend checks and withdraws.
+DO $$
+DECLARE
+  a jsonb := api.issue_certificate('cert-1', '{"serviceKey": "testCases", "number": "EE1", "subject": "Skoda Octavia, VIN X", "rosetteSeed": "cert-1"}');
+  b jsonb := api.issue_certificate('cert-2', '{"serviceKey": "testCases", "number": "EE2", "subject": "Näidis OÜ", "rosetteSeed": "OR-2"}');
+BEGIN
+  ASSERT a ->> 'token' ~ '^[A-Za-z0-9_-]{22}$', 'a token is 22 base64url characters';
+  ASSERT a ->> 'token' <> b ->> 'token', 'two cases have two tokens';
+  ASSERT a = jsonb_build_object('token', a ->> 'token', 'number', 'EE1', 'issuedOn', current_date),
+    'the answer is token, number and issue date';
+END $$;
+
+SELECT pg_temp.expect_error($$SELECT api.issue_certificate('cert-3', '{"serviceKey": "s", "number": "1", "subject": "x"}')$$, 'PT400', 'invalid_row');
+SELECT pg_temp.expect_error($$SELECT api.issue_certificate('cert-3', '{"serviceKey": "s", "number": "1", "subject": " ", "rosetteSeed": "x"}')$$, 'PT400', 'invalid_row');
+SELECT pg_temp.expect_error($$SELECT api.issue_certificate('cert-3', '{"serviceKey": "s", "number": "1", "subject": "x", "rosetteSeed": "x", "owner": "Mari"}')$$, 'PT400', 'invalid_row');
+SELECT pg_temp.expect_error($$SELECT api.issue_certificate('cert-3', '{"serviceKey": "s", "number": "1", "subject": "x", "rosetteSeed": "x", "token": "chosen"}')$$, 'PT400', 'invalid_row');
+SELECT pg_temp.expect_error($$SELECT api.issue_certificate('', '{"serviceKey": "s", "number": "1", "subject": "x", "rosetteSeed": "x"}')$$, 'PT400', 'invalid_key');
+SELECT pg_temp.expect_error($$SELECT api.verify_certificate('x')$$, '42501', NULL);
+SELECT pg_temp.expect_error($$SELECT api.get_certificate('cert-1')$$, '42501', NULL);
+SELECT pg_temp.expect_error($$SELECT api.withdraw_certificate('cert-1', 'homer', 'r')$$, '42501', NULL);
+SELECT pg_temp.expect_error($$SELECT data.new_certificate_token()$$, '42501', NULL);
+SELECT pg_temp.expect_error($$SELECT count(*) FROM data.certificates$$, '42501', NULL);
+
+RESET ROLE;
+UPDATE data.certificates SET issued_on = current_date - 30 WHERE case_id = 'cert-1';
+SELECT set_config('test.token', token, false) FROM data.certificates WHERE case_id = 'cert-1';
+SET ROLE registry_engine;
+DO $$
+DECLARE
+  again jsonb := api.issue_certificate('cert-1', '{"serviceKey": "other", "number": "EE9", "subject": "Changed", "rosetteSeed": "changed"}');
+BEGIN
+  ASSERT again ->> 'token' = current_setting('test.token'), 'issuing again returns the same token';
+  ASSERT (again ->> 'issuedOn')::date = current_date - 30 AND again ->> 'number' = 'EE1',
+    'and the first date and number';
+END $$;
+
+RESET ROLE;
+SET ROLE registry_backend;
+SELECT pg_temp.expect_error($$SELECT api.issue_certificate('cert-3', '{"serviceKey": "s", "number": "1", "subject": "x", "rosetteSeed": "x"}')$$, '42501', NULL);
+SELECT pg_temp.expect_error($$SELECT count(*) FROM data.certificates$$, '42501', NULL);
+DO $$
+DECLARE
+  v jsonb := api.verify_certificate(current_setting('test.token'));
+  g jsonb := api.get_certificate('cert-1');
+BEGIN
+  ASSERT v = jsonb_build_object('status', 'valid', 'serviceKey', 'testCases', 'number', 'EE1',
+    'subject', 'Skoda Octavia, VIN X', 'issuedOn', current_date - 30, 'withdrawnOn', NULL,
+    'rosetteSeed', 'cert-1'), 'the public fields of a valid certificate, unchanged by the second issue';
+  ASSERT g = jsonb_build_object('number', 'EE1', 'subject', 'Skoda Octavia, VIN X', 'issuedOn', current_date - 30,
+    'status', 'valid', 'withdrawnAt', NULL, 'withdrawnBy', NULL, 'withdrawnReason', NULL),
+    'the back office entry, without the token';
+END $$;
+SELECT pg_temp.expect_error($$SELECT api.verify_certificate('AAAAAAAAAAAAAAAAAAAAAA')$$, 'PT404', 'not_found');
+SELECT pg_temp.expect_error($$SELECT api.verify_certificate('\x00 not a token')$$, 'PT404', 'not_found');
+SELECT pg_temp.expect_error($$SELECT api.verify_certificate(NULL)$$, 'PT404', 'not_found');
+SELECT pg_temp.expect_error($$SELECT api.verify_certificate('EE1')$$, 'PT404', 'not_found');
+SELECT pg_temp.expect_error($$SELECT api.verify_certificate('cert-1')$$, 'PT404', 'not_found');
+SELECT pg_temp.expect_error($$SELECT api.get_certificate('cert-none')$$, 'PT404', 'not_found');
+
+SELECT pg_temp.expect_error($$SELECT api.withdraw_certificate('cert-1', 'homer', '')$$, 'PT400', 'invalid_reason');
+SELECT pg_temp.expect_error($$SELECT api.withdraw_certificate('cert-1', 'homer', E' \n ')$$, 'PT400', 'invalid_reason');
+SELECT pg_temp.expect_error($$SELECT api.withdraw_certificate('cert-1', 'homer', NULL)$$, 'PT400', 'invalid_reason');
+SELECT pg_temp.expect_error($$SELECT api.withdraw_certificate('cert-1', 'homer', repeat('x', 501))$$, 'PT400', 'invalid_reason');
+SELECT pg_temp.expect_error($$SELECT api.withdraw_certificate('cert-1', ' ', 'r')$$, 'PT400', 'invalid_key');
+SELECT pg_temp.expect_error($$SELECT api.withdraw_certificate('cert-none', 'homer', 'r')$$, 'PT404', 'not_found');
+DO $$
+DECLARE
+  w jsonb;
+BEGIN
+  ASSERT api.get_certificate('cert-1') ->> 'status' = 'valid', 'a refused withdrawal changes nothing';
+  w := api.withdraw_certificate('cert-1', 'homer', repeat('õ', 500));
+  ASSERT w ->> 'status' = 'withdrawn' AND w ->> 'withdrawnBy' = 'homer'
+    AND char_length(w ->> 'withdrawnReason') = 500 AND w ->> 'withdrawnAt' IS NOT NULL, 'withdrawn';
+  ASSERT w = api.get_certificate('cert-1'), 'stored as answered';
+END $$;
+SELECT pg_temp.expect_error($$SELECT api.withdraw_certificate('cert-1', 'lisa', 'again')$$, 'PT409', 'withdrawn');
+DO $$
+DECLARE
+  g jsonb := api.get_certificate('cert-1');
+  v jsonb := api.verify_certificate(current_setting('test.token'));
+BEGIN
+  ASSERT g ->> 'withdrawnBy' = 'homer' AND g ->> 'withdrawnReason' LIKE 'õ%', 'the first withdrawal stays';
+  ASSERT v ->> 'status' = 'withdrawn' AND (v ->> 'withdrawnOn')::date = current_date, 'withdrawn since today';
+  ASSERT NOT v::text ~ '(homer|õ)' AND NOT v ? 'withdrawnBy' AND NOT v ? 'withdrawnReason',
+    'the public answer has neither the reason nor who withdrew it';
+  ASSERT api.get_certificate('cert-2') ->> 'status' = 'valid', 'another certificate is untouched';
+END $$;
+
+RESET ROLE;
+SET ROLE registry_anon;
+SELECT pg_temp.expect_error($$SELECT api.verify_certificate('x')$$, '42501', NULL);
+SELECT pg_temp.expect_error($$SELECT api.issue_certificate('cert-3', '{}')$$, '42501', NULL);
+
 RESET ROLE;
 
 DO $$
 BEGIN
+  ASSERT NOT EXISTS (SELECT 1 FROM data.certificates WHERE case_id = 'cert-3'), 'refused issues left nothing';
   ASSERT NOT EXISTS (SELECT 1 FROM data.test_books WHERE code = 'BOOK-C'), 'refused writes left nothing';
   ASSERT (SELECT outcome FROM data.test_cases WHERE case_id = 'pi-1') IS NULL, 'the backend set no outcome';
   ASSERT (SELECT title FROM data.test_cases WHERE case_id = 'pi-1') = 'Round 2b', 'the engine changed no application field';
