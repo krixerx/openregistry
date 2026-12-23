@@ -25,6 +25,7 @@ import {
   realmRolesOf,
 } from './auth/inviterRole.js';
 import { requireBearer } from './auth/requireBearer.js';
+import { readBody } from './http/body.js';
 import { verifyBearer } from './auth/verify.js';
 import {
   allowedHostsFromEnv,
@@ -1559,7 +1560,6 @@ const app = express();
 // (override with MCP_TRUST_PROXY, Express syntax) keeps a caller on the
 // public internet from choosing its own rate-limit key.
 app.set('trust proxy', process.env.MCP_TRUST_PROXY ?? 'loopback, linklocal, uniquelocal');
-app.use(express.json());
 
 function positiveIntEnv(name: string, fallback: number): number {
   const n = Number(process.env[name]);
@@ -1706,13 +1706,15 @@ const metadataUrl = RESOURCE_URL.replace('/mcp', '/.well-known/oauth-protected-r
 // Order matters: Host/Origin first (cheapest, and a rebinding page must not
 // even reach token verification), then the per-IP limit that shields JWT
 // verification from floods, then the token (required for every request, see
-// auth/requireBearer.ts), then the per-user limit keyed on the verified subject.
+// auth/requireBearer.ts), then the per-user limit keyed on the verified subject,
+// then the body, which may hold a whole document.
 app.all(
   '/mcp',
   mcpHostGuard,
   mcpIpLimiter,
   requireBearer(verifyBearer, metadataUrl),
   mcpUserLimiter,
+  readBody,
   async (req, res) => {
     const bearer = req.header('authorization') ?? '';
     const mcp = createMcpServer();
