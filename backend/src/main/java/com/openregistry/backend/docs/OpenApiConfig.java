@@ -69,6 +69,9 @@ public class OpenApiConfig {
                     "Tasks and forms",
                     "The caller's open tasks, their forms, and starting, saving and submitting"
                         + " them."),
+                tag(
+                    "Notifications",
+                    "What happened on the caller's cases, and which of it is read."),
                 tag("Documents", "Uploading files to a case and downloading a case's documents."),
                 tag(
                     "Payments",

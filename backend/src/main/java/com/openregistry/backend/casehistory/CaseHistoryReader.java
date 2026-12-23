@@ -284,7 +284,8 @@ public class CaseHistoryReader {
     return contacts.isArray() ? contacts : null;
   }
 
-  private static String text(JsonNode value) {
+  /** A plain value as trimmed text; {@code null} when absent, blank or not a plain value. */
+  static String text(JsonNode value) {
     if (value == null || !value.isValueNode() || value.isNull()) {
       return null;
     }

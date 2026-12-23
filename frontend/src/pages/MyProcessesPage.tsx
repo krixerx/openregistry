@@ -27,6 +27,9 @@ import { getPaymentLink } from '../api/paymentLinkApi';
 import { translateBackendName } from '../i18n/backendNames';
 import { formatDate } from '../i18n/format';
 import { failureText, type Failure } from '../i18n/errorText';
+import { useCaseChanges } from '../notifications/NotificationsProvider';
+import { useNewest } from '../notifications/useNewest';
+import { caseTarget, PAYMENT_ACTIVITY_ID, type CaseTarget } from './caseTarget';
 import { categoryOf, type CategoryId } from '../services/categories';
 
 /**
@@ -66,8 +69,8 @@ interface ProcessRow {
   status: RowStatus;
   /** Reason text when the back office sent it back. */
   sendBackReason: string | null;
-  /** Set when there's an active applicant task the user can open. */
-  openTaskId: string | null;
+  /** Where the applicant acts on it. */
+  target: CaseTarget;
   /** Name of the open wait state, e.g. "Wait for co-owner signature". */
   waitingOn: string | null;
   /** Started but never submitted; the applicant may still delete it. */
@@ -97,9 +100,6 @@ const STATUS_PILL_CLASS: Record<RowStatus, string> = {
   ended: 'pill',
 };
 
-/** The payment wait state in both shipped BPMNs. */
-const PAYMENT_ACTIVITY_ID = 'Task_WaitForPayment';
-
 function buildRow(
   c: CaseSummary,
   serviceName: string,
@@ -113,7 +113,7 @@ function buildRow(
     serviceName,
     category,
     sendBackReason: null,
-    openTaskId: null,
+    target: caseTarget(c, username, openTasks),
     waitingOn: null,
     isDraft,
   };
@@ -127,15 +127,10 @@ function buildRow(
   // any other open user step belongs to the back office.
   if (step?.kind === 'user' && step.assignee === username) {
     const reason = c.sendBackReason?.trim() ?? '';
-    // The engine's own task id: the record may lag a just-completed task.
-    const task = openTasks.find(
-      (t) => t.processInstanceId === c.processInstanceId && t.assignee === username,
-    );
     return {
       ...base,
       status: reason ? 'sent-back' : 'awaiting-submission',
       sendBackReason: reason || null,
-      openTaskId: task?.id ?? null,
     };
   }
   if (step?.kind === 'wait') {
@@ -154,42 +149,56 @@ export default function MyProcessesPage() {
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<Failure | null>(null);
   const error = failureText(t, failure);
+  const newest = useNewest();
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setFailure(null);
-    try {
-      const [defs, cases, openTasks, draftIds] = await Promise.all([
-        listProcessDefinitions(),
-        listMyCases(),
-        // Without the open tasks the cards still show, just without a direct link.
-        listTasks().catch(() => [] as CamundaTask[]),
-        // Without the draft list the page still works, just without Delete.
-        listDraftCaseIds().catch(() => new Set<string>()),
-      ]);
-      const defById = new Map<string, ProcessDefinition>(defs.map((d) => [d.id, d]));
-      const built = cases.map((c) => {
-        const def = defById.get(c.processDefinitionId);
-        return buildRow(
-          c,
-          serviceNameFor(defs, c.processDefinitionId, c.serviceKey),
-          categoryOf(def?.key ?? c.serviceKey),
-          username,
-          openTasks,
-          draftIds.has(c.processInstanceId),
-        );
-      });
-      setRows(built);
-    } catch (e) {
-      setFailure({ action: 'loadCases', cause: e });
-    } finally {
-      setLoading(false);
-    }
-  }, [username]);
+  const load = useCallback(
+    async (background = false) => {
+      const isNewest = newest();
+      if (!background) {
+        setLoading(true);
+        setFailure(null);
+      }
+      try {
+        const tasks = listTasks();
+        const drafts = listDraftCaseIds();
+        const [defs, cases, openTasks, draftIds] = await Promise.all([
+          listProcessDefinitions(),
+          listMyCases(),
+          // Without the open tasks the cards still show, just without a direct link.
+          // A background reload keeps what is shown instead.
+          background ? tasks : tasks.catch(() => [] as CamundaTask[]),
+          // Without the draft list the page still works, just without Delete.
+          background ? drafts : drafts.catch(() => new Set<string>()),
+        ]);
+        const defById = new Map<string, ProcessDefinition>(defs.map((d) => [d.id, d]));
+        const built = cases.map((c) => {
+          const def = defById.get(c.processDefinitionId);
+          return buildRow(
+            c,
+            serviceNameFor(defs, c.processDefinitionId, c.serviceKey),
+            categoryOf(def?.key ?? c.serviceKey),
+            username,
+            openTasks,
+            draftIds.has(c.processInstanceId),
+          );
+        });
+        if (!isNewest()) return;
+        setRows(built);
+        setFailure(null);
+      } catch (e) {
+        if (!background && isNewest()) setFailure({ action: 'loadCases', cause: e });
+      } finally {
+        if (!background) setLoading(false);
+      }
+    },
+    [username, newest],
+  );
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
+
+  useCaseChanges(() => void load(true));
 
   const buckets = useMemo(() => {
     const grouped: Record<Bucket, ProcessRow[]> = { attention: [], progress: [], done: [] };
@@ -230,7 +239,7 @@ export default function MyProcessesPage() {
             </p>
           )}
         </div>
-        <button type="button" className="btn" onClick={load} disabled={loading}>
+        <button type="button" className="btn" onClick={() => void load()} disabled={loading}>
           <RotateCw aria-hidden="true" />
           {t('common:actions.refresh')}
         </button>
@@ -311,11 +320,8 @@ function ActionCard({ row, onDeleted }: { row: ProcessRow; onDeleted: () => void
   const isSentBack = row.status === 'sent-back';
   const isPayment = row.status === 'payment-needed';
   const navigate = useNavigate();
-  // Active applicant task → /tasks; payment wait → the public pay page,
-  // whose link the backend mints for the case's starter; otherwise
-  // /processes for read-only (also the fallback if no pay link is issued).
-  const to = row.openTaskId ? `/tasks/${row.openTaskId}` : `/processes/${row.c.processInstanceId}`;
-  const payInstead = isPayment && !row.openTaskId;
+  // The backend mints the pay link for the case's starter; the case page is the fallback.
+  const { to, pay } = row.target;
   async function openPayment(e: MouseEvent) {
     e.preventDefault();
     try {
@@ -338,7 +344,7 @@ function ActionCard({ row, onDeleted }: { row: ProcessRow; onDeleted: () => void
   const card = (
     <Link
       to={to}
-      onClick={payInstead ? openPayment : undefined}
+      onClick={pay ? openPayment : undefined}
       className={`mp-action cat-${row.category}${isSentBack || isPayment ? ' sent-back' : ''}`}
     >
       <RowRosette row={row} detail="fine" />

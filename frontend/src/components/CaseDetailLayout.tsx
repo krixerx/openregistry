@@ -38,6 +38,8 @@ export interface CaseDetailLayoutProps {
   onBack: () => void;
   /** Process instance id for the sidebar DocumentsCard. Null while loading. */
   processInstanceId: string | null;
+  /** Bump to read the documents and the rosette again, keeping what is shown meanwhile. */
+  refreshKey?: number;
   /** Main column content. */
   children: ReactNode;
 }
@@ -50,6 +52,7 @@ export default function CaseDetailLayout({
   isInFlight,
   onBack,
   processInstanceId,
+  refreshKey,
   children,
 }: CaseDetailLayoutProps) {
   const { t } = useTranslation('components');
@@ -81,7 +84,11 @@ export default function CaseDetailLayout({
           <h1 className="case-detail-title">{title}</h1>
         </div>
         {!BACKOFFICE && processInstanceId && category && (
-          <CaseHeaderRosette processInstanceId={processInstanceId} category={category} />
+          <CaseHeaderRosette
+            processInstanceId={processInstanceId}
+            category={category}
+            refreshKey={refreshKey}
+          />
         )}
         {outcome && (
           <span className={`case-detail-status${isInFlight ? ' in-flight' : ' ended'}`}>
@@ -93,7 +100,9 @@ export default function CaseDetailLayout({
       <div className="case-detail-grid">
         <div className="case-detail-main">{children}</div>
         <aside className="case-detail-sidebar">
-          {processInstanceId && <DocumentsCard processInstanceId={processInstanceId} />}
+          {processInstanceId && (
+            <DocumentsCard processInstanceId={processInstanceId} refreshKey={refreshKey} />
+          )}
         </aside>
       </div>
     </div>

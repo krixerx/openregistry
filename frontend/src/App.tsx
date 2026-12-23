@@ -15,6 +15,8 @@ import MyProcessesPage from './pages/MyProcessesPage';
 import MyFilesPage from './pages/MyFilesPage';
 import StatisticsPage from './pages/StatisticsPage';
 import AssignmentPage from './pages/AssignmentPage';
+import NotificationsPage from './pages/NotificationsPage';
+import NotificationBell from './notifications/NotificationBell';
 import PersonsPage from './pages/PersonsPage';
 import StartCasePage from './pages/StartCasePage';
 import { useAuth } from './auth/AuthProvider';
@@ -160,6 +162,7 @@ export default function App() {
         <>
           <Route path="/my-processes" element={<MyProcessesPage />} />
           <Route path="/my-files" element={<MyFilesPage />} />
+          <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/tasks/:taskId" element={<TaskDetailPage />} />
           <Route path="/processes/:processInstanceId" element={<CompletedProcessPage />} />
         </>
@@ -190,6 +193,7 @@ export default function App() {
               {navLinks}
             </nav>
             <div className="app-bar-end">
+              {!wrongPortal && <NotificationBell />}
               <LanguageSwitcher />
               {authenticated ? (
                 <span className="app-user">

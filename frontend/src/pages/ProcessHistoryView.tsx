@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getServiceModel, type CamundaTask } from '../api/tasksApi';
 import { getCaseHistory, type CaseHistory, type CaseStep } from '../api/caseHistoryApi';
@@ -14,6 +14,7 @@ import { formatDateTime } from '../i18n/format';
 import { failureText, type Failure } from '../i18n/errorText';
 import { useAuth } from '../auth/AuthProvider';
 import { BACKOFFICE } from '../portal';
+import { useNewest } from '../notifications/useNewest';
 
 /**
  * Read-only view of a process instance. Loads the case's history from the
@@ -41,6 +42,8 @@ export interface ProcessHistoryViewProps {
     isInFlight: boolean;
     processDefinitionKey: string;
   }) => void;
+  /** Bump to read the case again, keeping what is shown meanwhile. */
+  refreshKey?: number;
 }
 
 interface LoadedState {
@@ -75,6 +78,7 @@ export default function ProcessHistoryView({
   hideDocuments = false,
   hideOwnHeader = false,
   onLoaded,
+  refreshKey,
 }: ProcessHistoryViewProps) {
   const { isCivilServant } = useAuth();
   const { t } = useTranslation('process-detail');
@@ -85,16 +89,28 @@ export default function ProcessHistoryView({
 
   const loadForm = useCallback(() => getLastForm(processInstanceId), [processInstanceId]);
 
+  const newest = useNewest();
+  const shownFor = useRef<string | null>(null);
+
   const load = useCallback(async () => {
-    setLoading(true);
-    setFailure(null);
-    setState(null);
+    const isNewest = newest();
+    // Reading the same case again is silent: what is shown stays, also on a failure.
+    const again = shownFor.current === processInstanceId;
+    if (!again) {
+      shownFor.current = null;
+      setLoading(true);
+      setFailure(null);
+      setState(null);
+    }
     try {
       const pi = await getCaseHistory(processInstanceId);
       const model = await getServiceModel(pi.serviceKey);
       const completed = pi.steps.filter((st) => st.kind === 'user' && st.status === 'completed');
       if (completed.length === 0) {
-        setFailure({ key: 'errors.noCompletedTask' });
+        if (isNewest()) {
+          setFailure({ key: 'errors.noCompletedTask' });
+          setLoading(false);
+        }
         return;
       }
       const lastTask = completed.reduce((a, b) => (b.position > a.position ? b : a));
@@ -111,17 +127,21 @@ export default function ProcessHistoryView({
       const data = lastTask.formRef
         ? await getCaseFormValues(processInstanceId, lastTask.formRef)
         : {};
+      if (!isNewest()) return;
+      shownFor.current = processInstanceId;
       setState({ pi, lastTask, data, outcome, serviceName });
+      setFailure(null);
+      setLoading(false);
     } catch (e) {
+      if (again || !isNewest()) return;
       setFailure({ action: 'loadProcess', cause: e });
-    } finally {
       setLoading(false);
     }
-  }, [processInstanceId, t]);
+  }, [processInstanceId, t, newest]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    void load();
+  }, [load, refreshKey]);
 
   useEffect(() => {
     if (state && onLoaded) {
@@ -163,7 +183,7 @@ export default function ProcessHistoryView({
       {/* Progress first: "where is my case and how did it get here" is the
           question this read-only view usually answers — the submitted form
           below is the supporting detail. */}
-      <ProcessTimeline processInstanceId={state.pi.processInstanceId} />
+      <ProcessTimeline processInstanceId={state.pi.processInstanceId} refreshKey={refreshKey} />
       {BACKOFFICE && isCivilServant && !isInFlight && (
         <CertificateCard
           key={state.pi.processInstanceId}
@@ -186,6 +206,7 @@ export default function ProcessHistoryView({
 
         <DeployedForm
           load={loadForm}
+          reloadKey={`${state.lastTask.stepId}:${JSON.stringify(state.data)}`}
           task={stubTask}
           data={state.data}
           onComplete={() => Promise.resolve()}
@@ -193,7 +214,9 @@ export default function ProcessHistoryView({
           readOnly
         />
       </div>
-      {!hideDocuments && <DocumentsCard processInstanceId={state.pi.processInstanceId} />}
+      {!hideDocuments && (
+        <DocumentsCard processInstanceId={state.pi.processInstanceId} refreshKey={refreshKey} />
+      )}
     </>
   );
 }

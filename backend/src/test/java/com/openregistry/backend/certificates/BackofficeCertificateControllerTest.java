@@ -1,6 +1,9 @@
 package com.openregistry.backend.certificates;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -8,8 +11,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.openregistry.backend.casehistory.CaseBusyException;
+import com.openregistry.backend.casehistory.CaseChanged;
 import com.openregistry.backend.casehistory.CaseFixtures;
 import com.openregistry.backend.casehistory.CaseHistoryIngest;
+import com.openregistry.backend.casehistory.CaseLock;
 import com.openregistry.backend.engine.EngineClient;
 import com.openregistry.backend.security.Backoffice;
 import com.openregistry.backend.security.RealmRoleAuthorities;
@@ -26,9 +32,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -43,6 +53,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @SpringBootTest
 @AutoConfigureMockMvc
+@RecordApplicationEvents
 class BackofficeCertificateControllerTest {
 
   private static final StubRegistry REGISTRY = new StubRegistry();
@@ -58,6 +69,9 @@ class BackofficeCertificateControllerTest {
 
   @Autowired MockMvc mvc;
   @Autowired CaseHistoryIngest ingest;
+  @Autowired JdbcTemplate jdbc;
+  @Autowired ApplicationEvents events;
+  @MockitoSpyBean CaseLock lock;
   @MockitoBean EngineClient engine;
   @MockitoBean S3Client s3Client;
   @MockitoBean S3Presigner s3Presigner;
@@ -246,6 +260,50 @@ class BackofficeCertificateControllerTest {
     withdraw(caseId, reason("\uD83D\uDCC4".repeat(500)), homer()).andExpect(status().isOk());
   }
 
+  private List<Map<String, Object>> notifications() {
+    return jdbc.queryForList("select * from notifications where process_instance_id = ?", caseId);
+  }
+
+  private long changes() {
+    return events.stream(CaseChanged.class)
+        .filter(c -> c.processInstanceId().equals(caseId))
+        .count();
+  }
+
+  @Test
+  void aWithdrawalTellsTheApplicantWithoutTheReasonOrTheCivilServant() throws Exception {
+    long before = changes();
+    withdraw(caseId, reason("Issued in error"), homer()).andExpect(status().isOk());
+
+    assertThat(notifications()).hasSize(1);
+    Map<String, Object> notification = notifications().getFirst();
+    assertThat(notification)
+        .containsEntry("kind", "certificate_withdrawn")
+        .containsEntry("source_id", "withdrawal");
+    assertThat(notification.toString()).doesNotContain("Issued in error").doesNotContain("homer");
+    assertThat(changes()).isEqualTo(before + 1);
+    mvc.perform(
+            get("/api/notifications")
+                .with(token("bart", "openregistry-frontend", "applicant"))
+                .param("processInstanceId", caseId))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].kind").value("certificate_withdrawn"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {400, 404, 409, 500})
+  void aRefusedWithdrawalLeavesNoNotification(int registerStatus) throws Exception {
+    REGISTRY.answer("withdraw_certificate", registerStatus, "{\"message\":\"withdrawn\"}");
+    long before = changes();
+
+    withdraw(caseId, reason("r"), homer())
+        .andExpect(result -> assertThat(result.getResponse().getStatus()).isGreaterThan(399));
+
+    assertThat(REGISTRY.calls).hasSize(1);
+    assertThat(notifications()).isEmpty();
+    assertThat(changes()).isEqualTo(before);
+  }
+
   @Test
   void aSecondWithdrawalIsAConflict() throws Exception {
     REGISTRY.answer("withdraw_certificate", 409, "{\"message\":\"withdrawn\"}");
@@ -291,5 +349,16 @@ class BackofficeCertificateControllerTest {
     withdraw(caseId, reason("r"), homer())
         .andExpect(status().isServiceUnavailable())
         .andExpect(jsonPath("$.code").value("registry_unavailable"));
+  }
+
+  @Test
+  void aWithdrawalIsRefusedWhileTooManyCasesAreLocked() throws Exception {
+    doThrow(new CaseBusyException()).when(lock).hold(eq(caseId), any());
+
+    withdraw(caseId, reason("r"), homer())
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(jsonPath("$.code").value("case_busy"));
+
+    assertThat(REGISTRY.calls).noneMatch(call -> call.toString().contains("withdraw_certificate"));
   }
 }

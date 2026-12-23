@@ -11,6 +11,8 @@ import { getCaseHistory, type CaseStep } from '../api/caseHistoryApi';
 import { nextSteps, flowGraph, type FlowNode } from '../api/bpmn';
 import { useAuth } from '../auth/AuthProvider';
 import { isUnlinkedOwner } from '../pages/worklistCase';
+import { PAYMENT_ACTIVITY_ID } from '../pages/caseTarget';
+import { useNewest } from '../notifications/useNewest';
 
 /**
  * "Case progress" card — the answer to "where is my case right now and how
@@ -31,6 +33,8 @@ import { isUnlinkedOwner } from '../pages/worklistCase';
  */
 export interface ProcessTimelineProps {
   processInstanceId: string;
+  /** Bump to read the case again, keeping what is shown meanwhile. */
+  refreshKey?: number;
 }
 
 /**
@@ -49,9 +53,6 @@ const KIND_BY_MODEL_TYPE: Record<string, StepKind> = {
   userTask: 'human',
   receiveTask: 'external',
 };
-
-/** The payment wait state in both shipped BPMNs — drives the pay CTA. */
-const PAYMENT_ACTIVITY_ID = 'Task_WaitForPayment';
 
 interface TimelineRow {
   key: string;
@@ -114,7 +115,7 @@ function stepTime(iso: string): string {
   });
 }
 
-export default function ProcessTimeline({ processInstanceId }: ProcessTimelineProps) {
+export default function ProcessTimeline({ processInstanceId, refreshKey }: ProcessTimelineProps) {
   const { t } = useTranslation('components');
   const navigate = useNavigate();
   const { username } = useAuth();
@@ -133,9 +134,18 @@ export default function ProcessTimeline({ processInstanceId }: ProcessTimelinePr
     }
   }
 
+  const newest = useNewest();
+  const shownFor = useRef<string | null>(null);
+
   const load = useCallback(async () => {
-    setState(null);
-    setFailure(null);
+    const isNewest = newest();
+    // Reading the same case again is silent: what is shown stays, also on a failure.
+    const again = shownFor.current === processInstanceId;
+    if (!again) {
+      shownFor.current = null;
+      setState(null);
+      setFailure(null);
+    }
     try {
       const history = await getCaseHistory(processInstanceId);
       const rows = buildRows(history.steps);
@@ -149,6 +159,9 @@ export default function ProcessTimeline({ processInstanceId }: ProcessTimelinePr
         upcoming = nextSteps(flowGraph(model), anchor, 4);
       }
 
+      if (!isNewest()) return;
+      shownFor.current = processInstanceId;
+      setFailure(null);
       setState({
         rows,
         upcoming,
@@ -158,13 +171,13 @@ export default function ProcessTimeline({ processInstanceId }: ProcessTimelinePr
           history.startedBy === username,
       });
     } catch (e) {
-      setFailure({ action: 'loadHistory', cause: e });
+      if (!again && isNewest()) setFailure({ action: 'loadHistory', cause: e });
     }
-  }, [processInstanceId, username]);
+  }, [processInstanceId, username, newest]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    void load();
+  }, [load, refreshKey]);
 
   const error = failureText(t, failure);
   const payError = failureText(t, payFailure);
@@ -230,6 +243,8 @@ function Stepper({ state }: { state: LoadedState }) {
   );
   const listRef = useRef<HTMLOListElement>(null);
 
+  const activeKey = past.find((row) => row.open)?.key;
+
   // A long case overflows the horizontal stepper, and the step the case is
   // parked on is usually past the visible edge. Scroll the list itself (not
   // the page) so that step sits in the middle.
@@ -241,7 +256,7 @@ function Stepper({ state }: { state: LoadedState }) {
     // RTL scroll offsets run from 0 at the start edge down to negative values.
     const rtl = getComputedStyle(list).direction === 'rtl';
     list.scrollLeft = rtl ? centred - (list.scrollWidth - list.clientWidth) : centred;
-  }, [state]);
+  }, [activeKey]);
 
   return (
     <ol className="stepper" ref={listRef}>

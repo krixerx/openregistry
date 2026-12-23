@@ -412,8 +412,8 @@ Inside the JWT class, `/api/statistics/**` additionally requires the
 `/api/admin/**` the `openregistry-admin` one (403 otherwise), all read from `realm_access.roles` by
 `RealmRoleAuthorities`. Other JWT endpoints decide access per object (rule 6)
 rather than by role. The JWT chain matches `/api/documents/**`,
-`/api/cases/**`, `/api/review/**`, `/api/statistics/**`, `/api/backoffice/**`
-and `/api/admin/**`; the case paths read the backend's case history:
+`/api/cases/**`, `/api/notifications/**`, `/api/review/**`, `/api/statistics/**`,
+`/api/backoffice/**` and `/api/admin/**`, among others; the case paths read the backend's case history:
 
 | Path | Who gets what |
 |---|---|
@@ -424,6 +424,17 @@ and `/api/admin/**`; the case paths read the backend's case history:
 | `GET /api/cases/{id}/last-form`, `GET /api/cases/{id}/payment-link` | as before, after `CaseAccessService` |
 | `GET /api/review/cases` | every case, for the reviewer roles only |
 | `GET /api/admin/assignment`, `PUT /api/admin/assignment/services/{key}`, `PUT /api/admin/assignment/reviewers/{username}` | automatic reviewer assignment, for `openregistry-admin` only: the per-service switch, each reviewer's availability and maximum, the latest decisions with their reasons; an unknown service is 404, a value out of range 400 (`AssignmentAdminControllerTest`) |
+
+The notification paths answer only for the cases the caller applied for, whatever
+roles they hold; the username comes from the token and is part of every query, and
+a token that names no user is 403 (`NotificationsControllerTest`,
+`ChangeStreamHttpTest`):
+
+| Path | What it does |
+|---|---|
+| `GET /api/notifications` | what happened on the caller's cases in the last 90 days: kind, case, service, time, read. No ready-made text, nothing from the application, and for a withdrawn certificate neither the reason nor the civil servant. Another person's case as filter is an empty list |
+| `POST /api/notifications/read` | marks the caller's own among 1 to 200 ids (400 `bad_request` otherwise); an unknown and a foreign id are ignored alike |
+| `GET /api/notifications/stream` | an event stream that carries only the id of a case of the caller's that changed. The token is checked when it opens and travels only in the header, never in the address. The stream may outlive the token but ends after 30 minutes, so an ended session can learn at most that a case its person knows has changed. At most 10 streams a person and 300 in all (503 `too_many_streams`) |
 
 The back-office person paths call the person registry through Patchbay
 (`PersonDirectory`, rule 9) for `civil-servant` only (`BackofficePersonsControllerTest`):
@@ -450,7 +461,7 @@ A certificate is checked by anyone and withdrawn by a civil servant
 |---|---|
 | `GET /api/public/certificates/{token}` | the public fields of the certificate with this token: status, service, number, subject, issue date, withdrawal date and rosette seed, never the reason of a withdrawal or who made it; one 404 `not_found` for a malformed and an unknown token (a path with `;` or an encoded `/` or `%` is refused with 400 before any controller, for every path alike); 503 `registry_unavailable` in an outage, which says nothing about validity; `Cache-Control: no-store` |
 | `GET /api/backoffice/cases/{id}/certificate` | the case's register entry, without its token; 404 `not_found` when it has none |
-| `POST /api/backoffice/cases/{id}/certificate/withdrawal` | withdraws it for good, with the body's `reason` (1 to 500 characters, 400 `invalid_reason`) and the caller's `preferred_username`, never a body field; 403 `own_case` for the person who applied for the case (rule 14); 409 `already_withdrawn` |
+| `POST /api/backoffice/cases/{id}/certificate/withdrawal` | withdraws it for good, with the body's `reason` (1 to 500 characters, 400 `invalid_reason`) and the caller's `preferred_username`, never a body field; 403 `own_case` for the person who applied for the case (rule 14); 409 `already_withdrawn`. The case is locked while the register is asked, so 503 `case_busy` when too many are; the applicant's notification is stored only if the register accepts |
 
 The acting user the person registry records is always the caller's
 `preferred_username`, never a body field. Only a refusal whose status and
@@ -847,6 +858,8 @@ The tests that hold the outbound boundary and the trust in the service files:
 | 3, 5 | `CertificateVerificationControllerTest` | a malformed token told apart from an unknown one; a withdrawal's reason or civil servant in the public answer; an outage answered as "not in the register"; the token in the backend's logs |
 | 5, 6, 14 | `BackofficeCertificateControllerTest` | reading or withdrawing a certificate without a token, as an applicant or administrator, or as a civil servant outside the back office; withdrawing the certificate of one's own case, twice, without a reason, or under another username |
 | 5 | `domain-registry/test/run-tests.sh` | issuing with the backend's token, checking or withdrawing with the engine's, any of it without one; the second of two parallel withdrawals |
+| 5, 6 | `NotificationsControllerTest` | reading or marking notifications without a token; another person's, listed, counted or marked; a foreign id told apart from an unknown one; a civil servant seeing any but their own, in the back office too; 0 or 201 ids |
+| 5, 6 | `ChangeStreamHttpTest`, `ChangeStreamsTest`, `CaseChangeListenerTest` | the event stream without a valid token or a username; another person's case on it; a stream over the limits or past 30 minutes; an event for a change that was rolled back or for a deleted draft |
 | 7 | `DocumentMarksTest` | a rosette colour that is not `#rrggbb`; a case variable replacing `marks` in a document |
 | 14 | `CaseSearchControllerWebTest` | a civil servant at the citizen portal finds only their own cases |
 | 5, 6 | `TasksControllerTest`, `ServiceModelControllerTest` | the task and flow reads without a token, another person's task or form (404, as an unknown one), a malformed id or key, which never reaches the engine |

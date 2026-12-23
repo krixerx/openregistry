@@ -21,9 +21,10 @@ matches the running code:
 | Swagger UI | `/api/public/docs/index.html` (redirects to `/api/public/docs/swagger-ui/index.html`) |
 
 Both are anonymous. They cover listing the services, starting a case, reading and filling in the
-applicant's tasks, the applicant's own cases and their history, documents, payments, co-signing
+applicant's tasks, the applicant's own cases and their history, notifications, documents, payments, co-signing
 links and checking a certificate. Staff, internal and administration paths (`/api/backoffice`, `/api/review`, `/api/admin`,
-`/api/statistics`, `/api/internal`, `/api/cases/search`), the payment provider's callback and the
+`/api/statistics`, `/api/internal`, `/api/cases/search`), the portal's event stream
+(`/api/notifications/stream`), the payment provider's callback and the
 mock payment provider are not in the description; the citizen ingress does not route the first five
 at all.
 
@@ -42,6 +43,14 @@ certificate's QR code (`/verify/<token>`) and does not expire. A withdrawn certi
 `status` `withdrawn`; 404 means that the register has no such certificate; 503
 `registry_unavailable` means that the check was not possible, and a client must not read it as
 either. Do not cache the answer.
+
+`GET /api/notifications` lists what happened on the caller's cases in the last 90 days, newest
+first: `certificate_issued`, `sent_back`, `payment_due` or `certificate_withdrawn`. It carries no
+text, so a client words each `kind` itself and must expect a new one. `processInstanceId` and
+`unread=true` narrow the list; `total` counts what they match, `unread` always all the caller's
+unread ones. `POST /api/notifications/read` marks the ids a person has seen, at most 200 at a time,
+and ignores unknown ones. A notification that asks for something (`sent_back`, `payment_due`) also
+becomes read when it is done.
 
 ## Signing in
 

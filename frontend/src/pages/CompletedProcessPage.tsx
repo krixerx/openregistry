@@ -5,6 +5,8 @@ import ProcessHistoryView from './ProcessHistoryView';
 import CaseDetailLayout from '../components/CaseDetailLayout';
 import { categoryOf } from '../services/categories';
 import { BACKOFFICE } from '../portal';
+import CaseNews from '../notifications/CaseNews';
+import { useCaseChanges } from '../notifications/NotificationsProvider';
 
 /**
  * Route wrapper around ProcessHistoryView for the deep-link
@@ -41,6 +43,12 @@ export default function CompletedProcessPage() {
     [],
   );
 
+  // Bumped when this case changes; the parts of the page then read it again in the background.
+  const [version, setVersion] = useState(0);
+  useCaseChanges((ids) => {
+    if (processInstanceId && (!ids || ids.has(processInstanceId))) setVersion((v) => v + 1);
+  });
+
   if (!processInstanceId) {
     return (
       <div className="card">
@@ -58,9 +66,12 @@ export default function CompletedProcessPage() {
       isInFlight={info?.isInFlight ?? false}
       onBack={() => navigate(backPath)}
       processInstanceId={processInstanceId}
+      refreshKey={version}
     >
+      <CaseNews key={processInstanceId} processInstanceId={processInstanceId} />
       <ProcessHistoryView
         processInstanceId={processInstanceId}
+        refreshKey={version}
         hideDocuments
         hideOwnHeader
         onLoaded={onLoaded}

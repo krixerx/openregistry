@@ -1,12 +1,17 @@
 package com.openregistry.backend.certificates;
 
+import com.openregistry.backend.casehistory.CaseBusyException;
+import com.openregistry.backend.casehistory.CaseChanged;
+import com.openregistry.backend.casehistory.CaseLock;
 import com.openregistry.backend.errors.ApiError;
 import com.openregistry.backend.forms.RegistryClient;
 import com.openregistry.backend.forms.RegistryException;
+import com.openregistry.backend.notifications.Notifications;
 import com.openregistry.backend.security.CaseAccessService;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -38,10 +43,21 @@ public class BackofficeCertificateController {
 
   private final RegistryClient registry;
   private final CaseAccessService caseAccess;
+  private final CaseLock lock;
+  private final Notifications notifications;
+  private final ApplicationEventPublisher publisher;
 
-  public BackofficeCertificateController(RegistryClient registry, CaseAccessService caseAccess) {
+  public BackofficeCertificateController(
+      RegistryClient registry,
+      CaseAccessService caseAccess,
+      CaseLock lock,
+      Notifications notifications,
+      ApplicationEventPublisher publisher) {
     this.registry = registry;
     this.caseAccess = caseAccess;
+    this.lock = lock;
+    this.notifications = notifications;
+    this.publisher = publisher;
   }
 
   /** The register entry as staff see it; the last three are null while it is valid. */
@@ -116,9 +132,27 @@ public class BackofficeCertificateController {
       return refused(HttpStatus.BAD_REQUEST, INVALID_REASON);
     }
     Certificate withdrawn =
-        Certificate.of(registry.withdrawCertificate(processInstanceId, me, reason));
+        lock.hold(processInstanceId, () -> withdrawAndNotify(processInstanceId, me, reason));
     log.info("Certificate of case {} withdrawn by {}", processInstanceId, me);
     return ResponseEntity.ok(withdrawn);
+  }
+
+  /** The notification comes first, so a register that refuses takes it back with the rollback. */
+  private Certificate withdrawAndNotify(String processInstanceId, String by, String reason) {
+    notifications.add(
+        processInstanceId, Notifications.CERTIFICATE_WITHDRAWN, Notifications.WITHDRAWAL);
+    Certificate withdrawn =
+        Certificate.of(registry.withdrawCertificate(processInstanceId, by, reason));
+    publisher.publishEvent(new CaseChanged(processInstanceId));
+    return withdrawn;
+  }
+
+  @ExceptionHandler(CaseBusyException.class)
+  ResponseEntity<?> caseBusy() {
+    log.warn("Refused a certificate withdrawal: too many cases are locked");
+    return refused(
+        HttpStatus.SERVICE_UNAVAILABLE,
+        new ApiError("case_busy", "The service is busy. Try again in a moment."));
   }
 
   @ExceptionHandler(RegistryException.class)

@@ -5,11 +5,13 @@ spring:
   application:
     name: openregistry-backend
 
-  # No datasource in the default profile: Spring Boot provisions an in-memory
-  # H2 for tests and `mvn spring-boot:run`. The `postgres` profile (end of
-  # this file, switched on by docker-compose) points at the persistent
-  # database. Flyway owns the schema (db/migration); Hibernate only checks
-  # that the entities match it.
+  # The default profile runs on an in-memory H2, for tests and `mvn spring-boot:run`,
+  # one per application context; in PostgreSQL mode, for `on conflict do nothing`.
+  # The `postgres` profile (end of this file, switched on by docker-compose) points
+  # at the persistent database. Flyway owns the schema (db/migration); Hibernate only
+  # checks that the entities match it.
+  datasource:
+    url: jdbc:h2:mem:${random.uuid};MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
   jpa:
     open-in-view: false
     hibernate:
@@ -81,6 +83,9 @@ springdoc:
     - /api/cases/{processInstanceId}
     - /api/cases/{processInstanceId}/**
     - /api/documents/**
+    # Not the stream beside them, which only the portal itself reads.
+    - /api/notifications
+    - /api/notifications/read
   paths-to-exclude:
     - /api/public/payments/callback
     - /api/cases/search
@@ -101,6 +106,15 @@ app:
     reviewer-group: civil-servant
     window-days: 14
     default-max-open: 20
+  # The event streams that tell an open portal page which case changed (ChangeStreams). The
+  # heartbeat keeps proxies from closing a quiet stream (nginx waits 60 s); max-age is the
+  # realm's ssoSessionIdleTimeout. Behind nginx a stream takes two of its 1024 worker_connections.
+  notifications:
+    stream:
+      heartbeat: 25s
+      max-age: 30m
+      max-per-user: 10
+      max-total: 300
   # Engine REST base URL (docker-network alias in compose, localhost for a
   # bare `mvn spring-boot:run` next to a locally running engine).
   engine-url: ${ENGINE_URL:http://localhost:8080}

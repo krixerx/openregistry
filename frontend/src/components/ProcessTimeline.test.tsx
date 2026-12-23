@@ -314,3 +314,27 @@ describe('ProcessTimeline', () => {
     expect(container.querySelector('.form-error')).not.toBeNull();
   });
 });
+
+it('keeps the steps on screen while it reads the case again, and when that fails', async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const draw = (refreshKey: number) =>
+    act(async () => {
+      root.render(
+        <MemoryRouter>
+          <ProcessTimeline processInstanceId="p" refreshKey={refreshKey} />
+        </MemoryRouter>,
+      );
+    });
+  getCaseHistory.mockReset().mockResolvedValueOnce(history({ steps: [step({})] }));
+  await draw(0);
+  const list = host.querySelector('.stepper');
+
+  getCaseHistory.mockRejectedValueOnce(new Error('down'));
+  await draw(1);
+  expect(host.querySelector('.stepper')).toBe(list);
+  expect(host.querySelector('.form-error')).toBeNull();
+  act(() => root.unmount());
+});

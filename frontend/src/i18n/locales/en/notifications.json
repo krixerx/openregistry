@@ -1,0 +1,25 @@
+{
+  "bell": {
+    "label": "Notifications",
+    "unread_one": "Notifications, {{count}} unread",
+    "unread_other": "Notifications, {{count}} unread"
+  },
+  "page": {
+    "title": "Notifications",
+    "markAll": "Mark all as read",
+    "empty": "You have no notifications.",
+    "new": "New",
+    "previous": "Previous",
+    "next": "Next",
+    "pageOf": "Page {{page}} of {{pages}}",
+    "pagesLabel": "Pages"
+  },
+  "kind": {
+    "certificate_issued": "Your certificate is ready",
+    "sent_back": "Your application needs corrections",
+    "payment_due": "Your state fee is due",
+    "certificate_withdrawn": "Your certificate has been withdrawn",
+    "other": "There is news about your case"
+  },
+  "caseNews": "News about this case"
+}

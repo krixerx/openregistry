@@ -724,6 +724,7 @@ short-circuit on the first one.
 | Decision ↔ spec file | Each business rule task in the README flow has a matching `decisions/<id>.md` and the BPMN emits `camunda:decisionRef="<id>"` with `camunda:decisionRefBinding="deployment"` (the DMN ships in the same per-service deployment). |
 | Literal decision | A `decisions/<id>.md` with `` **Kind:** `literal` `` has a `## Expression` `feel` block equal to the DMN's `<literalExpression>` text, a scalar output type, and no `external`, Java name or other expression language (§ 6). |
 | Service examples | Each `decisions/<id>.md` has an `## Examples` table (and `## Examples without \`<rule>\`` for a demo rule), each README with a State fee a `### Fee examples` table, each `data/<entity>.md` a `## Seed`, each form with a value schema `## Submission examples`, each form definition `## Behaviour examples`, each service task with a payload template an `## Example`, and a README may carry `## Flow scenarios`. They are the services' tests: `DecisionExamplesTest`, `FeeExamplesTest`, `DomainRegistrySpecsTest`, `SubmissionExamplesTest`, `TemplateExamplesTest`, `FlowScenariosTest` and the frontend's `src/pack/behaviour.test.ts` run them (tagged `pack`). A missing examples table fails those checks; never write examples by reading the generated output back, write what the policy says. |
+| Payment step | A service with a State fee section waits for the payment in the receive task `Task_WaitForPayment`; no other service has a step with that id (`PaymentStepTest`). |
 | Initiator pattern | User tasks owned by the initiator carry `camunda:assignee="${initiator}"`, not `candidateGroups`. The start event carries `camunda:initiator="initiator"`. |
 | FreeMarker JSON safety | Generated `.json.ftl` files escape string values with `?json_string`. |
 | MCP manifest fields | Every name in `mcp-service.json`'s `start.fields` and each `userTasks[].fields` is a property of the matching engine form schema, and every required property is offered (`mcp/src/services/pack.test.ts`). A manifest that fails this is refused at load and its service disappears from the agent's view. |
@@ -945,6 +946,11 @@ input mapping the correlation keys on:
 </bpmn:receiveTask>
 ```
 
+The wait for the state fee is always `Task_WaitForPayment`
+(message `PaymentReceived`), in every service with a State fee section and in
+no other: the payment notification and the portal go by that id
+(`PaymentStepTest`).
+
 A parallel multi-instance subprocess that stops early (co-signers, where
 one rejection ends the round) is `subprocess-multi <id> "<name>"
 over=<listVar> as=<itemVar> sequential=false until=${<expr>}`:
@@ -1020,12 +1026,15 @@ is left; connectors call a loopback stub that answers `pdf-render`,
 upsert (`POST /rpc/upsert_<name>`) with a 200, answers `issue_certificate`
 with a fixed token and date and the number sent, and answers 404 to everything else
 unless the scenario's `"http"` says otherwise, e.g. an `increment`'s row),
-fire a timer with
+correlate a message to the case with `{"message": "PaymentReceived",
+"variables": {...}}`, fire a timer with
 `{"fireTimer": "<event id>"}`, count calls with `{"expectCalls":
 {"POST /api/v1/integrations/pdf-render": 2}}` (a key ending in `*` counts
 every call starting with the rest: `"POST /rpc/upsert_*": 2`; registry calls
 carry the key in the body, so one path counts every key; an `http` or `expectCalls` key is
-`<METHOD> <path>`; `expectVariables` on a finished case reads its
+`<METHOD> <path>`, and an `http` key ending in `*` answers every call that
+starts with the rest and has no key of its own:
+`"GET /api/internal/payments/quote/*"`; `expectVariables` on a finished case reads its
 process-scope variables from history), and start or complete as a
 user with `"as": {"id", "firstName", "lastName", "email"}` (for identity
 and `completedBy` variables). A step that completes a record-backed form

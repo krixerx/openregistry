@@ -56,6 +56,8 @@ class OpenApiDocsTest {
           "GET /api/cases/{processInstanceId}/history",
           "GET /api/cases/{processInstanceId}/last-form",
           "GET /api/cases/{processInstanceId}/payment-link",
+          "GET /api/notifications",
+          "POST /api/notifications/read",
           "POST /api/documents/upload-url",
           "POST /api/documents/stage",
           "POST /api/documents/{processInstanceId}/attachments",
@@ -79,7 +81,8 @@ class OpenApiDocsTest {
           "/api/statistics",
           "/api/public/mock-provider",
           "/api/public/payments/callback",
-          "/api/cases/search");
+          "/api/cases/search",
+          "/api/notifications/stream");
 
   private static final Set<String> METHODS = Set.of("get", "put", "post", "delete", "patch");
 

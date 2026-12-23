@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { failureText, type Failure } from '../i18n/errorText';
 import { Download, FileText } from 'lucide-react';
@@ -34,20 +34,27 @@ interface Props {
  */
 export default function DocumentsCard({ processInstanceId, refreshKey }: Props) {
   const { t } = useTranslation('components');
-  const [docs, setDocs] = useState<DocumentEntry[] | null>(null);
+  const [loaded, setLoaded] = useState<{ id: string; docs: DocumentEntry[] } | null>(null);
+  const docs = loaded?.id === processInstanceId ? loaded.docs : null;
+  const shownFor = useRef<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    setFailure(null);
+    // Reading the same case again is silent: a failure leaves the list as it is.
+    const again = shownFor.current === processInstanceId;
+    if (!again) setFailure(null);
     listAttachments(processInstanceId)
       .then((d) => {
-        if (!cancelled) setDocs(d);
+        if (cancelled) return;
+        shownFor.current = processInstanceId;
+        setLoaded({ id: processInstanceId, docs: d });
+        setFailure(null);
       })
       .catch((e) => {
-        if (cancelled) return;
+        if (cancelled || again) return;
         setFailure({ action: 'loadDocuments', cause: e });
-        setDocs([]);
+        setLoaded({ id: processInstanceId, docs: [] });
       });
     return () => {
       cancelled = true;

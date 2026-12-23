@@ -1,0 +1,26 @@
+{
+  "bell": {
+    "label": "Notificaciones",
+    "unread_one": "Notificaciones, {{count}} sin leer",
+    "unread_many": "Notificaciones, {{count}} sin leer",
+    "unread_other": "Notificaciones, {{count}} sin leer"
+  },
+  "page": {
+    "title": "Notificaciones",
+    "markAll": "Marcar todas como leídas",
+    "empty": "Aún no hay notificaciones.",
+    "new": "Nueva",
+    "previous": "Anterior",
+    "next": "Siguiente",
+    "pageOf": "Página {{page}} de {{pages}}",
+    "pagesLabel": "Páginas"
+  },
+  "kind": {
+    "certificate_issued": "Su certificado está listo",
+    "sent_back": "Su solicitud necesita correcciones",
+    "payment_due": "Tiene una tarifa por pagar",
+    "certificate_withdrawn": "Su certificado fue revocado",
+    "other": "Hay novedades en su trámite"
+  },
+  "caseNews": "Novedades de este trámite"
+}

@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter, Routes, Route } from 'react-router';
 import App from './App';
 import { AuthProvider } from './auth/AuthProvider';
+import { NotificationsProvider } from './notifications/NotificationsProvider';
 import LanguageSwitcher from './components/LanguageSwitcher';
 import PublicFrame from './components/PublicFrame';
 import ConsentPage from './pages/ConsentPage';
@@ -102,7 +103,9 @@ void start().then(() =>
             path="*"
             element={
               <AuthProvider>
-                <App />
+                <NotificationsProvider>
+                  <App />
+                </NotificationsProvider>
               </AuthProvider>
             }
           />

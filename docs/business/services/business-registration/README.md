@@ -34,7 +34,8 @@ An applicant registers a new Estonian limited liability company (OÜ) by
 providing the company name, board members (with personal codes), and share
 capital amount. Adults submitting at least the legal minimum share capital
 (€2500) are auto-approved by a DMN rule and notified by email; everyone else
-is routed to a civil-servant queue for manual review. **Demo mode:** the DMN
+is routed to a civil-servant queue for manual review. When the B-card extract
+is ready, the applicant is emailed if they have a valid address. **Demo mode:** the DMN
 currently sends every case to review, so the civil-servant step shows in every
 demo (see [`decisions/business-auto-approval.md`](decisions/business-auto-approval.md)). If the case is sent
 back for corrections, the applicant fixes the data and resubmits — the loop
@@ -88,6 +89,8 @@ service-task       issue-certificate "Issue the certificate"  async        (see 
 service-task       generate-bcard-pdf "Generate B-card extract"             (see service-tasks/generate-bcard-pdf.md)
 service-task       store-bcard-pdf "Store B-card extract"                   (see service-tasks/store-bcard-pdf.md)
 service-task       record-outcome "Record the outcome"  async               (see service-tasks/record-outcome.md)
+gateway-exclusive  certificate-email "Has applicant email?"                 default=no-certificate-email
+service-task       send-certificate-email "Send certificate email"  async      (see service-tasks/send-certificate-email.md)
 service-task       send-back-email "Send sent-back email"  async            (see service-tasks/send-business-sendback-email.md)
 end                approved "OÜ entered in Business Register"
 
@@ -126,7 +129,10 @@ flow               before-bcard -> issue-certificate
 flow               issue-certificate -> generate-bcard-pdf
 flow               generate-bcard-pdf -> store-bcard-pdf
 flow               store-bcard-pdf -> record-outcome
-flow               record-outcome -> approved
+flow               record-outcome -> certificate-email
+flow               certificate-email -> send-certificate-email      label="valid email" if=${applicantHasEmail}
+flow               certificate-email -> approved                    id=no-certificate-email
+flow               send-certificate-email -> approved
 flow               send-back-email -> submit-business-details
 ```
 
@@ -159,6 +165,7 @@ One spec per BPMN service task; each gives the request, the payload template and
 | `Task_GenerateFeeInvoicePdf` | Generate state fee invoice | PDF (`pdf-render`) | [`service-tasks/generate-business-fee-invoice-pdf.md`](service-tasks/generate-business-fee-invoice-pdf.md) |
 | `Task_QuoteFee` | Quote state fee | fee quote (backend) | [`service-tasks/quote-business-state-fee.md`](service-tasks/quote-business-state-fee.md) |
 | `Task_SendApprovalEmail` | Send approval email | email (`mail-send`) | [`service-tasks/send-business-approval-email.md`](service-tasks/send-business-approval-email.md) |
+| `Task_SendCertificateEmail` | Send certificate email | email (`mail-send`) | [`service-tasks/send-certificate-email.md`](service-tasks/send-certificate-email.md) |
 | `Task_SendBackEmail` | Send sent-back email | email (`mail-send`) | [`service-tasks/send-business-sendback-email.md`](service-tasks/send-business-sendback-email.md) |
 | `Task_SendFounderSigningEmail` | Send co-founder signing email | email (`mail-send`) | [`service-tasks/send-founder-signing-email.md`](service-tasks/send-founder-signing-email.md) |
 | `Task_SendApplicantTrackingEmail` | Send applicant tracking email | email (`mail-send`) | [`service-tasks/send-founder-tracking-email.md`](service-tasks/send-founder-tracking-email.md) |
@@ -191,7 +198,7 @@ process variable; the engine holds only the facts below.
 | `shareCapital` | `Task_LoadApplicationFacts` (fact) | Double | Share capital in EUR, from the record. Used by the auto-approval DMN. |
 | `applicantAdult` | `Task_LoadApplicationFacts` (fact) | Boolean | Whether the applicant's age is at least 18; the age itself stays in the record. Used by the auto-approval DMN. |
 | `applicantResidency` | `Task_LoadApplicationFacts` (fact) | String | `"citizen"`, `"e-resident"` or `"foreign"`; `"citizen"` when the record has none (MCP path). Used by the auto-approval DMN. |
-| `applicantHasEmail` | `Task_LoadApplicationFacts` (fact) | Boolean | Whether the record's applicant email is an address. Routes `Gateway_SendApprovalEmail`. |
+| `applicantHasEmail` | `Task_LoadApplicationFacts` (fact) | Boolean | Whether the record's applicant email is an address. Routes `Gateway_SendApprovalEmail` and `Gateway_CertificateEmail`. |
 | `additionalFounders` | `Task_LoadApplicationFacts` (fact) | Json (Spin list) | `[{partyId}]` only (`p1`, `p2`, ... as the record assigned them); names and emails stay in the record. Always set (an empty list for a sole founder). Drives the signing subprocess. |
 | `autoDecision` | `Task_AutoDecide` (DMN) | String | `"approve"` or `"review"`. |
 | `decision` | `Task_ReviewBusinessRegistration` | String | `"approve"` or `"sendback"`. |
@@ -202,7 +209,7 @@ process variable; the engine holds only the facts below.
 | `feeInvoicePdfBytes`, `feeInvoicePdfFilename` | `Task_GenerateFeeInvoicePdf` | transient byte[], transient String | Live only in the transaction that stores and mails the invoice; never written to the database. |
 | `feeInvoicePdfAttachmentId` | `Task_StoreFeeInvoicePdf` | String | The stored invoice. |
 | `certificateToken` | `Task_IssueCertificate` | transient String | The secret part of the certificate's public link. Lives only in the transaction that renders and stores the certificate; read by its document. |
-| `certificateNumber`, `certificateIssuedOn` | `Task_IssueCertificate` | String, String | The registration code and the issue date (`YYYY-MM-DD`), as the certificate register answered them. Printed on the certificate. |
+| `certificateNumber`, `certificateIssuedOn` | `Task_IssueCertificate` | String, String | The registration code and the issue date (`YYYY-MM-DD`), as the certificate register answered them. Printed on the certificate; the number is also named in the certificate email. |
 | `bcardPdfBytes`, `bcardPdfFilename` | `Task_GenerateBcardPdf` | transient byte[], transient String | Live only in the transaction that stores the B-card. |
 | `bcardPdfAttachmentId` | `Task_StoreBcardPdf` | String | The stored B-card extract. |
 | `consentRound` | `ConsentPartiesListener` | Long | Replaced on every submission (epoch milliseconds). Signed into every signing link; links from an earlier round get 404. |
@@ -287,7 +294,7 @@ Run through the backend's fee code by the core's pack checks
 Run on the deployed process by the core's pack checks (`FlowScenariosTest`),
 with the job executor off: a case stops at its first asynchronous step, so
 these cover the routing (gateways, decisions, listeners), not the
-integrations; the last one runs the jobs, with every call answered by a stub.
+integrations; the last two run the jobs, with every call answered by a stub.
 
 ### Scenario: a sole founder completed with only the MCP fields
 
@@ -398,7 +405,108 @@ facts from the record.
       "expectCalls": {
         "POST /rpc/issue_certificate": 1,
         "POST /api/v1/integrations/pdf-render": 1,
-        "POST /api/internal/documents/server-upload": 1
+        "POST /api/internal/documents/server-upload": 1,
+        "POST /api/v1/integrations/mail-send": 0
+      }
+    },
+    {
+      "expectVariables": {
+        "certificateIssuedOn": "2026-01-31",
+        "certificateToken": null
+      }
+    }
+  ]
+}
+```
+
+### Scenario: an applicant with an email address is told that the certificate is ready
+
+The first email is the state fee invoice, the second the certificate email.
+
+```json
+{
+  "start": {
+    "initiator": "bart"
+  },
+  "http": {
+    "POST /rpc/update_business_applications": {
+      "status": 200,
+      "body": {
+        "caseId": "stub"
+      }
+    },
+    "POST /rpc/get_business_applications": {
+      "status": 200,
+      "body": {
+        "caseId": "stub",
+        "companyName": "Näidis OÜ",
+        "shareCapital": 2500,
+        "applicantFirstName": "Frida",
+        "applicantLastName": "Asutaja",
+        "boardMembers": [],
+        "additionalFounders": [],
+        "applicantEmail": "frida@example.com"
+      }
+    },
+    "GET /api/internal/payments/quote/*": {
+      "status": 200,
+      "body": {
+        "amount": 265,
+        "currency": "EUR",
+        "version": "2026-01"
+      }
+    }
+  },
+  "steps": [
+    {
+      "complete": "Task_SubmitBusinessDetails",
+      "variables": {},
+      "record": {
+        "caseId": "stub",
+        "shareCapital": 2500.0,
+        "applicantAdult": true,
+        "applicantResidency": "citizen",
+        "applicantHasEmail": true,
+        "additionalFounders": []
+      }
+    },
+    {
+      "complete": "Task_ReviewBusinessRegistration",
+      "variables": {
+        "decision": "approve"
+      }
+    },
+    {
+      "runJobs": true
+    },
+    {
+      "expectWaitingAt": "Task_WaitForPayment"
+    },
+    {
+      "expectCalls": {
+        "POST /api/v1/integrations/mail-send": 1
+      }
+    },
+    {
+      "message": "PaymentReceived",
+      "variables": {
+        "paymentReceived": true,
+        "paymentReference": "ref-1",
+        "paidAmount": 265.0
+      }
+    },
+    {
+      "runJobs": true
+    },
+    {
+      "expectEnded": "EndEvent_Approved"
+    },
+    {
+      "expectCalls": {
+        "POST /rpc/issue_certificate": 1,
+        "POST /api/v1/integrations/pdf-render": 2,
+        "POST /api/internal/documents/server-upload": 2,
+        "POST /api/v1/integrations/mail-send": 2
       }
     },
     {
@@ -528,6 +636,7 @@ flowchart LR
   Task_GenerateBcardPdf[["🔌 Generate B-card extract"]]
   Task_StoreBcardPdf[["🔌 Store B-card extract"]]
   Task_RecordOutcome[["🔌 Record the outcome"]]
+  Task_SendCertificateEmail[["🔌 Send certificate email"]]
   Task_SendBackEmail[["🔌 Send sent-back email"]]
   Task_SubmitBusinessDetails["👤 Submit OÜ founding details"]
   Task_ReviewBusinessRegistration["👤 Business Register review"]
@@ -538,6 +647,7 @@ flowchart LR
   Gateway_Decision{"Decision?"}
   Gateway_SendApprovalEmail{"Has applicant email?"}
   Gateway_BeforeBcard{"(merge)"}
+  Gateway_CertificateEmail{"Has applicant email?"}
   SubProcess_FounderSignatures[["⊞ Co-founder signatures"]]
   Task_WaitSubmitToRegister[["📥 Wait for submit-to-register"]]
   Task_WaitForPayment[["📥 Wait for state fee payment"]]
@@ -568,7 +678,10 @@ flowchart LR
   Task_IssueCertificate --> Task_GenerateBcardPdf
   Task_GenerateBcardPdf --> Task_StoreBcardPdf
   Task_StoreBcardPdf --> Task_RecordOutcome
-  Task_RecordOutcome --> EndEvent_Approved
+  Task_RecordOutcome --> Gateway_CertificateEmail
+  Gateway_CertificateEmail -- "valid email" --> Task_SendCertificateEmail
+  Gateway_CertificateEmail -. "default" .-> EndEvent_Approved
+  Task_SendCertificateEmail --> EndEvent_Approved
   StartEvent_1 --> Task_RecordApplicant
   Task_AutoDecide --> Gateway_AutoApproval
   Gateway_AutoApproval -- "auto-approved" --> Gateway_SendApprovalEmail

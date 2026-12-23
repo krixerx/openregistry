@@ -86,6 +86,20 @@ class ApiEndpointClassesTest {
   }
 
   @Test
+  void notificationsNeedAUserJwtAndNotTheInternalToken() throws Exception {
+    for (String path : List.of("", "/stream", "/anything")) {
+      mvc.perform(get("/api/notifications" + path))
+          .andExpect(status().isUnauthorized())
+          .andExpect(jsonPath("$.code").value("unauthorized"));
+      mvc.perform(get("/api/notifications" + path).header("X-Internal-Token", TOKEN))
+          .andExpect(status().isUnauthorized());
+    }
+    mvc.perform(
+            get("/api/notifications").with(jwt().jwt(j -> j.claim("preferred_username", "bart"))))
+        .andExpect(status().isOk());
+  }
+
+  @Test
   void internalEndpointWithWrongTokenIs401() throws Exception {
     mvc.perform(
             post("/api/internal/case-history/events")

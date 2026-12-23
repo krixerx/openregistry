@@ -84,7 +84,9 @@
     "startAssistedCase": "تعذّر بدء المعاملة: {{reason}}",
     "checkCertificate": "تعذّر التحقق من الشهادة: {{reason}}",
     "loadCertificate": "تعذّر تحميل الشهادة: {{reason}}",
-    "withdrawCertificate": "تعذّر سحب الشهادة: {{reason}}"
+    "withdrawCertificate": "تعذّر سحب الشهادة: {{reason}}",
+    "loadNotifications": "تعذّر تحميل الإشعارات: {{reason}}",
+    "markNotifications": "تعذّر تعليم الإشعارات كمقروءة: {{reason}}"
   },
   "person_not_found": "لا يوجد شخص بهذا الرمز الشخصي.",
   "invalid_personal_code": "يجب أن يتكوّن الرمز الشخصي من 11 حرفًا أو رقمًا.",

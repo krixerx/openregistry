@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import com.openregistry.engine.RepoPaths;
 import com.openregistry.engine.keycloak.KeycloakIdentityProvider;
 import com.sun.net.httpserver.HttpExchange;
@@ -67,6 +68,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  *       again until none is left, so the case passes its asynchronous steps and connector calls; a
  *       timer that is not due stays;
  *   <li>{@code {"fireTimer": "<activity id>"}} (3.2): fires that timer now, due or not;
+ *   <li>{@code {"message": "<message name>", "variables": {...}}}: correlates that message to the
+ *       case with those variables, as the backend does for a payment or a signature;
  *   <li>{@code {"expectCalls": {"<METHOD> <path>": n}}} (3.2): the case's connectors made that many
  *       calls to the path so far, a request's query being part of the key ({@code "<METHOD>
  *       <path>?<raw query>"}, matched exactly); a key ending in {@code *} counts every call whose
@@ -82,7 +85,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  * fixed token and date and the number it was sent, and every other call 404 (a registry lookup
  * finds nobody), unless the scenario's {@code "http": {"<METHOD> <path>": {"status": 200, "body":
  * {...}}}} says otherwise; the key carries the raw query when the request has one, so two calls
- * differing only in the query answer differently. A start or a {@code complete} step may carry
+ * differing only in the query answer differently, and a key ending in {@code *} answers every call
+ * that starts with the rest and has no key of its own. A start or a {@code complete} step may carry
  * {@code "as": {"id", "firstName", "lastName", "email"}}: the case is started or the task completed
  * as that user (created in the engine's identity tables), so the identity and {@code completedBy}
  * listeners see a user.
@@ -299,6 +303,19 @@ class FlowScenariosTest {
         String failed = runJobs(pi);
         if (failed != null) {
           problems.add(where + ": " + failed);
+          return;
+        }
+      } else if (step.has("message")) {
+        String name = step.get("message").asText();
+        try {
+          engine
+              .getRuntimeService()
+              .createMessageCorrelation(name)
+              .processInstanceId(pi.getId())
+              .setVariables(variables(step.path("variables")))
+              .correlate();
+        } catch (RuntimeException e) {
+          problems.add(where + ": the message " + name + " failed: " + e.getMessage());
           return;
         }
       } else if (step.has("fireTimer")) {
@@ -588,7 +605,7 @@ class FlowScenariosTest {
     byte[] request = exchange.getRequestBody().readAllBytes();
     int status;
     String body;
-    JsonNode configured = answers.path(call);
+    JsonNode configured = configured(call);
     if (configured.isObject()) {
       status = configured.path("status").asInt(200);
       body = configured.path("body").toString();
@@ -625,6 +642,19 @@ class FlowScenariosTest {
     try (OutputStream out = exchange.getResponseBody()) {
       out.write(bytes);
     }
+  }
+
+  private static JsonNode configured(String call) {
+    if (answers.has(call)) {
+      return answers.path(call);
+    }
+    for (Map.Entry<String, JsonNode> e : answers.properties()) {
+      String key = e.getKey();
+      if (key.endsWith("*") && call.startsWith(key.substring(0, key.length() - 1))) {
+        return e.getValue();
+      }
+    }
+    return MissingNode.getInstance();
   }
 
   private Task openTask(ProcessInstance pi, String taskId) {

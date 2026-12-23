@@ -122,7 +122,9 @@ language:
   query_user_history('decision'): a value whose `sourceProcessInstanceId`
   is this case means the civil servant accepted it; none means the
   auto-approval rule approved it. The auto-approval result itself is not
-  readable.
+  readable. An applicant with an email address also gets an email when
+  the certificate is ready; it is downloaded from the My files page of the
+  web portal, after signing in.
 
 ## Common applicant questions
 

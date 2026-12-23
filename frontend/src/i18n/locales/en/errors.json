@@ -84,7 +84,9 @@
     "startAssistedCase": "Could not start the case: {{reason}}",
     "checkCertificate": "Could not check the certificate: {{reason}}",
     "loadCertificate": "Could not load the certificate: {{reason}}",
-    "withdrawCertificate": "Could not withdraw the certificate: {{reason}}"
+    "withdrawCertificate": "Could not withdraw the certificate: {{reason}}",
+    "loadNotifications": "Could not load your notifications: {{reason}}",
+    "markNotifications": "Could not mark the notifications as read: {{reason}}"
   },
   "person_not_found": "No person has this personal code.",
   "invalid_personal_code": "The personal code must have 11 letters or digits.",

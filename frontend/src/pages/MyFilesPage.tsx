@@ -14,6 +14,8 @@ import { listMyCases } from '../api/caseHistoryApi';
 import { translateBackendName } from '../i18n/backendNames';
 import { formatDate } from '../i18n/format';
 import { failureText, type Failure } from '../i18n/errorText';
+import { useCaseChanges } from '../notifications/NotificationsProvider';
+import { useNewest } from '../notifications/useNewest';
 
 /**
  * PartA — the applicant's "My files": every document of every case they
@@ -54,42 +56,57 @@ export default function MyFilesPage() {
   const [filter, setFilter] = useState<Filter>('issued');
   const [query, setQuery] = useState('');
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setFailure(null);
-    try {
-      const [docs, cases, defs] = await Promise.all([
-        listMyDocuments(),
-        // Service names are a label only; the list works without them.
-        listMyCases().catch(() => []),
-        listProcessDefinitions().catch(() => []),
-      ]);
-      const serviceByCase = new Map(
-        cases.map((c) => [
-          c.processInstanceId,
-          serviceNameFor(defs, c.processDefinitionId, c.serviceKey),
-        ]),
-      );
-      setRows(
-        docs.map((doc) => {
-          const service = serviceByCase.get(doc.processInstanceId);
-          return {
-            doc,
-            categoryText: documentLabel(t, doc.category),
-            serviceName: service ? translateBackendName(t, service) : null,
-          };
-        }),
-      );
-    } catch (e) {
-      setFailure({ action: 'loadFiles', cause: e });
-    } finally {
-      setLoading(false);
-    }
-  }, [t]);
+  const newest = useNewest();
+
+  const load = useCallback(
+    async (background = false) => {
+      const isNewest = newest();
+      if (!background) {
+        setLoading(true);
+        setFailure(null);
+      }
+      try {
+        const casesRead = listMyCases();
+        const defsRead = listProcessDefinitions();
+        const [docs, cases, defs] = await Promise.all([
+          listMyDocuments(),
+          // Service names are a label only; the list works without them.
+          // A background reload keeps what is shown instead.
+          background ? casesRead : casesRead.catch(() => []),
+          background ? defsRead : defsRead.catch(() => []),
+        ]);
+        const serviceByCase = new Map(
+          cases.map((c) => [
+            c.processInstanceId,
+            serviceNameFor(defs, c.processDefinitionId, c.serviceKey),
+          ]),
+        );
+        if (!isNewest()) return;
+        setFailure(null);
+        setRows(
+          docs.map((doc) => {
+            const service = serviceByCase.get(doc.processInstanceId);
+            return {
+              doc,
+              categoryText: documentLabel(t, doc.category),
+              serviceName: service ? translateBackendName(t, service) : null,
+            };
+          }),
+        );
+      } catch (e) {
+        if (!background && isNewest()) setFailure({ action: 'loadFiles', cause: e });
+      } finally {
+        if (!background) setLoading(false);
+      }
+    },
+    [t, newest],
+  );
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
+
+  useCaseChanges(() => void load(true));
 
   const counts = useMemo(() => {
     const issued = rows.filter((r) => isIssued(r.doc)).length;
@@ -134,7 +151,7 @@ export default function MyFilesPage() {
             </p>
           )}
         </div>
-        <button type="button" className="btn" onClick={load} disabled={loading}>
+        <button type="button" className="btn" onClick={() => void load()} disabled={loading}>
           <RotateCw aria-hidden="true" />
           {t('common:actions.refresh')}
         </button>

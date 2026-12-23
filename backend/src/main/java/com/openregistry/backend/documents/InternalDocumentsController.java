@@ -4,16 +4,20 @@ import static com.openregistry.backend.documents.DocumentStorage.isPendingKeyOf;
 import static com.openregistry.backend.documents.DocumentStorage.objectExists;
 import static com.openregistry.backend.documents.DocumentStorage.safeFilename;
 
+import com.openregistry.backend.casehistory.CaseChanged;
 import com.openregistry.backend.documents.DocumentsController.AttachmentResponse;
 import com.openregistry.backend.documents.DocumentsController.ErrorResponse;
+import com.openregistry.backend.notifications.Notifications;
 import com.openregistry.backend.security.CaseAccessService;
 import com.openregistry.backend.storage.S3Properties;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -41,15 +45,23 @@ public class InternalDocumentsController {
   private final S3Properties props;
   private final DocumentRepository documents;
   private final CaseAccessService caseAccess;
-
   private final DocumentCategories categories;
+  private final Notifications notifications;
+  private final TransactionTemplate transactions;
+  private final ApplicationEventPublisher publisher;
 
   public InternalDocumentsController(
       S3Client s3,
       S3Properties props,
       DocumentRepository documents,
       CaseAccessService caseAccess,
-      DocumentCategories categories) {
+      DocumentCategories categories,
+      Notifications notifications,
+      TransactionTemplate transactions,
+      ApplicationEventPublisher publisher) {
+    this.notifications = notifications;
+    this.transactions = transactions;
+    this.publisher = publisher;
     this.categories = categories;
     this.s3 = s3;
     this.props = props;
@@ -174,7 +186,7 @@ public class InternalDocumentsController {
     Optional<Document> filed =
         documents.findByProcessInstanceIdAndSystemCategory(req.processInstanceId(), req.category());
     if (filed.isPresent()) {
-      return ResponseEntity.ok(new AttachmentResponse(filed.get().getId()));
+      return alreadyFiled(filed.get());
     }
 
     String key =
@@ -195,24 +207,49 @@ public class InternalDocumentsController {
         software.amazon.awssdk.core.sync.RequestBody.fromBytes(bytes));
 
     try {
-      Document doc =
-          documents.saveAndFlush(
-              new Document(
-                  req.processInstanceId(),
-                  req.category(),
-                  req.filename(),
-                  req.contentType(),
-                  key,
-                  null));
-      return ResponseEntity.ok(new AttachmentResponse(doc.getId()));
+      String id =
+          transactions.execute(
+              status -> {
+                Document doc =
+                    documents.saveAndFlush(
+                        new Document(
+                            req.processInstanceId(),
+                            req.category(),
+                            req.filename(),
+                            req.contentType(),
+                            key,
+                            null));
+                notifyOfCertificate(doc);
+                publisher.publishEvent(new CaseChanged(doc.getProcessInstanceId()));
+                return doc.getId();
+              });
+      return ResponseEntity.ok(new AttachmentResponse(id));
     } catch (DataIntegrityViolationException e) {
-      // A parallel retry filed it first: keep its document, drop this copy.
+      // A parallel retry filed it first: keep its document, drop this copy. The violated
+      // constraint ended the transaction, so what follows must stay outside it.
       s3.deleteObject(DeleteObjectRequest.builder().bucket(props.getBucket()).key(key).build());
       return documents
           .findByProcessInstanceIdAndSystemCategory(req.processInstanceId(), req.category())
-          .<ResponseEntity<?>>map(d -> ResponseEntity.ok(new AttachmentResponse(d.getId())))
+          .<ResponseEntity<?>>map(this::alreadyFiled)
           .orElseThrow(() -> e);
     }
+  }
+
+  /** A repeated call also fills in a notification the first one left missing. */
+  private ResponseEntity<?> alreadyFiled(Document doc) {
+    transactions.executeWithoutResult(
+        status -> {
+          if (notifyOfCertificate(doc)) {
+            publisher.publishEvent(new CaseChanged(doc.getProcessInstanceId()));
+          }
+        });
+    return ResponseEntity.ok(new AttachmentResponse(doc.getId()));
+  }
+
+  private boolean notifyOfCertificate(Document doc) {
+    return DocumentCategories.CERTIFICATE.equals(doc.getCategory())
+        && notifications.add(
+            doc.getProcessInstanceId(), Notifications.CERTIFICATE_ISSUED, doc.getId());
   }
 
   private static ResponseEntity<?> badRequest(String message) {

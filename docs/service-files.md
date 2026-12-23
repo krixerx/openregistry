@@ -73,7 +73,7 @@ of it.
 | `cib7/src/main/resources/documents/` | `pdf/<name>.ftlh` (HTML, escaped), `email/<name>.ftl` (text), subject documents `email/<name>-subject.ftl`, partials named `_*` (shared `_brand.ftlh`). The base file is English. Each language other than `en` has `<name>_<lang>` with the same extension; a partial may stay one shared file, but once it has a variant it needs all of them; no variant for an undeclared language or without its base file | `DocumentRenderer` (`documents` bean), with `LanguageLookupStrategy` | `PackConformanceTest`; `PackDocumentsTest` (the variants, per file and language) |
 | `domain-registry/db/migration/V1.<n>__<entity>.sql` | PostgreSQL, part of the V1 baseline and rewritten in place: table `data.<name>` (`<name>` is the entity id with `-` as `_`), its seed, and `SECURITY DEFINER` functions `api.list_<name>()`, `api.lookup_<name>(<key>)`, and the writes `api.upsert_<name>(<key>, row jsonb)` and `api.increment_<name>(<key>, by integer)`; each function's PUBLIC execute revoked, `registry_anon` granted only a public list, `registry_engine` every function. A [case record](#case-records) has no seed and the six functions `get_`, `save_draft_`, `submit_`, `delete_draft_`, `facts_` and `update_<name>` instead, split between `registry_backend` and `registry_engine` | PostgREST (`domain-registry` container), Flyway one-shot `domain-registry-migrate` | `DomainRegistrySpecsTest` (functions, grants and seed against the spec); `domain-registry/test/run-tests.sh` (SQL and live HTTP, the anonymous refusals included) |
 | `backend/src/main/resources/consent/<purpose>.yaml` | co-signing descriptor, `platform: 3`: process, variables, messages, wording; `platform: 4` adds `record: <entity>`, and then the applicant name fields, each detail's `variable` and the party names (looked up by `partyId` in the record list named like `variables.parties`) are case-record fields | `ConsentCatalog`, `ConsentController` | `ConsentCatalogTest`; `ConsentTextsTest` (the page texts in `frontend/public/content/locales/<lang>/consent.json` for every purpose, detail and document) |
-| `backend/src/main/resources/payment/<service>.yaml` | state fee, `platform: 3`: process, fee name, recipient, currency, `version` (optional, the fee rule's version as text, returned by the quote), `amount` flat or tiered by one engine-set variable | `FeeCatalog`, `FeeSchedule` (checkout, callback, `/api/internal/payments/quote/<id>`) | `FeeCatalogTest`; `PackConformanceTest` (tier variable not client-writable) |
+| `backend/src/main/resources/payment/<service>.yaml` | state fee (its process waits in [`Task_WaitForPayment`](#the-payment-step)), `platform: 3`: process, fee name, recipient, currency, `version` (optional, the fee rule's version as text, returned by the quote), `amount` flat or tiered by one engine-set variable | `FeeCatalog`, `FeeSchedule` (checkout, callback, `/api/internal/payments/quote/<id>`) | `FeeCatalogTest`; `PackConformanceTest` (tier variable not client-writable) |
 | `backend/src/main/resources/forms/<service>.yaml` | form descriptor, `platform: 1`: `process`, `record` (the case record's entity; omitted without one), `start: {engine: [...]}`, and per form `record`, `identity`, `engine` and `reads` (field lists; an empty list is left out). See [Case records](#case-records) | the backend's form gateway (`/api/forms/**`) | `FormDescriptorsTest` (each list against the schemas, the policy and the data spec) |
 | `backend/src/main/resources/documents.json` | document categories, `platform: 3`: `by: applicant` (a signed-in user may upload) or `by: system` (only the engine files it; name starts `generated-`); the core adds `generated-certificate` | `DocumentCategories` (user endpoints accept only applicant categories, `server-upload` only system ones) | `DocumentCategoriesTest`; `PackConformanceTest` and `src/pack/pack.test.ts` (every category used is declared and labelled) |
 | `keycloak/<realm>-users-0.json` | Keycloak users file (`realm`, `users`), imported after the core realm `keycloak/openregistry-realm.json` from the same directory, only when the realm is created on an empty `keycloak` database; users join core groups only (`/applicant`, `/civil-servant`, `/openregistry-admin`) and get their roles from them | Keycloak (`--import-realm`) | `RealmFilesTest` |
@@ -357,6 +357,20 @@ the snapshot's primary email.
 `/api/internal/payments/quote/<processInstanceId>` (the case's state fee, as
 `amount`, `currency` and, when the payment descriptor has one, `version`).
 
+### The payment step
+
+A service with a state fee (`payment/<service>.yaml`) waits for the payment in a
+receive task whose id is exactly `Task_WaitForPayment`, and a service without a
+fee has no step with that id. The backend tells the applicant that a payment is
+due when this step opens and takes the notification as read when it ends, and
+the portal offers the payment link while it is open; a step with another name
+would do neither. `PaymentStepTest` (backend, tagged `pack`) checks it.
+
+Two more notifications need nothing from a service but its usual files: a user
+task assigned to `${initiator}` that opens while `sendBackReason` is not blank
+tells the applicant that the application was sent back (so the form that answers
+clears the variable), and a stored `generated-certificate` that it is ready.
+
 ### Registry functions
 
 `${registryBaseUrl}/rpc/<function>`, always `POST` with a JSON body, for a
@@ -391,7 +405,9 @@ The document ends with the macro `verification` of `_brand.ftlh`, whose
 `colour` is the `--cat-<category>` of `frontend/src/styles/tokens.css`
 for the service's category (`CertificateColourTest`). The register's other
 functions (`verify_`, `get_` and `withdraw_certificate`) are the backend's, and
-a connector may not call them.
+a connector may not call them. Once the PDF is stored, an asynchronous
+`send-certificate-email` tells the applicant that it is ready, if the case has
+an email address.
 
 A document may be printed in two languages: `page` takes the second one as
 `also`, and `<@b.also "…" />` prints its text smaller under the first. Each
@@ -530,7 +546,7 @@ service's expected behaviour holds on every change:
 | `data/<entity>.md` `## Seed` (a registry, not a case record) | `DomainRegistrySpecsTest` (engine) | the seed rows of the generated SQL |
 | `forms/<id>.md` `## Submission examples` | `SubmissionExamplesTest` (engine) | the form's value schema, the one the engine checks completions with |
 | `forms/<id>.md` `## Behaviour examples` | `src/pack/behaviour.test.ts` (frontend) | the portal's form renderer on `processes/<service>/<id>.form`: what an action sends, or the errors it shows; `(initial)` the starting inputs |
-| README `## Flow scenarios`, one `### Scenario: <name>` each | `FlowScenariosTest` (engine) | the deployed process with the job executor off: start, complete tasks, expected tasks, variables and the step the case waits at; since 3.2 also `runJobs` (run due jobs, connectors answered by a loopback stub or the scenario's `http`), `fireTimer`, `expectCalls` and `as` (start or complete as a user); `http` and `expectCalls` keys are `<METHOD> <path>`, since 3.6 `<METHOD> <path>?<raw query>` for a call with a query (matched exactly), and an `expectCalls` key ending in `*` counts every call whose `<METHOD> <path>` starts with the rest. A step completing a [record-backed form](#case-records) is `{"complete": "<task>", "variables": {<engine fields only, may be {}>}, "record": {<the facts_ answer>}}`: the test serves `record` as the answer of `facts_<name>` from a stub registry and runs the facts job itself |
+| README `## Flow scenarios`, one `### Scenario: <name>` each | `FlowScenariosTest` (engine) | the deployed process with the job executor off: start, complete tasks, expected tasks, variables and the step the case waits at; since 3.2 also `runJobs` (run due jobs, connectors answered by a loopback stub or the scenario's `http`), `fireTimer`, `expectCalls` and `as` (start or complete as a user); `http` and `expectCalls` keys are `<METHOD> <path>`, since 3.6 `<METHOD> <path>?<raw query>` for a call with a query (matched exactly), and an `expectCalls` key ending in `*` counts every call whose `<METHOD> <path>` starts with the rest; an `http` key ending in `*` answers every call that starts with the rest and has no key of its own (`"GET /api/internal/payments/quote/*"`, whose path ends in the case id). A step `{"message": "PaymentReceived", "variables": {...}}` correlates that message to the case with those variables, as the backend does for a payment. A step completing a [record-backed form](#case-records) is `{"complete": "<task>", "variables": {<engine fields only, may be {}>}, "record": {<the facts_ answer>}}`: the test serves `record` as the answer of `facts_<name>` from a stub registry and runs the facts job itself |
 | `service-tasks/<task>.md` `## Example` (and `## Example: <case>`) | `TemplateExamplesTest` (engine) | the payload template with the engine's beans, expectations by JSON pointer (a JSON literal, `contains "…"`, `matches "…"` or `lacks "…"`); again with a hostile suffix on every string of text, which must still give a JSON object and keep every `lacks`. Two top-level keys of an example are not case variables: `"$record"` is what `records.get(execution)` (and a document's `record`) answers, and `"$caseOwner"` what `caseOwner.of(execution)` answers |
 
 Cells are JSON literals in backticks. Examples are required wherever the

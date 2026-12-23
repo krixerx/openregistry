@@ -119,6 +119,42 @@ describe('ProcessHistoryView', () => {
     expect(host.querySelector('.form-error')).not.toBeNull();
   });
 
+  it('reads the case again without blanking it, and keeps it when that fails', async () => {
+    const history = (stepId: string) =>
+      ({
+        processInstanceId: 'p1',
+        processDefinitionId: 'svc:1:2',
+        serviceKey: 'svc',
+        status: 'running',
+        startedAt: '2026-01-01T00:00:00Z',
+        endedAt: null,
+        openStep: null,
+        steps: [step({ stepId })],
+      }) as never;
+    const shown = () => host.querySelector('[data-testid="data"]')?.textContent;
+    const again = (refreshKey: number) =>
+      act(async () => {
+        root.render(<ProcessHistoryView processInstanceId="p1" refreshKey={refreshKey} />);
+      });
+    vi.mocked(getCaseHistory).mockResolvedValue(history('s1'));
+    vi.mocked(getCaseFormValues).mockResolvedValue({ company: 'Acme' });
+    await again(0);
+
+    let fail: (e: Error) => void = () => {};
+    vi.mocked(getCaseHistory).mockImplementation(() => new Promise((_, reject) => (fail = reject)));
+    await again(1);
+    expect(shown()).toBe('{"company":"Acme"}');
+    expect(host.textContent).not.toContain('Loading');
+    await act(async () => fail(new Error('down')));
+    expect(shown()).toBe('{"company":"Acme"}');
+    expect(host.querySelector('.form-error')).toBeNull();
+
+    vi.mocked(getCaseHistory).mockResolvedValue(history('s2'));
+    vi.mocked(getCaseFormValues).mockResolvedValue({ company: 'Beta' });
+    await again(2);
+    expect(shown()).toBe('{"company":"Beta"}');
+  });
+
   it.each([
     ['a civil servant on an ended case', true, true, 'completed', true],
     ['a civil servant on a running case', true, true, 'running', false],

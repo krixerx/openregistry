@@ -36,8 +36,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Both services' own processes, from issuing the certificate to storing it: a step that fails is
- * retried from the register, so the PDF that is stored carries the token the register gave first.
+ * Both services' own processes, from issuing the certificate to the end: a step that fails before
+ * the certificate is stored is retried from the register, so the stored PDF carries the token the
+ * register gave first, and a failing certificate email leaves the certificate and outcome alone.
  */
 @Tag("pack")
 @SpringBootTest(
@@ -50,6 +51,7 @@ class CertificateRetryTest {
 
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final String RENDER = "/api/v1/integrations/pdf-render";
+  private static final String MAIL = "/api/v1/integrations/mail-send";
   private static final String STORE = "/api/internal/documents/server-upload";
 
   /** The register's entries: a token per case, made on the first call and kept. */
@@ -124,6 +126,48 @@ class CertificateRetryTest {
     assertThat(RENDERED.stream().map(QrSvg::decode).distinct()).hasSize(2);
   }
 
+  @ParameterizedTest
+  @CsvSource({
+    "vehicleRegistration, certificatePdfAttachmentId, /rpc/update_vehicle_applications",
+    "businessRegistration, bcardPdfAttachmentId, /rpc/update_business_applications"
+  })
+  void aFailingCertificateEmailLeavesTheCertificateAndTheOutcome(
+      String process, String attachment, String recordOutcome) {
+    failing = MAIL;
+    FAILURES.set(Integer.MAX_VALUE);
+    String id = caseAtIssuing(process);
+    runNextJob(id);
+    runNextJob(id);
+    assertThat(CALLS).endsWith(recordOutcome).doesNotContain(MAIL);
+
+    int attempts = nextJob(id).getRetries();
+    for (int i = 0; i < attempts; i++) {
+      assertThatThrownBy(() -> runNextJob(id));
+    }
+
+    assertThat(nextJob(id).getRetries()).isZero();
+    assertThat(engine.getRuntimeService().createIncidentQuery().processInstanceId(id).list())
+        .singleElement()
+        .satisfies(
+            incident -> {
+              assertThat(incident.getIncidentType()).isEqualTo("failedJob");
+              assertThat(incident.getActivityId()).isEqualTo("Task_SendCertificateEmail");
+            });
+    assertThat(CALLS.stream().filter(MAIL::equals)).hasSize(attempts);
+    assertThat(CALLS.stream().filter(STORE::equals)).hasSize(1);
+    assertThat(CALLS.stream().filter(recordOutcome::equals)).hasSize(1);
+    assertThat(engine.getRuntimeService().getVariables(id)).containsEntry(attachment, "att-1");
+
+    FAILURES.set(0);
+    runNextJob(id);
+
+    assertThat(
+            engine.getRuntimeService().createProcessInstanceQuery().processInstanceId(id).count())
+        .as("the case ends once the mail goes out")
+        .isZero();
+    assertThat(CALLS.stream().filter(STORE::equals)).hasSize(1);
+  }
+
   private String caseAtIssuing(String process) {
     return engine
         .getRuntimeService()
@@ -135,7 +179,8 @@ class CertificateRetryTest {
                 .putValue("vehicleMake", "Škoda")
                 .putValue("vehicleModel", "Octavia")
                 .putValue("objectId", "TMBJC23456789012X")
-                .putValue("price", 3000.0))
+                .putValue("price", 3000.0)
+                .putValue("applicantHasEmail", true))
         .execute()
         .getId();
   }

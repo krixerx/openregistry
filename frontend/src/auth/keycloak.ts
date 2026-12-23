@@ -50,3 +50,16 @@ export async function ensureFreshToken(minValiditySeconds = 30): Promise<string>
   }
   return keycloak.token;
 }
+
+/** The access token if it stays valid for `seconds` more, without renewing it; else null. */
+export function validToken(seconds: number): string | null {
+  const exp = keycloak.tokenParsed?.exp;
+  if (!exp || !keycloak.token) return null;
+  return exp + (keycloak.timeSkew ?? 0) - Date.now() / 1000 > seconds ? keycloak.token : null;
+}
+
+/** When the access token was issued, in this browser's clock (ms); 0 without one. */
+export function tokenIssuedAt(): number {
+  const iat = keycloak.tokenParsed?.iat;
+  return iat ? (iat + (keycloak.timeSkew ?? 0)) * 1000 : 0;
+}

@@ -83,6 +83,30 @@ describe('a deployed Camunda form', () => {
     expect(shown).not.toContain('No form definition found');
   });
 
+  it('keeps a read-only form on screen while it reads it again', async () => {
+    const view = (load: () => Promise<unknown>, reloadKey: string) =>
+      act(async () => {
+        root.render(
+          <DeployedForm
+            load={load}
+            reloadKey={reloadKey}
+            data={{}}
+            onComplete={vi.fn()}
+            submitting={false}
+            readOnly
+            task={{ id: 't', name: 'n' } as never}
+          />,
+        );
+      });
+    const load = () => Promise.resolve(packForm('owner-vehicle'));
+    await view(load, 'a');
+    await act(async () => {});
+    const shown = container.textContent;
+
+    await view(() => new Promise(() => {}), 'b');
+    expect(container.textContent).toBe(shown);
+  });
+
   it('refuses a form that is not the one the task names', async () => {
     await draw(() => Promise.resolve(packForm('owner-vehicle')), 'vehicle-review');
     expect(container.querySelector('.form-error')?.textContent).toBe(

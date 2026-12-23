@@ -38,7 +38,8 @@ the original path: fetch a price from an external API, run a DMN decision
 to see whether the case auto-approves, and otherwise route to a civil
 servant for review. The civil servant can approve or send the case back
 for corrections (which loops to the applicant). On approval, the applicant
-is emailed if they provided a valid address. A rejection from any co-owner
+is emailed if they provided a valid address, and again when the certificate
+is ready. A rejection from any co-owner
 also loops the case back to the applicant, with the rejection reason.
 
 ## Flow
@@ -84,6 +85,8 @@ service-task       issue-certificate "Issue the certificate"  async        (see 
 service-task       generate-certificate-pdf "Generate vehicle registration certificate"  (see service-tasks/generate-certificate-pdf.md)
 service-task       store-certificate-pdf "Store registration certificate"   (see service-tasks/store-certificate-pdf.md)
 service-task       record-outcome "Record the outcome"  async               (see service-tasks/record-outcome.md)
+gateway-exclusive  certificate-email "Has applicant email?"                 default=no-certificate-email
+service-task       send-certificate-email "Send certificate email"  async      (see service-tasks/send-certificate-email.md)
 service-task       send-back-email "Send \"sent back\" email"  async        (see service-tasks/send-sendback-email.md)
 end                approved "Vehicle registered"
 
@@ -125,7 +128,10 @@ flow               before-certificate -> issue-certificate
 flow               issue-certificate -> generate-certificate-pdf
 flow               generate-certificate-pdf -> store-certificate-pdf
 flow               store-certificate-pdf -> record-outcome
-flow               record-outcome -> approved
+flow               record-outcome -> certificate-email
+flow               certificate-email -> send-certificate-email      label="valid email" if=${applicantHasEmail}
+flow               certificate-email -> approved                    id=no-certificate-email
+flow               send-certificate-email -> approved
 flow               send-back-email -> submit-details
 ```
 
@@ -183,6 +189,7 @@ flowchart LR
   Task_GenerateCertificatePdf[["🔌 Generate vehicle registration certificate"]]
   Task_StoreCertificatePdf[["🔌 Store registration certificate"]]
   Task_RecordOutcome[["🔌 Record the outcome"]]
+  Task_SendCertificateEmail[["🔌 Send certificate email"]]
   Task_SendApprovalEmail[["🔌 Send state fee invoice email"]]
   Task_SendBackEmail[["🔌 Send &quot;sent back&quot; email"]]
   Task_SubmitDetails["👤 Submit owner & vehicle details"]
@@ -194,6 +201,7 @@ flowchart LR
   Gateway_Decision{"Decision?"}
   Gateway_SendApprovalEmail{"Has applicant email?"}
   Gateway_BeforeCertificate{"(merge)"}
+  Gateway_CertificateEmail{"Has applicant email?"}
   SubProcess_OwnerConfirmations[["⊞ Co-owner signatures"]]
   Task_WaitSendToProcess[["📥 Wait for owner to submit"]]
   Task_WaitForPayment[["📥 Wait for state fee payment"]]
@@ -234,7 +242,10 @@ flowchart LR
   Task_IssueCertificate --> Task_GenerateCertificatePdf
   Task_GenerateCertificatePdf --> Task_StoreCertificatePdf
   Task_StoreCertificatePdf --> Task_RecordOutcome
-  Task_RecordOutcome --> EndEvent_Approved
+  Task_RecordOutcome --> Gateway_CertificateEmail
+  Gateway_CertificateEmail -- "valid email" --> Task_SendCertificateEmail
+  Gateway_CertificateEmail -. "default" .-> EndEvent_Approved
+  Task_SendCertificateEmail --> EndEvent_Approved
   Task_SendApprovalEmail --> Task_WaitForPayment
   Task_WaitForPayment --> Gateway_BeforeCertificate
   Gateway_Decision -. "sent back (default)" .-> Task_SendBackEmail
@@ -278,6 +289,7 @@ One spec per BPMN service task; each gives the request, the payload template and
 | `Task_SendOwnerConfirmEmail` | Send co-owner signing email | email (`mail-send`) | [`service-tasks/send-owner-signing-email.md`](service-tasks/send-owner-signing-email.md) |
 | `Task_SendApplicantTrackingEmail` | Send owner tracking email | email (`mail-send`) | [`service-tasks/send-owner-tracking-email.md`](service-tasks/send-owner-tracking-email.md) |
 | `Task_SendReminderEmail` | Send reviewer reminder email | email (`mail-send`) | [`service-tasks/send-reviewer-reminder-email.md`](service-tasks/send-reviewer-reminder-email.md) |
+| `Task_SendCertificateEmail` | Send certificate email | email (`mail-send`) | [`service-tasks/send-certificate-email.md`](service-tasks/send-certificate-email.md) |
 | `Task_SendBackEmail` | Send "sent back" email | email (`mail-send`) | [`service-tasks/send-sendback-email.md`](service-tasks/send-sendback-email.md) |
 | `Task_StoreCertificatePdf` | Store registration certificate | case document (backend) | [`service-tasks/store-certificate-pdf.md`](service-tasks/store-certificate-pdf.md) |
 | `Task_StoreApprovalPdf` | Store fee invoice | case document (backend) | [`service-tasks/store-fee-invoice-pdf.md`](service-tasks/store-fee-invoice-pdf.md) |
@@ -336,7 +348,7 @@ process variable; the engine holds only the facts below.
 | `caseRecordId` | `Task_RecordOwner`, `Task_LoadApplicationFacts`, `Task_RecordFee`, `Task_RecordOutcome` | String | The record's key as the registry answered it (the process instance id); read only so that a failed registry call is an incident. |
 | `ownerAdult` | `Task_LoadApplicationFacts` (fact) | Boolean | Whether the owner's age is at least 18; the age itself stays in the record. Used by the auto-approval DMN. |
 | `objectId` | `Task_LoadApplicationFacts` (fact) | String | The VIN the owner chose; drives `Task_GetPrice`. |
-| `applicantHasEmail` | `Task_LoadApplicationFacts` (fact) | Boolean | Whether the record's owner email is an address. Routes `Gateway_SendApprovalEmail`. |
+| `applicantHasEmail` | `Task_LoadApplicationFacts` (fact) | Boolean | Whether the record's owner email is an address. Routes `Gateway_SendApprovalEmail` and `Gateway_CertificateEmail`. |
 | `additionalOwners` | `Task_LoadApplicationFacts` (fact) | Json (Spin list) | `[{partyId}]` only (`p1`, `p2`, ... as the record assigned them); names and emails stay in the record. Always set (an empty list for a sole owner). Drives the signing subprocess. |
 | `pendingIdDocument` | `Task_SubmitDetails` | Json | `{pendingKey, filename, contentType}` of a fresh ID document upload, or `null` when the earlier one is kept. |
 | `idDocumentAttachmentId` | `Task_AttachIdDocument` | String | The stored ID document. |
@@ -352,7 +364,7 @@ process variable; the engine holds only the facts below.
 | `approvalPdfBytes`, `approvalPdfFilename` | `Task_GeneratePdf` | transient byte[], transient String | Live only in the transaction that stores and mails the invoice; never written to the database. |
 | `approvalPdfAttachmentId` | `Task_StoreApprovalPdf` | String | The stored invoice. |
 | `certificateToken` | `Task_IssueCertificate` | transient String | The secret part of the certificate's public link. Lives only in the transaction that renders and stores the certificate; read by its document. |
-| `certificateNumber`, `certificateIssuedOn` | `Task_IssueCertificate` | String, String | The certificate number and the issue date (`YYYY-MM-DD`), as the certificate register answered them. Printed on the certificate. |
+| `certificateNumber`, `certificateIssuedOn` | `Task_IssueCertificate` | String, String | The certificate number and the issue date (`YYYY-MM-DD`), as the certificate register answered them. Printed on the certificate; the number is also named in the certificate email. |
 | `certificatePdfBytes`, `certificatePdfFilename` | `Task_GenerateCertificatePdf` | transient byte[], transient String | Live only in the transaction that stores the certificate. |
 | `certificatePdfAttachmentId` | `Task_StoreCertificatePdf` | String | The stored certificate. |
 | `paymentReceived`, `paymentReference`, `paidAmount` | `PaymentReceived` correlation (signed provider callback) | Boolean, String, Double | Written only by the backend's payment callback after the provider signature and amount check. |
@@ -414,7 +426,7 @@ the amount charged.
 Run on the deployed process by the core's pack checks (`FlowScenariosTest`),
 with the job executor off: a case stops at its first asynchronous step, so
 these cover the routing (gateways, decisions, listeners), not the
-integrations; the last one runs the jobs, with every call answered by a stub. The completion carries no application data: `record` is what
+integrations; the last two run the jobs, with every call answered by a stub. The completion carries no application data: `record` is what
 the case record's facts answer.
 
 ### Scenario: a sole owner without a new ID document
@@ -615,7 +627,115 @@ the case record's facts answer.
       "expectCalls": {
         "POST /rpc/issue_certificate": 1,
         "POST /api/v1/integrations/pdf-render": 1,
-        "POST /api/internal/documents/server-upload": 1
+        "POST /api/internal/documents/server-upload": 1,
+        "POST /api/v1/integrations/mail-send": 0
+      }
+    },
+    {
+      "expectVariables": {
+        "autoDecision": "approve",
+        "certificateIssuedOn": "2026-01-31",
+        "certificateToken": null
+      }
+    }
+  ]
+}
+```
+
+### Scenario: an applicant with an email address is told that the certificate is ready
+
+The first email is the state fee invoice, the second the certificate email.
+
+```json
+{
+  "start": {
+    "initiator": "bart"
+  },
+  "http": {
+    "POST /rpc/update_vehicle_applications": {
+      "status": 200,
+      "body": {
+        "caseId": "stub"
+      }
+    },
+    "POST /rpc/lookup_vehicles": {
+      "status": 200,
+      "body": {
+        "vin": "TMBJC23456789012X",
+        "make": "Škoda",
+        "model": "Octavia",
+        "year": 2010,
+        "value": 3000,
+        "fuelType": "petrol",
+        "ageYears": 16
+      }
+    },
+    "POST /rpc/get_vehicle_applications": {
+      "status": 200,
+      "body": {
+        "caseId": "stub",
+        "firstName": "Ants",
+        "lastName": "Avaldaja",
+        "age": 34,
+        "additionalOwners": [],
+        "applicantEmail": "ants@example.com"
+      }
+    },
+    "GET /api/internal/payments/quote/*": {
+      "status": 200,
+      "body": {
+        "amount": 25,
+        "currency": "EUR",
+        "version": "2026-01"
+      }
+    }
+  },
+  "steps": [
+    {
+      "complete": "Task_SubmitDetails",
+      "variables": {
+        "pendingIdDocument": null,
+        "sendBackReason": ""
+      },
+      "record": {
+        "caseId": "stub",
+        "ownerAdult": true,
+        "objectId": "TMBJC23456789012X",
+        "applicantHasEmail": true,
+        "additionalOwners": []
+      }
+    },
+    {
+      "runJobs": true
+    },
+    {
+      "expectWaitingAt": "Task_WaitForPayment"
+    },
+    {
+      "expectCalls": {
+        "POST /api/v1/integrations/mail-send": 1
+      }
+    },
+    {
+      "message": "PaymentReceived",
+      "variables": {
+        "paymentReceived": true,
+        "paymentReference": "ref-1",
+        "paidAmount": 25.0
+      }
+    },
+    {
+      "runJobs": true
+    },
+    {
+      "expectEnded": "EndEvent_Approved"
+    },
+    {
+      "expectCalls": {
+        "POST /rpc/issue_certificate": 1,
+        "POST /api/v1/integrations/pdf-render": 2,
+        "POST /api/internal/documents/server-upload": 2,
+        "POST /api/v1/integrations/mail-send": 2
       }
     },
     {

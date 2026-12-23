@@ -66,6 +66,9 @@
                                                               transaction)
         -> (Record the outcome)          service task        (async; outcome=approved
                                                               into the case record)
+        -> <Has applicant email?>        exclusive gateway
+             applicantHasEmail    -> (Send certificate email) -> end
+             else (default)       -> end
         -> end (OÜ entered in Business Register)
 
     The application (company, board, share capital, the applicant's age,
@@ -859,11 +862,60 @@
         </camunda:connector>
       </bpmn:extensionElements>
       <bpmn:incoming>Flow_StoreBcard_RecordOutcome</bpmn:incoming>
-      <bpmn:outgoing>Flow_RecordOutcome_End</bpmn:outgoing>
+      <bpmn:outgoing>Flow_RecordOutcome_CertificateEmail</bpmn:outgoing>
     </bpmn:serviceTask>
 
-    <bpmn:sequenceFlow id="Flow_RecordOutcome_End"
-                       sourceRef="Task_RecordOutcome" targetRef="EndEvent_Approved" />
+    <bpmn:sequenceFlow id="Flow_RecordOutcome_CertificateEmail"
+                       sourceRef="Task_RecordOutcome" targetRef="Gateway_CertificateEmail" />
+
+    <!--
+      Tells the applicant that the certificate is ready, when the case record
+      holds an email address (the fact applicantHasEmail); otherwise the case
+      ends here.
+    -->
+    <bpmn:exclusiveGateway id="Gateway_CertificateEmail" name="Has applicant email?" default="Flow_NoCertificateEmail">
+      <bpmn:incoming>Flow_RecordOutcome_CertificateEmail</bpmn:incoming>
+      <bpmn:outgoing>Flow_CertificateEmail_Send</bpmn:outgoing>
+      <bpmn:outgoing>Flow_NoCertificateEmail</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:sequenceFlow id="Flow_CertificateEmail_Send" name="valid email"
+                       sourceRef="Gateway_CertificateEmail" targetRef="Task_SendCertificateEmail">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${applicantHasEmail}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <bpmn:sequenceFlow id="Flow_NoCertificateEmail"
+                       sourceRef="Gateway_CertificateEmail" targetRef="EndEvent_Approved" />
+
+    <!--
+      Asynchronous: the certificate is stored and the outcome recorded before
+      the mail goes out, so a mail outage retries this step alone.
+    -->
+    <bpmn:serviceTask id="Task_SendCertificateEmail" name="Send certificate email"
+                      camunda:asyncBefore="true">
+      <bpmn:extensionElements>
+        <camunda:connector>
+          <camunda:connectorId>http-connector</camunda:connectorId>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="url">${patchbayBaseUrl}/api/v1/integrations/mail-send</camunda:inputParameter>
+            <camunda:inputParameter name="method">POST</camunda:inputParameter>
+            <camunda:inputParameter name="headers">
+              <camunda:map>
+                <camunda:entry key="Content-Type">application/json</camunda:entry>
+              </camunda:map>
+            </camunda:inputParameter>
+            <camunda:inputParameter name="payload">
+              <camunda:script scriptFormat="freemarker" resource="templates/business-certificate-ready-email.json.ftl" />
+            </camunda:inputParameter>
+          </camunda:inputOutput>
+        </camunda:connector>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_CertificateEmail_Send</bpmn:incoming>
+      <bpmn:outgoing>Flow_SendCertificateEmail_End</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_SendCertificateEmail_End"
+                       sourceRef="Task_SendCertificateEmail" targetRef="EndEvent_Approved" />
 
     <!--
       Shared send-back email — fires from BOTH the civil-servant Decision
@@ -896,7 +948,8 @@
     </bpmn:serviceTask>
 
     <bpmn:endEvent id="EndEvent_Approved" name="OÜ entered in Business Register">
-      <bpmn:incoming>Flow_RecordOutcome_End</bpmn:incoming>
+      <bpmn:incoming>Flow_NoCertificateEmail</bpmn:incoming>
+      <bpmn:incoming>Flow_SendCertificateEmail_End</bpmn:incoming>
     </bpmn:endEvent>
 
     <bpmn:sequenceFlow id="Flow_Start"
@@ -1005,8 +1058,14 @@
       <bpmndi:BPMNShape id="Task_RecordOutcome_di" bpmnElement="Task_RecordOutcome">
         <dc:Bounds x="3925" y="30" width="100" height="80" />
       </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_CertificateEmail_di" bpmnElement="Gateway_CertificateEmail" isMarkerVisible="true">
+        <dc:Bounds x="4100" y="45" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SendCertificateEmail_di" bpmnElement="Task_SendCertificateEmail">
+        <dc:Bounds x="4225" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="EndEvent_Approved_di" bpmnElement="EndEvent_Approved">
-        <dc:Bounds x="4107" y="52" width="36" height="36" />
+        <dc:Bounds x="4407" y="52" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Task_SendApplicantTrackingEmail_di" bpmnElement="Task_SendApplicantTrackingEmail">
         <dc:Bounds x="1075" y="170" width="100" height="80" />
@@ -1018,10 +1077,10 @@
         <dc:Bounds x="2575" y="170" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Gateway_AllSigned_di" bpmnElement="Gateway_AllSigned" isMarkerVisible="true">
-        <dc:Bounds x="4250" y="185" width="50" height="50" />
+        <dc:Bounds x="4550" y="185" width="50" height="50" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Task_WaitSubmitToRegister_di" bpmnElement="Task_WaitSubmitToRegister">
-        <dc:Bounds x="4375" y="170" width="100" height="80" />
+        <dc:Bounds x="4675" y="170" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="Flow_Start_di" bpmnElement="Flow_Start">
         <di:waypoint x="93" y="70" />
@@ -1139,9 +1198,23 @@
         <di:waypoint x="3875" y="70" />
         <di:waypoint x="3925" y="70" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_RecordOutcome_End_di" bpmnElement="Flow_RecordOutcome_End">
+      <bpmndi:BPMNEdge id="Flow_RecordOutcome_CertificateEmail_di" bpmnElement="Flow_RecordOutcome_CertificateEmail">
         <di:waypoint x="4025" y="70" />
-        <di:waypoint x="4107" y="70" />
+        <di:waypoint x="4100" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CertificateEmail_Send_di" bpmnElement="Flow_CertificateEmail_Send">
+        <di:waypoint x="4150" y="70" />
+        <di:waypoint x="4225" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_NoCertificateEmail_di" bpmnElement="Flow_NoCertificateEmail">
+        <di:waypoint x="4125" y="95" />
+        <di:waypoint x="4125" y="140" />
+        <di:waypoint x="4425" y="140" />
+        <di:waypoint x="4425" y="88" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_SendCertificateEmail_End_di" bpmnElement="Flow_SendCertificateEmail_End">
+        <di:waypoint x="4325" y="70" />
+        <di:waypoint x="4407" y="70" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_TrackingEmail_FounderSubprocess_di" bpmnElement="Flow_TrackingEmail_FounderSubprocess">
         <di:waypoint x="1175" y="210" />
@@ -1150,8 +1223,8 @@
       <bpmndi:BPMNEdge id="Flow_FounderSubprocess_AllSigned_di" bpmnElement="Flow_FounderSubprocess_AllSigned">
         <di:waypoint x="1575" y="390" />
         <di:waypoint x="1575" y="420" />
-        <di:waypoint x="4275" y="420" />
-        <di:waypoint x="4275" y="235" />
+        <di:waypoint x="4575" y="420" />
+        <di:waypoint x="4575" y="235" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_SentBackEmail_di" bpmnElement="Flow_SentBackEmail">
         <di:waypoint x="2625" y="250" />
@@ -1160,18 +1233,18 @@
         <di:waypoint x="375" y="110" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_AllSigned_SendBack_di" bpmnElement="Flow_AllSigned_SendBack">
-        <di:waypoint x="4275" y="235" />
-        <di:waypoint x="4275" y="280" />
+        <di:waypoint x="4575" y="235" />
+        <di:waypoint x="4575" y="280" />
         <di:waypoint x="2625" y="280" />
         <di:waypoint x="2625" y="250" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_AllSigned_WaitSubmitToRegister_di" bpmnElement="Flow_AllSigned_WaitSubmitToRegister">
-        <di:waypoint x="4300" y="210" />
-        <di:waypoint x="4375" y="210" />
+        <di:waypoint x="4600" y="210" />
+        <di:waypoint x="4675" y="210" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_WaitSubmitToRegister_AutoDecide_di" bpmnElement="Flow_WaitSubmitToRegister_AutoDecide">
-        <di:waypoint x="4425" y="250" />
-        <di:waypoint x="4425" y="280" />
+        <di:waypoint x="4725" y="250" />
+        <di:waypoint x="4725" y="280" />
         <di:waypoint x="1125" y="280" />
         <di:waypoint x="1125" y="110" />
       </bpmndi:BPMNEdge>

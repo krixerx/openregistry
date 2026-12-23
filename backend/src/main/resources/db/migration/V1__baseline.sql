@@ -1,5 +1,5 @@
 -- Baseline of the backend's own tables, as Hibernate generated them from the
--- entities (Document, PaymentSession, CaseHistory, CaseHistoryStep) for both
+-- entities (Document, PaymentSession, CaseHistory, CaseHistoryStep, Notification) for both
 -- PostgreSQL and H2. Flyway owns the schema; Hibernate only validates it
 -- (spring.jpa.hibernate.ddl-auto=validate). There is one baseline and no
 -- upgrade migrations: an entity change edits this file, and existing volumes
@@ -102,6 +102,22 @@ create table case_history_step (
   constraint fk_case_history_step_case foreign key (process_instance_id)
     references case_history (process_instance_id)
 );
+
+-- What the applicant of a case is told (Notifications). A row names the case, not the reader, who is
+-- the case's started_by. The unique constraint makes a repeated event one notification. There is no
+-- foreign key: a certificate may be filed before the case's record has arrived.
+create table notifications (
+  id varchar(36) not null,
+  process_instance_id varchar(255) not null,
+  kind varchar(32) not null,
+  source_id varchar(255) not null,
+  created_at timestamp(6) with time zone not null,
+  read_at timestamp(6) with time zone,
+  primary key (id),
+  constraint uq_notifications_event unique (process_instance_id, kind, source_id)
+);
+
+create index idx_notifications_created_at on notifications (created_at);
 
 -- Automatic reviewer assignment (ReviewerAssignment): per service whether new review tasks are
 -- assigned by the rule, per reviewer whether they take work and how many open tasks at most, and

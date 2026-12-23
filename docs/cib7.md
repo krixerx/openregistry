@@ -816,6 +816,9 @@ StartEvent_1 (camunda:initiator="initiator")
   → Task_GenerateCertificatePdf → Task_StoreCertificatePdf
                                                     same transaction: the link's token is transient
   → Task_RecordOutcome            serviceTask      asyncBefore, outcome into the record
+  → Gateway_CertificateEmail      exclusiveGateway
+       applicantHasEmail      → Task_SendCertificateEmail (asyncBefore, certificate email)
+       default                → EndEvent_Approved
   → EndEvent_Approved  "Vehicle registered"
 ```
 

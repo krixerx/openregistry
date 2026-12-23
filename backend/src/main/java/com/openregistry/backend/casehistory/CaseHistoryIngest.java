@@ -1,6 +1,7 @@
 package com.openregistry.backend.casehistory;
 
 import com.openregistry.backend.casehistory.CaseEventBatch.CaseEvent;
+import com.openregistry.backend.notifications.Notifications;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Optional;
@@ -26,6 +27,9 @@ public class CaseHistoryIngest {
 
   private static final int COLUMN_LENGTH = 255;
 
+  /** The step every service with a state fee waits in (docs/service-files.md, The payment step). */
+  static final String PAYMENT_STEP = "Task_WaitForPayment";
+
   /** What a batch came to. */
   public sealed interface Result {}
 
@@ -39,6 +43,7 @@ public class CaseHistoryIngest {
   private final CaseHistoryStepRepository steps;
   private final EntityManager entityManager;
   private final ObjectMapper json;
+  private final Notifications notifications;
   private final ApplicationEventPublisher publisher;
 
   /** Published when a batch records an assisted start; handled after the batch commits. */
@@ -53,12 +58,14 @@ public class CaseHistoryIngest {
       CaseHistoryStepRepository steps,
       EntityManager entityManager,
       ObjectMapper json,
+      Notifications notifications,
       ApplicationEventPublisher publisher) {
     this.publisher = publisher;
     this.cases = cases;
     this.steps = steps;
     this.entityManager = entityManager;
     this.json = json;
+    this.notifications = notifications;
   }
 
   /** Expects a batch whose {@link CaseEventBatch#problem()} is empty. */
@@ -98,6 +105,7 @@ public class CaseHistoryIngest {
       record.advance(event.seq(), event.occurredAt());
     }
     record.replaceData(json.writeValueAsString(data));
+    publisher.publishEvent(new CaseChanged(id));
     return new Applied(fresh.size(), record.getLastSeq());
   }
 
@@ -147,6 +155,11 @@ public class CaseHistoryIngest {
                 clip(event.candidateGroup()),
                 clip(event.assignee()),
                 event.occurredAt()));
+        if (returnsToApplicant(record, data, event)) {
+          notifications.add(id, Notifications.SENT_BACK, stepId);
+        } else if ("wait".equals(event.kind()) && PAYMENT_STEP.equals(event.taskKey())) {
+          notifications.add(id, Notifications.PAYMENT_DUE, stepId);
+        }
         if ("user".equals(event.kind())
             && event.candidateGroup() != null
             && event.assignee() == null) {
@@ -160,14 +173,21 @@ public class CaseHistoryIngest {
       case CaseEventBatch.STEP_COMPLETED ->
           step(id, stepId, event)
               .ifPresent(
-                  s ->
-                      s.complete(
-                          clip(event.assignee()),
-                          clip(event.completedBy()),
-                          clip(event.outcome()),
-                          event.occurredAt()));
+                  s -> {
+                    s.complete(
+                        clip(event.assignee()),
+                        clip(event.completedBy()),
+                        clip(event.outcome()),
+                        event.occurredAt());
+                    notifications.stepEnded(id, stepId);
+                  });
       case CaseEventBatch.STEP_CANCELLED ->
-          step(id, stepId, event).ifPresent(s -> s.cancel(event.occurredAt()));
+          step(id, stepId, event)
+              .ifPresent(
+                  s -> {
+                    s.cancel(event.occurredAt());
+                    notifications.stepEnded(id, stepId);
+                  });
       case CaseEventBatch.CASE_ENDED ->
           record.end(
               event.status(),
@@ -175,6 +195,14 @@ public class CaseHistoryIngest {
               event.occurredAt());
       default -> throw new IllegalArgumentException("Unknown case event type");
     }
+  }
+
+  /** Judged on the data as it stood when the step opened; submitting the form clears the reason. */
+  private static boolean returnsToApplicant(CaseHistory record, ObjectNode data, CaseEvent event) {
+    return "user".equals(event.kind())
+        && event.assignee() != null
+        && clip(event.assignee()).equals(record.getStartedBy())
+        && CaseHistoryReader.text(data.get("sendBackReason")) != null;
   }
 
   /**

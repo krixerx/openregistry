@@ -1,5 +1,6 @@
 package com.openregistry.backend.accounts;
 
+import com.openregistry.backend.casehistory.CaseChanged;
 import com.openregistry.backend.casehistory.CaseHistory;
 import com.openregistry.backend.casehistory.CaseHistoryIngest;
 import com.openregistry.backend.casehistory.CaseHistoryRepository;
@@ -12,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +38,7 @@ public class AccountLinker {
   private final CaseHistoryRepository cases;
   private final EngineClient engine;
   private final TransactionTemplate transactions;
+  private final ApplicationEventPublisher publisher;
 
   /** Code and account pairs known to be linked, so most requests touch no table. */
   private final Set<String> settled = ConcurrentHashMap.newKeySet();
@@ -46,11 +49,13 @@ public class AccountLinker {
       AccountLinks links,
       CaseHistoryRepository cases,
       EngineClient engine,
-      TransactionTemplate transactions) {
+      TransactionTemplate transactions,
+      ApplicationEventPublisher publisher) {
     this.links = links;
     this.cases = cases;
     this.engine = engine;
     this.transactions = transactions;
+    this.publisher = publisher;
   }
 
   /** Called for every request whose token carries a {@code personal_code} claim. */
@@ -167,7 +172,10 @@ public class AccountLinker {
     }
     engine.grantRead(username, EngineClient.HISTORIC_PROCESS_INSTANCE, id);
     transactions.executeWithoutResult(
-        status -> cases.lockById(id).ifPresent(locked -> locked.linkTo(username)));
+        status -> {
+          cases.lockById(id).ifPresent(locked -> locked.linkTo(username));
+          publisher.publishEvent(new CaseChanged(id));
+        });
     return true;
   }
 

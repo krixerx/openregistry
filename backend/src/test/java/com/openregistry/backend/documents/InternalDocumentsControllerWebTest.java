@@ -3,6 +3,7 @@ package com.openregistry.backend.documents;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -11,6 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.openregistry.backend.notifications.Notifications;
 import com.openregistry.backend.security.CaseAccessService;
 import com.openregistry.backend.storage.S3Properties;
 import java.util.Base64;
@@ -25,11 +27,14 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
@@ -61,12 +66,18 @@ class InternalDocumentsControllerWebTest {
 
   @TestConfiguration
   @EnableConfigurationProperties(S3Properties.class)
-  static class Props {}
+  static class Props {
+    @Bean
+    TransactionTemplate transactions() {
+      return new TransactionTemplate(mock(PlatformTransactionManager.class));
+    }
+  }
 
   @Autowired MockMvc mvc;
   @MockitoBean S3Client s3;
   @MockitoBean DocumentRepository documents;
   @MockitoBean CaseAccessService caseAccess;
+  @MockitoBean Notifications notifications;
 
   @BeforeEach
   void stubCollaborators() {

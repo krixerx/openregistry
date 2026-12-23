@@ -1119,3 +1119,74 @@ html[dir='rtl'] .case-detail-back svg.lucide {
   flex-basis: 100%;
   margin: 0;
 }
+
+/* ---- notifications ------------------------------------------------------ */
+
+.case-news,
+.notification-list {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.case-news li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-soft-border);
+  border-radius: var(--radius-lg);
+}
+
+.case-news-time {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.notification {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.notification:hover {
+  background: var(--surface-hover);
+}
+
+.notification.unread {
+  background: var(--primary-soft);
+  border-color: var(--primary-soft-border);
+}
+
+.notification-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.notification-meta {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.notification-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}

@@ -338,6 +338,48 @@ transaction. Statistics read the records of the period and take only open
 incidents from the runtime `/incident`. A backend test fails the build when a
 main source file names `/history/`.
 
+### Notifications and live updates, backend to portal
+
+Four events on a case become a **notification** for its applicant, recorded in
+the backend's `notifications` table in the same transaction as the fact:
+
+| Kind | Recorded by | When |
+|---|---|---|
+| `certificate_issued` | `POST /api/internal/documents/server-upload` | the document filed is the `generated-certificate`; a repeated call fills in a missing one |
+| `sent_back` | the case event ingest | a user step opens for the case's applicant while the case data has a `sendBackReason` |
+| `payment_due` | the case event ingest | the wait step `Task_WaitForPayment` opens |
+| `certificate_withdrawn` | the back office's withdrawal | the register accepted it |
+
+A row names the case, not the reader: whoever is `case_history.started_by` now
+sees it, so an assisted case brings its notifications to the account. The case,
+the kind and the source (document or step id) are unique, so a repeated event is
+one notification. A `sent_back` or `payment_due` is read once its step ends. The
+list leaves out rows older than 90 days, and a nightly job (03:30) deletes them.
+
+While an applicant has the citizen portal in view, the page also holds an open
+event stream, which says only *that* a case changed:
+
+```
+SPA ──Bearer──▶ GET  /api/notifications/stream    event: changed, data: <processInstanceId>
+                GET  /api/notifications           what happened: kind, case, time, read; unread count
+                POST /api/notifications/read      {"ids": [...]} → {"unread": n}
+```
+
+The ingest, the server upload and the withdrawal publish `CaseChanged`; after the
+commit `CaseChangeListener` looks up the applicant and `ChangeStreams` writes to
+their streams, each on its own thread, so a slow page delays nobody. A lost event
+does no harm, because the page reads the state over REST each time a stream opens.
+
+- A comment line every 25 seconds keeps proxies from closing a stream; the
+  backend ends each one after 30 minutes, the session's idle time.
+- A person holds at most 10 streams (an eleventh ends the oldest), the instance
+  300; above that the answer is 503 `too_many_streams`. The limits are
+  `app.notifications.stream` in the backend's `application.yaml`.
+- **One backend instance only.** The open streams are held in memory, so with
+  several instances a page would hear only of changes its own instance stored,
+  and otherwise catch up at the next page change. Postgres `LISTEN/NOTIFY` is
+  the likely next step.
+
 ## Ports, URLs, and proxying
 
 | Environment | SPA origin | Engine + backend | Keycloak | How `/engine-rest` reaches the engine |

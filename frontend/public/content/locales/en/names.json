@@ -51,5 +51,6 @@
   "Load application facts": "Load application facts",
   "Record the fee": "Record the fee",
   "Record the outcome": "Record the outcome",
-  "Issue the certificate": "Issue the certificate"
+  "Issue the certificate": "Issue the certificate",
+  "Send certificate email": "Send certificate email"
 }

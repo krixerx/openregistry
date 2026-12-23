@@ -23,6 +23,9 @@ public final class RepoPaths {
   /** The service specs, {@code docs/business/services/<service>/}. */
   public static final Path SPECS = existing("../docs/business/services");
 
+  /** The services' BPMN and DMN, in the engine module. */
+  public static final Path PROCESSES = existing("../cib7/src/main/resources/processes");
+
   /** The SPA's service texts, {@code <lang>/<namespace>.json}. */
   public static final Path FRONTEND_LOCALES = existing("../frontend/public/content/locales");
 

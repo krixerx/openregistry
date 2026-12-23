@@ -51,5 +51,6 @@
   "Load application facts": "Leer los datos de la solicitud",
   "Record the fee": "Registrar la tarifa",
   "Record the outcome": "Registrar el resultado",
-  "Issue the certificate": "Emitir el certificado"
+  "Issue the certificate": "Emitir el certificado",
+  "Send certificate email": "Enviar el correo del certificado"
 }

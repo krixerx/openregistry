@@ -205,7 +205,7 @@ test.describe('Spanish portal', () => {
 
     await test.step('the certificate PDF is Spanish first, with English under it', async () => {
       const download = page.getByRole('button', { name: /Descargar: .*certificate/i }).first();
-      // The card does not refresh itself, and the engine stores the certificate asynchronously.
+      // The engine stores the certificate asynchronously.
       await expect(async () => {
         await page.goto(`/processes/${caseId}`);
         await expect(download).toBeVisible({ timeout: 5_000 });

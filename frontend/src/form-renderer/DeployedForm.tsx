@@ -12,29 +12,35 @@ type Loaded =
   | { state: 'missing' }
   | { state: 'invalid'; formId: string }
   | { state: 'failed'; cause: unknown }
-  | { state: 'ready'; definition: FormDefinition };
+  | { state: 'ready'; definition: FormDefinition; key: string };
 
 /**
  * Draws a Camunda form deployed with the process: `load` fetches the `.form`
  * JSON (the engine for an open task, the backend for a finished case), its
  * texts become the i18next namespace named after the form, and SchemaForm
  * draws it. `load` must be stable across renders, or the form loads again.
+ * A read-only form may give `reloadKey`: when it changes the form is read and
+ * filled afresh, and the shown one stays until then.
  */
 export default function DeployedForm({
   load,
   formId,
+  reloadKey,
   ...props
 }: FormProps & {
   load: () => Promise<unknown>;
   /** The form the task names; when absent, the form's own id is taken. */
   formId?: string;
+  reloadKey?: string;
 }) {
   const { t, i18n } = useTranslation('common');
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' });
 
   useEffect(() => {
     let cancelled = false;
-    setLoaded({ state: 'loading' });
+    setLoaded((shown) =>
+      shown.state === 'ready' && reloadKey !== undefined ? shown : { state: 'loading' },
+    );
     load()
       .then((raw) => {
         if (cancelled) return;
@@ -44,7 +50,7 @@ export default function DeployedForm({
           for (const [lang, bundle] of Object.entries(texts)) {
             i18n.addResourceBundle(lang, definition.i18n, bundle, true, true);
           }
-          setLoaded({ state: 'ready', definition });
+          setLoaded({ state: 'ready', definition, key: reloadKey ?? '' });
         } catch (e) {
           if (!(e instanceof InvalidDefinition)) throw e;
           console.warn('Invalid form definition', id, e);
@@ -63,9 +69,11 @@ export default function DeployedForm({
     return () => {
       cancelled = true;
     };
-  }, [load, formId, i18n]);
+  }, [load, formId, i18n, reloadKey]);
 
-  if (loaded.state === 'ready') return <SchemaForm definition={loaded.definition} {...props} />;
+  if (loaded.state === 'ready') {
+    return <SchemaForm key={loaded.key} definition={loaded.definition} {...props} />;
+  }
   if (loaded.state === 'loading') return <p className="muted">{t('schemaForm.loading')}</p>;
   if (loaded.state === 'invalid') {
     return <p className="form-error">{t('schemaForm.invalid', { formId: loaded.formId })}</p>;

@@ -664,6 +664,13 @@ changing it (the rules themselves are in [`security.md`](security.md)):
 - **Rate limits.** `/api/public/**` is limited to 10 requests/s per client
   IP (burst 20) and `/mcp` to 5/s (burst 20), in nginx when it is the front
   door and in Traefik when Traefik is. Over the limit the answer is `429`.
+- **Event stream.** The citizen portal holds `GET /api/notifications/stream`
+  open for up to 30 minutes. The ordinary `/api` routes carry it: the response
+  sends `X-Accel-Buffering: no`, which turns off nginx's buffering for it, and
+  a comment line every 25 seconds stays under nginx's 60 second timeout. Another
+  proxy in front must neither buffer it nor close it sooner. A stream takes two
+  of nginx's 1024 `worker_connections`, so raise those before raising
+  `app.notifications.stream.max-total` (300).
 - **Internal paths.** `/api/internal/**` answers `404` at the edge; only
   the engine calls it, over the `app` network with `X-Internal-Token`.
 - **The engine is not public.** `/engine-rest` and `/camunda` answer `404`

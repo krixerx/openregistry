@@ -92,7 +92,9 @@ When the user asks "is my application approved?":
 - Process instance `completed` → registered. To tell which path it took, call
   query_user_history('decision'): a value whose `sourceProcessInstanceId` is
   this case means the reviewer accepted it; none means the auto-approval rule
-  approved it.
+  approved it. An applicant with an email address also gets an email when
+  the certificate is ready; it is downloaded from the My files page of the
+  web portal, after signing in.
 
 ## Common applicant questions
 
