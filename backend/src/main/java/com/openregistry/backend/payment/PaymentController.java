@@ -97,8 +97,19 @@ public class PaymentController {
           paid.isPresent() || Boolean.TRUE.equals(engine.getBooleanVariable(pi, "paymentReceived"));
       return ResponseEntity.ok(status(charge.get(), reference(pi), isPaid));
     }
-    // The case moves on (and may end) once paid; the session still answers for the link.
-    return paid.<ResponseEntity<?>>map(
+    // The callback may have moved the case on since the reads above, before its session is visible.
+    ProcessInstanceRef instance = engine.findActiveById(pi);
+    if (instance != null
+        && fees.isPayable(instance.definitionKey())
+        && Boolean.TRUE.equals(engine.getBooleanVariable(pi, "paymentReceived"))) {
+      Optional<Charge> settled = fees.chargeFor(instance);
+      if (settled.isPresent()) {
+        return ResponseEntity.ok(status(settled.get(), reference(pi), true));
+      }
+    }
+    // The case may end once paid; the session still answers for the link.
+    return paid.or(() -> paidSession(pi))
+        .<ResponseEntity<?>>map(
             s ->
                 ResponseEntity.ok(
                     new PaymentStatus(

@@ -316,6 +316,16 @@ class PaymentFlowTest {
   }
 
   @Test
+  void aFeeWhoseCallbackIsStillBeingStoredShowsAsPaid() throws Exception {
+    when(engine.waitsForMessage(PI, "PaymentReceived")).thenReturn(false);
+    when(engine.getBooleanVariable(PI, "paymentReceived")).thenReturn(true);
+
+    mvc.perform(get("/api/public/payments/{token}", payToken(PI)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("paid"));
+  }
+
+  @Test
   void signedInStarterGetsAWorkingPaymentLinkOthersGet404() throws Exception {
     when(engine.getStringVariable(PI, "initiator")).thenReturn("bart");
 

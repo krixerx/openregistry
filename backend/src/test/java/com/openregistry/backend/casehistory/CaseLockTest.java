@@ -1,6 +1,7 @@
 package com.openregistry.backend.casehistory;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.openregistry.backend.engine.EngineClient;
 import java.time.Instant;
@@ -63,6 +64,42 @@ class CaseLockTest {
     }
 
     assertThat(signatures.get()).isEqualTo("ab");
+  }
+
+  @Test
+  void aHungEngineCannotTakeEveryDatabaseConnection() throws Exception {
+    CountDownLatch held = new CountDownLatch(CaseLock.MAX_HELD);
+    CountDownLatch release = new CountDownLatch(1);
+    try (ExecutorService threads = Executors.newFixedThreadPool(CaseLock.MAX_HELD)) {
+      for (int i = 0; i < CaseLock.MAX_HELD; i++) {
+        String pi = "pi-hung-" + i;
+        threads.submit(
+            () ->
+                locks.hold(
+                    pi,
+                    () -> {
+                      held.countDown();
+                      return await(release);
+                    }));
+      }
+      try {
+        assertThat(held.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThatThrownBy(() -> locks.hold("pi-next", () -> "done"))
+            .isInstanceOf(CaseBusyException.class);
+      } finally {
+        release.countDown();
+      }
+    }
+    assertThat(locks.<String>hold("pi-next", () -> "done")).isEqualTo("done");
+  }
+
+  private static boolean await(CountDownLatch latch) {
+    try {
+      return latch.await(20, TimeUnit.SECONDS);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return false;
+    }
   }
 
   @Test

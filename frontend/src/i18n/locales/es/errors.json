@@ -2,6 +2,7 @@
   "unknown_token": "Este enlace no existe o ya venció.",
   "already_rejected": "Esta solicitud ya fue rechazada.",
   "already_sent": "Esta solicitud ya se envió para su trámite.",
+  "case_busy": "El servicio está ocupado. Inténtelo de nuevo en un momento.",
   "already_signed": "Esta solicitud ya fue firmada.",
   "not_waiting": "Esta solicitud no está a la espera de esta acción.",
   "not_ready": "Aún no se han dado todas las firmas.",

@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.openregistry.engine.keycloak.KeycloakIdentityProvider;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.cibseven.bpm.engine.ProcessEngine;
+import org.cibseven.spin.plugin.variable.SpinValues;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -70,6 +72,42 @@ class CoSigningMessageTest {
     assertThat(engine.getRuntimeService().getVariableLocal(caseId, "rejected")).isEqualTo(true);
     assertThat(engine.getRuntimeService().getVariableLocal(caseId, "confirmations"))
         .isEqualTo("p1 rejected");
+  }
+
+  @Test
+  void theBackendsAccountSeesTheWaitAndMaySendTheDecisionAsJson() {
+    assertThat(as("openregistry-business", this::waits)).isEqualTo(2);
+    assertThat(as("applicant", this::waits)).isZero();
+
+    as(
+        "openregistry-business",
+        () -> {
+          sign("p1", Map.of("confirmations", SpinValues.jsonValue("{\"p1\":{}}").create()));
+          return null;
+        });
+
+    assertThat(waits()).isEqualTo(1);
+    assertThat(engine.getRuntimeService().getVariableLocal(caseId, "confirmations"))
+        .hasToString("{\"p1\":{}}");
+  }
+
+  private long waits() {
+    return engine
+        .getRuntimeService()
+        .createEventSubscriptionQuery()
+        .processInstanceId(caseId)
+        .eventType("message")
+        .eventName("CoSigningTestSignature")
+        .count();
+  }
+
+  private <T> T as(String group, Supplier<T> work) {
+    engine.getIdentityService().setAuthentication("someone", List.of(group));
+    try {
+      return work.get();
+    } finally {
+      engine.getIdentityService().clearAuthentication();
+    }
   }
 
   @Test

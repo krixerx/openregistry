@@ -1,5 +1,6 @@
 package com.openregistry.backend.consent;
 
+import com.openregistry.backend.casehistory.CaseBusyException;
 import com.openregistry.backend.casehistory.CaseLock;
 import com.openregistry.backend.consent.ConsentCatalog.Descriptor;
 import com.openregistry.backend.consent.ConsentCatalog.Detail;
@@ -134,7 +135,9 @@ public class ConsentController {
               + "applicant_auto_confirmed, not_waiting).")
   @ApiResponse(
       responseCode = "503",
-      description = "The case cannot be read right now (unavailable); try again.")
+      description =
+          "The case cannot be read right now (unavailable) or too many decisions are "
+              + "being stored (case_busy); try again.")
   public ResponseEntity<?> sign(
       @Parameter(description = "The co-signing purpose from the link, such as owner or founder.")
           @PathVariable
@@ -354,6 +357,12 @@ public class ConsentController {
   private static ResponseEntity<?> refusal(Outcome outcome) {
     return ResponseEntity.status(outcome.refusal().httpStatus())
         .body(new ErrorResponse(outcome.refusal().code(), outcome.refusal().message()));
+  }
+
+  @ExceptionHandler(CaseBusyException.class)
+  public ResponseEntity<?> caseBusy() {
+    return ResponseEntity.status(503)
+        .body(new ErrorResponse("case_busy", "The service is busy. Try again in a moment."));
   }
 
   /** The case record could not be read; nothing about the link is told. */

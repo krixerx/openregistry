@@ -2,6 +2,7 @@
   "unknown_token": "This link is unknown or has expired.",
   "already_rejected": "This application has already been rejected.",
   "already_sent": "This application has already been sent for processing.",
+  "case_busy": "The service is busy. Try again in a moment.",
   "already_signed": "This application has already been signed.",
   "not_waiting": "This application is not waiting for this action.",
   "not_ready": "Not all signatures have been given yet.",
