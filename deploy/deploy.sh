@@ -16,8 +16,9 @@
 #     profile active, routes.yml must exist at all.
 #   * On a public deployment (PUBLIC_FRONTEND_URL set and not localhost),
 #     every secret docker-compose.yml gives a dev default must be set in .env
-#     to something other than that default. Otherwise compose silently runs
-#     on the published value. Only variable names are ever printed. There
+#     to something other than that default or an .env.example placeholder.
+#     Passwords count as secrets. Otherwise compose silently runs on the
+#     published value. Only variable names are ever printed. There
 #     also PATCHBAY_ADMIN_PASSWORD needs at least 20 characters (the console
 #     has no lockout) and APP_REQUIRE_REAL_SECRETS must not be false. On a
 #     local run, PATCHBAY_API_KEY and INTERNAL_TASK_TOKEN must be set unless

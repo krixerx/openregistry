@@ -257,7 +257,7 @@ make a Traefik compromise a root compromise of the host.
 
 First boot takes a few minutes: Maven downloads engine deps, Vite
 builds the SPA (with your Keycloak URL baked in), `postgres-setup` creates
-the four databases, Keycloak creates the realm and the seeded users in the
+the five databases, Keycloak creates the realm and the seeded users in the
 empty `keycloak` database, `keycloak-config` applies the realm file, and the
 engine, the backend and MCP start once that has succeeded.
 

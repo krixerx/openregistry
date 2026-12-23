@@ -462,7 +462,7 @@ neither replaces the other.
 
 `deploy.sh` runs the whole upgrade on the host in one command: refreshes
 the bundle from git (when it is a clone), counts the realm's accounts,
-dumps the four databases and backs up the document volume, pulls images,
+dumps the five databases and backs up the document volume, pulls images,
 restarts what changed, smoke-tests the public endpoints and fails if the
 realm lost accounts:
 
@@ -480,8 +480,8 @@ Every run starts with the host checks and stops before touching anything if
 one fails: `routes.yml` out of step with `routes.yml.example`; a
 `patchbay-pack.env` with a key or URL it may not hold (see [Patchbay
 console](#patchbay-console)); or, when `PUBLIC_FRONTEND_URL` is not
-localhost, a secret from `docker-compose.yml` that is unset in `.env` or
-still its committed `change-me` default, a `PATCHBAY_ADMIN_PASSWORD` under
+localhost, a secret or password from `docker-compose.yml` that is unset in
+`.env`, still its committed default or still a `CHANGE_ME` placeholder, a `PATCHBAY_ADMIN_PASSWORD` under
 20 characters, or `APP_REQUIRE_REAL_SECRETS=false`; on a local run,
 `PATCHBAY_API_KEY` or `INTERNAL_TASK_TOKEN` unset while the engine would
 refuse its defaults. Fix the `FAIL` lines and

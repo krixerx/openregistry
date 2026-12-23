@@ -51,9 +51,9 @@ anything.
 | `homer` | `homer` | civil servant  | PartB, in the back office only |
 | `admin` | `admin` | administrator  | back office admin pages (`/assignment`) |
 
-The back office is not on the demo's public address, so on the demo you can only
-play the applicant; in the portal `homer` is an applicant too. Run the stack
-locally to review cases.
+Staff roles work only in the back office, which a deployment keeps off its public
+address ([`docs/deployment.md`](docs/deployment.md)). In the portal `homer` is an
+applicant too, so run the stack locally to review cases.
 
 Keycloak admin:
 <https://keycloak.companylab.ai/admin/> · **demo email inbox** (registration &
@@ -201,9 +201,9 @@ For the step-by-step workflow see
    │                            │      (document move-pending / server-upload)
    │                            ├──▶  http-connector → domain registry
    │                            │      (PostgREST; vehicle lookup)
-   │                            ├──▶  http-connector → Mailpit  (notifications
-   │                            │                       + PDF attachments)
-   │                            └──▶  http-connector → pdf-renderer → Gotenberg
+   │                            ├──▶  http-connector → Patchbay → Mailpit
+   │                            │                       (notifications + PDF attachments)
+   │                            └──▶  http-connector → Patchbay → pdf-renderer → Gotenberg
    │                                                   (HTML → PDF, internal)
    ▼
   /api/*  ────────▶  backend business microservice  (backend/ — Spring Boot 4)
@@ -450,7 +450,7 @@ openregistry/
 │   └── provision-inputs.sh         creates the GELF UDP input, once
 ├── mcp/                            MCP sidecar — AI-callable surface (see docs/mcp.md)
 │   ├── src/
-│   │   ├── server.ts               Express + per-request MCP server/transport + 11 tools + LLM instructions
+│   │   ├── server.ts               Express + per-request MCP server/transport + 16 tools + LLM instructions
 │   │   ├── auth/identity.ts        parses preferred_username for query construction
 │   │   ├── auth/verify.ts          jose jwtVerify against Keycloak JWKS at the /mcp door
 │   │   ├── engine/client.ts        Bearer-forward fetch wrapper to /engine-rest

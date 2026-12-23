@@ -183,10 +183,11 @@ The runtime pieces:
   [Model Context Protocol](https://modelcontextprotocol.io). Claude
   Desktop (or any MCP-capable client) connects via `/mcp`, completes
   OAuth2 PKCE-loopback against Keycloak, and drives the deployment through
-  **eleven tools**: eight process tools (`list_services`, `describe_service`,
+  **sixteen tools**: twelve process tools (`list_services`, `describe_service`,
   `start_process`, `list_my_tasks`, `get_form_schema`, `complete_task`,
-  `list_my_processes`, `query_user_history`) plus three identity tools
-  (`get_signup_url`, `get_password_reset_url`, `send_account_invitation`)
+  `save_draft`, `upload_document`, `search_cases`, `list_my_processes`,
+  `get_my_profile`, `query_user_history`) plus four onboarding tools
+  (`get_started`, `get_signup_url`, `get_password_reset_url`, `send_account_invitation`)
   for onboarding and password reset without ever asking the LLM to handle
   credentials. The sidecar is a **Bearer-proxy** in front of `/engine-rest`
   — it forwards the caller's token unchanged on every process call. It
@@ -602,11 +603,11 @@ URL), `KEYCLOAK_URL` (engine + backend, internal URL), and
 
 ## Data persistence
 
-- **One Postgres container, four databases.** `postgres` (17, alpine) holds
+- **One Postgres container, five databases.** `postgres` (17, alpine) holds
   `openregistry_cib7` for the engine, `openregistry_backend` for the business
   service, `openregistry_keycloak` for Keycloak (every account, its credentials
-  and groups, and the realm's configuration) and `openregistry_persons` for the
-  person registry, each owned by its own login role that cannot connect to
+  and groups, and the realm's configuration), `openregistry_persons` for the
+  person registry and `openregistry_registry` for the domain registry, each owned by its own login role that cannot connect to
   the others' databases. The persons database has two more roles:
   `persons_authenticator`, PostgREST's login, which can do nothing but switch
   to `persons_api`, which may only execute the `api` functions. `postgres/init/01-databases.sh` creates any missing

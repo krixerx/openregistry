@@ -408,6 +408,13 @@
   color: var(--muted);
 }
 
+.worklist-scope {
+  margin: 0;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+
 .worklist-sort-pill {
   margin-inline-start: auto;
   display: inline-flex;

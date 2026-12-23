@@ -297,15 +297,16 @@ narrow rail (expand button, row count, vertical title) so the detail gets the
 full width; the open form keeps its state, and the choice is remembered in
 `localStorage` under `ereg-worklist-collapsed`.
 
-- `listWorklist()` (in `worklist.ts`) loads the worklist: one page of
-  `GET /api/review/cases` (every case, newest first, `civil-servant` or
-  `openregistry-admin` only) joined with `listIncidents()` and `listTasks()`
+- `listWorklist()` (in `worklist.ts`) loads the worklist: every running case plus the
+  newest 100 of any status (`GET /api/review/cases`, `civil-servant` or
+  `openregistry-admin` only), newest first, joined with `listIncidents()` and `listTasks()`
   from the engine runtime. The record supplies the service, case number,
   applicant name (resolved by the engine at the start, for every service), status and open step; the runtime supplies only the open
   task's id for claiming and the incidents. Returns one `WorklistRow` per
   case. Cases without an open user task show the wait step's name inline,
   e.g. "⏳ Wait for state fee payment" — no Cockpit needed to see where a case
-  is parked.
+  is parked. A link to an older closed case (`?case=<id>`) opens it read-only
+  although the list does not hold it.
 - **Assisted cases.** `CaseSummary` and `WorklistRow` carry `assistedBy` (the civil servant who
   started the case for the person) and `ownerContacts` (the person's contacts at the start); both
   are null for a self-started case. An assisted row gets an "Assisted" tag, and an assisted case in
@@ -438,7 +439,7 @@ is a thin route wrapper.
 export interface FormProps {
   task: CamundaTask;                                    // current task
   data: Record<string, unknown>;                        // unwrapped variables
-  onComplete: (variables: CamundaVariables) => Promise<void>;
+  onComplete: (variables: CamundaVariables) => Promise<void | boolean>; // false: refused, drafts go on
   submitting: boolean;
   readOnly?: boolean;                                   // history view, no submit
 }

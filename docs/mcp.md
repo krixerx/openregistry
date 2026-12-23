@@ -611,7 +611,8 @@ Every control has a negative test under `mcp/src/`.
   `error_description="wrong_audience"`. Test: `auth/verify.test.ts`.
 - **Request pipeline on `/mcp`**, in this order: Host/Origin guard → per-IP
   rate limit → token check (`requireBearer`: every request, the handshake
-  included, needs a valid token or gets 401) → per-user rate limit → MCP
+  included, needs a valid token or gets 401) → per-user rate limit → JSON body (at most 15 MB, for a 10 MB
+  document as base64) → MCP
   transport. Tests: `auth/requireBearer.test.ts`.
   - The Host guard is the SDK's `hostHeaderValidation` middleware
     (port-agnostic hostname match). The SDK's transport options

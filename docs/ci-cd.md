@@ -306,7 +306,7 @@ schema a newer image already migrated is not rolled back, see below.
   Postgres, but the engine and backend run their pending Flyway migrations
   when the new image starts, and a CIB seven upgrade migrates the `ACT_*`
   tables, and a Keycloak upgrade migrates Keycloak's. `deploy.sh` takes a
-  `pg_dump` of all four databases first; restoring one is in
+  `pg_dump` of all five databases first; restoring one is in
   docs/deployment.md, Day-2 operations.
   The first deploy that brings Postgres starts with empty databases: the
   cases that were in the old in-memory H2 are gone.
