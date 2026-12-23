@@ -56,19 +56,13 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
   /** Set on a request this filter allowed, so {@link VariableWritePolicyFilter} lets it pass. */
   static final String CHECKED = BusinessAccountFilter.class.getName() + ".checked";
 
-  /** Set one by one: the owner when an account is linked, the reason when a party rejects. */
-  private static final Set<String> PUT_VARIABLES = Set.of("initiator", "sendBackReason");
-
-  /** Sent with a message: the payment callback's facts. */
+  /** Sent with a message: the payment callback's facts and the reason a party rejects with. */
   private static final Set<String> MESSAGE_VARIABLES =
-      Set.of("paymentReceived", "paymentReference", "paidAmount");
+      Set.of("paymentReceived", "paymentReference", "paidAmount", "sendBackReason");
 
-  /** The {@code ConsentPartiesListener} fields naming variables the backend sets one by one. */
-  private static final Set<String> CONSENT_PUT_FIELDS =
-      Set.of("confirmationsVariable", "rejectedVariable");
-
-  /** The {@code ConsentPartiesListener} field naming the variable the send message carries. */
-  private static final String CONSENT_MESSAGE_FIELD = "sentVariable";
+  /** The {@code ConsentPartiesListener} fields naming variables the co-signing messages carry. */
+  private static final Set<String> CONSENT_MESSAGE_FIELDS =
+      Set.of("confirmationsVariable", "rejectedVariable", "sentVariable");
 
   /** A case owner without an account; only such an owner or task is handed to an account. */
   private static final String PERSON = "person:";
@@ -94,6 +88,7 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
           new Route("GET", Pattern.compile("^/process-definition/[^/]+(/xml)?$")),
           new Route("GET", Pattern.compile("^/deployment/[^/]+/resources(/[^/]+/data)?$")),
           new Route("GET", Pattern.compile("^/incident$")),
+          new Route("GET", Pattern.compile("^/event-subscription$")),
           new Route("GET", Pattern.compile("^/process-instance/[^/]+$")),
           new Route("POST", Pattern.compile("^/process-instance$")),
           new Route("GET", INSTANCE_VARIABLE),
@@ -223,9 +218,10 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
     if (found.isEmpty()) {
       return null;
     }
-    String sent = consentVariables(found.get()).get(CONSENT_MESSAGE_FIELD);
+    Map<String, String> consent = consentVariables(found.get());
     for (String name : root.path("processVariables").propertyNames()) {
-      if (!MESSAGE_VARIABLES.contains(name) && !name.equals(sent)) {
+      if (!MESSAGE_VARIABLES.contains(name)
+          && CONSENT_MESSAGE_FIELDS.stream().noneMatch(f -> name.equals(consent.get(f)))) {
         return "variable '" + name + "' is not written by the backend";
       }
     }
@@ -238,15 +234,11 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
     if (found.isEmpty()) {
       return null;
     }
-    Map<String, String> consent = consentVariables(found.get());
-    boolean consentPut =
-        CONSENT_PUT_FIELDS.stream().anyMatch(field -> name.equals(consent.get(field)));
-    if (!PUT_VARIABLES.contains(name) && !consentPut) {
+    if (!name.equals("initiator")) {
       return "variable '" + name + "' is not written by the backend";
     }
-    if (name.equals("initiator")
-        && !(runtimeService.getVariable(processInstanceId, "initiator") instanceof String owner
-            && owner.startsWith(PERSON))) {
+    if (!(runtimeService.getVariable(processInstanceId, "initiator") instanceof String owner
+        && owner.startsWith(PERSON))) {
       return "only a person's case may be given an owner";
     }
     return null;

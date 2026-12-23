@@ -48,7 +48,7 @@ public class PaymentLinkController {
       summary = "Get the payment link of a case",
       description =
           "The path of the state fee's payment page for a case the caller "
-              + "started and that has a fee to pay. The token in it is the one "
+              + "started and that waits for its fee. The token in it is the one "
               + "/api/public/payments/{token} takes.")
   @ApiResponse(
       responseCode = "200",
@@ -60,7 +60,7 @@ public class PaymentLinkController {
       return notFound();
     }
     ProcessInstanceRef instance = engine.findActiveById(processInstanceId);
-    if (instance == null || !fees.isPayable(instance.definitionKey())) {
+    if (instance == null || !fees.isDue(instance)) {
       return notFound();
     }
     return ResponseEntity.ok(new PaymentLink("/pay/" + links.mintPayment(processInstanceId)));

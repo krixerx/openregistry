@@ -137,16 +137,16 @@ public class PaymentController {
       return unknown();
     }
     String pi = link.get().processInstanceId();
-    Optional<Charge> resolved = activeCharge(pi);
-    if (resolved.isEmpty()) {
+    ProcessInstanceRef instance = engine.findActiveById(pi);
+    if (instance == null || !fees.isPayable(instance.definitionKey())) {
       return unknown();
     }
     if (paidSession(pi).isPresent()
         || Boolean.TRUE.equals(engine.getBooleanVariable(pi, "paymentReceived"))) {
       return error(HttpStatus.CONFLICT, "already_paid", "This fee has already been paid.");
     }
-    Charge charge = resolved.get();
-    if (charge.amount().signum() <= 0) {
+    Charge charge = fees.isDue(instance) ? fees.chargeFor(instance).orElse(null) : null;
+    if (charge == null || charge.amount().signum() <= 0) {
       return error(HttpStatus.CONFLICT, "no_fee", "No fee is due for this case yet.");
     }
     PaymentSession session =
@@ -183,7 +183,7 @@ public class PaymentController {
 
   private Optional<Charge> activeCharge(String pi) {
     ProcessInstanceRef instance = engine.findActiveById(pi);
-    if (instance == null || !fees.isPayable(instance.definitionKey())) {
+    if (instance == null || !fees.isDue(instance)) {
       return Optional.empty();
     }
     return fees.chargeFor(instance);

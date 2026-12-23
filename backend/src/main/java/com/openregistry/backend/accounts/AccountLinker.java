@@ -173,7 +173,10 @@ public class AccountLinker {
 
   private void moveRunningCase(String id, String person, String username) {
     try {
-      engine.setStringVariable(id, "initiator", username);
+      // A run that failed after this write starts here again, and the engine moves an owner once.
+      if (!username.equals(engine.getStringVariable(id, "initiator"))) {
+        engine.setStringVariable(id, "initiator", username);
+      }
     } catch (HttpClientErrorException.NotFound e) {
       return;
     }

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" id="Definitions_CoSigningTest" targetNamespace="http://openregistry.test">
+  <bpmn:message id="Message_Signature" name="CoSigningTestSignature" />
+  <bpmn:process id="coSigningTest" isExecutable="true" camunda:historyTimeToLive="P1D">
+    <bpmn:startEvent id="Start" />
+    <bpmn:sequenceFlow id="F1" sourceRef="Start" targetRef="Signatures" />
+    <bpmn:subProcess id="Signatures">
+      <bpmn:multiInstanceLoopCharacteristics isSequential="false" camunda:collection="${parties}" camunda:elementVariable="party">
+        <bpmn:completionCondition xsi:type="bpmn:tFormalExpression">${rejected == true}</bpmn:completionCondition>
+      </bpmn:multiInstanceLoopCharacteristics>
+      <bpmn:startEvent id="Inner_Start" />
+      <bpmn:sequenceFlow id="F2" sourceRef="Inner_Start" targetRef="Wait" />
+      <bpmn:receiveTask id="Wait" messageRef="Message_Signature">
+        <bpmn:extensionElements>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="partyId">${party}</camunda:inputParameter>
+          </camunda:inputOutput>
+        </bpmn:extensionElements>
+      </bpmn:receiveTask>
+      <bpmn:sequenceFlow id="F3" sourceRef="Wait" targetRef="Inner_End" />
+      <bpmn:endEvent id="Inner_End" />
+    </bpmn:subProcess>
+    <bpmn:sequenceFlow id="F4" sourceRef="Signatures" targetRef="After" />
+    <bpmn:userTask id="After" />
+  </bpmn:process>
+</bpmn:definitions>

@@ -1,5 +1,6 @@
 package com.openregistry.backend.consent;
 
+import com.openregistry.backend.casehistory.CaseLock;
 import com.openregistry.backend.engine.EngineClient;
 import com.openregistry.backend.forms.RegistryClient;
 import com.openregistry.backend.links.CapabilityLinkVerifier;
@@ -99,6 +100,7 @@ public final class ConsentFlow {
   private final EngineClient engine;
   private final CapabilityLinkVerifier verifier;
   private final RegistryClient registry;
+  private final CaseLock locks;
   private final ObjectMapper mapper = new ObjectMapper();
 
   public ConsentFlow(
@@ -106,12 +108,14 @@ public final class ConsentFlow {
       Messages messages,
       EngineClient engine,
       CapabilityLinkVerifier verifier,
-      RegistryClient registry) {
+      RegistryClient registry,
+      CaseLock locks) {
     this.config = config;
     this.messages = messages;
     this.engine = engine;
     this.verifier = verifier;
     this.registry = registry;
+    this.locks = locks;
   }
 
   public Outcome status(String token) {
@@ -122,7 +126,21 @@ public final class ConsentFlow {
     return Outcome.ok(snapshot(ctx.get()));
   }
 
+  /**
+   * The decision travels in the message that ends the party's wait, so the engine stores both or
+   * neither. The confirmations are one map shared by every party, hence the lock around reading and
+   * writing it.
+   */
   public Outcome sign(String token, String decision, String reason) {
+    return resolve(token)
+        .map(
+            ctx ->
+                locks.hold(
+                    ctx.link().processInstanceId(), () -> signLocked(token, decision, reason)))
+        .orElseGet(this::unknown);
+  }
+
+  private Outcome signLocked(String token, String decision, String reason) {
     Optional<Context> resolved = resolve(token);
     if (resolved.isEmpty()) {
       return unknown();
@@ -144,8 +162,6 @@ public final class ConsentFlow {
       return Outcome.refused(409, "already_signed", messages.alreadySigned());
     }
 
-    // Persist the outcome BEFORE correlation so the status endpoint reflects it even if a
-    // sibling instance fires the completion condition immediately after.
     ObjectNode entry = mapper.createObjectNode();
     entry.put("status", "approve".equals(decision) ? "approved" : "rejected");
     entry.put("signedAt", Instant.now().toString());
@@ -153,22 +169,22 @@ public final class ConsentFlow {
       entry.put("reason", reason.trim());
     }
     confirmations.set(ctx.link().partyId(), entry);
-    engine.setJsonVariable(pi, config.confirmationsVariable(), confirmations);
+    Map<String, Object> variables = new HashMap<>();
+    variables.put(config.confirmationsVariable(), confirmations);
 
     if ("reject".equals(decision)) {
       // Process-scope flag drives the multi-instance completionCondition and the gateway after
       // it; the local correlation key only picks WHICH waiting instance is unblocked.
-      engine.setBooleanVariable(pi, config.rejectedVariable(), true);
+      variables.put(config.rejectedVariable(), true);
       // No party name: it is personal data from the record, and this is an engine variable.
-      engine.setStringVariable(
-          pi,
+      variables.put(
           "sendBackReason",
           config.rejectionPrefix() + " " + config.rejectionVerb() + ": " + reason.trim());
     }
 
     boolean correlated =
         engine.correlateMessage(
-            config.signatureMessage(), pi, Map.of("partyId", ctx.link().partyId()), Map.of());
+            config.signatureMessage(), pi, Map.of("partyId", ctx.link().partyId()), variables);
     if (!correlated) {
       return Outcome.refused(409, "not_waiting", messages.notWaiting());
     }

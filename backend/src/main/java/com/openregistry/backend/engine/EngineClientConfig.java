@@ -1,8 +1,11 @@
 package com.openregistry.backend.engine;
 
+import java.net.http.HttpClient;
+import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.AuthorityUtils;
@@ -63,8 +66,16 @@ public class EngineClientConfig {
     // spring-boot-restclient module, which the webmvc starter doesn't
     // pull in. The static builder picks up the same classpath-detected
     // message converters, which is all this client needs.
+    HttpClient http =
+        HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(3))
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .build();
+    JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(http);
+    requests.setReadTimeout(Duration.ofSeconds(30));
     return RestClient.builder()
         .baseUrl(engineUrl + "/engine-rest")
+        .requestFactory(requests)
         .requestInterceptor(bearer)
         .build();
   }

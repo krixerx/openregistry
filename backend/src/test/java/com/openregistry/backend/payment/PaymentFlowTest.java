@@ -76,6 +76,7 @@ class PaymentFlowTest {
     sessions.deleteAll();
     when(engine.findActiveById(PI)).thenReturn(new ProcessInstanceRef(PI, "vehicleRegistration"));
     when(engine.getRawVariable(PI, "price")).thenReturn(12_000);
+    when(engine.waitsForMessage(PI, "PaymentReceived")).thenReturn(true);
     when(engine.correlateMessage(anyString(), anyString(), anyMap(), anyMap())).thenReturn(true);
     when(sender.send(any(), anyString()))
         .thenAnswer(
@@ -291,6 +292,26 @@ class PaymentFlowTest {
 
     mvc.perform(post("/api/public/payments/{token}/checkout", payToken("pi-other")))
         .andExpect(status().isNotFound());
+    assertThat(sessions.count()).isZero();
+  }
+
+  @Test
+  void aFeeThatIsNotDueYetCannotBePaid() throws Exception {
+    when(engine.waitsForMessage(PI, "PaymentReceived")).thenReturn(false);
+    when(engine.getRawVariable(PI, "price")).thenReturn(null);
+    when(engine.getStringVariable(PI, "initiator")).thenReturn("bart");
+
+    mvc.perform(
+            get("/api/cases/{pi}/payment-link", PI)
+                .with(jwt().jwt(j -> j.claim("preferred_username", "bart"))))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.message").value("No payable case found."));
+    mvc.perform(post("/api/public/payments/{token}/checkout", payToken(PI)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("no_fee"));
+    mvc.perform(get("/api/public/payments/{token}", payToken(PI)))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("unknown_link"));
     assertThat(sessions.count()).isZero();
   }
 

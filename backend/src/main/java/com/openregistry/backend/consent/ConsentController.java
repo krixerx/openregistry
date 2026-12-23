@@ -1,5 +1,6 @@
 package com.openregistry.backend.consent;
 
+import com.openregistry.backend.casehistory.CaseLock;
 import com.openregistry.backend.consent.ConsentCatalog.Descriptor;
 import com.openregistry.backend.consent.ConsentCatalog.Detail;
 import com.openregistry.backend.consent.ConsentCatalog.DocumentRef;
@@ -53,12 +54,16 @@ import tools.jackson.databind.node.ObjectNode;
 @Tag(name = "Co-signing")
 public class ConsentController {
 
+  /** The reason becomes part of an engine String variable, which holds at most 4000 characters. */
+  static final int MAX_REASON_LENGTH = 1000;
+
   private final ConsentCatalog catalog;
   private final EngineClient engine;
   private final CapabilityLinkVerifier verifier;
   private final DocumentRepository documents;
   private final DocumentDownloads downloads;
   private final RegistryClient registry;
+  private final CaseLock locks;
   private final Map<String, ConsentFlow> flows = new ConcurrentHashMap<>();
 
   public ConsentController(
@@ -67,7 +72,9 @@ public class ConsentController {
       CapabilityLinkVerifier verifier,
       DocumentRepository documents,
       DocumentDownloads downloads,
-      RegistryClient registry) {
+      RegistryClient registry,
+      CaseLock locks) {
+    this.locks = locks;
     this.catalog = catalog;
     this.registry = registry;
     this.engine = engine;
@@ -115,7 +122,7 @@ public class ConsentController {
       responseCode = "400",
       description =
           "The decision is missing or not approve or reject, or a rejection has "
-              + "no reason (bad_request).")
+              + "no reason or one over 1000 characters (bad_request).")
   @ApiResponse(
       responseCode = "404",
       description = "The link is unknown or has expired (unknown_token).")
@@ -147,6 +154,9 @@ public class ConsentController {
     }
     if ("reject".equals(decision) && (req.reason() == null || req.reason().isBlank())) {
       return badRequest("A reason is required when rejecting.");
+    }
+    if (req.reason() != null && req.reason().length() > MAX_REASON_LENGTH) {
+      return badRequest("The reason may have at most " + MAX_REASON_LENGTH + " characters.");
     }
     Descriptor d = descriptor.get();
     return respond(d, flow(d).sign(token, decision, req.reason()));
@@ -233,7 +243,8 @@ public class ConsentController {
 
   private ConsentFlow flow(Descriptor d) {
     return flows.computeIfAbsent(
-        d.purpose(), p -> new ConsentFlow(d.config(), d.messages(), engine, verifier, registry));
+        d.purpose(),
+        p -> new ConsentFlow(d.config(), d.messages(), engine, verifier, registry, locks));
   }
 
   private ResponseEntity<?> respond(Descriptor d, Outcome outcome) {

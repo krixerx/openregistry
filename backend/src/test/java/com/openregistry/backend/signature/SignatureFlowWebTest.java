@@ -2,7 +2,6 @@ package com.openregistry.backend.signature;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -14,6 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.openregistry.backend.casehistory.CaseLock;
 import com.openregistry.backend.consent.ConsentCatalog;
 import com.openregistry.backend.consent.ConsentController;
 import com.openregistry.backend.documents.Document;
@@ -29,6 +29,8 @@ import com.openregistry.backend.links.TestLinks;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -41,6 +43,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.web.client.ResourceAccessException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -73,6 +76,12 @@ class SignatureFlowWebTest {
   @MockitoBean DocumentRepository documents;
   @MockitoBean DocumentDownloads downloads;
   @MockitoBean RegistryClient registry;
+  @MockitoBean CaseLock locks;
+
+  @BeforeEach
+  void runLockedWork() {
+    when(locks.hold(anyString(), any())).thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
+  }
 
   final ObjectMapper json = new ObjectMapper();
 
@@ -247,7 +256,6 @@ class SignatureFlowWebTest {
       verify(engine)
           .correlateMessage(eq("OwnerConfirmation"), eq(PI), eq(Map.of("partyId", "p1")), any());
       verify(engine, never()).correlateMessage(anyString(), eq(OTHER_PI), anyMap(), anyMap());
-      verify(engine, never()).setJsonVariable(eq(OTHER_PI), anyString(), any());
     }
 
     @Test
@@ -261,13 +269,40 @@ class SignatureFlowWebTest {
                   .content("{\"decision\":\"approve\"}"))
           .andExpect(status().isOk());
 
-      ArgumentCaptor<JsonNode> written = ArgumentCaptor.forClass(JsonNode.class);
-      verify(engine).setJsonVariable(eq(PI), eq("ownerConfirmations"), written.capture());
-      assertThat(written.getValue().path("p2").path("status").asText()).isEqualTo("approved");
-      assertThat(written.getValue().has("p1")).isFalse();
-      verify(engine)
-          .correlateMessage(eq("OwnerConfirmation"), eq(PI), eq(Map.of("partyId", "p2")), any());
-      verify(engine, never()).setBooleanVariable(anyString(), anyString(), anyBoolean());
+      Map<String, Object> written = messageVariables("OwnerConfirmation", "p2");
+      assertThat(written).containsOnlyKeys("ownerConfirmations");
+      JsonNode confirmations = (JsonNode) written.get("ownerConfirmations");
+      assertThat(confirmations.path("p2").path("status").asText()).isEqualTo("approved");
+      assertThat(confirmations.has("p1")).isFalse();
+      verify(engine, never()).setStringVariable(anyString(), anyString(), anyString());
+      verify(locks).hold(eq(PI), any());
+    }
+
+    @Test
+    void aDecisionTheEngineDidNotTakeCanBeSentAgain() throws Exception {
+      stubCase(applicantOnly(), null, null);
+      when(engine.correlateMessage(anyString(), anyString(), anyMap(), anyMap()))
+          .thenThrow(new ResourceAccessException("engine down"))
+          .thenReturn(true);
+
+      approveAs("p1").andExpect(status().is5xxServerError());
+      verify(engine, never()).setStringVariable(anyString(), anyString(), anyString());
+
+      stubCase(applicantOnly(), null, null);
+      approveAs("p1").andExpect(status().isOk());
+    }
+
+    @Test
+    void aReasonTooLongForTheEngineIsRefusedBeforeAnythingIsWritten() throws Exception {
+      stubCase(applicantOnly(), null, null);
+
+      mvc.perform(
+              post(BASE + "/{token}", token("p1"))
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{\"decision\":\"reject\",\"reason\":\"" + "x".repeat(1001) + "\"}"))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.message").value("The reason may have at most 1000 characters."));
+      verify(engine, never()).correlateMessage(anyString(), anyString(), anyMap(), anyMap());
     }
 
     @Test
@@ -281,9 +316,10 @@ class SignatureFlowWebTest {
                   .content("{\"decision\":\"reject\",\"reason\":\" wrong VIN \"}"))
           .andExpect(status().isOk());
 
-      verify(engine).setBooleanVariable(PI, "rejectedByOwner", true);
-      verify(engine)
-          .setStringVariable(PI, "sendBackReason", "Owner rejected the application: wrong VIN");
+      assertThat(messageVariables("OwnerConfirmation", "p1"))
+          .containsEntry("rejectedByOwner", true)
+          .containsEntry("sendBackReason", "Owner rejected the application: wrong VIN")
+          .containsKey("ownerConfirmations");
     }
 
     @Test
@@ -534,9 +570,7 @@ class SignatureFlowWebTest {
                   .content("{\"decision\":\"reject\",\"reason\":\"Capital too low\"}"))
           .andExpect(status().isOk());
 
-      org.mockito.ArgumentCaptor<String> text = org.mockito.ArgumentCaptor.forClass(String.class);
-      verify(engine).setStringVariable(eq(PI), eq("sendBackReason"), text.capture());
-      assertThat(text.getValue())
+      assertThat((String) messageVariables("FounderSignature", "p1").get("sendBackReason"))
           .isEqualTo("Co-founder rejected the registration: Capital too low")
           .doesNotContain("Karl", "Kaasasutaja", "karl@");
     }
@@ -672,6 +706,15 @@ class SignatureFlowWebTest {
           .andExpect(status().isNotFound())
           .andExpect(jsonPath("$.code").value(NOT_FOUND_BODY));
     }
+  }
+
+  /** What the one message that ended the party's wait carried. */
+  @SuppressWarnings("unchecked")
+  Map<String, Object> messageVariables(String message, String partyId) {
+    ArgumentCaptor<Map<String, Object>> variables = ArgumentCaptor.forClass(Map.class);
+    verify(engine)
+        .correlateMessage(eq(message), eq(PI), eq(Map.of("partyId", partyId)), variables.capture());
+    return variables.getValue();
   }
 
   private static long far() {

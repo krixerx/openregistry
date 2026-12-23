@@ -39,6 +39,12 @@ public class FeeSchedule {
     return catalog.forProcess(processDefinitionKey).isPresent();
   }
 
+  /** Whether the case waits for its fee now; before that the amount is not settled yet. */
+  public boolean isDue(ProcessInstanceRef instance) {
+    return isPayable(instance.definitionKey())
+        && engine.waitsForMessage(instance.id(), PaymentCallbackController.PAYMENT_MESSAGE);
+  }
+
   /** The fee for an active instance, or empty when its process charges none. */
   public Optional<Charge> chargeFor(ProcessInstanceRef instance) {
     return catalog

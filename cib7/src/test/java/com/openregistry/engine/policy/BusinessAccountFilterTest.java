@@ -155,15 +155,14 @@ class BusinessAccountFilterTest {
     assertOk(found);
     assertTrue(found.body().contains(pi), found.body());
 
-    assertOk(put(pi, "testConfirmations", "{\"value\":\"{}\",\"type\":\"Json\"}"));
-    assertOk(put(pi, "rejectedByTester", "{\"value\":true,\"type\":\"Boolean\"}"));
-    assertOk(put(pi, "sendBackReason", "{\"value\":\"no\",\"type\":\"String\"}"));
-    assertOk(
+    HttpResponse<String> waits =
         call(
             "GET",
-            "/process-instance/" + pi + "/variables/testConfirmations?deserializeValue=false",
-            ""));
-
+            "/event-subscription?eventType=message&eventName=PaymentReceived&processInstanceId="
+                + pi,
+            "");
+    assertOk(waits);
+    assertTrue(waits.body().contains(pi), waits.body());
     assertOk(
         call(
             "POST",
@@ -173,6 +172,21 @@ class BusinessAccountFilterTest {
                 + "\",\"processVariables\":{\"paymentReceived\":{\"value\":true,\"type\":"
                 + "\"Boolean\"},\"paidAmount\":{\"value\":12.5,\"type\":\"Double\"}}}"));
     assertEquals(true, processEngine.getRuntimeService().getVariable(pi, "paymentReceived"));
+
+    String signed = assistedStart();
+    assertOk(
+        message(
+            signed,
+            "\"testConfirmations\":{\"value\":\"{\\\"p1\\\":{}}\",\"type\":\"Json\"},"
+                + "\"rejectedByTester\":{\"value\":true,\"type\":\"Boolean\"},"
+                + "\"sendBackReason\":{\"value\":\"no\",\"type\":\"String\"}"));
+    assertEquals(true, processEngine.getRuntimeService().getVariable(signed, "rejectedByTester"));
+    assertEquals("no", processEngine.getRuntimeService().getVariable(signed, "sendBackReason"));
+    assertOk(
+        call(
+            "GET",
+            "/process-instance/" + signed + "/variables/testConfirmations?deserializeValue=false",
+            ""));
 
     assertOk(put(pi, "initiator", "{\"value\":\"bart\",\"type\":\"String\"}"));
     HttpResponse<String> tasks =
@@ -387,9 +401,11 @@ class BusinessAccountFilterTest {
     assertRefused(
         put(pi, "sentToTest", "{\"value\":true,\"type\":\"Boolean\"}"),
         "variable 'sentToTest' is not written by the backend");
-    assertRefused(
-        message(pi, "\"testConfirmations\":{\"value\":\"{}\",\"type\":\"Json\"}"),
-        "variable 'testConfirmations' is not written by the backend");
+    for (String name : List.of("testConfirmations", "rejectedByTester", "sendBackReason")) {
+      assertRefused(
+          put(pi, name, "{\"value\":\"x\",\"type\":\"String\"}"),
+          "variable '" + name + "' is not written by the backend");
+    }
     assertRefused(
         message(pi, "\"initiator\":{\"value\":\"bart\",\"type\":\"String\"}"),
         "variable 'initiator' is not written by the backend");

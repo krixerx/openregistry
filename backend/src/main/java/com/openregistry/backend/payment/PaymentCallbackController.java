@@ -45,6 +45,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequestMapping("/api/public/payments")
 public class PaymentCallbackController {
 
+  static final String PAYMENT_MESSAGE = "PaymentReceived";
   public static final String SIGNATURE_HEADER = "X-Provider-Signature";
 
   private static final Logger log = LoggerFactory.getLogger(PaymentCallbackController.class);
@@ -122,7 +123,7 @@ public class PaymentCallbackController {
     sessions.saveAndFlush(session);
     boolean correlated =
         engine.correlateMessage(
-            "PaymentReceived",
+            PAYMENT_MESSAGE,
             session.getProcessInstanceId(),
             Map.of(),
             Map.of(

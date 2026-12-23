@@ -296,14 +296,6 @@ public class EngineClient {
     }
   }
 
-  public void setJsonVariable(String processInstanceId, String name, JsonNode value) {
-    putVariable(processInstanceId, name, Map.of("value", value.toString(), "type", "Json"));
-  }
-
-  public void setBooleanVariable(String processInstanceId, String name, boolean value) {
-    putVariable(processInstanceId, name, Map.of("value", value, "type", "Boolean"));
-  }
-
   public void setStringVariable(String processInstanceId, String name, String value) {
     putVariable(processInstanceId, name, Map.of("value", value, "type", "String"));
   }
@@ -483,7 +475,21 @@ public class EngineClient {
     }
   }
 
+  /** Whether the case waits for this message right now. */
+  public boolean waitsForMessage(String processInstanceId, String messageName) {
+    JsonNode waits =
+        rest.get()
+            .uri(
+                "/event-subscription?processInstanceId={id}&eventType=message&eventName={name}",
+                processInstanceId,
+                messageName)
+            .retrieve()
+            .body(JsonNode.class);
+    return waits != null && !waits.isEmpty();
+  }
+
   private static Map<String, Object> typedValue(Object v) {
+    if (v instanceof JsonNode json) return Map.of("value", json.toString(), "type", "Json");
     if (v instanceof Boolean b) return Map.of("value", b, "type", "Boolean");
     if (v instanceof Number n) return Map.of("value", n, "type", "Double");
     return Map.of("value", String.valueOf(v), "type", "String");

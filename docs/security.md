@@ -117,7 +117,9 @@ What is guaranteed, and by what:
   FreeMarker's `?new` and `?api`, with the settings `DocumentRenderer` already
   uses for `documents/` (`PayloadTemplatesPlugin`,
   `PayloadTemplateHardeningTest`).
-- *In the engine's checks of the service files.* `PackIntegrationTest`
+- *In the engine's checks of the service files.* `VariablePolicyFilesTest`
+  (tagged `pack`) refuses a user task offered to anyone but the applicant or
+  a group in `app.business-account.reviewer-groups`. `PackIntegrationTest`
   (tagged `pack`) refuses
   connector URLs other than the offered destinations, connectors that set
   `X-API-Key` or `X-Internal-Token`, and reflection-like expressions in BPMN,
@@ -174,10 +176,11 @@ credential) is listed in `docs/service-files.md`, "What a service cannot do".
   tasks, grant a user READ on one case. Some of those permissions are wider in
   the engine than that use (`UPDATE_INSTANCE`, `AUTHORIZATION CREATE`), so
   `BusinessAccountFilter` allows the group only the calls `EngineClient` makes,
-  each only the way the backend makes it: a variable set one by one is
-  `sendBackReason` or the consent confirmations or rejection the case's
-  `ConsentPartiesListener` names; a message carries only the payment facts or
-  that listener's sent flag; an assisted start sets only the case owner
+  each only the way the backend makes it: a message carries only the payment
+  facts, `sendBackReason` or the co-signing state the case's
+  `ConsentPartiesListener` names, and a co-signer's decision travels in the
+  message that ends their wait, so it is stored with it or not at all; the one
+  variable set on its own is `initiator`; an assisted start sets only the case owner
   variables; `initiator` and a task's assignee are moved only away from a
   `person:` owner; a task is claimed for a reviewer only while it is
   unassigned and only for a member of one of its candidate groups listed in
@@ -307,10 +310,11 @@ value the client could have written. The backend's `CapabilityLinkVerifier`
 checks signature, expiry, purpose, process and current round, and the token
 alone names the case and party an action applies to. Payment links carry
 round 0: they are bound to the case's applicant and expire after 30 days,
-and the payment session state decides whether anything is still payable.
+and work only while the case waits for the payment: before that, and once it is
+paid or over, there is nothing to pay (`PaymentFlowTest`).
 The SPA gets a payment link for the signed-in applicant's own case from
 `GET /api/cases/{id}/payment-link`, which mints one only for the user who
-started the case.
+started the case, and only while the fee is due.
 
 ## 4. External facts need proof
 

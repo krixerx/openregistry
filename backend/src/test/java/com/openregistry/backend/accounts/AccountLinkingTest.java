@@ -256,6 +256,30 @@ class AccountLinkingTest {
   }
 
   @Test
+  void aMoveThatFailedAfterTheOwnerChangedIsFinishedWithoutChangingItAgain() throws Exception {
+    mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
+    doThrow(new IllegalStateException("engine down"))
+        .doThrow(new IllegalStateException("engine down"))
+        .doNothing()
+        .when(engine)
+        .grantRead(eq(bart), eq(EngineClient.PROCESS_INSTANCE), anyString());
+    doAnswer(
+            set -> {
+              when(engine.getStringVariable(set.getArgument(0), "initiator")).thenReturn(bart);
+              return null;
+            })
+        .when(engine)
+        .setStringVariable(anyString(), eq("initiator"), eq(bart));
+
+    String late = assistedCase("task-" + UUID.randomUUID());
+    assertThat(cases.findById(late).orElseThrow().getStartedBy()).isEqualTo(person);
+
+    mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
+    assertThat(cases.findById(late).orElseThrow().getStartedBy()).isEqualTo(bart);
+    verify(engine, times(1)).setStringVariable(late, "initiator", bart);
+  }
+
+  @Test
   void twoFirstRequestsAtOnceMoveTheCaseOnce() throws Exception {
     String pi = assistedCase("task-" + UUID.randomUUID());
     CountDownLatch inMove = new CountDownLatch(1);
