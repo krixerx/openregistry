@@ -16,7 +16,8 @@ export interface FormProps {
   /** Current process variables, unwrapped from `{value,type}` to plain values. */
   data: Record<string, unknown>;
   /** Completes the task with the given CIB seven typed variables. */
-  onComplete: (variables: CamundaVariables) => Promise<void>;
+  /** Answers `false` when the submit was refused, so the form goes on saving drafts. */
+  onComplete: (variables: CamundaVariables) => Promise<void | boolean>;
   /** True while a completion request is in flight. */
   submitting: boolean;
   /** When true, render the form as a read-only history view (no submit). */

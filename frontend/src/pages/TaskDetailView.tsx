@@ -114,11 +114,13 @@ export default function TaskDetailView({
     setFailure(null);
     try {
       await submitTask(taskId, variables);
-      onCompleted();
     } catch (e) {
       setFailure({ action: 'completeTask', cause: e });
       setSubmitting(false);
+      return false;
     }
+    onCompleted();
+    return true;
   }
 
   const error = failureText(t, failure);

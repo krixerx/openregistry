@@ -8,6 +8,7 @@
     "expand": "Expand list",
     "newestFirst": "Newest first",
     "sortPill": "Date submitted",
+    "scope": "Every open case and the newest {{n}} of all cases.",
     "caseRef": "CASE-{{id}}",
     "noName": "(no name)",
     "draft": "Draft",

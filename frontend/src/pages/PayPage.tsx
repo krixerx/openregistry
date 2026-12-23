@@ -36,8 +36,10 @@ export default function PayPage() {
   const fromBank = searchParams.get('from') === 'bank';
   const [status, setStatus] = useState<PaymentStatus | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<{ code: string; failure: Failure } | null>(null);
-  const errorText = failureText(t, error?.failure ?? null);
+  const [loadError, setLoadError] = useState<{ code: string; failure: Failure } | null>(null);
+  // Kept apart from the load error, which the refresh after a failed checkout clears.
+  const [payFailure, setPayFailure] = useState<Failure | null>(null);
+  const errorText = failureText(t, payFailure ?? loadError?.failure ?? null);
   const [submitting, setSubmitting] = useState(false);
   const [polls, setPolls] = useState(0);
 
@@ -46,9 +48,9 @@ export default function PayPage() {
     try {
       const s = await getStatus(token);
       setStatus(s);
-      setError(null);
+      setLoadError(null);
     } catch (e) {
-      setError({
+      setLoadError({
         code: e instanceof PaymentError ? e.code : 'network',
         failure: { action: 'loadPayment', cause: e },
       });
@@ -74,15 +76,12 @@ export default function PayPage() {
   async function handlePay() {
     if (!token) return;
     setSubmitting(true);
-    setError(null);
+    setPayFailure(null);
     try {
       const session = await checkout(token);
       navigate(session.redirectUrl);
     } catch (e) {
-      setError({
-        code: e instanceof PaymentError ? e.code : 'network',
-        failure: { action: 'startCheckout', cause: e },
-      });
+      setPayFailure({ action: 'startCheckout', cause: e });
       if (e instanceof PaymentError) refresh();
       setSubmitting(false);
     }
@@ -104,7 +103,7 @@ export default function PayPage() {
         <div className="card">
           <h1 className="card-title">{t('linkCard.title')}</h1>
           <p className="form-error">
-            {error?.code === 'unknown_link' || !error ? t('linkCard.unknown') : errorText}
+            {loadError?.code === 'unknown_link' || !loadError ? t('linkCard.unknown') : errorText}
           </p>
         </div>
       </div>

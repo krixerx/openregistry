@@ -264,6 +264,26 @@ describe('listWorklist', () => {
     });
   });
 
+  it('keeps a running case that newer ones pushed off the recent list', async () => {
+    const old = (n: number) =>
+      running({ processInstanceId: `pi-old-${n}`, startedAt: `2026-01-0${n}T10:00:00.000Z` });
+    fetchMock.mockImplementation(async (url: string) => {
+      if (!url.startsWith('/api/review/cases')) return ok([]);
+      if (!url.includes('status=running')) {
+        return ok({ items: [cases[0], cases[1]], total: 102, page: 0, size: 100 });
+      }
+      const page = Number(new URL(url, 'http://x').searchParams.get('page'));
+      return ok({ items: [[cases[0], old(2)], [old(1)]][page] ?? [], total: 3, page, size: 2 });
+    });
+    const rows = await listWorklist();
+    expect(rows.map((r) => r.processInstanceId)).toEqual([
+      'pi-active-task',
+      'pi-ended',
+      'pi-old-2',
+      'pi-old-1',
+    ]);
+  });
+
   it('marks a running case on its first step as a draft', async () => {
     const [active, endedRow, waiting, draft] = await listWorklist();
     expect(draft.isDraft).toBe(true);

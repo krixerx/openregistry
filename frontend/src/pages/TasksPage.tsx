@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import { retryIncident as retryIncidentJob, type Incident } from '../api/incidentsApi';
+import { RECENT_CASES } from '../api/caseHistoryApi';
 import { listWorklist, type WorklistRow } from '../api/worklist';
 import { useAuth } from '../auth/AuthProvider';
 import { formatDate, formatDateTime, formatNumber } from '../i18n/format';
@@ -300,7 +301,12 @@ export default function TasksPage() {
 
   const detail = (
     <div className="worklist-detail">
-      {!selected && (
+      {/* A linked case the list does not hold: an older closed one. */}
+      {!selected && selectedCaseId && !loading && !failure && (
+        <ProcessHistoryView key={selectedCaseId} processInstanceId={selectedCaseId} />
+      )}
+
+      {!selected && !(selectedCaseId && !loading && !failure) && (
         <div className="card worklist-empty-state">
           <h1 className="card-title">{t('empty.pickTitle')}</h1>
           <p className="muted">{t('empty.pickBody', { count: filteredRows.length })}</p>
@@ -551,6 +557,9 @@ export default function TasksPage() {
             <ArrowDown size={12} aria-hidden="true" />
           </span>
         </div>
+        <p className="field-hint worklist-scope">
+          {t('list.scope', { n: formatNumber(RECENT_CASES) })}
+        </p>
 
         {error && <p className="form-error worklist-error">{error}</p>}
 

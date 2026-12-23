@@ -8,6 +8,7 @@
     "expand": "Expandir la lista",
     "newestFirst": "Más recientes primero",
     "sortPill": "Fecha de envío",
+    "scope": "Todos los trámites abiertos y los {{n}} más recientes.",
     "caseRef": "CASE-{{id}}",
     "noName": "(sin nombre)",
     "draft": "Borrador",

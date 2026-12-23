@@ -87,10 +87,10 @@ export function statusFor(
  * the record cannot know comes from the engine: the open task's id for
  * claiming (runtime tasks) and the open incidents.
  */
-export async function listWorklist(maxResults = 100): Promise<WorklistRow[]> {
-  const [defs, page, incidents, tasks] = await Promise.all([
+export async function listWorklist(): Promise<WorklistRow[]> {
+  const [defs, cases, incidents, tasks] = await Promise.all([
     listProcessDefinitions(),
-    listReviewCases(maxResults),
+    listReviewCases(),
     listIncidents(),
     listTasks(),
   ]);
@@ -106,7 +106,7 @@ export async function listWorklist(maxResults = 100): Promise<WorklistRow[]> {
   const taskByCase = new Map<string, (typeof tasks)[number]>();
   for (const t of tasks) taskByCase.set(t.processInstanceId, t);
 
-  return page.items.map((c): WorklistRow => {
+  return cases.map((c): WorklistRow => {
     const running = c.status === 'running';
     const caseIncidents = incidentsByCase.get(c.processInstanceId) ?? [];
     const task = running ? taskByCase.get(c.processInstanceId) : undefined;

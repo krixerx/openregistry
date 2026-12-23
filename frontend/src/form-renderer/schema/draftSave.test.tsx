@@ -136,6 +136,37 @@ describe('task draft', () => {
     root = createRoot(container);
   });
 
+  it('is saved again after a refused submit', async () => {
+    await act(async () => {
+      root.render(
+        <SchemaForm
+          definition={parseDefinition(definition, 'draft')}
+          data={{}}
+          onComplete={vi.fn(async () => false)}
+          submitting={false}
+          readOnly={false}
+          task={{ id: 'task-4', name: 'n' } as never}
+        />,
+      );
+    });
+    await act(async () => {});
+    const submit = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent === 'a.submit',
+    )!;
+    await act(async () => submit.click());
+    const input = container.querySelector('input[type="text"]') as HTMLInputElement;
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      set.call(input, 'Corrected');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(calls[0].body).variables.note.value).toBe('Corrected');
+  });
+
   it('is not saved once the form is completed', async () => {
     const onComplete = vi.fn(async () => {});
     await act(async () => {

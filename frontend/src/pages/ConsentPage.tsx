@@ -38,6 +38,9 @@ import {
 
 const POLL_INTERVAL_MS = 3000;
 
+/** The longest rejection reason the backend takes. */
+const MAX_REASON_LENGTH = 1000;
+
 const STATE_LABEL_KEYS: Record<string, string> = {
   pending: 'states.awaitingSignatures',
   confirmed_waiting: 'states.awaitingSignatures',
@@ -80,8 +83,10 @@ export default function ConsentPage() {
   const { purpose = '', token = '' } = useParams<{ purpose: string; token: string }>();
   const [status, setStatus] = useState<ConsentStatus | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailure, setLoadFailure] = useState<Failure | null>(null);
+  // Kept apart from the load failure, which every poll that succeeds clears.
   const [failure, setFailure] = useState<Failure | null>(null);
-  const error = failureText(t, failure);
+  const error = failureText(t, failure ?? loadFailure);
   const [submitting, setSubmitting] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
   const [showRejectForm, setShowRejectForm] = useState(false);
@@ -94,9 +99,9 @@ export default function ConsentPage() {
     if (!purpose || !token) return;
     try {
       setStatus(await getStatus(purpose, token));
-      setFailure(null);
+      setLoadFailure(null);
     } catch (e) {
-      setFailure(failureOf(purpose, 'loadConsent', e));
+      setLoadFailure(failureOf(purpose, 'loadConsent', e));
     } finally {
       setLoading(false);
     }
@@ -324,6 +329,7 @@ export default function ConsentPage() {
                     <textarea
                       className="field-input"
                       rows={3}
+                      maxLength={MAX_REASON_LENGTH}
                       value={rejectReason}
                       onChange={(e) => setRejectReason(e.target.value)}
                       placeholder={t('actions.reasonPlaceholder')}

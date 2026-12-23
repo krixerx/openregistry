@@ -13,13 +13,15 @@ vi.mock('../form-renderer/DeployedForm', () => ({
     onComplete,
   }: {
     data: Record<string, unknown>;
-    onComplete: (v: unknown) => void;
+    onComplete: (v: unknown) => Promise<void | boolean>;
   }) => (
     <div>
       <pre data-testid="data">{JSON.stringify(data)}</pre>
       <button
         type="button"
-        onClick={() => onComplete({ decision: { value: 'approve', type: 'String' } })}
+        onClick={() => {
+          answered = onComplete({ decision: { value: 'approve', type: 'String' } });
+        }}
       >
         go
       </button>
@@ -42,6 +44,7 @@ import TaskDetailView from './TaskDetailView';
 let root: Root;
 let host: HTMLDivElement;
 const onCompleted = vi.fn();
+let answered: Promise<void | boolean>;
 
 async function mount() {
   await act(async () => {
@@ -108,6 +111,7 @@ describe('TaskDetailView', () => {
     await mount();
     await press();
     expect(host.querySelector('.form-error')?.textContent).toContain('not valid');
+    expect(await answered).toBe(false);
     expect(onCompleted).not.toHaveBeenCalled();
   });
 });

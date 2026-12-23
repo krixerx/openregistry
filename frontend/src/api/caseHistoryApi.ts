@@ -61,6 +61,9 @@ export interface CasePage {
   size: number;
 }
 
+/** How many of the newest cases the worklist shows whatever their status. */
+export const RECENT_CASES = 100;
+
 /** The server's largest page. */
 export const MAX_PAGE_SIZE = 200;
 
@@ -89,13 +92,29 @@ export async function countMyCases(): Promise<number> {
   return (await get<{ count: number }>('/api/cases/count')).count;
 }
 
-/** Every case, newest first (civil servants and admins only). */
-export function listReviewCases(size = 100, page = 0): Promise<CasePage> {
-  const qs = new URLSearchParams({
-    page: String(page),
-    size: String(Math.min(size, MAX_PAGE_SIZE)),
-  });
-  return get(`/api/review/cases?${qs}`);
+/**
+ * Every running case plus the newest others, newest first (civil servants and admins only), so a
+ * case that has waited long is never cut off by newer ones.
+ */
+export async function listReviewCases(): Promise<CaseSummary[]> {
+  const [recent, running] = await Promise.all([
+    get<CasePage>(`/api/review/cases?page=0&size=${RECENT_CASES}`),
+    listRunningCases(),
+  ]);
+  // The running copy was read last where a case is in both; a page shift can repeat one too.
+  const byId = new Map([...recent.items, ...running].map((c) => [c.processInstanceId, c]));
+  return [...byId.values()].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+}
+
+async function listRunningCases(): Promise<CaseSummary[]> {
+  const items: CaseSummary[] = [];
+  for (let page = 0; ; page++) {
+    const body = await get<CasePage>(
+      `/api/review/cases?status=running&page=${page}&size=${MAX_PAGE_SIZE}`,
+    );
+    items.push(...body.items);
+    if (body.items.length === 0 || items.length >= body.total) return items;
+  }
 }
 
 export function getCaseHistory(processInstanceId: string): Promise<CaseHistory> {

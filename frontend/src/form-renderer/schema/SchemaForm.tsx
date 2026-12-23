@@ -199,10 +199,15 @@ function DefinedForm({
       return;
     }
     finishing.current = true;
-    return Promise.resolve(onComplete(result.variables)).catch((e: unknown) => {
-      finishing.current = false;
-      throw e;
-    });
+    return Promise.resolve(onComplete(result.variables)).then(
+      (accepted) => {
+        if (accepted === false) finishing.current = false;
+      },
+      (e: unknown) => {
+        finishing.current = false;
+        throw e;
+      },
+    );
   }
 
   /** "Next": check the current tab only, then move on. */

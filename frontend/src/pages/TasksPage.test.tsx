@@ -102,6 +102,18 @@ describe('TasksPage case panel', () => {
 
   const q = (id: string) => container.querySelector(`[data-testid="${id}"]`);
 
+  it('opens a linked case that is not in the list', async () => {
+    listWorklist.mockResolvedValue([row()]);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/?case=an-older-closed-case']}>
+          <TasksPage />
+        </MemoryRouter>,
+      );
+    });
+    expect(q('history-panel')).not.toBeNull();
+  });
+
   it('shows the next task of the same case after completion', async () => {
     listWorklist
       .mockResolvedValueOnce([row({ currentTask: validation })])
