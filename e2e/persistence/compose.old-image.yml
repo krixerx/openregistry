@@ -3,4 +3,4 @@
 # schema migration, the case a Dependabot bump produces.
 services:
   keycloak:
-    image: quay.io/keycloak/keycloak:26.1.4
+    image: quay.io/keycloak/keycloak:26.8.2-3

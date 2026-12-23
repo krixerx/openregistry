@@ -139,9 +139,10 @@ describe('selection', () => {
     });
   });
 
-  test('the database init script runs both registries\' checks and the root persistence leg', () => {
+  test('the database init script runs both registries\' checks, the cib7 leg and the root persistence leg', () => {
     assert.deepEqual(pr('postgres/init/01-databases.sh').outputs, {
       ...NONE,
+      java: ['cib7'],
       person_registry: true,
       domain_registry: true,
       persistence: ['docker-compose.yml'],

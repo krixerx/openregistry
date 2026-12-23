@@ -10,8 +10,8 @@ set -eu
 module=$(cd "$(dirname "$0")/.." && pwd)
 repo=$(cd "$module/.." && pwd)
 postgres_image=postgres:17.11-alpine3.24
-postgrest_image=postgrest/postgrest:v16.7@sha256:0afce71736e4864fddcfe3c77b8cea5861e62252dba3639dc449ebfea6c643b4
-curl_image=curlimages/curl:8.23.0
+postgrest_image=postgrest/postgrest:v16.8@sha256:ffef8afee67c1496cf617f21720073295ea5cf8809e8b9b9c1adbb58853f68fe
+curl_image=curlimages/curl:8.24.0
 name=domain-registry-test-$$
 image=openregistry-domain-registry:test
 secret=domain-registry-test-secret-0123456789abcdef
@@ -143,11 +143,11 @@ echo 'domain registry HTTP checks passed'
 # The frontend image's nginx, with only the files the /registry/ locations need.
 ingress_image=openregistry-registry-ingress:test
 docker build -q -t "$ingress_image" -f - "$repo/frontend" >/dev/null <<'DOCKERFILE'
-FROM nginx/nginx-unprivileged:1.31.9-alpine
+FROM nginx/nginx-unprivileged:1.31.10-alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY docker/snippets/ /etc/nginx/snippets/
 USER root
-RUN touch /etc/nginx/snippets/headers-spa.conf
+RUN touch /etc/nginx/snippets/headers-spa.conf /etc/nginx/snippets/headers-docs.conf
 USER 101
 DOCKERFILE
 docker run -d --name "$name-ingress" --network "$name" "$ingress_image" >/dev/null

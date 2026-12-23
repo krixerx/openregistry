@@ -823,7 +823,7 @@ yet another `http-connector` call — this time to Patchbay's `pdf-render`
 integration at `${patchbayBaseUrl}/api/v1/integrations/pdf-render`, which maps
 it to the `pdf-renderer/` sidecar; it takes JSON `{html, filename}`
 and returns JSON `{filename, base64}`. The sidecar internally POSTs
-`multipart/form-data` to **Gotenberg** (`gotenberg/gotenberg:8`, headless
+`multipart/form-data` to **Gotenberg** (`gotenberg/gotenberg:9`, headless
 Chromium) and base64-encodes the binary response — both warts that would
 otherwise force the BPMN out of the connector pattern into a custom Java
 delegate.

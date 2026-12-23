@@ -201,7 +201,7 @@ for svc in cib7 backend mcp; do
   [ "$cond" = service_completed_successfully ] || fail "$svc does not wait for keycloak-config (condition '$cond')"
 done
 current_image=$(js "j.services.keycloak.image" <"$tmp/config.json")
-[ "$current_image" != "quay.io/keycloak/keycloak:26.1.4" ] || fail "pinned Keycloak equals the old image of the check; update compose.old-image.yml"
+[ "$current_image" != "quay.io/keycloak/keycloak:26.8.2-3" ] || fail "pinned Keycloak equals the old image of the check; update compose.old-image.yml"
 
 # --- 1. first start on the previous Keycloak image -------------------------
 

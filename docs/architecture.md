@@ -221,7 +221,7 @@ The runtime pieces:
 | Identity provider | Keycloak 26 | `keycloak/openregistry-realm.json` + compose services `keycloak` and `keycloak-config` | OIDC; state in the `keycloak` database; realm `openregistry`, applied from the realm file on every `up`, seeded once with two users: `bart` / `bart` (applicant — PartA) and `homer` / `homer` (civil servant + admin — PartB) |
 | Database | PostgreSQL 17 | `postgres` compose service, `postgres` Spring profile, Flyway | Engine (database `openregistry_cib7`), backend (database `openregistry_backend`), Keycloak (database `openregistry_keycloak`) and person registry (database `openregistry_persons`) state on the `postgres-data` volume, created by `postgres-setup`; in-memory H2 in the Java modules' tests |
 | Email sink | Mailpit | compose service | Captures every notification + attachment the process sends; UI at `:8025` |
-| PDF generator | Gotenberg 8 (headless Chromium) | compose service | Internal only — converts HTML → PDF over multipart REST |
+| PDF generator | Gotenberg 9 (headless Chromium) | compose service | Internal only — converts HTML → PDF over multipart REST |
 | PDF adapter | `pdf-renderer/` (Node + Express, 20 LOC) | local module, compose service | JSON-in / JSON-out facade over Gotenberg so the http-connector stays plain HTTP + JSON |
 | MCP sidecar | `mcp/` (Node + TypeScript + Express + `@modelcontextprotocol/sdk` + `jose`) | local module, compose service | Streamable HTTP MCP transport at `/mcp`; OAuth2 PKCE-loopback against Keycloak; JOSE jwtVerify at the door; Bearer-forwards to `/engine-rest`; Ajv-validates inputs against per-service manifests; uses `openregistry-backend` service account for invitation emails |
 | Per-service MCP manifests | `docs/business/services/<svc>/build/mcp-service.json` (generated) | `/service-builder` skill | Variable schemas + audience metadata; loaded by the MCP sidecar at startup |
@@ -449,7 +449,7 @@ so it reaches the compose Patchbay through that loopback binding.
   API on `8025`, SMTP on `1025` (Keycloak's account mail over `idp-mail`;
   Patchbay's `mail-send` uses the HTTP API). The UI is published on `:8025` only through the `dev`-profile
   `mailpit-ui` socat sidecar.
-- **gotenberg** — `gotenberg/gotenberg:8.37.0`. Headless Chromium wrapped in
+- **gotenberg** — `gotenberg/gotenberg:9.12.0`. Headless Chromium wrapped in
   a REST API. Internal only (no host port mapping) on an `internal` network
   shared with pdf-renderer alone; renders with JavaScript disabled and a
   `--chromium-deny-list` covering `file://` outside its work dir, private
