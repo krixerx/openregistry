@@ -61,6 +61,13 @@ updates:
     groups:
       compose-images:
         update-types: [minor, patch]
+    ignore:
+      # A Postgres major needs pg_upgrade and, from 18 on, another volume path.
+      - dependency-name: "postgres"
+        update-types: [version-update:semver-major]
+      # Graylog's compatibility matrix sets the highest MongoDB it runs on.
+      - dependency-name: "mongo"
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: github-actions
     directory: "/"
