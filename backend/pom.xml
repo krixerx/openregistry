@@ -26,7 +26,7 @@
     <logback-gelf.version>6.1.2</logback-gelf.version>
     <!-- AWS SDK v2 pinned directly (no BOM) — same rationale as before the
          move out of cib7: one artifact isn't worth the BOM resolution step. -->
-    <awssdk.version>2.59.14</awssdk.version>
+    <awssdk.version>2.60.1</awssdk.version>
   </properties>
 
   <dependencies>
