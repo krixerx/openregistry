@@ -23,12 +23,18 @@
       addressLabel="The page opens at" numberLabel="Certificate number"
       issuedOnLabel="Issued on" />
 
+  A document in two languages names the second one in `page also="es"`, with
+  `alsoIssuedThrough`, prints <@b.also "…" /> after each text (`inline=true`
+  within a line) and passes `verification` its five texts as the hash `also`.
+
   `seed` is the case number, or the process instance id when there is none;
   `colour` is the service category's colour. No text may call the rosette proof.
   Rendered by the engine's `documents` bean (DocumentRenderer); values are
   HTML-escaped automatically.
 -->
-<#macro page title accent=brand.primary issuedThrough="Issued through">
+<#macro also text inline=false><#if inline> <span class="also-inline" lang="${alsoLang}">/ ${text}</span><#else><span class="also" lang="${alsoLang}">${text}</span></#if></#macro>
+<#macro page title accent=brand.primary issuedThrough="Issued through" also="" alsoIssuedThrough="">
+<#if also?has_content><#assign alsoLang = also></#if>
 <!doctype html>
 <html lang="${caseLanguage}"<#if caseLanguage == "ar"> dir="rtl"</#if>>
 <head>
@@ -60,6 +66,18 @@
     .stamp { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid #ddd; display: flex; justify-content: space-between; color: #666; font-size: 0.8rem; }
     .ref { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
     .footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #ddd; color: #888; font-size: 0.75rem; }
+<#if also?has_content>
+    .also { display: block; color: #666; font-size: 0.75rem; font-weight: 400; line-height: 1.3; letter-spacing: 0; text-transform: none; }
+    body { margin: 1.25rem 2.5rem; }
+    .brandbar { margin-bottom: 1rem; }
+    .border { padding: 1.5rem 2.5rem 1.25rem; }
+    h2 { margin-top: 1rem; }
+    h2 .also { display: inline; margin-inline-start: 0.5rem; }
+    th, td { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+    .stamp { margin-top: 1rem; }
+    h1 .also { font-size: 1rem; margin-top: 0.15rem; }
+    .lead .also { font-size: 0.8rem; line-height: 1.4; margin-top: 0.3rem; }
+</#if>
 <#if caseLanguage == "ar">
     body { font-family: 'Noto Naskh Arabic', 'Noto Sans Arabic', -apple-system, Segoe UI, Roboto, sans-serif; }
     h2 { letter-spacing: 0; text-transform: none; }
@@ -71,12 +89,12 @@
   </style>
 </head>
 <body>
-  <div class="brandbar"><#if brand.logo??><img src="${brand.logo}" alt="" /></#if><span>${issuedThrough} ${brand.name}</span></div>
+  <div class="brandbar"><#if brand.logo??><img src="${brand.logo}" alt="" /></#if><span>${issuedThrough} ${brand.name}<#if also?has_content><@.namespace.also alsoIssuedThrough + " " + brand.name /></#if></span></div>
   <#nested>
 </body>
 </html>
 </#macro>
-<#macro verification token number issuedOn seed colour heading instruction addressLabel numberLabel issuedOnLabel>
+<#macro verification token number issuedOn seed colour heading instruction addressLabel numberLabel issuedOnLabel also={}>
   <style>
     .verification { display: flex; align-items: center; gap: 6mm; margin-top: 2rem; padding-top: 1rem; border-top: 1px solid #ddd; break-inside: avoid; }
     .verification svg { flex: none; width: 30mm; height: 30mm; }
@@ -84,15 +102,16 @@
     .verification-text strong { display: block; color: #1a1a1a; font-size: 0.9rem; }
     .verification-text p { margin: 0.15rem 0 0.4rem; }
     .verification-text bdi { color: #1a1a1a; }
+    .verification-text strong .also { font-size: 0.8rem; }
   </style>
   <div class="verification">
     ${marks.qr(frontendBaseUrl + "/verify/" + token?url("UTF-8"))}
     <div class="verification-text">
-      <strong>${heading}</strong>
-      <p>${instruction}</p>
-      <div>${addressLabel}: <bdi>${frontendBaseUrl}</bdi></div>
-      <div>${numberLabel}: <bdi class="ref">${number}</bdi></div>
-      <div>${issuedOnLabel}: <bdi>${issuedOn}</bdi></div>
+      <strong>${heading}<#if also?has_content><@.namespace.also also.heading /></#if></strong>
+      <p>${instruction}<#if also?has_content><@.namespace.also also.instruction /></#if></p>
+      <div>${addressLabel}<#if also?has_content><@.namespace.also also.addressLabel true /></#if>: <bdi>${frontendBaseUrl}</bdi></div>
+      <div>${numberLabel}<#if also?has_content><@.namespace.also also.numberLabel true /></#if>: <bdi class="ref">${number}</bdi></div>
+      <div>${issuedOnLabel}<#if also?has_content><@.namespace.also also.issuedOnLabel true /></#if>: <bdi>${issuedOn}</bdi></div>
     </div>
     ${marks.rosette(seed, colour)}
   </div>

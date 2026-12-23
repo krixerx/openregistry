@@ -203,7 +203,7 @@ test.describe('Spanish portal', () => {
       await expect(page.getByText('Pago recibido')).toBeVisible();
     });
 
-    await test.step('the certificate PDF is Spanish', async () => {
+    await test.step('the certificate PDF is Spanish first, with English under it', async () => {
       const download = page.getByRole('button', { name: /Descargar: .*certificate/i }).first();
       // The card does not refresh itself, and the engine stores the certificate asynchronously.
       await expect(async () => {
@@ -217,7 +217,9 @@ test.describe('Spanish portal', () => {
       expect(text).toContain('Certificado de registro del vehículo');
       expect(text).toContain('Marca y modelo');
       expect(text).toContain('Emitido mediante');
-      expect(text).not.toMatch(/vehicle registration certificate|issued through/i);
+      expect(text.indexOf('Vehicle Registration Certificate')).toBeGreaterThan(
+        text.indexOf('Certificado de registro del vehículo'),
+      );
     });
   });
 });

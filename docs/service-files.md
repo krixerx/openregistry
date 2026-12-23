@@ -393,6 +393,10 @@ for the service's category (`CertificateColourTest`). The register's other
 functions (`verify_`, `get_` and `withdraw_certificate`) are the backend's, and
 a connector may not call them.
 
+A document may be printed in two languages: `page` takes the second one as
+`also`, and `<@b.also "…" />` prints its text smaller under the first. Each
+`_<lang>` variant puts its own language first. Both example certificates do this.
+
 For a [case record](#case-records) the engine calls only `facts_<name>`
 and `update_<name>`, both with `{"case_id": "<the process instance id>", ...}`.
 `facts_<name>` writes as well as reads: it marks the submission it answers as
