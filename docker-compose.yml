@@ -509,7 +509,7 @@ services:
     # up). Flyway owns every schema but Keycloak's. Reachable only on the
     # internal `db`, `idp-db`, `persons-db` and `registry-db` networks: nothing
     # off the host can open a connection.
-    image: postgres:17.11-alpine3.24
+    image: postgres:19.0-alpine3.24
     container_name: openregistry-postgres
     networks: [db, idp-db, persons-db, registry-db]
     environment:
@@ -539,7 +539,7 @@ services:
     # on every `up`, so a volume made before a database was added (keycloak)
     # gets it without a wipe. Create-if-missing only; exits 0 when there is
     # nothing to do. Watch it with:  docker compose logs postgres-setup
-    image: postgres:17.11-alpine3.24
+    image: postgres:19.0-alpine3.24
     container_name: openregistry-postgres-setup
     user: postgres
     networks: [db]
