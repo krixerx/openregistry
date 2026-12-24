@@ -23,7 +23,7 @@ is and how to install it) and [`deployment.md`](deployment.md)
 
 | Workflow | Runs when | Does |
 |---|---|---|
-| [`quality.yml`](../.github/workflows/quality.yml) | every PR; on `main` as the first job of `docker-publish.yml` (reusable workflow); Mondays 04:41 UTC; by hand | A first job, `changes`, picks the jobs a change's files can affect (see [CI path filters](#ci-path-filters)); a scheduled or manual run, a tag and any doubt run all of them. The jobs: `mvn verify` for `cib7` + `backend` (Spotless included), format/lint/typecheck/test/build for `frontend` and `mcp` (these include the checks of the service files), the Keycloak theme sync, the person registry's SQL checks (`person-registry/test/run-tests.sh`), the domain registry's SQL and HTTP checks (`domain-registry/test/run-tests.sh`, run when `domain-registry/`, `postgres/init/` or its token script changes) and the Keycloak persistence check per compose file. The same commands as the ones in `CLAUDE.md`, so a green local run means a green CI run. `ci-ok` is the one result to read: green when `changes` succeeded and every other job passed or was skipped. The Playwright suite in `e2e/` does not run in CI (`e2e/README.md`); only `e2e/persistence/check.sh` does. |
+| [`quality.yml`](../.github/workflows/quality.yml) | every PR; on `main` as the first job of `docker-publish.yml` (reusable workflow); Mondays 04:41 UTC; by hand | A first job, `changes`, picks the jobs a change's files can affect (see [CI path filters](#ci-path-filters)); a scheduled or manual run, a tag and any doubt run all of them. The jobs: `mvn verify` for `cib7` + `backend` (Spotless included), format/lint/typecheck/test/build for `frontend` and `mcp` (these include the checks of the service files), the person registry's SQL checks (`person-registry/test/run-tests.sh`), the domain registry's SQL and HTTP checks (`domain-registry/test/run-tests.sh`, run when `domain-registry/`, `deploy/postgres/init/` or its token script changes) and the Keycloak persistence check. The same commands as the ones in `CLAUDE.md`, so a green local run means a green CI run. `ci-ok` is the one result to read: green when `changes` succeeded and every other job passed or was skipped. The Playwright suite in `e2e/` does not run in CI (`e2e/README.md`); only `e2e/persistence/check.sh` does. |
 | [`docker-publish.yml`](../.github/workflows/docker-publish.yml) | every push to `main`, a `v<x.y.z>` tag, or by hand | Runs `quality.yml`, and only if it passes builds the nine images, one complete image per module (`krixerx/openregistry-<module>` for frontend, mobile, engine, backend, mcp, pdf-renderer, patchbay, person-registry and domain-registry; patchbay is the pinned Patchbay release with the integration packages), scans each with Trivy (fails on a fixable HIGH or CRITICAL vulnerability, before anything is pushed) and pushes them, each tagged `latest` and the commit's 7-character SHA, and on a `v<x.y.z>` tag also `<x.y.z>`. |
 | [`security.yml`](../.github/workflows/security.yml) | every PR, every push to `main`, Mondays 05:17 UTC | `npm audit --audit-level=high` for `frontend`, `mcp`, `scripts` and `pdf-renderer`, and a Trivy filesystem scan (Maven poms, npm locks, committed secrets; HIGH and CRITICAL with a fix). Not a publish gate, so a new advisory turns it red without blocking unrelated merges. |
 | [`codeql.yml`](../.github/workflows/codeql.yml) | **only when you ask** (`workflow_dispatch`) | CodeQL static analysis with the `security-extended` queries for `java-kotlin` (`cib7`, `backend`), `javascript-typescript` (`frontend`, `mcp`, `pdf-renderer`, `scripts`) and `actions`, all in build-mode none. Findings go to Security > Code scanning. Fails only if the analysis itself fails, not on findings. |
@@ -59,13 +59,12 @@ merge should decide.
 
 Each quality job runs only when a changed file is one it reads.
 [`.github/ci/paths.json`](../.github/ci/paths.json) holds the filter of every
-job, one per matrix leg for `java` (cib7, backend) and `keycloak-persistence`
-(one per compose file), plus a list of paths no check reads. An entry is a
+job, one per matrix leg for `java` (cib7, backend), plus a list of paths no check reads. An entry is a
 folder ending in `/` or an exact file; there are no globs. The filters follow
 what each job's code reads, not folder names: a spec under
 `docs/business/services/` runs both Java legs, the frontend and mcp, and
 `deploy/docker-compose.yml` runs the cib7 leg (`RealmFilesTest` reads it) and
-the persistence leg that starts it.
+the persistence check, which starts it.
 [`.github/ci/select.mjs`](../.github/ci/select.mjs) applies the file in the
 `changes` job and writes the selection, and the rule that decided it, to the
 run summary.
@@ -95,9 +94,9 @@ the rule and the file:
 
 **Paths no check reads**: `docs/` outside `docs/business/services/`,
 `openspec/`, `.claude/`, the top-level `README.md`, `CLAUDE.md`, `AGENTS.md`,
-`CONTRIBUTING.md`, `TODOS.md`, `.gitignore` and `.env.example`, `traefik/`,
-`deploy/traefik/`, `deploy/README.md`, `deploy/deploy.sh` (only `deploy.yml`
-runs it), `deploy/.env.example`, both `graylog/` folders, and `e2e/`,
+`CONTRIBUTING.md`, `TODOS.md`, `.gitignore`, `docker-compose.yml`,
+`docker-compose.dev.yml`, `deploy/traefik/`, `deploy/README.md`, `deploy/deploy.sh` (only `deploy.yml`
+runs it), `deploy/.env.example`, `deploy/graylog/`, and `e2e/`,
 `mobile/`, `pdf-renderer/`, `patchbay/` and `scripts/` outside the folders a
 filter names. A change to only these runs `changes` and `ci-ok`. `mobile/`,
 `pdf-renderer/` and `scripts/` have no quality job; their images are still
@@ -190,8 +189,8 @@ What the run does:
 `traefik/dynamic/*.yml`, `traefik/certs/*`, `traefik/acme/`,
 and `docker-compose.override.yml`. Hostnames, client secrets and
 certificates stay the host's own state; no deployment secret has to be
-stored in GitHub. Both realm files (`keycloak/openregistry-realm.json` and
-`keycloak/openregistry-users-0.json`) always ship from the deployed commit:
+stored in GitHub. Both realm files (`deploy/keycloak/openregistry-realm.json` and
+`deploy/keycloak/openregistry-users-0.json`) always ship from the deployed commit:
 `keycloak-config` applies the realm file on every `up`, so a stale host
 copy would silently undo a realm change. A host-specific realm value
 belongs in `.env`, as a `${VAR}` placeholder in the realm file.

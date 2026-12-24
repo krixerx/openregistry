@@ -53,9 +53,9 @@ updates:
       - dependency-name: "eclipse-temurin"
         update-types: [version-update:semver-major]
 
-  # Third-party images pinned in the compose files.
+  # Third-party images pinned in the compose file.
   - package-ecosystem: docker-compose
-    directories: ["/", "/deploy"]
+    directory: "/deploy"
     schedule:
       interval: weekly
     groups:

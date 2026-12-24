@@ -13,7 +13,7 @@ Review the staged changes against the convention skill of every module they touc
    Run `git diff --staged --name-only` (or the range given) and group them:
    - **backend**: `cib7/**`, `backend/**` (`.java`, `application*.yaml`, `db/migration/**`)
    - **frontend**: `frontend/src/**`, `frontend/index.html`, `frontend/public/**`, `frontend/vite.config.ts`
-   - **deployment**: `docker-compose*.yml`, `deploy/**`, `frontend/nginx.conf`, `frontend/docker/**`, `mobile/nginx.conf`, `keycloak/**`, `traefik/**`, `**/Dockerfile*`, `.github/workflows/**`
+   - **deployment**: `docker-compose*.yml`, `deploy/**`, `frontend/nginx.conf`, `frontend/docker/**`, `mobile/nginx.conf`, `**/Dockerfile*`, `.github/workflows/**`
    - **patchbay**: `patchbay/**`; load `patchbay-conventions`
    - **mcp**: `mcp/**`
    - **mobile**: `mobile/lib/**`, `mobile/test/**`
@@ -36,7 +36,7 @@ Review the staged changes against the convention skill of every module they touc
    - **B10**: a changed `@Entity` with no new `backend/src/main/resources/db/migration/V*__*.sql`.
    - **B13**: a new endpoint with no test for a wrong role, another person's object and no token.
    - **D1**: any `proxy_pass http://` with a literal host.
-   - **D10**: a change under `keycloak/` without the same change under `deploy/keycloak/`.
+   - **D12**: a `ports:` or `networks:` list in `docker-compose.dev.yml` without `!override`.
    - **PB1**: a changed file under `services/<slug>.versions/` that already existed, or a package change with no matching export (a new version file next to the old ones).
    - **PB3**: a package folder with `connections/` or `secrets/`, or a `baseUrl` in any package file.
    - **PB6**: a BPMN connector header `X-API-Key`, `X-Internal-Token` or `Authorization`.

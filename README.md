@@ -102,9 +102,9 @@ Role notes:
   `administratorGroupName` setting (full admin powers).
 - Both webapp and SPA logins go through **Keycloak SSO** against the
   `openregistry` realm: the realm
-  [`keycloak/openregistry-realm.json`](keycloak/openregistry-realm.json) plus its
+  [`deploy/keycloak/openregistry-realm.json`](deploy/keycloak/openregistry-realm.json) plus its
   users,
-  [`keycloak/openregistry-users-0.json`](keycloak/openregistry-users-0.json).
+  [`deploy/keycloak/openregistry-users-0.json`](deploy/keycloak/openregistry-users-0.json).
 
 The SPA has two builds, the applicant portal and the back office. Staff roles
 work only in the back office (`docs/security.md` §14):
@@ -117,7 +117,7 @@ work only in the back office (`docs/security.md` §14):
   application, then **Accept** (process ends approved) or **Send back…**
   (writes a reason variable and loops back to the applicant task).
 
-Full realm in `keycloak/openregistry-realm.json`, the demo users in `keycloak/openregistry-users-0.json`.
+Full realm in `deploy/keycloak/openregistry-realm.json`, the demo users in `deploy/keycloak/openregistry-users-0.json`.
 
 ---
 
@@ -398,7 +398,10 @@ generated from the spec), read [`docs/mcp.md`](docs/mcp.md).
 
 ```
 openregistry/
-├── docker-compose.yml
+├── docker-compose.yml              the local stack: deploy/ plus docker-compose.dev.yml
+├── docker-compose.dev.yml          what development changes (builds, ports, dev Traefik)
+├── deploy/                         the kit a server runs: compose file, realm, login theme,
+│                                   database setup, Graylog input (deploy/README.md)
 ├── cib7/                           CIB seven 3.0 Spring Boot engine module
 │   │                               (engine + plugins + connectors ONLY — no
 │   │                               business endpoints; those live in backend/)
@@ -446,8 +449,6 @@ openregistry/
 │   ├── packages/                   integration packages as exported JSON: mail-send, pdf-render
 │   ├── README.md                   how a package is changed (console export, never by hand)
 │   └── Dockerfile                  zips the packages into /import
-├── graylog/
-│   └── provision-inputs.sh         creates the GELF UDP input, once
 ├── mcp/                            MCP sidecar — AI-callable surface (see docs/mcp.md)
 │   ├── src/
 │   │   ├── server.ts               Express + per-request MCP server/transport + 16 tools + LLM instructions
@@ -493,7 +494,7 @@ openregistry/
 > guide (single-machine and TLS setups). To push a deploy to a server from
 > GitHub instead of logging in to it, see [`docs/ci-cd.md`](docs/ci-cd.md).
 
-Requires Docker with Compose.
+Requires Docker with a recent Compose plugin (tested with v5.5.0).
 
 ```bash
 docker compose up --build
@@ -924,7 +925,7 @@ is the client id.
 ### First start
 
 The GELF UDP input is created automatically by a one-shot `curl` sidecar
-(`graylog/provision-inputs.sh`), because Graylog keeps inputs in MongoDB and a
+(`deploy/graylog/provision-inputs.sh`), because Graylog keeps inputs in MongoDB and a
 fresh volume has nothing listening on 12201. It is idempotent. If no messages
 ever show up, that is the first place to look:
 
@@ -980,7 +981,7 @@ Where OpenRegistry differs from `docs/human-role-react-forms-spec.md`:
 ## Notes & limitations
 
 - Keycloak keeps its users in Postgres. The realm file
-  (`keycloak/openregistry-realm.json`) is applied on every `up`; the seeded
+  (`deploy/keycloak/openregistry-realm.json`) is applied on every `up`; the seeded
   users file only when the realm is first created.
 - The vehicle catalog is a ten-entry stand-in declared in the vehicle registration spec
   (`data/vehicles.md`) and served by the domain registry

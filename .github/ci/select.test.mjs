@@ -8,22 +8,20 @@ import { composeSources, drift, loadConfig, select } from './select.mjs';
 
 const config = loadConfig();
 const NONE = {
-  theme_sync: false,
   java: [],
   frontend: false,
   mcp: false,
   person_registry: false,
   domain_registry: false,
-  persistence: [],
+  persistence: false,
 };
 const ALL = {
-  theme_sync: true,
   java: ['cib7', 'backend'],
   frontend: true,
   mcp: true,
   person_registry: true,
   domain_registry: true,
-  persistence: ['docker-compose.yml', 'deploy/docker-compose.yml'],
+  persistence: true,
 };
 
 const pr = (...files) => select(config, { event: 'pull_request', ref: 'refs/pull/1/merge', files });
@@ -32,7 +30,7 @@ describe('selection', () => {
   test('PR #113 (routing examples and a security doc) runs nothing', () => {
     const r = pr(
       'deploy/traefik/dynamic/routes.yml.example',
-      'traefik/dynamic/routes.yml.example',
+      'docker-compose.dev.yml',
       'docs/security.md',
     );
     assert.deepEqual(r.outputs, NONE);
@@ -64,20 +62,19 @@ describe('selection', () => {
     });
   });
 
-  test('the deploy compose file runs java cib7 and the deploy persistence leg', () => {
+  test('the deploy compose file runs java cib7 and the persistence check', () => {
     assert.deepEqual(pr('deploy/docker-compose.yml').outputs, {
       ...NONE,
       java: ['cib7'],
-      persistence: ['deploy/docker-compose.yml'],
+      persistence: true,
     });
   });
 
-  test('a login theme file runs theme sync, java cib7 and the root persistence leg', () => {
-    assert.deepEqual(pr('keycloak/themes/openregistry/login/theme.properties').outputs, {
+  test('a login theme file runs java cib7 and the persistence check', () => {
+    assert.deepEqual(pr('deploy/keycloak/themes/openregistry/login/theme.properties').outputs, {
       ...NONE,
-      theme_sync: true,
       java: ['cib7'],
-      persistence: ['docker-compose.yml'],
+      persistence: true,
     });
   });
 
@@ -141,10 +138,10 @@ describe('selection', () => {
     assert.deepEqual(pr().outputs, NONE);
   });
 
-  test('e2e/persistence selects both persistence legs and nothing else', () => {
+  test('e2e/persistence selects the persistence check and nothing else', () => {
     assert.deepEqual(pr('e2e/persistence/check.sh').outputs, {
       ...NONE,
-      persistence: ['docker-compose.yml', 'deploy/docker-compose.yml'],
+      persistence: true,
     });
   });
 
@@ -155,13 +152,12 @@ describe('selection', () => {
     });
   });
 
-  test('the database init script runs both registries\' checks, the cib7 leg and the root persistence leg', () => {
-    assert.deepEqual(pr('postgres/init/01-databases.sh').outputs, {
+  test('the database init script runs both registries\' checks and the persistence check', () => {
+    assert.deepEqual(pr('deploy/postgres/init/01-databases.sh').outputs, {
       ...NONE,
-      java: ['cib7'],
       person_registry: true,
       domain_registry: true,
-      persistence: ['docker-compose.yml'],
+      persistence: true,
     });
   });
 
@@ -269,7 +265,7 @@ describe('drift check', () => {
     try {
       const problems = drift(config, root, tracked);
       assert.equal(problems.length, 1);
-      assert.match(problems[0], /^deploy\/graylog\/conf .*keycloak-persistence \(deploy\/docker-compose\.yml\)$/);
+      assert.match(problems[0], /^deploy\/graylog\/conf .*keycloak-persistence$/);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

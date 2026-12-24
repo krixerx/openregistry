@@ -65,7 +65,7 @@ There are two security classes:
 A portal signs people in with the OpenID Connect authorization code flow with PKCE (S256), as a
 public client. The description's `keycloak` security scheme names the authorization and token
 URLs. Swagger UI's **Authorize** button uses the public client `openregistry-api-docs`
-(`keycloak/openregistry-realm.json`), whose only redirect URI is Swagger UI's
+(`deploy/keycloak/openregistry-realm.json`), whose only redirect URI is Swagger UI's
 `oauth2-redirect.html`. A third-party portal gets its own public client in the realm, with its own
 redirect URIs and the `openregistry-claims` and `openregistry-rest-api-audience` default client
 scopes.

@@ -275,7 +275,7 @@ vehicle-registration's `approvalPdfBytes` and `certificatePdfBytes` follow the s
 
 - **Network:** a new internal network, `registry-backend`, joins only the backend and `domain-registry` (D17 holds, because both have other, non-internal networks). The backend authenticates as the new role `registry_backend` with the token `REGISTRY_BACKEND_TOKEN`, signed with `REGISTRY_JWT_SECRET`.
 - **Wiring the role and token:**
-  - `postgres/init/01-databases.sh` creates the role and grants it to `registry_authenticator`.
+  - `deploy/postgres/init/01-databases.sh` creates the role and grants it to `registry_authenticator`.
   - `deploy/domain-registry-token.sh` takes `--role backend`.
   - The backend's `DefaultSecretsGuard` refuses the committed dev token.
   - Both compose files pass the token. On a server it lives in the host's `.env`, and `deploy.sh` refuses to start when it is empty (D14); the deploy workflow does not forward it.
@@ -335,7 +335,7 @@ Order: B0, then A1, then B1 and B2, then B3 and B4, which must land in the same 
 
 - **B0 (first).** Verify CIB seven 3.0's transient values with an engine test: an http-connector output mapped through a transient typed value is read by a second connector task and by a FreeMarker payload in the same transaction, and afterwards it is absent from `ACT_RU_VARIABLE` and `ACT_HI_VARINST`. Record the result in section 5.1. It decides whether A1, B3 and B4 carry `pdf.transientBytes` or the fallback. Verify with `mvn -f cib7/pom.xml test -Dtest=<the new test>`.
 - **B1.** In `V1__baseline.sql`: the `list` type in `data.check_row` and the shared case-record helpers. Add the fixture `test/fixtures/test-cases.sql`, written as the generator writes a case record, and tests in `registry_test.sql` and `run-tests.sh` covering the list checks, the draft and submit cycle, party ids, facts of submitted values only, and each role's refusals. Verify with `sh domain-registry/test/run-tests.sh`.
-- **B2.** The role, network and token (section 6): `postgres/init/01-databases.sh`, `docker-compose.yml`, `deploy/docker-compose.yml`, `deploy/domain-registry-token.sh`, `deploy.sh` and the deploy workflow. Verify with `docker compose config`, a fresh `docker compose down -v && up --build`, and a `curl` with the backend token calling `submit_` (200) and `facts_` (401 or 403).
+- **B2.** The role, network and token (section 6): `deploy/postgres/init/01-databases.sh`, `docker-compose.yml`, `deploy/docker-compose.yml`, `deploy/domain-registry-token.sh`, `deploy.sh` and the deploy workflow. Verify with `docker compose config`, a fresh `docker compose down -v && up --build`, and a `curl` with the backend token calling `submit_` (200) and `facts_` (401 or 403).
 - **B3.** Backend:
   - `forms/` package: the descriptor loader, schema validation, and `FormsController` with the five paths.
   - An engine client that forwards the caller's Bearer.

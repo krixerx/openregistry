@@ -59,7 +59,7 @@ Services are spec-first. The markdown under `docs/business/services/<service>/` 
 - **DMN files declare `historyTimeToLive`, and the namespace is `camunda:`**, not `cib:`.
 - **A wrong form id shows up only on the task page**, as "No form definition found".
 - **The realm's `frontendUrl` outranks every `KC_HOSTNAME*` setting**, and realm placeholders are `${VAR}`, never `${env.VAR}` (Keycloak imports the latter as a literal).
-- **The realm file is applied by `keycloak-config` on every `up`**; the users file only when the realm is created. `keycloak/` and `deploy/keycloak/` copies stay identical.
+- **The realm file is applied by `keycloak-config` on every `up`**; the users file only when the realm is created.
 - **A CIB seven upgrade or an entity change needs a Flyway migration.**
 - **The `graylog` Spring profile turns GELF on**; `MdcUserFilter` stays at servlet order `-99`.
 - **Incidents are the debugger.** Connector, DMN and FreeMarker failures surface on the back office's Incidents page; Cockpit has no route.

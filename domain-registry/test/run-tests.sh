@@ -37,7 +37,7 @@ docker exec -i \
   -e ENGINE_DB_PASSWORD=test -e BACKEND_DB_PASSWORD=test -e KEYCLOAK_DB_PASSWORD=test \
   -e PERSONS_DB_PASSWORD=test -e PERSONS_AUTHENTICATOR_PASSWORD=test \
   -e REGISTRY_DB_PASSWORD=test -e REGISTRY_AUTHENTICATOR_PASSWORD=test \
-  "$name-db" sh -s < "$repo/postgres/init/01-databases.sh" >/dev/null
+  "$name-db" sh -s < "$repo/deploy/postgres/init/01-databases.sh" >/dev/null
 
 docker run --rm --network "$name" \
   -e FLYWAY_URL="jdbc:postgresql://$name-db:5432/openregistry_registry" \

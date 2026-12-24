@@ -1,6 +1,6 @@
 ---
 name: deployment-conventions
-description: Rules for writing, changing or reviewing deployment files: docker-compose*.yml, deploy/, frontend/nginx.conf and mobile/nginx.conf with their snippets, keycloak/ realm and themes, traefik/, Dockerfiles and .github/workflows. Use before changing any of them, before a deploy, and when running /review.
+description: Rules for writing, changing or reviewing deployment files: docker-compose*.yml, deploy/ (realm, login theme and Traefik templates included), frontend/nginx.conf and mobile/nginx.conf with their snippets, Dockerfiles and .github/workflows. Use before changing any of them, before a deploy, and when running /review.
 ---
 
 # Deployment conventions
@@ -30,7 +30,7 @@ to skip. **INFO** is advice. `/review` uses these levels.
 | D7 | BLOCKER P1 | A port published by the deploy kit is a configurable binding or profile-gated | [D7](#d7) |
 | D8 | BLOCKER P1 | No secret literal in the realm export or compose files; realm placeholders are `${VAR}` | [D8](#d8); `docs/security.md` §12 |
 | D9 | BLOCKER P2 | `frontendUrl` and `KC_HOSTNAME` are placeholders; a realm or `.env` change takes effect on the next `up`, not on `restart` | [D9](#d9) |
-| D10 | BLOCKER P2 | `keycloak/` and `deploy/keycloak/` copies stay identical; the users file is read once | [D10](#d10) |
+| D10 | BLOCKER P2 | The realm file is applied on every `up`; the users file is read once | [D10](#d10) |
 | D11 | BLOCKER P2 | Brute-force protection on, permanent lockout off; a password policy fits the seeded users | [D11](#d11) |
 | D12 | BLOCKER P2 | Compose merges `ports` by concatenation; narrow a binding in the base file, not an overlay | [D12](#d12) |
 | D13 | BLOCKER P2 | Containers run as non-root on pinned images | `docs/security.md` §11 |
@@ -109,7 +109,9 @@ and Keycloak then refuses to boot.
 **BLOCKER P2.** Compose merges `ports` by concatenation.
 
 An overlay adding `127.0.0.1:3000:8080` leaves the base file's `3000:8080` in place, so the port stays
-open on every interface. Express bindings in the base file, with a variable.
+open on every interface. Express bindings in the base file, with a variable. Where `docker-compose.dev.yml`
+must change a list of the kit (`ports`, `networks`, `profiles`), it replaces it with `!override`; check the
+result with `docker compose --profile '*' config`.
 
 *From roppoc.*
 
@@ -130,8 +132,8 @@ feature with no log. The deploy step lists the secrets it forwards and aborts on
 **The realm export holds no secrets, only placeholders.** The three
 confidential clients carry `${KEYCLOAK_BACKEND_CLIENT_SECRET}` and friends,
 resolved from the environment by Keycloak when it creates the realm and by
-`keycloak-config` on every `up`, so `.env` is the single source and every
-compose file must pass those variables to both services (`RealmFilesTest`
+`keycloak-config` on every `up`, so `.env` is the single source and the
+kit's compose file must pass those variables to both services (`RealmFilesTest`
 checks that every `${...}` in the realm file is one of them). An unset one
 fails `keycloak-config` with `Cannot resolve variable '<NAME>'`, and `cib7`,
 `backend` and `mcp` then do not start. They were literals, which put each value in two files that had to
@@ -164,7 +166,7 @@ the `declarative-user-profile` component: Keycloak's import refuses the
 **BLOCKER P2.** `frontendUrl` and `KC_HOSTNAME` are placeholders; a realm or `.env` change takes effect on the next `up`, not on `restart`.
 
 **The realm's `frontendUrl` outranks every `KC_HOSTNAME*` setting.** The
-`attributes.frontendUrl` in `keycloak/openregistry-realm.json` decides every URL
+`attributes.frontendUrl` in `deploy/keycloak/openregistry-realm.json` decides every URL
 Keycloak writes into a login page for the `openregistry` realm, so it carries the
 `${PUBLIC_KEYCLOAK_URL}` placeholder and must never be hardcoded: pinned to
 localhost it produced a login form posting to `http://localhost:8180` on a
@@ -181,15 +183,14 @@ environment and does not run one-shots.
 
 ### D10
 
-**BLOCKER P2.** `keycloak/` and `deploy/keycloak/` copies stay identical; the users file is read once.
+**BLOCKER P2.** The realm file is applied on every `up`; the users file is read once.
 
 **The realm is two files: the realm file is applied on every `up`, the users
 file once.** Keycloak reads one directory:
-the core realm `keycloak/openregistry-realm.json` (settings, roles, the core
+the core realm `deploy/keycloak/openregistry-realm.json` (settings, roles, the core
 groups, clients and their service accounts), then the users
-`keycloak/openregistry-users-0.json`, who may only join core
-groups (only those get engine grants; `RealmFilesTest`). `deploy/keycloak/`
-holds copies that must stay identical. Keycloak imports both only when the
+`deploy/keycloak/openregistry-users-0.json`, who may only join core
+groups (only those get engine grants; `RealmFilesTest`). Keycloak imports both only when the
 realm does not exist (an empty `keycloak` database); on an existing realm it
 skips the users file too (measured on 26.1.5). `keycloak-config` brings the
 realm to the realm file on every `up`, deleting only what it created itself
@@ -197,7 +198,7 @@ and never touching an account other than the file's service accounts, so a
 realm change reaches a deployment with its next deploy. A user added to the
 users file later does not appear on an existing deployment, and a seeded
 password changed at runtime is kept. The login theme
-(`keycloak/themes/openregistry`) reads the branding (`frontend/public/branding/`, on a
+(`deploy/keycloak/themes/openregistry`) reads the branding (`frontend/public/branding/`, on a
 server the host's `branding/`), mounted at `login/resources/pack`, at render time: logo, portal texts and brand tokens,
 checked like the SPA checks them.
 

@@ -272,7 +272,7 @@ The claims the engine actually needs (`preferred_username`,
 scopes `openregistry-claims` and `openregistry-rest-api-audience`, not on `profile`/`email`.
 
 **Keycloak realm artifacts** that make all of this work
-(see [`keycloak/openregistry-realm.json`](../keycloak/openregistry-realm.json)):
+(see [`deploy/keycloak/openregistry-realm.json`](../deploy/keycloak/openregistry-realm.json)):
 
 - **Client `openregistry-mcp`** — public client, PKCE required. Redirects: the
   loopback wildcards (`http://127.0.0.1/*`, `http://localhost/*`, any port)
@@ -311,10 +311,8 @@ scopes `openregistry-claims` and `openregistry-rest-api-audience`, not on `profi
   self-registered or invited user lands in the applicant group; SMTP
   pointed at `mailpit:1025`.
 
-The realm lives in `keycloak/openregistry-realm.json` (core) and
-`keycloak/openregistry-users-0.json` (the users); the
-deploy bundle carries copies (`deploy/keycloak/`), and `RealmFilesTest`
-fails when a copy differs from its source.
+The realm lives in `deploy/keycloak/openregistry-realm.json` (core) and
+`deploy/keycloak/openregistry-users-0.json` (the users).
 The `keycloak-config` one-shot applies the realm file to the running realm on
 every `docker compose up`, so a client change reaches a deployment with its
 next deploy; accounts live in the `keycloak` database and are not touched.
@@ -551,7 +549,7 @@ misleading `200` of `index.html`.
 | `MCP_INVITES_PER_USER_PER_HOUR` | `mcp/src/auth/inviterRole.ts` | `5` | `send_account_invitation` attempts per user per hour. |
 | `MCP_INVITES_PER_HOUR` | `mcp/src/auth/inviterRole.ts` | `50` | `send_account_invitation` attempts per hour across all users. |
 
-Configured per-service in `docker-compose.yml` under the `mcp` service.
+Configured per-service in `deploy/docker-compose.yml` under the `mcp` service.
 Internal-vs-browser URL split follows the same pattern as the
 [`cib7` service](architecture.md#deployment-topology): Claude Desktop sees
 the `localhost` URLs through nginx; the sidecar reaches the engine on the

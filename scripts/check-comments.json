@@ -102,7 +102,6 @@
     "cib7/src/test/java/com/openregistry/engine/StubDomainRegistry.java",
     "cib7/src/test/java/com/openregistry/engine/authorization/AuthorizationModelTest.java",
     "cib7/src/test/java/com/openregistry/engine/consent/ConsentPartiesListenerTest.java",
-    "cib7/src/test/java/com/openregistry/engine/keycloak/RealmFilesTest.java",
     "cib7/src/test/java/com/openregistry/engine/pack/BpmnPatterns.java",
     "cib7/src/test/java/com/openregistry/engine/pack/DecisionExamplesTest.java",
     "cib7/src/test/java/com/openregistry/engine/pack/DmnSafety.java",

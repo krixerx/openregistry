@@ -2,8 +2,6 @@
 paths:
   - "docker-compose*.yml"
   - "deploy/**"
-  - "keycloak/**"
-  - "traefik/**"
   - "**/Dockerfile*"
   - "**/nginx.conf"
   - ".github/workflows/**"

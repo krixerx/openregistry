@@ -186,7 +186,7 @@ logging:
 ---
 # Persistent Postgres, switched on by docker-compose
 # (SPRING_PROFILES_ACTIVE=graylog,postgres). The database and its role come
-# from postgres/init/01-databases.sh; the password from .env.
+# from deploy/postgres/init/01-databases.sh; the password from .env.
 spring:
   config:
     activate:

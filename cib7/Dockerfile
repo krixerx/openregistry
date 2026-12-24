@@ -1,7 +1,7 @@
 # The engine image: CIB seven, the plugins and every service's engine files
 # (processes/, templates/, documents/), with the SPA's branding for the PDFs.
 #
-# Build context is the repo root (see docker-compose.yml);
+# Build context is the repo root (see docker-compose.dev.yml);
 # cib7/Dockerfile.dockerignore limits it to cib7/ and frontend/public/branding,
 # which the pom adds to the jar as branding/. The tests are skipped here.
 

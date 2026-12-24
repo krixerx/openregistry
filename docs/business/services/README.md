@@ -16,7 +16,7 @@ format. A new service is a new folder here.
 | `backend/src/main/resources/consent/`, `payment/`, `documents.json` | co-signing, fees, document categories |
 | `frontend/public/content/` | catalog, form definitions, texts in every language |
 | `frontend/public/branding/` | logo, colours, portal name |
-| `keycloak/openregistry-users-0.json` | the realm's users (they join the realm's groups) |
+| `deploy/keycloak/openregistry-users-0.json` | the realm's users (they join the realm's groups) |
 
 ## Changing a service
 

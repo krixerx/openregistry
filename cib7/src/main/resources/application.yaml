@@ -213,7 +213,7 @@ camunda.bpm:
       history-cleanup-batch-window-end-time: "23:59"
   # Bootstrap admin permissions for the dedicated admin account on first
   # startup so the engine doesn't 403 the very first /engine-rest call. The
-  # user must exist in Keycloak (the pack's keycloak/openregistry-users-0.json — `admin` is in the
+  # user must exist in Keycloak (the pack's deploy/keycloak/openregistry-users-0.json — `admin` is in the
   # /openregistry-admin group). Anyone else in /openregistry-admin also gets admin via the
   # cibseven-keycloak identity-provider plugin (administratorGroupName),
   # this bootstrap just covers the cold-start before the plugin is ready.
@@ -263,7 +263,7 @@ logging:
 ---
 # Persistent Postgres, switched on by docker-compose
 # (SPRING_PROFILES_ACTIVE=graylog,postgres). The database and its role come
-# from postgres/init/01-databases.sh; the password from .env.
+# from deploy/postgres/init/01-databases.sh; the password from .env.
 spring:
   config:
     activate:

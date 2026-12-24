@@ -1,7 +1,5 @@
-# Isolates the Keycloak persistence check from any other stack on the host: the
-# base compose files pin container and network names and publish Keycloak on a
-# fixed port. Layered over docker-compose.yml or deploy/docker-compose.yml by
-# check.sh. Paths are relative to the base file's directory.
+# Keeps the persistence check apart from any other stack on the host: the kit pins
+# container and network names and Keycloak's port. Paths here start in deploy/.
 services:
   postgres:
     container_name: !reset null

@@ -1,0 +1,224 @@
+# What development changes in the deploy kit's stack. Paths here start in deploy/.
+# Compose adds port and network lists together, so replace them with !override.
+services:
+  mailpit:
+    environment:
+      MP_WEBROOT: !reset null
+      MP_HIDE_DELETE_ALL_BUTTON: !reset null
+    restart: !reset null
+
+  mailpit-ui:
+    profiles: !override [dev]
+    restart: !reset null
+
+  mailpit-auth: !reset null
+
+  patchbay:
+    image: !reset null
+    build:
+      context: ../patchbay
+    environment:
+      MAPPER_URL_MAILPIT: http://mailpit:8025
+      # Shows every payload in the console's Calls view.
+      MAPPER_CALL_LOG: "on"
+
+  traefik:
+    # Off by default: its Docker provider can hang on Docker Desktop for Windows,
+    # and the frontend nginx covers every public route.
+    profiles: !override [traefik]
+    restart: !reset null
+    networks: !override [edge, registry-public]
+    command: !override
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      # The backends sit on several networks; Traefik shares only `edge` with them.
+      - --providers.docker.network=openregistry-edge
+      # Set explicitly: without it the Docker client retries forever on Docker Desktop.
+      - --providers.docker.endpoint=unix:///var/run/docker.sock
+      - --entrypoints.web.address=:80
+      - --api.dashboard=true
+      - --api.insecure=true # dashboard auth-free, only safe because :8081 is dev-host only
+    ports: !override
+      - "3000:80"
+      - "127.0.0.1:8081:8080" # Traefik dashboard at http://localhost:8081/dashboard/ — loopback only
+    volumes: !override
+      # Even read-only, the socket gives root-equivalent access to the host's Docker,
+      # so only this dev Traefik uses it.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  gotenberg:
+    restart: !reset null
+
+  pdf-renderer:
+    image: !reset null
+    build:
+      context: ../pdf-renderer
+    restart: !reset null
+
+  rustfs:
+    restart: !reset null
+    networks: !override [storage]
+    volumes:
+      - ../.data/rustfs:/data
+
+  mcp:
+    image: !reset null
+    build:
+      context: ..
+      dockerfile: mcp/Dockerfile
+    restart: !reset null
+    environment:
+      MCP_MAILPIT_URL: http://localhost:8025
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.mcp.rule: 'PathPrefix(`/mcp`) || Path(`/.well-known/oauth-protected-resource`)'
+      traefik.http.routers.mcp.entrypoints: "web"
+      traefik.http.routers.mcp.middlewares: "mcp-ratelimit@docker,api-headers@docker"
+      traefik.http.services.mcp.loadbalancer.server.port: "8090"
+
+  keycloak:
+    restart: !reset null
+    networks: !override [app, idp-db, idp-mail]
+    environment:
+      KC_PROXY_HEADERS: !reset null
+    volumes:
+      - ../frontend/public/branding:/opt/keycloak/themes/openregistry/login/resources/pack:ro
+
+  person-registry-migrate:
+    image: !reset null
+    build:
+      context: ../person-registry
+
+  domain-registry-migrate:
+    image: !reset null
+    build:
+      context: ../domain-registry
+
+  domain-registry:
+    labels:
+      # For the dev Traefik only; the other deployments use routes.yml.
+      traefik.enable: "true"
+      traefik.docker.network: "openregistry-registry-public"
+      traefik.http.routers.registry-public.rule: 'Method(`GET`) && PathRegexp(`^/registry/[a-z][a-z0-9_]{0,62}$$`)'
+      traefik.http.routers.registry-public.entrypoints: "web"
+      traefik.http.routers.registry-public.priority: "30"
+      traefik.http.routers.registry-public.service: "domain-registry"
+      traefik.http.routers.registry-public.middlewares: "public-ratelimit@docker,api-headers@docker,registry-errors,registry-anonymous,registry-list"
+      traefik.http.middlewares.registry-errors.errors.status: "400-499"
+      traefik.http.middlewares.registry-errors.errors.statusrewrites.400-499: "404"
+      traefik.http.middlewares.registry-errors.errors.service: "frontend@docker"
+      traefik.http.middlewares.registry-errors.errors.query: "/registry/"
+      # Anonymous on purpose: a caller's token never reaches PostgREST from outside.
+      traefik.http.middlewares.registry-anonymous.headers.customrequestheaders.Authorization: ""
+      traefik.http.middlewares.registry-anonymous.headers.customrequestheaders.Cookie: ""
+      traefik.http.middlewares.registry-list.replacepathregex.regex: "^/registry/(.*)$$"
+      traefik.http.middlewares.registry-list.replacepathregex.replacement: "/rpc/list_$$1"
+      traefik.http.services.domain-registry.loadbalancer.server.port: "3000"
+
+  backend:
+    image: !reset null
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    restart: !reset null
+    labels:
+      traefik.enable: "true"
+      # Paths left out here fall to the frontend nginx, which answers 404: /api/internal is
+      # engine-only, staff APIs belong to the back office (docs/security.md §14).
+      traefik.http.routers.backend-api.rule: 'PathPrefix(`/api`) && !PathPrefix(`/api/internal`) && !PathPrefix(`/api/public`) && !PathPrefix(`/api/backoffice`) && !PathPrefix(`/api/review`) && !PathPrefix(`/api/admin`) && !PathPrefix(`/api/statistics`)'
+      traefik.http.routers.backend-api.entrypoints: "web"
+      traefik.http.routers.backend-api.priority: "20"
+      traefik.http.routers.backend-api.service: "backend-api"
+      traefik.http.routers.backend-api.middlewares: "api-headers@docker"
+      # Rate limited per client IP (docs/security.md rule 8).
+      traefik.http.routers.backend-public.rule: 'PathPrefix(`/api/public`)'
+      traefik.http.routers.backend-public.entrypoints: "web"
+      traefik.http.routers.backend-public.priority: "30"
+      traefik.http.routers.backend-public.service: "backend-api"
+      traefik.http.routers.backend-public.middlewares: "public-ratelimit@docker,api-headers@docker"
+      traefik.http.services.backend-api.loadbalancer.server.port: "8085"
+
+  cib7:
+    image: !reset null
+    build:
+      context: ..
+      dockerfile: cib7/Dockerfile
+    restart: !reset null
+    environment:
+      APP_REQUIRE_REAL_SECRETS: "false"
+
+  frontend:
+    image: !reset null
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+    restart: !reset null
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.frontend.rule: "PathPrefix(`/`)"
+      traefik.http.routers.frontend.entrypoints: "web"
+      traefik.http.routers.frontend.priority: "1"
+      traefik.http.routers.frontend.middlewares: "security-headers@docker"
+      traefik.http.services.frontend.loadbalancer.server.port: "8080"
+      # Through the frontend nginx, which sends the Swagger UI's own CSP.
+      traefik.http.routers.api-docs.rule: "PathPrefix(`/api/public/docs`)"
+      traefik.http.routers.api-docs.entrypoints: "web"
+      traefik.http.routers.api-docs.priority: "35"
+      traefik.http.routers.api-docs.service: "frontend"
+      traefik.http.routers.api-docs.middlewares: "public-ratelimit@docker,security-headers@docker"
+      # Shared by every router as <name>@docker; Traefik needs them declared on some
+      # container.
+      traefik.http.middlewares.security-headers.headers.stsSeconds: "31536000"
+      traefik.http.middlewares.security-headers.headers.stsIncludeSubdomains: "true"
+      traefik.http.middlewares.security-headers.headers.contentTypeNosniff: "true"
+      traefik.http.middlewares.security-headers.headers.frameDeny: "true"
+      traefik.http.middlewares.security-headers.headers.referrerPolicy: "no-referrer"
+      traefik.http.middlewares.security-headers.headers.permissionsPolicy: "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+      traefik.http.middlewares.security-headers.headers.customrequestheaders.X-Backoffice-Ingress: ""
+      traefik.http.middlewares.api-headers.headers.stsSeconds: "31536000"
+      traefik.http.middlewares.api-headers.headers.stsIncludeSubdomains: "true"
+      traefik.http.middlewares.api-headers.headers.contentTypeNosniff: "true"
+      traefik.http.middlewares.api-headers.headers.frameDeny: "true"
+      traefik.http.middlewares.api-headers.headers.referrerPolicy: "no-referrer"
+      traefik.http.middlewares.api-headers.headers.permissionsPolicy: "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+      traefik.http.middlewares.api-headers.headers.customrequestheaders.X-Backoffice-Ingress: ""
+      traefik.http.middlewares.api-headers.headers.contentSecurityPolicy: "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+      traefik.http.middlewares.public-ratelimit.ratelimit.average: "10"
+      traefik.http.middlewares.public-ratelimit.ratelimit.burst: "20"
+      traefik.http.middlewares.mcp-ratelimit.ratelimit.average: "5"
+      traefik.http.middlewares.mcp-ratelimit.ratelimit.burst: "20"
+
+  backoffice:
+    image: !reset null
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+      args:
+        PORTAL: backoffice
+    restart: !reset null
+
+  mobile:
+    image: !reset null
+    build:
+      context: ..
+      dockerfile: mobile/Dockerfile
+    restart: !reset null
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.mobile.rule: "PathPrefix(`/mobile`)"
+      traefik.http.routers.mobile.entrypoints: "web"
+      traefik.http.routers.mobile.priority: "10"
+      traefik.http.routers.mobile.middlewares: "security-headers@docker"
+      traefik.http.services.mobile.loadbalancer.server.port: "8080"
+
+  graylog-mongodb:
+    restart: on-failure
+
+  opensearch:
+    restart: on-failure
+
+  graylog:
+    restart: on-failure
+
+volumes:
+  rustfs-data: !reset null

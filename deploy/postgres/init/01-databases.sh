@@ -25,9 +25,6 @@
 #
 # An existing role's password is never changed here. To change one, use
 # ALTER ROLE ... PASSWORD in psql and the matching variable in .env together.
-#
-# deploy/postgres/init/01-databases.sh is a copy for the pull-only VM bundle;
-# keep the two identical.
 set -eu
 
 psql -v ON_ERROR_STOP=1 --username "${POSTGRES_USER:-postgres}" --dbname postgres \

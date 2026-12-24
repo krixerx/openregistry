@@ -72,7 +72,7 @@ their owner (`SECURITY DEFINER`, empty `search_path`), so the API roles need not
 
 ## Roles and tokens
 
-`postgres/init/01-databases.sh` creates the database `openregistry_registry` and five roles:
+`deploy/postgres/init/01-databases.sh` creates the database `openregistry_registry` and five roles:
 `registry` owns it and runs the migrations; `registry_authenticator` is PostgREST's login and
 can do nothing but switch roles; `registry_anon` is the role of a request without a token and may
 execute only the lists a spec marks `public`; `registry_engine` may execute a registry's functions
@@ -110,7 +110,7 @@ sh domain-registry/test/run-tests.sh
 It migrates a throwaway Postgres with this module's image, applies `test/fixtures/test-books.sql`
 (a registry with every operation) and `test/fixtures/test-cases.sql` (a case record), both written
 as the skill generates them, runs `test/registry_test.sql`, and then starts PostgREST and checks its answers over
-HTTP, the anonymous refusals included; CI runs it when this folder or `postgres/init/` changes.
+HTTP, the anonymous refusals included; CI runs it when this folder or `deploy/postgres/init/` changes.
 The pack check `DomainRegistrySpecsTest` (cib7) compares each generated file with its data spec,
 and runs with the cib7 checks when a spec or this folder's SQL changes. The image `openregistry-domain-registry` is the pinned Flyway image with
 the SQL baked in; the `domain-registry-migrate` one-shot runs it before PostgREST starts.

@@ -1,6 +1,6 @@
 # openregistry-person-registry: the person registry's migrations, run once per `up` by the
 # person-registry-migrate one-shot before PostgREST starts. The data model is the SQL in
-# db/migration; PostgREST itself runs from its official image (docker-compose.yml).
+# db/migration; PostgREST itself runs from its official image (deploy/docker-compose.yml).
 #   docker build -t openregistry-person-registry person-registry
 FROM flyway/flyway:13.13.0-alpine
 

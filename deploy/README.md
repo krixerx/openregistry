@@ -146,7 +146,7 @@ docker compose up -d        # recreates only the affected containers
 | `MAILPIT_PROXY_COOKIE_SECRET` | dev value | Encrypts `mailpit-auth`'s session cookie. Exactly 32 characters: `openssl rand -hex 16`. |
 | `RUSTFS_ACCESS_KEY` / `RUSTFS_SECRET_KEY` | dev values | Object-storage root credentials. |
 | `INTERNAL_TASK_TOKEN` | dev value | Shared secret for the backend's `/api/internal/**` calls; the engine sends it as `X-Internal-Token` on those paths only, the backend verifies it. |
-| `APP_REQUIRE_REAL_SECRETS` | `true` | The engine refuses to start while `PATCHBAY_API_KEY`, `INTERNAL_TASK_TOKEN` or `REGISTRY_TOKEN` is its dev default. `false` only for a single-machine evaluation. |
+| `APP_REQUIRE_REAL_SECRETS` | `true` | The engine refuses to start while `PATCHBAY_API_KEY`, `INTERNAL_TASK_TOKEN`, `BACKOFFICE_INGRESS_TOKEN` or `REGISTRY_TOKEN` is its dev default. `false` only for a single-machine evaluation. |
 | `PATCHBAY_API_KEY` | dev value | The key the engine and the backend send as `X-API-Key` to Patchbay's integrations; Patchbay's `INBOUND_API_KEY`. |
 | `PATCHBAY_ADMIN_USER` / `PATCHBAY_ADMIN_PASSWORD` | `admin` / dev value | Patchbay console and admin API login (HTTP Basic, no lockout). `deploy.sh` wants at least 20 characters on a public host. |
 | `PATCHBAY_CALL_LOG` | `off` | `on` keeps the last payloads per integration in memory for the console's Calls view: names, addresses, capability links, whole PDFs. Only while debugging. |

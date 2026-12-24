@@ -83,7 +83,7 @@ findings:
   need Graylog's input published on the host, and Patchbay has no GELF
   transport of its own yet. `docker compose logs patchbay` is its log, with
   json-file rotation.
-- Patchbay's call log is on in the local `docker-compose.yml`
+- Patchbay's call log is on in the local stack, `docker-compose.dev.yml`
   (`MAPPER_CALL_LOG`). It keeps the last 100 payloads per integration in
   memory, which here means names, email addresses, capability links,
   whole PDFs, and the person integrations' personal codes and third
@@ -540,8 +540,7 @@ events and sends them again; a 200 means stored. A missing or wrong token
 answers 401 and stores nothing (`CaseHistoryIngestControllerTest`). The
 ingress does not route it: `frontend/nginx.conf` and `mobile/nginx.conf`
 answer `location ^~ /api/internal` with 404, the `backend-api` router in
-`docker-compose.yml` and in both `routes.yml.example` files
-(`traefik/dynamic/`, `deploy/traefik/dynamic/`) excludes
+`docker-compose.dev.yml` and in `deploy/traefik/dynamic/routes.yml.example` excludes
 `PathPrefix(/api/internal)`, and the catch-all router sends it to the frontend
 nginx, which answers 404 (checked for this path in December 2026).
 
@@ -804,7 +803,7 @@ caller's grant on the task.
   (see above) and goes away in a real deployment.
 - No container mounts the Docker socket in the deploy bundle or the prod
   overlay (both run Traefik on the file provider). Only the profile-gated
-  dev Traefik in `docker-compose.yml` mounts it, read-only.
+  dev Traefik in `docker-compose.dev.yml` mounts it, read-only.
 - CI scans dependencies and images, and images are published only after the
   quality workflow passes (`docker-publish.yml` calls `quality.yml` and
   requires its `ci-ok` job, then a Trivy image scan of every image before its

@@ -137,8 +137,8 @@ into another service's folder.
 
 Everything outside this list is hand-written platform code — don't touch it.
 In particular: **do not edit** anything under `cib7/src/main/java/`,
-`frontend/src/api/`, `frontend/src/pages/`, `keycloak/`, `pdf-renderer/`,
-`mcp/src/`, `docker-compose.yml`, or `application.yaml` from this skill.
+`frontend/src/api/`, `frontend/src/pages/`, `deploy/`, `pdf-renderer/`,
+`mcp/src/`, `docker-compose*.yml`, or `application.yaml` from this skill.
 
 ---
 

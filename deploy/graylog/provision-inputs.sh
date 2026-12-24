@@ -12,10 +12,6 @@
 # Patchbay logs to stdout only (docs/logging.md). A volume provisioned before
 # keeps its old GELF TCP input until it is deleted in Graylog's UI.
 #
-# Copy of ../../graylog/provision-inputs.sh. The deploy bundle is distributed on
-# its own, so it carries its own copy the same way it carries its own
-# keycloak/openregistry-realm.json. Keep the two in sync.
-#
 # Runs as the `graylog-init` service in docker-compose.yml. Failures are loud:
 # every API response is echoed, so `docker compose logs graylog-init` tells you
 # exactly what Graylog rejected.

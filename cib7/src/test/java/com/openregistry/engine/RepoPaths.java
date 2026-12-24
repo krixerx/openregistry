@@ -31,7 +31,8 @@ public final class RepoPaths {
   /** The SPA's service content: {@code catalog.json} and {@code locales/}. */
   public static final Path FRONTEND_CONTENT = existing("../frontend/public/content");
 
-  public static final Path KEYCLOAK_USERS = existing("../keycloak/openregistry-users-0.json");
+  public static final Path KEYCLOAK_USERS =
+      existing("../deploy/keycloak/openregistry-users-0.json");
 
   private RepoPaths() {}
 

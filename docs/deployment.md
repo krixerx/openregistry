@@ -226,7 +226,7 @@ is in [`logging.md`](logging.md).
 
 **Person registry.** The person registry's API (PostgREST,
 [`person-registry/README.md`](../person-registry/README.md)) is published on
-the host's loopback only (`127.0.0.1:${PERSON_REGISTRY_PORT:-9910}`) and has
+the host's loopback only (`${PERSON_REGISTRY_PORT:-127.0.0.1:9910}`) and has
 no route through Traefik. It answers only requests with a token naming
 `persons_api`; mint a one-hour one on the host and call it over a tunnel:
 
@@ -243,7 +243,7 @@ Every older token, the administrators' included, stops working.
 
 **Domain registry.** The domain registry's API (PostgREST,
 [`domain-registry/README.md`](../domain-registry/README.md)) is published on
-the host's loopback only (`127.0.0.1:${REGISTRY_PORT:-9911}`). Traefik and the
+the host's loopback only (`${REGISTRY_PORT:-127.0.0.1:9911}`). Traefik and the
 frontend nginx route only `GET /registry/<entity>` to it, as the anonymous
 role, for the lists a spec marks public; everything else needs a token naming
 `registry_engine`. Mint a one-hour one on the host and call it over a tunnel:
@@ -259,7 +259,7 @@ Rotating its secret works like the person registry's: a new
 in `.env`, then `docker compose up -d`, which recreates PostgREST and the engine.
 
 **Patchbay console.** Patchbay's console and admin API are published on the host's loopback only
-(`127.0.0.1:${PATCHBAY_HTTP_PORT:-8090}`) and never through Traefik. Reach
+(`${PATCHBAY_HTTP_PORT:-127.0.0.1:8090}`) and never through Traefik. Reach
 them over an SSH tunnel and log in with `PATCHBAY_ADMIN_USER` /
 `PATCHBAY_ADMIN_PASSWORD`:
 
@@ -384,7 +384,7 @@ you have to make before exposing the stack to real users.
 | **Keycloak mode and registration** | `start-dev` on Postgres: accounts persist, but there is no build step, hostname checks are relaxed and Keycloak serves plain HTTP. Anyone can register, with no email verification. Password-reset mail goes through the `KEYCLOAK_SMTP_*` relay (a personal Gmail account on the VM). | `start --optimized` with HTTPS and strict hostname settings; email verification or another check on registration; a transactional mail provider on the organisation's own domain. |
 | **Mailpit as mail backend** | The email service tasks call Patchbay's `mail-send` integration, which delivers to Mailpit's JSON endpoint, so no mail reaches a real mailbox. | Point the `mail-send` package in `patchbay/packages/` at your mail provider's API, or have Mailpit relay to a real mail server. The BPMN and templates stay as they are. |
 | **Webapps client secrets in YAML defaults** | `application.yaml` has `${KEYCLOAK_*_CLIENT_SECRET:openregistry-*-secret}` defaults that match the dev realm export. Forgetting to set the env var falls back to the dev secret silently. | Remove the defaults, fail-fast on missing env vars, manage secrets via Docker secrets or your platform's secret store. |
-| **Bart/Homer demo users** | Seeded by the users file (`keycloak/openregistry-users-0.json`, `deploy/keycloak/` on a host) with username-equals-password. | Remove or disable them before going live. |
+| **Bart/Homer demo users** | Seeded by the users file (`keycloak/openregistry-users-0.json`) with username-equals-password. | Remove or disable them before going live. |
 | **Curated vehicle registry** | The "Look up vehicle in registry" service task calls the domain registry, which serves the ten-vehicle seed (`/rpc/lookup_vehicles`, and the public list at `/registry/vehicles`, from `data/vehicles.md`) — a stand-in for the real Liiklusregister. | Move the lookup behind a Patchbay integration to the real registry API, with retry / circuit-breaker handling. |
 | **Mock payment provider** | Fees are paid through `MockPaymentProvider` (`backend/.../payment/mockprovider`), a demo bank that signs its callback with `PAYMENT_PROVIDER_SECRET`. The merchant side already verifies a signed callback for the server-computed amount. | Replace only the `mockprovider` package with a client for a real provider (implementing `PaymentProvider`) and point the provider's webhook at `POST /api/public/payments/callback` with its own signing secret. |
 

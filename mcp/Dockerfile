@@ -3,7 +3,7 @@
 # (cib7/src/main/resources/processes), which it reads at startup; without
 # them it starts with no services.
 #
-# Build context is the repo root (see docker-compose.yml) so the COPYs can reach
+# Build context is the repo root (see docker-compose.dev.yml) so the COPYs can reach
 # the specs, the engine files and the shared schema definitions. Node 24 has
 # native fetch + WebStreams.
 # We run TypeScript directly via tsx — no tsc build step for this POC.

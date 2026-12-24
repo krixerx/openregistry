@@ -2,7 +2,7 @@
 # files (consent/, payment/, forms/, documents.json), with the engine's form
 # value schemas and variable policies, which the pom adds to the jar.
 #
-# Build context is the repo root (see docker-compose.yml);
+# Build context is the repo root (see docker-compose.dev.yml);
 # backend/Dockerfile.dockerignore limits it to backend/ and the engine's
 # schema and policy files. The tests are skipped here.
 

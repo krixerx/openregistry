@@ -2,7 +2,7 @@
 # Compose-level proof that Keycloak accounts and the realm sync survive what a
 # deploy does (openspec change persist-keycloak-users, task 6.2).
 #
-#   e2e/persistence/check.sh [docker-compose.yml | deploy/docker-compose.yml] [--without-db]
+#   e2e/persistence/check.sh [--without-db]
 #
 # Starts only postgres, postgres-setup, keycloak and keycloak-config in a
 # throwaway compose project (never the developer's stack) and drives Keycloak's
@@ -18,9 +18,9 @@ set -uo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
-compose=${1:-docker-compose.yml}
+compose=deploy/docker-compose.yml
 without_db=0
-[ "${2:-}" = "--without-db" ] && without_db=1
+[ "${1:-}" = "--without-db" ] && without_db=1
 compose_dir=$(dirname "$root/$compose")
 
 PORT=${KC_CHECK_PORT:-18180}

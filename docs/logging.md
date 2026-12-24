@@ -54,7 +54,7 @@ Two decisions worth knowing:
   (`GRAYLOG_SKIP_PREFLIGHT_CHECKS=true`).
 - **Inputs are provisioned by a sidecar, not by hand.** Graylog stores inputs in
   MongoDB, so a fresh volume has nothing listening on 12201 and every shipper
-  would quietly write into a closed port. `graylog/provision-inputs.sh` waits
+  would quietly write into a closed port. `deploy/graylog/provision-inputs.sh` waits
   for the API, then creates `GELF UDP` if it is missing. It is idempotent — it
   matches on input title — so it is safe on every start. Every shipper uses
   UDP; the `GELF TCP` input existed only for the integration bus, which is
@@ -139,7 +139,7 @@ GELF onto the console since 3.4 but ships no GELF *transport*, which is what the
 library adds.
 
 The appender only exists under the **`graylog` Spring profile**
-(`SPRING_PROFILES_ACTIVE=graylog`, set in `docker-compose.yml`). Without the
+(`SPRING_PROFILES_ACTIVE=graylog`, set in `deploy/docker-compose.yml`). Without the
 profile the service logs to the console only — which is what a bare
 `cd cib7 && mvn spring-boot:run` on a laptop wants, since `graylog` does not
 resolve there.
@@ -209,7 +209,7 @@ civil ids and scanned identity documents.
    same names, same meaning. A new field name breaks existing searches.
 3. Point it at `graylog:12201` over the docker network. Do not publish a port.
 4. Add `GRAYLOG_HOST`, the port, and `LOG_SERVICE_NAME` to the service's
-   `environment:` block in `docker-compose.yml`.
+   `environment:` block in `deploy/docker-compose.yml`.
 5. No new Graylog input is needed — reuse the UDP one.
 
 ## What is not shipped

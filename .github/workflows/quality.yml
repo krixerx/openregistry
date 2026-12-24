@@ -30,7 +30,6 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     outputs:
-      theme_sync: ${{ steps.select.outputs.theme_sync }}
       java: ${{ steps.select.outputs.java }}
       frontend: ${{ steps.select.outputs.frontend }}
       mcp: ${{ steps.select.outputs.mcp }}
@@ -83,17 +82,6 @@ jobs:
             fi
           fi
           BASE_ERROR="$reason" DIFF_BASE="$base" CHANGED_FILES="$changed" node .github/ci/select.mjs
-
-  # The deploy bundle ships its own copy of the Keycloak login theme, because
-  # deploy.yml sends only files under deploy/. A theme change made in
-  # keycloak/themes alone reaches local compose but never the VM, silently.
-  keycloak-theme-sync:
-    needs: changes
-    if: needs.changes.outputs.theme_sync != 'false'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: diff -r keycloak/themes deploy/keycloak/themes
 
   # A job-level if cannot read matrix, so the legs come from changes and an
   # empty list skips the job (an empty matrix is an error).
@@ -166,23 +154,19 @@ jobs:
   # so a green run proves the check can tell.
   keycloak-persistence:
     needs: changes
-    if: needs.changes.outputs.persistence != '[]'
+    if: needs.changes.outputs.persistence != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        compose: ${{ fromJSON(needs.changes.outputs.persistence) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - name: Accounts survive updates
-        run: e2e/persistence/check.sh ${{ matrix.compose }}
+        run: e2e/persistence/check.sh
       - name: The check fails without KC_DB
         run: |
-          if e2e/persistence/check.sh ${{ matrix.compose }} --without-db > negative.log 2>&1; then
+          if e2e/persistence/check.sh --without-db > negative.log 2>&1; then
             cat negative.log
             echo "the check passed without KC_DB: it proves nothing"
             exit 1
@@ -220,7 +204,7 @@ jobs:
   # changes succeeded and every other job passed or was skipped by selection.
   ci-ok:
     if: always()
-    needs: [changes, keycloak-theme-sync, java, frontend, mcp, person-registry, domain-registry, keycloak-persistence]
+    needs: [changes, java, frontend, mcp, person-registry, domain-registry, keycloak-persistence]
     runs-on: ubuntu-latest
     steps:
       - env:

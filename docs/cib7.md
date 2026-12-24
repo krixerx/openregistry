@@ -986,7 +986,7 @@ caller's Keycloak group membership.
 
 | Role | Implementation | Where |
 |---|---|---|
-| OIDC identity provider | Keycloak (realm `openregistry`) | `keycloak/openregistry-realm.json`, compose service |
+| OIDC identity provider | Keycloak (realm `openregistry`) | `deploy/keycloak/openregistry-realm.json`, compose service |
 | Identity Provider Plugin | `org.cibseven.community.keycloak:cibseven-keycloak:2.2.1` | declared in `pom.xml`; activated by `KeycloakIdentityProvider.java` |
 | JWT validation | `cibseven-bpm-spring-boot-starter-security`'s engine-rest chain (OAuth2 resource server); Boot builds the decoder from `spring.security.oauth2.resourceserver.jwt.*` | `pom.xml`, `application.yaml` |
 | Audience pin | `audiences: [openregistry-rest-api]` (rejects tokens without it in `aud`, or with no `aud` at all) | `application.yaml` |
@@ -1135,7 +1135,7 @@ stays off because it needs Keycloak's `end_session_endpoint`, which Spring
 only learns through OIDC discovery (see below).
 
 The Keycloak side is the `openregistry-webapps` client in
-`keycloak/openregistry-realm.json` (confidential, standard flow,
+`deploy/keycloak/openregistry-realm.json` (confidential, standard flow,
 `http://localhost:3000/login/oauth2/code/keycloak` redirect URI —
 behind the Traefik ingress, same origin as the SPA).
 

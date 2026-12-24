@@ -147,10 +147,10 @@ function readers(config, tracked) {
       ...collectAll(/'((?:\.\.\/)+[^']*)'/g, text, (l) => resolveFrom(posix.dirname(file), l)),
     ]);
   }
-  for (const compose of ['docker-compose.yml', 'deploy/docker-compose.yml']) {
-    if (!tracked.includes(compose)) continue;
+  const compose = 'deploy/docker-compose.yml';
+  if (tracked.includes(compose)) {
     add(
-      `keycloak-persistence (${compose})`,
+      'keycloak-persistence',
       compose,
       (text) =>
         composeSources(text, PERSISTENCE_SERVICES)

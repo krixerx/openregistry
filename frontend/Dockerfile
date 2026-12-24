@@ -2,7 +2,7 @@
 # content/) and the branding (frontend/public/branding/) are part of the Vite
 # build output and are served at /content/ and /branding/.
 
-# Build context is the repo root (see docker-compose.yml);
+# Build context is the repo root (see docker-compose.dev.yml);
 # frontend/Dockerfile.dockerignore limits it to frontend/.
 
 # --- build stage ---------------------------------------------------------

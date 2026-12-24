@@ -43,7 +43,7 @@ import and a republish.
 
 ## Roles and tokens
 
-`postgres/init/01-databases.sh` creates the database `openregistry_persons` and three roles:
+`deploy/postgres/init/01-databases.sh` creates the database `openregistry_persons` and three roles:
 `persons` owns it and runs the migrations; `persons_authenticator` is PostgREST's login and can
 do nothing but switch to `persons_api`; `persons_api` may only execute the three functions.
 PostgREST has no anonymous role, so every request needs a token naming `persons_api`, signed with
@@ -69,7 +69,7 @@ sh person-registry/test/run-tests.sh
 ```
 
 It migrates a throwaway Postgres with this module's image and runs `test/registry_test.sql`; CI
-runs it when this folder or `postgres/init/` changes. The image `openregistry-person-registry`
+runs it when this folder or `deploy/postgres/init/` changes. The image `openregistry-person-registry`
 is the pinned Flyway image with the SQL baked in; the `person-registry-migrate` one-shot runs it
 before PostgREST starts. The seeded person matches the seeded applicant `bart` (personal code
 `39001010001`).

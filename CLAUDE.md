@@ -181,7 +181,7 @@ document upload/download straight to RustFS with presigned URLs.
 Both Java modules, Keycloak and the two registries keep their state in **Postgres** (one `postgres`
 container, a login role each (`cib7`, `backend`, `keycloak`, `persons`, `registry`) owning a database
 with the `openregistry_` prefix (`openregistry_cib7` and so on),
-created if missing by `postgres/init/01-databases.sh` on a fresh volume and by
+created if missing by `deploy/postgres/init/01-databases.sh` on a fresh volume and by
 the `postgres-setup` one-shot on every `up`; volume `postgres-data`). Flyway
 owns the two Java schemas, Keycloak its own: the engine's `ACT_*` tables
 through `V1__Baseline`, which runs the CIB seven jar's own create
@@ -297,7 +297,7 @@ Lessons that apply to one area live in its skill in `.claude/skills/`, each with
 - A CIB seven upgrade or an entity change needs a Flyway migration. See `backend-conventions` B10.
 - The `graylog` profile turns GELF on; `MdcUserFilter` stays at order `-99`. See `backend-conventions` B21.
 - The realm's `frontendUrl` outranks every `KC_HOSTNAME*` setting, and the v1 hostname options are ignored. See `deployment-conventions` D9.
-- The realm file is applied by `keycloak-config` on every `up`, the users file only when the realm is created; `deploy/keycloak/` copies stay identical. See `deployment-conventions` D10.
+- The realm file is applied by `keycloak-config` on every `up`, the users file only when the realm is created. See `deployment-conventions` D10.
 - The realm export holds only placeholders, written `${VAR}`, never `${env.VAR}`. See `deployment-conventions` D8.
 - A client calling the Keycloak Admin REST API needs the `kc-admin-api` client scope (Keycloak 26.8+). See `deployment-conventions` D16.
 - nginx upstreams are variables, and `index.html` is never cached. See `deployment-conventions` D1, D2.

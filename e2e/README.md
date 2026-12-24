@@ -114,9 +114,8 @@ an image-changing `up -d`, a restart and a recreate of Keycloak (CI job `keycloa
 `.github/workflows/quality.yml`). Locally:
 
 ```bash
-e2e/persistence/check.sh docker-compose.yml                  # prints PERSISTENCE-OK
-e2e/persistence/check.sh deploy/docker-compose.yml
-e2e/persistence/check.sh docker-compose.yml --without-db     # must print PERSISTENCE-FAIL
+e2e/persistence/check.sh                  # prints PERSISTENCE-OK
+e2e/persistence/check.sh --without-db     # must print PERSISTENCE-FAIL
 ```
 
 It publishes Keycloak on `127.0.0.1:18180` (`KC_CHECK_PORT`) and needs docker compose 2.24 or newer,

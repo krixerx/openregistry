@@ -26,21 +26,11 @@ import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
-/**
- * The realm is two files: the realm ({@code keycloak/openregistry-realm.json}: settings, roles,
- * groups, clients, their service accounts) and the seeded users ({@code
- * keycloak/openregistry-users-0.json}). Keycloak imports both once, when the realm is first created
- * on an empty database; after that the {@code keycloak-config} one-shot applies the realm file on
- * every start and never reads the users file. Both readers resolve the realm file's {@code ${VAR}}
- * placeholders from their environment. Seeded users may only join the core groups: those are the
- * only ones {@code AuthorizationBootstrap} gives engine grants, so another group would let nobody
- * reach a task. The pull-only deploy bundle carries copies of the realm file and the theme, which
- * must stay identical to their sources.
- */
+/** Checks the realm file, the seeded users file and how the compose file passes them on. */
 class RealmFilesTest {
 
   private static final ObjectMapper JSON = new ObjectMapper();
-  private static final Path CORE_REALM = Path.of("../keycloak/openregistry-realm.json");
+  private static final Path CORE_REALM = Path.of("../deploy/keycloak/openregistry-realm.json");
   private static final Path PACK_USERS = RepoPaths.KEYCLOAK_USERS;
   private static final Set<String> CORE_GROUPS =
       Set.of("applicant", "civil-servant", "openregistry-admin");
@@ -60,8 +50,7 @@ class RealmFilesTest {
   private static final Pattern PERSONAL_CODE = Pattern.compile("^[A-Z0-9]{11}$");
   private static final Pattern USERNAME = Pattern.compile("^[a-z0-9][a-z0-9._-]{0,62}$");
   private static final String SERVICE_ACCOUNT = "service-account-";
-  private static final List<Path> COMPOSE_FILES =
-      List.of(Path.of("../docker-compose.yml"), Path.of("../deploy/docker-compose.yml"));
+  private static final Path COMPOSE = Path.of("../deploy/docker-compose.yml");
   private static final Pattern PLACEHOLDER = Pattern.compile("(?<!\\$)\\$\\{([^}]*)}");
   private static final Pattern SMTP_PLACEHOLDER = Pattern.compile("\\$\\{KEYCLOAK_SMTP_[A-Z_]+}");
   static final Pattern KEYCLOAK_IMAGE =
@@ -158,19 +147,6 @@ class RealmFilesTest {
   }
 
   /**
-   * The pull-only deploy bundle carries copies of the core's realm and login theme; a stale copy
-   * silently ships an old realm. (Its users file and branding are the deployed pack's.)
-   */
-  @Test
-  void theDeployBundleCopiesMatchTheirSources() throws IOException {
-    assertEquals(
-        read(CORE_REALM),
-        read(Path.of("../deploy/keycloak/openregistry-realm.json")),
-        "realm copy");
-    assertSameTree(Path.of("../keycloak/themes"), Path.of("../deploy/keycloak/themes"));
-  }
-
-  /**
    * The login page offers the core's UI languages (one folder each in {@code
    * frontend/src/i18n/locales}), with the theme's shell strings in each.
    */
@@ -189,7 +165,7 @@ class RealmFilesTest {
       assertTrue(
           java.nio.file.Files.isRegularFile(
               Path.of(
-                  "../keycloak/themes/openregistry/login/messages/messages_"
+                  "../deploy/keycloak/themes/openregistry/login/messages/messages_"
                       + lang
                       + ".properties")),
           "login theme messages_" + lang + ".properties");
@@ -209,14 +185,11 @@ class RealmFilesTest {
       placeholders.add(m.group(1));
     }
     assertFalse(placeholders.isEmpty(), "the realm file has no placeholders");
-    for (Path compose : COMPOSE_FILES) {
-      for (String service : List.of("keycloak", "keycloak-config")) {
-        Set<?> passed = environment(compose, service).keySet();
-        for (String name : placeholders) {
-          assertTrue(
-              passed.contains(name),
-              compose + ": " + service + " is not passed ${" + name + "} of the realm file");
-        }
+    for (String service : List.of("keycloak", "keycloak-config")) {
+      Set<?> passed = environment(service).keySet();
+      for (String name : placeholders) {
+        assertTrue(
+            passed.contains(name), service + " is not passed ${" + name + "} of the realm file");
       }
     }
   }
@@ -224,17 +197,15 @@ class RealmFilesTest {
   /** With other values the sync would undo what Keycloak imported, on every start. */
   @Test
   void theRealmSyncGetsKeycloaksValues() throws IOException {
-    for (Path compose : COMPOSE_FILES) {
-      Map<?, ?> keycloak = environment(compose, "keycloak");
-      Map<?, ?> sync = environment(compose, "keycloak-config");
-      Matcher m = PLACEHOLDER.matcher(Files.readString(CORE_REALM));
-      while (m.find()) {
-        String name = m.group(1);
-        assertEquals(keycloak.get(name), sync.get(name), compose + ": keycloak-config " + name);
-      }
-      assertEquals(keycloak.get("KC_BOOTSTRAP_ADMIN_USERNAME"), sync.get("KEYCLOAK_USER"));
-      assertEquals(keycloak.get("KC_BOOTSTRAP_ADMIN_PASSWORD"), sync.get("KEYCLOAK_PASSWORD"));
+    Map<?, ?> keycloak = environment("keycloak");
+    Map<?, ?> sync = environment("keycloak-config");
+    Matcher m = PLACEHOLDER.matcher(Files.readString(CORE_REALM));
+    while (m.find()) {
+      String name = m.group(1);
+      assertEquals(keycloak.get(name), sync.get(name), "keycloak-config " + name);
     }
+    assertEquals(keycloak.get("KC_BOOTSTRAP_ADMIN_USERNAME"), sync.get("KEYCLOAK_USER"));
+    assertEquals(keycloak.get("KC_BOOTSTRAP_ADMIN_PASSWORD"), sync.get("KEYCLOAK_PASSWORD"));
   }
 
   /** Each deployment names its own mail relay and its password in .env, never in git (D8). */
@@ -268,12 +239,10 @@ class RealmFilesTest {
   /** keycloak-config-cli talks to the admin API of the Keycloak version its tag names. */
   @Test
   void theRealmSyncIsBuiltForKeycloaksMajorVersion() throws IOException {
-    for (Path compose : COMPOSE_FILES) {
-      assertEquals(
-          major(KEYCLOAK_IMAGE, image(compose, "keycloak")),
-          major(CONFIG_CLI_IMAGE, image(compose, "keycloak-config")),
-          compose + ": the keycloak-config tag's Keycloak major differs from the keycloak image's");
-    }
+    assertEquals(
+        major(KEYCLOAK_IMAGE, image("keycloak")),
+        major(CONFIG_CLI_IMAGE, image("keycloak-config")),
+        "the keycloak-config tag's Keycloak major differs from the keycloak image's");
   }
 
   static String major(Pattern pattern, String image) {
@@ -282,42 +251,21 @@ class RealmFilesTest {
     return m.group(1);
   }
 
-  private static Map<?, ?> service(Path compose, String name) throws IOException {
+  private static Map<?, ?> service(String name) throws IOException {
     Map<?, ?> file =
-        new Yaml(new SafeConstructor(new LoaderOptions())).load(Files.readString(compose));
+        new Yaml(new SafeConstructor(new LoaderOptions())).load(Files.readString(COMPOSE));
     Object service = ((Map<?, ?>) file.get("services")).get(name);
-    assertTrue(service instanceof Map, compose + " has no service " + name);
+    assertTrue(service instanceof Map, COMPOSE + " has no service " + name);
     return (Map<?, ?>) service;
   }
 
-  private static String image(Path compose, String name) throws IOException {
-    return String.valueOf(service(compose, name).get("image"));
+  private static String image(String name) throws IOException {
+    return String.valueOf(service(name).get("image"));
   }
 
-  private static Map<?, ?> environment(Path compose, String name) throws IOException {
-    Object env = service(compose, name).get("environment");
-    assertTrue(env instanceof Map, compose + ": " + name + " has no environment map");
+  private static Map<?, ?> environment(String name) throws IOException {
+    Object env = service(name).get("environment");
+    assertTrue(env instanceof Map, name + " has no environment map");
     return (Map<?, ?>) env;
-  }
-
-  /** Same files with the same content; line endings may differ (Git's autocrlf). */
-  private static void assertSameTree(Path source, Path copy) throws IOException {
-    java.util.Map<String, String> a = tree(source);
-    java.util.Map<String, String> b = tree(copy);
-    assertEquals(a.keySet(), b.keySet(), copy + " lists other files than " + source);
-    a.forEach((name, content) -> assertEquals(content, b.get(name), copy + "/" + name));
-  }
-
-  private static java.util.Map<String, String> tree(Path root) throws IOException {
-    java.util.Map<String, String> files = new java.util.TreeMap<>();
-    try (java.util.stream.Stream<Path> walk = java.nio.file.Files.walk(root)) {
-      for (Path file : walk.filter(java.nio.file.Files::isRegularFile).toList()) {
-        String name = root.relativize(file).toString().replace(java.io.File.separatorChar, '/');
-        byte[] bytes = java.nio.file.Files.readAllBytes(file);
-        String text = new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1);
-        files.put(name, text.replace("\r\n", "\n"));
-      }
-    }
-    return files;
   }
 }
