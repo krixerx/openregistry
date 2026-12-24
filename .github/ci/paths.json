@@ -21,7 +21,6 @@
           "deploy/keycloak/",
           "docker-compose.yml",
           "deploy/docker-compose.yml",
-          "docker-compose.prod.yml",
           "postgres/init/",
           "deploy/postgres/init/",
           "patchbay/packages/",

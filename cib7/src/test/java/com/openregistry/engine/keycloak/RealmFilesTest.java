@@ -62,9 +62,6 @@ class RealmFilesTest {
   private static final String SERVICE_ACCOUNT = "service-account-";
   private static final List<Path> COMPOSE_FILES =
       List.of(Path.of("../docker-compose.yml"), Path.of("../deploy/docker-compose.yml"));
-  private static final Path PROD_OVERLAY = Path.of("../docker-compose.prod.yml");
-  // Compose's own merge tags in an overlay; a safe YAML parser rejects unknown tags.
-  private static final Pattern COMPOSE_MERGE_TAG = Pattern.compile(" !(override|reset)\\b");
   private static final Pattern PLACEHOLDER = Pattern.compile("(?<!\\$)\\$\\{([^}]*)}");
   private static final Pattern SMTP_PLACEHOLDER = Pattern.compile("\\$\\{KEYCLOAK_SMTP_[A-Z_]+}");
   static final Pattern KEYCLOAK_IMAGE =
@@ -224,24 +221,20 @@ class RealmFilesTest {
     }
   }
 
-  /**
-   * An overlay that gives Keycloak other values for the realm's placeholders must give the realm
-   * sync the same ones, or the sync puts the base file's dev defaults back on every start.
-   */
+  /** With other values the sync would undo what Keycloak imported, on every start. */
   @Test
-  void theProdOverlayGivesTheRealmSyncKeycloaksValues() throws IOException {
-    Map<?, ?> keycloak = environment(PROD_OVERLAY, "keycloak");
-    Map<?, ?> sync = environment(PROD_OVERLAY, "keycloak-config");
-    Matcher m = PLACEHOLDER.matcher(Files.readString(CORE_REALM));
-    while (m.find()) {
-      String name = m.group(1);
-      if (keycloak.containsKey(name)) {
-        assertEquals(
-            keycloak.get(name), sync.get(name), PROD_OVERLAY + ": keycloak-config " + name);
+  void theRealmSyncGetsKeycloaksValues() throws IOException {
+    for (Path compose : COMPOSE_FILES) {
+      Map<?, ?> keycloak = environment(compose, "keycloak");
+      Map<?, ?> sync = environment(compose, "keycloak-config");
+      Matcher m = PLACEHOLDER.matcher(Files.readString(CORE_REALM));
+      while (m.find()) {
+        String name = m.group(1);
+        assertEquals(keycloak.get(name), sync.get(name), compose + ": keycloak-config " + name);
       }
+      assertEquals(keycloak.get("KC_BOOTSTRAP_ADMIN_USERNAME"), sync.get("KEYCLOAK_USER"));
+      assertEquals(keycloak.get("KC_BOOTSTRAP_ADMIN_PASSWORD"), sync.get("KEYCLOAK_PASSWORD"));
     }
-    assertEquals(keycloak.get("KC_BOOTSTRAP_ADMIN_USERNAME"), sync.get("KEYCLOAK_USER"));
-    assertEquals(keycloak.get("KC_BOOTSTRAP_ADMIN_PASSWORD"), sync.get("KEYCLOAK_PASSWORD"));
   }
 
   /** Each deployment names its own mail relay and its password in .env, never in git (D8). */
@@ -291,8 +284,7 @@ class RealmFilesTest {
 
   private static Map<?, ?> service(Path compose, String name) throws IOException {
     Map<?, ?> file =
-        new Yaml(new SafeConstructor(new LoaderOptions()))
-            .load(COMPOSE_MERGE_TAG.matcher(Files.readString(compose)).replaceAll(""));
+        new Yaml(new SafeConstructor(new LoaderOptions())).load(Files.readString(compose));
     Object service = ((Map<?, ?>) file.get("services")).get(name);
     assertTrue(service instanceof Map, compose + " has no service " + name);
     return (Map<?, ?>) service;

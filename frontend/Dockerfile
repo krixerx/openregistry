@@ -14,10 +14,8 @@ COPY frontend/package.json frontend/package-lock.json* ./
 RUN npm install
 COPY frontend/ .
 
-# Vite reads VITE_* from process.env at build time. ARG → ENV makes the
-# build args (passed by docker-compose.prod.yml from .env) visible to the
-# Vite build. Unset values fall back to the localhost defaults baked into
-# frontend/src/auth/keycloak.ts, which is correct for local docker compose.
+# Unset, these fall back to the localhost defaults in src/auth/keycloak.ts; a
+# deployment sets the real values at container start (docker/40-runtime-env.sh).
 ARG VITE_KEYCLOAK_URL
 ARG VITE_KEYCLOAK_REALM
 ARG VITE_KEYCLOAK_CLIENT_ID

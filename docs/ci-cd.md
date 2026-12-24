@@ -4,8 +4,8 @@
 deploy the POC to its VM from GitHub instead of by hand, or when you are
 setting that up for the first time. Pairs with
 [`../deploy/README.md`](../deploy/README.md) (what the deployment bundle
-is and how to operate the host) and [`deployment.md`](deployment.md)
-(deploying from source, which CI does not do).
+is and how to install it) and [`deployment.md`](deployment.md)
+(operating a deployment).
 
 **Contents**
 1. [The workflows](#the-workflows)

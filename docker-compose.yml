@@ -133,9 +133,6 @@ services:
     # the POC needs, so a default `docker compose up` leaves Traefik off.
     # Bring it up explicitly when you want to test the Traefik route:
     #     docker compose --profile traefik up -d traefik
-    # Prod always wants it — the prod overlay command runs with
-    #     docker compose -f docker-compose.yml -f docker-compose.prod.yml \
-    #         --profile traefik up -d
     profiles: ["traefik"]
     image: traefik:v3.8.2
     container_name: openregistry-traefik
@@ -161,7 +158,7 @@ services:
       # Read-only. :ro only stops writes to the socket FILE, not API calls
       # through it, so this is still root-equivalent access to the dev host's
       # Docker. That is why only this profile-gated dev Traefik uses the Docker
-      # provider; the prod overlay and the deploy/ bundle run the file provider
+      # provider; the deploy/ bundle runs the file provider
       # with no socket at all. If Docker Desktop on Windows leaves the provider
       # stuck on "Error response from daemon: " with :ro, the frontend nginx
       # (the default front door) still covers every route.
@@ -388,8 +385,7 @@ services:
       # `frontendUrl` attribute, which overrides KC_HOSTNAME for this realm and
       # is therefore what actually decides the URLs in Keycloak's login pages.
       # Both always set, so no placeholder survives into the realm; the
-      # defaults keep a bare `docker compose up` on localhost, and
-      # docker-compose.prod.yml passes the real public URLs from .env.
+      # defaults keep a bare `docker compose up` on localhost.
       PUBLIC_FRONTEND_URL: ${PUBLIC_FRONTEND_URL:-http://localhost:3000}
       PUBLIC_BACKOFFICE_URL: ${PUBLIC_BACKOFFICE_URL:-http://localhost:3002}
       PUBLIC_KEYCLOAK_URL: ${PUBLIC_KEYCLOAK_URL:-http://localhost:8180}
@@ -651,8 +647,8 @@ services:
     ports:
       - "127.0.0.1:${REGISTRY_PORT:-9911}:3000"
     labels:
-      # The dev Traefik (docker provider). The prod overlay and the deploy kit route it
-      # from routes.yml.example instead.
+      # The dev Traefik (docker provider). The deploy kit routes it from
+      # routes.yml.example instead.
       traefik.enable: "true"
       traefik.docker.network: "openregistry-registry-public"
       traefik.http.routers.registry-public.rule: 'Method(`GET`) && PathRegexp(`^/registry/[a-z][a-z0-9_]{0,62}$$`)'

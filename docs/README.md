@@ -35,7 +35,8 @@ The docs are split into two layers:
 | Understand the runtime topology, request flow, deployment model | [`architecture.md`](architecture.md) |
 | Write or change a service's files, or code that reads them: where each file lives, formats, what a service may do, the checks | [`service-files.md`](service-files.md) |
 | Build a citizen portal or other client on the API, or change a citizen endpoint: the OpenAPI description, Swagger UI, sign-in | [`api.md`](api.md) |
-| Deploy this stack to a server (admin-facing) | [`deployment.md`](deployment.md) |
+| Deploy this stack to a server (admin-facing) | [`../deploy/README.md`](../deploy/README.md) |
+| Operate a deployment: backups, upgrades, consoles, production gaps | [`deployment.md`](deployment.md) |
 | Deploy from GitHub Actions, or work out why a CI run failed | [`ci-cd.md`](ci-cd.md) |
 | Find a service's logs, add a log statement, reach Graylog | [`logging.md`](logging.md) |
 | Change the statistics page, its counting rules or who may see it | [`statistics.md`](statistics.md) |

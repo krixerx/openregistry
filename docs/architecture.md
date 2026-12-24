@@ -593,7 +593,7 @@ networks have explicit names (`openregistry-<name>`), so
 | `render` (internal) | pdf-renderer, gotenberg | HTML → PDF; no route off the host |
 | `gelf-cib7`, `gelf-backend`, `gelf-pdf`, `gelf-mcp` | each shipper with graylog | GELF from cib7, backend, pdf-renderer and mcp |
 | `logstore` (internal) | graylog, opensearch, graylog-mongodb, graylog-init | Graylog's own stores and its input provisioning |
-| `ingress-idp`, `ingress-s3` (prod overlay, `deploy/`) | traefik + keycloak / rustfs | only used when `routes.yml` routes the Keycloak or S3 hostname |
+| `ingress-idp`, `ingress-s3` (`deploy/`) | traefik + keycloak / rustfs | only used when `routes.yml` routes the Keycloak or S3 hostname |
 
 The engine calls the backend over `app`, which they already share. Graylog
 joins one `gelf-<shipper>` network per shipper rather than every shipper
