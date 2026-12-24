@@ -71,6 +71,19 @@ vehicle registration card in his list.
 E2E_BASE_URL=http://localhost:3000 E2E_ALLOW_WRITES=1 npx playwright test tests/assisted-case.spec.ts
 ```
 
+## Notification journeys
+
+`tests/notifications.spec.ts` takes one case of each service from a send-back to a withdrawn
+certificate, under the same rule as the Spanish journey. Bart's page stays open and is never
+reloaded while `homer` acts in the back office: the send-back must appear in the open list, and the
+fee, the certificate and the withdrawal on the open case page. It also checks that the rosette is
+sealed, that the certificate email is in Mailpit (`E2E_MAILPIT_URL`) and that the back office has no
+notifications.
+
+```bash
+E2E_BASE_URL=http://localhost:3000 E2E_ALLOW_WRITES=1 npx playwright test tests/notifications.spec.ts
+```
+
 ## Registration journey
 
 `tests/registration.spec.ts` registers a real account (a unique username each run), signs out and in
