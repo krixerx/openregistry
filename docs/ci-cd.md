@@ -104,6 +104,10 @@ filter names. A change to only these runs `changes` and `ci-ok`. `mobile/`,
 built and scanned on every push to `main`, and `security.yml` still audits
 `pdf-renderer` and `scripts`.
 
+**The comment check.** `changes` runs `node scripts/check-comments.mjs` on every
+run, because every module has comments: it fails when a header comment is longer
+than three lines (`.claude/rules/code-comments.md`).
+
 **The drift check.** `changes` also runs the script's own tests
 (`node --test '.github/ci/*.test.mjs'`) and `node .github/ci/select.mjs
 --check`, which fails, naming the path and the leg, when a path a module

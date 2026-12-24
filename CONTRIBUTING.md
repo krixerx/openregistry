@@ -85,6 +85,8 @@ above, it needs a proposal after all.
   full set. While GitHub Actions is turned off for this repository no `ci-ok`
   appears: run those commands yourself and paste their result into the
   description.
+- **Comments** follow `.claude/rules/code-comments.md`, in configuration and
+  scripts too. `node scripts/check-comments.mjs` checks the length of headers.
 - **Tests** prove the change: service examples for a service change, unit or
   component tests for core code, a negative test for every security fix.
 - **Docs** change in the same pull request as the code they describe.

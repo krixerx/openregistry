@@ -13,5 +13,6 @@
 | pdf-renderer | `pdf-renderer-conventions` PDF1-PDF5 |
 | Generated artifacts | `process-artifacts` P1-P10; `service-builder` self-check |
 | Specs | `service-spec` |
+| Comments, everywhere | `.claude/rules/code-comments.md` |
 
-A lesson learned goes into the skill, with one line in `CLAUDE.md`. Comments explain why, and are for non-obvious logic only.
+A lesson learned goes into the skill, with one line in `CLAUDE.md`.

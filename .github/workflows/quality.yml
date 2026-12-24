@@ -48,6 +48,8 @@ jobs:
           node-version: '24'
       - run: node --test '.github/ci/*.test.mjs'
       - run: node .github/ci/select.mjs --check
+      - run: node --test 'scripts/*.test.mjs'
+      - run: node scripts/check-comments.mjs
       # Every way of not knowing the changed files sets BASE_ERROR, which selects
       # every job; this step itself does not fail on it.
       - id: select

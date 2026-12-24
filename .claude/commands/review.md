@@ -28,7 +28,10 @@ Review the staged changes against the convention skill of every module they touc
 3. **Read the changes**
    Read the diff, and the whole file where a rule needs context outside it: B3 and B7 (follow a controller into its service and the engine query), D1 and D3 (every `location` in the nginx file), D7 and D12 (every `ports:` item, not only the changed ones).
 
-4. **Check each rule**
+4. **Check the comments**
+   Read `.claude/rules/code-comments.md` and hold every added or changed comment in the diff against it, in every kind of file. Also check that comments next to changed code are still true. Report each as WARNING with rule ID `COMMENT` and the shorter text, or "delete". Leave comments the change does not touch alone. Run `node scripts/check-comments.mjs` and report what it prints as BLOCKER P3.
+
+5. **Check each rule**
    For each violation record file, line, rule ID, severity and the exact fix. Cross-file checks to run every time:
    - **B10**: a changed `@Entity` with no new `backend/src/main/resources/db/migration/V*__*.sql`.
    - **B13**: a new endpoint with no test for a wrong role, another person's object and no token.
@@ -39,7 +42,7 @@ Review the staged changes against the convention skill of every module they touc
    - **PB6**: a BPMN connector header `X-API-Key`, `X-Internal-Token` or `Authorization`.
    - **MCP4**: a tool returning user-written text outside `withUntrustedData`.
 
-5. **Report**
+6. **Report**
    Group by file, most severe first (BLOCKER P1, P2, P3, WARNING, INFO):
    ```
    ## <file>
