@@ -484,11 +484,13 @@ client writes only the variables its form declares.
   rule. A failure answers 400 `invalid value for form '<id>': <rules>`.
   Drafts (`localVariables`) are not value-checked, and a form without a
   schema keeps the name check only.
-- **Closed endpoints.** Every other endpoint of the 2.2 REST API that writes
-  variables answers 403 for non-admins: task, process-instance and execution
+- **Closed endpoints.** Every other engine endpoint that writes variables
+  answers 403 for non-admins: task, process-instance and execution
   variables, `/message`, `/signal`, `/condition`, process-instance
   modification, `/modification`, `/migration` execute, restart, external task
-  completion, CMMN.
+  completion, ad-hoc subprocess activities, CMMN. `VariableWriteEndpointsTest`
+  finds them in the engine's REST classes, so an upgrade that adds one fails
+  until the filter covers it.
 - **Who bypasses it.** Members of `openregistry-admin`
   (`plugin.identity.keycloak.administratorGroupName`), and the backend's
   `service-account-openregistry-business` for the calls `BusinessAccountFilter`

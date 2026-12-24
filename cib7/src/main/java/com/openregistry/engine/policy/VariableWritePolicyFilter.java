@@ -77,18 +77,17 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
 
   private static final Pattern NAMED_ENGINE = Pattern.compile("^/engine/[^/]+(/.*)?$");
 
-  private static final Pattern TASK_FORM =
+  static final Pattern TASK_FORM =
       Pattern.compile("^/task/([^/]+)/(complete|submit-form|resolve)$");
-  private static final Pattern TASK_DRAFT = Pattern.compile("^/task/([^/]+)/localVariables$");
-  private static final Pattern START_BY_KEY =
+  static final Pattern TASK_DRAFT = Pattern.compile("^/task/([^/]+)/localVariables$");
+  static final Pattern START_BY_KEY =
       Pattern.compile("^/process-definition/key/([^/]+)(?:/tenant-id/[^/]+)?/(start|submit-form)$");
-  private static final Pattern START_BY_ID =
+  static final Pattern START_BY_ID =
       Pattern.compile("^/process-definition/([^/]+)/(start|submit-form)$");
 
   /**
-   * Every other endpoint of the CIB seven 2.2 REST API whose request carries variables (found by
-   * walking the {@code *RestService} interfaces of {@code cibseven-engine-rest-core-jakarta}).
-   * Matched for any method except GET, HEAD and OPTIONS.
+   * Every other engine endpoint that writes variables, for any method except GET, HEAD and OPTIONS.
+   * {@code VariableWriteEndpointsTest} finds the ones missing here in the engine's REST classes.
    */
   static final List<Pattern> ADMIN_ONLY =
       List.of(
@@ -97,7 +96,8 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
           Pattern.compile(
               "^/process-instance/[^/]+/(variables|modification|modification-async)(/.*)?$"),
           Pattern.compile("^/process-instance/(variables-async|message-async)$"),
-          Pattern.compile("^/execution/[^/]+/(localVariables|signal|messageSubscriptions)(/.*)?$"),
+          Pattern.compile(
+              "^/execution/[^/]+/(localVariables|signal|messageSubscriptions|ad-hoc-activities)(/.*)?$"),
           Pattern.compile("^/(message|signal|condition)$"),
           Pattern.compile("^/(modification|migration)/(execute|executeAsync)$"),
           Pattern.compile("^/process-definition/.+/(restart|restart-async)$"),

@@ -554,6 +554,26 @@ class VariableWritePolicyFilterTest {
   }
 
   @Test
+  void onlyAnAdministratorReachesTheAdHocSubprocessEndpoints() throws Exception {
+    String path = "/execution/" + start("bart", "policyTest", "{}") + "/ad-hoc-activities/";
+    String variables = "\"variables\":{\"decision\":{\"value\":\"approve\",\"type\":\"String\"}}";
+    String activate = "{\"activities\":[{\"activityId\":\"x\"," + variables + "}]}";
+    for (String user : List.of("bart", "homer")) {
+      assertRefusedByTheFilter(post(user, path + "activate", activate));
+      assertRefusedByTheFilter(post(user, path + "complete", "{" + variables + "}"));
+    }
+    // The execution is no ad-hoc subprocess, so the engine itself refuses what the filter passes.
+    int passed = send("admin", "POST", path + "complete", "{" + variables + "}");
+    assertTrue(passed != 403 && passed >= 400, "answered " + passed);
+  }
+
+  /** The engine's own authorization may answer 403 too, which would hide a gap in the filter. */
+  private static void assertRefusedByTheFilter(HttpResponse<String> response) {
+    assertEquals(403, response.statusCode());
+    assertTrue(response.body().contains("VariablePolicyViolation"), response.body());
+  }
+
+  @Test
   void pathTricksDoNotBypassThePolicy() throws Exception {
     String pi = start("bart", "policyTest", "{}");
     String taskId = openTask(pi).getId();

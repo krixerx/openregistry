@@ -206,10 +206,11 @@ credential) is listed in `docs/service-files.md`, "What a service cannot do".
   form allowlist. Every other endpoint that writes variables
   (`/process-instance/{id}/variables`, `/task/{id}/variables`,
   `/execution/{id}/localVariables`, `/message`, `/signal`, `/condition`,
-  modification, migration, restart, external tasks, CMMN) is closed to
-  everyone outside `openregistry-admin`, except the backend's account within
-  the limits of §1. A definition without a policy file accepts
-  no client variables at all.
+  modification, migration, restart, external tasks, ad-hoc subprocess
+  activities, CMMN) is closed to everyone outside `openregistry-admin`, except
+  the backend's account within the limits of §1;
+  `VariableWriteEndpointsTest` finds any the filter misses. A definition
+  without a policy file accepts no client variables at all.
 - The values are checked too. The service builder generates a JSON Schema
   per form and for the start variables from the spec's Fields table
   (`cib7/src/main/resources/processes/<service>/schemas/<form-id>.json`,
