@@ -121,7 +121,7 @@ without the filters, which has not run on Postgres either.
 
 - From: programmer-frontend
 - To: tester
-- Status: open
+- Status: done. 5.1 to 5.6 checked in a browser against the local stack, except the screen reader, which the maintainer decided is not needed.
 - Task: 5.1 to 5.6 in tasks.md
 
 The portal part (3.1 to 3.8) is covered by unit tests against a fake stream and stubbed

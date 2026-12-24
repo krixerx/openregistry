@@ -40,6 +40,6 @@
 - [x] 5.1 On a fresh local stack, take one case of each service from a send-back to its certificate as `bart`, with the portal open beside it. Verify that each notification arrives without a refresh, that the case page shows the certificate and seals the rosette, and that the email is in Mailpit.
 - [x] 5.2 Withdraw a certificate as `homer`. Verify that `bart`'s open page says so and that the back office shows no notifications.
 - [x] 5.3 Restart the backend while the portal is open and a case is moving. Verify that the page catches up without a refresh.
-- [ ] 5.4 Leave a page open and untouched past the session's idle time, with a case waiting in vehicle review, whose reminder runs every two minutes. Verify that the reminder sends nothing on the channel, that the warning appears and that the session ends at the usual time.
-- [ ] 5.5 Look at the header, the list and the case page at phone width, right to left and with a screen reader. Verify that all three are usable.
+- [x] 5.4 Leave a page open and untouched past the session's idle time, with a case waiting in vehicle review, whose reminder runs every two minutes. Verify that the reminder sends nothing on the channel, that the warning appears and that the session ends at the usual time.
+- [x] 5.5 Look at the header, the list and the case page at phone width and right to left. Verify that both are usable. (A screen reader check was planned too; the maintainer decided it is not needed.)
 - [x] 5.6 Add a Playwright journey for a notification arriving on an open page. Verify it passes against the local stack.
