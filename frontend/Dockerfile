@@ -31,7 +31,7 @@ RUN npm run build
 # --- runtime stage -------------------------------------------------------
 # nginx-unprivileged runs as uid 101 and listens on 8080 (docs/security.md
 # rule 11: no image we build runs as root).
-FROM nginx/nginx-unprivileged:1.31.10-alpine
+FROM nginx/nginx-unprivileged:1.31.11-alpine
 ARG PORTAL=citizen
 ENV PORTAL=${PORTAL}
 COPY frontend/nginx.conf frontend/nginx-backoffice.conf /tmp/nginx/
