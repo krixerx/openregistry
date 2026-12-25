@@ -134,7 +134,7 @@ services:
     # Bring it up explicitly when you want to test the Traefik route:
     #     docker compose --profile traefik up -d traefik
     profiles: ["traefik"]
-    image: traefik:v3.8.2
+    image: traefik:v3.8.3
     container_name: openregistry-traefik
     # registry-public: the anonymous registry lists (domain-registry's labels).
     networks: [edge, registry-public]
@@ -173,7 +173,7 @@ services:
     # Headless Chromium wrapped in a REST API. Used by pdf-renderer to convert
     # the approval-email HTML to a PDF for the email attachment. Internal-only
     # — no host port mapping needed; only pdf-renderer talks to it.
-    image: gotenberg/gotenberg:9.12.0
+    image: gotenberg/gotenberg:9.16.0
     container_name: openregistry-gotenberg
     # `render` is internal (no route out of the host) and shared with
     # pdf-renderer only: whatever a template makes Chromium fetch, the only
@@ -232,7 +232,7 @@ services:
     # (split on docker network vs host) is the simplest correct setup.
     # See docs/deployment.md for the prod story (TLS-fronted, separate
     # subdomain, RUSTFS_DOMAIN to make virtual-host signing work).
-    image: rustfs/rustfs:1.0.7
+    image: rustfs/rustfs:1.1.0
     container_name: openregistry-rustfs
     # Only the backend talks to RustFS inside the stack; browsers reach it on
     # the published port with presigned URLs.
@@ -505,7 +505,7 @@ services:
     # up). Flyway owns every schema but Keycloak's. Reachable only on the
     # internal `db`, `idp-db`, `persons-db` and `registry-db` networks: nothing
     # off the host can open a connection.
-    image: postgres:17.11-alpine3.24
+    image: postgres:17.12-alpine3.24
     container_name: openregistry-postgres
     networks: [db, idp-db, persons-db, registry-db]
     environment:
@@ -535,7 +535,7 @@ services:
     # on every `up`, so a volume made before a database was added (keycloak)
     # gets it without a wipe. Create-if-missing only; exits 0 when there is
     # nothing to do. Watch it with:  docker compose logs postgres-setup
-    image: postgres:17.11-alpine3.24
+    image: postgres:17.12-alpine3.24
     container_name: openregistry-postgres-setup
     user: postgres
     networks: [db]
@@ -1031,7 +1031,7 @@ services:
     # Graylog's own configuration store (users, streams, inputs, dashboards).
     # Not a message store — that's OpenSearch below. mongo:7.0 is the version
     # the upstream Graylog compose example pins.
-    image: mongo:7.0.43
+    image: mongo:7.0.50
     container_name: openregistry-graylog-mongodb
     networks: [logstore]
     volumes:
