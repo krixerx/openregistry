@@ -874,9 +874,9 @@ side.
 
 ## Known trade-offs vs. the spec
 
-The full deviations table lives in the top-level
-[`README.md`](../README.md#design-choices) — read it there. The
+The full deviations table lives in
+[`how-it-works.md`](how-it-works.md#design-choices) — read it there. The
 two with architectural impact (rather than just developer ergonomics) are
 **no form-manifest validation at publish time**, and **plain typed variables instead of a single `json` Spin
 variable**. Anything beyond that — auth, `cib:` vs `camunda:` namespace,
-edit/view form split — is in the README's table.
+edit/view form split — is in that table.

@@ -49,7 +49,11 @@ The docs are split into two layers:
 | Change a specific business service (flow, forms, integrations) | its spec in [`business/services/<service>/`](business/services/), then `/service-builder` |
 | Add a new business service | an accepted OpenSpec change first ([`../CONTRIBUTING.md`](../CONTRIBUTING.md)), then the spec template in `.claude/skills/service-builder/spec-template/`, copied to `docs/business/services/<service>/` |
 | Regenerate a service's flow diagram from its BPMN | [`../scripts/bpmn-to-mermaid.mjs`](../scripts/bpmn-to-mermaid.mjs) |
-| Run / build the app, see the high-level overview | top-level [`../README.md`](../README.md) |
+| See the high-level overview | top-level [`../README.md`](../README.md) |
+| Run the stack locally, find the test logins and consoles | [`local-stack.md`](local-stack.md) |
+| Add or modify a service, step by step | [`adding-a-service.md`](adding-a-service.md) |
+| See how forms, connectors, decisions, timers and PDFs work, the project layout and design choices | [`how-it-works.md`](how-it-works.md) |
+| Map the security controls to the OWASP Top 10 | [`owasp-mapping.md`](owasp-mapping.md) |
 | Plan a rollout of new services: hours, roles, timeline | [`delivery-estimate.md`](delivery-estimate.md) |
 | Open a pull request, or decide whether one may be merged | [`../CONTRIBUTING.md`](../CONTRIBUTING.md) |
 

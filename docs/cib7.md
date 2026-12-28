@@ -735,8 +735,8 @@ and DI). Hand-editing the XML is fine for small changes; keep the
 **Namespace.** Use the `camunda:` namespace
 (`xmlns:camunda="http://camunda.org/schema/1.0/bpmn"`), not `cib:` — CIB seven
 2.2 uses `camunda:` exactly like Camunda 7. The spec's §5.3 is inaccurate on
-this point; see the deviations table in the top-level
-[`README.md`](../README.md#design-choices).
+this point; see the deviations table in
+[`how-it-works.md`](how-it-works.md#design-choices).
 
 **User task → Camunda form.** A user task names its form by
 `camunda:formRef="<form-id>" camunda:formRefBinding="deployment"`, and

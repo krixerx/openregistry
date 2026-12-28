@@ -92,7 +92,7 @@ This POC chose the sidecar pattern because:
    no in-engine identity-binding magic required.
 
 The architectural decisions are captured in the [office-hours design
-doc](../README.md#add-or-modify-a-service) and the eng-review report
+doc](adding-a-service.md) and the eng-review report
 appended to the same file. The load-bearing decisions:
 
 - **A1** — Audience claim wired via a dedicated client scope

@@ -72,7 +72,7 @@ Cross-service artifacts:
 - Aggregated MCP index: [`docs/business/services/build/services.json`](../../../docs/business/services/build/services.json)
 - Mermaid generator: [`scripts/bpmn-to-mermaid.mjs`](../../../scripts/bpmn-to-mermaid.mjs)
 
-The top-level [`README.md` § "Add or modify a service"](../../../README.md#add-or-modify-a-service)
+[`docs/adding-a-service.md`](../../../docs/adding-a-service.md)
 explains the human workflow around this skill.
 
 ---
