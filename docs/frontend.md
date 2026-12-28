@@ -939,7 +939,7 @@ of the same folder.
 ```bash
 cd frontend
 npm install
-npm run dev        # vite dev server on :5173, proxies /api → :8085
+npm run dev        # vite dev server on :5173, proxies /api → :8101
 npm run build      # production build to dist/
 npm run typecheck  # tsc --noEmit
 ```

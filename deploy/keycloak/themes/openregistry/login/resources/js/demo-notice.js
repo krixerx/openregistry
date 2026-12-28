@@ -23,11 +23,11 @@
   "use strict";
 
   // Public Mailpit inbox. On localhost we assume the opt-in `mail` compose
-  // profile (docker compose --profile mail up -d mailpit-ui) on :8025.
+  // profile (docker compose --profile mail up -d mailpit-ui) on :9901.
   var MAILPIT_PUBLIC_URL = "https://companylab.ai/mailpit/";
   var host = window.location.hostname;
   var isLocal = host === "localhost" || host === "127.0.0.1";
-  var mailUrl = isLocal ? "http://localhost:8025/" : MAILPIT_PUBLIC_URL;
+  var mailUrl = isLocal ? "http://localhost:9901/" : MAILPIT_PUBLIC_URL;
 
   // EN/AR/ES copy keyed off the page locale (template.ftl sets <html lang>). Kept
   // in sync with the SPA's i18n tone; Arabic is formal MSA, Spanish is neutral

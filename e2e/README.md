@@ -36,14 +36,14 @@ never writes to the public VM. Localhost ports can be SSH tunnels to a live VM o
 run `docker compose ps` first and confirm the `openregistry-*` containers serve the port.
 
 ```bash
-docker compose --profile dev up -d mailpit-ui   # Mailpit API on :8025
+docker compose --profile dev up -d mailpit-ui   # Mailpit API on :9901
 E2E_BASE_URL=http://localhost:3000 E2E_ALLOW_WRITES=1 npm test
 ```
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `E2E_ALLOW_WRITES` | unset | `1` lets tests that start a case run (local base URL only) |
-| `E2E_MAILPIT_URL` | `http://localhost:8025` | Mailpit API the journey reads the approval email from |
+| `E2E_MAILPIT_URL` | `http://localhost:9901` | Mailpit API the journey reads the approval email from |
 
 The certificate check needs `pdftotext` (poppler or xpdf) on the `PATH`.
 

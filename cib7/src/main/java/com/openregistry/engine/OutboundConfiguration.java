@@ -22,12 +22,12 @@ import org.springframework.context.annotation.Configuration;
 public class OutboundConfiguration {
 
   @Bean(name = "patchbayBaseUrl")
-  public String patchbayBaseUrl(@Value("${PATCHBAY_URL:http://localhost:8090}") String url) {
+  public String patchbayBaseUrl(@Value("${PATCHBAY_URL:http://localhost:8103}") String url) {
     return url;
   }
 
   @Bean(name = "backendBaseUrl")
-  public String backendBaseUrl(@Value("${BACKEND_URL:http://localhost:8085}") String url) {
+  public String backendBaseUrl(@Value("${BACKEND_URL:http://localhost:8101}") String url) {
     return url;
   }
 

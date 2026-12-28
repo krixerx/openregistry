@@ -27,10 +27,10 @@ Full stack (the normal way to test anything end to end):
 
 ```bash
 docker compose up --build            # SPA + ingress on http://localhost:3000
-docker compose --profile dev up -d mailpit-ui    # Mailpit inbox on :8025 (opt-in)
-docker compose --profile traefik up -d traefik   # Traefik ingress (off by default)
+docker compose --profile dev up -d mailpit-ui    # Mailpit inbox on :9901 (opt-in)
+docker compose --profile traefik up -d traefik   # Traefik ingress on :3003 (off by default)
 docker compose logs -f patchbay      # watch every outbound integration call
-# Patchbay console (loopback only): http://127.0.0.1:8090, admin / PATCHBAY_ADMIN_PASSWORD
+# Patchbay console (loopback only): http://127.0.0.1:8103, admin / PATCHBAY_ADMIN_PASSWORD
 ```
 
 Logins: `bart`/`bart` (applicant, PartA), `homer`/`homer` (civil servant, PartB),
@@ -39,8 +39,8 @@ Logins: `bart`/`bart` (applicant, PartA), `homer`/`homer` (civil servant, PartB)
 Per-module dev loops:
 
 ```bash
-cd cib7 && mvn spring-boot:run        # engine on :8080 (auto-deploys BPMN/DMN)
-cd backend && mvn spring-boot:run     # business API on :8085
+cd cib7 && mvn spring-boot:run        # engine on :8100 (auto-deploys BPMN/DMN)
+cd backend && mvn spring-boot:run     # business API on :8101
 cd frontend && npm install && npm run dev   # Vite on :5173, proxies /api
 cd mcp && npm run dev                 # MCP sidecar
 ```
@@ -165,7 +165,7 @@ Module responsibilities are strict and worth preserving:
   backend, mcp, pdf-renderer) ship structured GELF to `graylog:12201`; see
   `docs/logging.md`. Patchbay is the exception and logs to stdout only. Graylog
   is bound to `127.0.0.1:9900` on the host (SSH tunnel to reach it on a server)
-  and its GELF input is unpublished; Patchbay's console is on `127.0.0.1:8090`
+  and its GELF input is unpublished; Patchbay's console is on `127.0.0.1:8103`
   the same way. The field contract is `service`, `level` + `level_name`, and
   `user_id` where a Keycloak user is attributable.
 - **`mcp/` forwards the caller's own Bearer** to `/engine-rest` on the internal network. There is no AI

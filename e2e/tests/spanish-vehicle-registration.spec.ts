@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { backofficeURL } from './portals';
 
-const mailpitUrl = process.env.E2E_MAILPIT_URL ?? 'http://localhost:8025';
+const mailpitUrl = process.env.E2E_MAILPIT_URL ?? 'http://localhost:9901';
 const vin = 'WP0AB2A91KS123456';
 const minimalPdf = Buffer.from(
   '%PDF-1.1\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n' +

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const mailpitUrl = process.env.E2E_MAILPIT_URL ?? "http://localhost:8025";
+const mailpitUrl = process.env.E2E_MAILPIT_URL ?? "http://localhost:9901";
 const alert = '[class*="alert-"]';
 
 interface MailSummary {

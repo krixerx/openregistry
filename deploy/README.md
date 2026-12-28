@@ -46,7 +46,7 @@ deploy/
 - ~4 GB free RAM for the stack (two JVMs, Keycloak, headless Chromium).
 - Free host ports — single-machine mode: **3000** (app), **3001** (mobile
   app direct door), **8180** (Keycloak), **9000** (object storage),
-  **127.0.0.1:8090** (Patchbay console, loopback only), optionally 8025
+  **127.0.0.1:8103** (Patchbay console, loopback only), optionally 9901
   (mail inbox). TLS mode additionally: **80** and **443**.
 
 No git, no JDK, no Node.
@@ -90,7 +90,7 @@ with `docker compose logs -f` until things go quiet, then open
 | Civil servant (case worker), back office | <http://127.0.0.1:3002> | `homer` / `homer` |
 | Mobile applicant app (Flutter, POC) | <http://localhost:3000/mobile/> | `bart` / `bart` |
 | Keycloak admin console | <http://localhost:8180/admin/> | `admin` / `admin` |
-| Process-sent emails (Mailpit) | <http://localhost:8025/mailpit/> — needs `docker compose --profile mail up -d mailpit-ui`; on a TLS host `${PUBLIC_FRONTEND_URL}/mailpit/` behind a Keycloak login | — locally; any account on TLS |
+| Process-sent emails (Mailpit) | <http://localhost:9901/mailpit/> — needs `docker compose --profile mail up -d mailpit-ui`; on a TLS host `${PUBLIC_FRONTEND_URL}/mailpit/` behind a Keycloak login | — locally; any account on TLS |
 | MCP endpoint for AI clients | `http://localhost:3000/mcp` | OAuth2 (browser pops; log in as `bart`) |
 | Graylog (logs from every service) | <http://localhost:9900> — loopback only; SSH-tunnel it on a real server | `admin` / `admin` |
 
@@ -156,7 +156,7 @@ docker compose up -d        # recreates only the affected containers
 | `PATCHBAY_API_KEY` | dev value | The key the engine and the backend send as `X-API-Key` to Patchbay's integrations; Patchbay's `INBOUND_API_KEY`. |
 | `PATCHBAY_ADMIN_USER` / `PATCHBAY_ADMIN_PASSWORD` | `admin` / dev value | Patchbay console and admin API login (HTTP Basic, no lockout). `deploy.sh` wants at least 20 characters on a public host. |
 | `PATCHBAY_CALL_LOG` | `off` | `on` keeps the last payloads per integration in memory for the console's Calls view: names, addresses, capability links, whole PDFs. Only while debugging. |
-| `PATCHBAY_HTTP_PORT` | `127.0.0.1:8090` | The console's `ip:port` binding. Keep it on loopback (see [Patchbay console](#patchbay-console)). |
+| `PATCHBAY_HTTP_PORT` | `127.0.0.1:8103` | The console's `ip:port` binding. Keep it on loopback (see [Patchbay console](#patchbay-console)). |
 | `PERSON_REGISTRY_JWT_SECRET` | dev value | Signs every token the person registry (PostgREST) accepts; at least 32 characters. Rotating it invalidates every token. |
 | `PERSON_REGISTRY_TOKEN` | dev token | The token Patchbay sends to the person registry: `./person-registry-token.sh --no-expiry`, minted from `PERSON_REGISTRY_JWT_SECRET`, so mint it again after rotating that. |
 | `PERSONS_WRITES` | `true` | `false` when the person registry behind Patchbay accepts no writes: the back-office then refuses a create or an edit with 501 `not_supported` without calling Patchbay. |
@@ -424,12 +424,12 @@ incident on the back office's **Incidents** page.
 Patchbay maps the platform's `mail-send` and `pdf-render` payloads to Mailpit
 and the pdf-renderer. Its
 console and admin API are published on the host's loopback only
-(`PATCHBAY_HTTP_PORT`, default `127.0.0.1:8090`) and Traefik has no route to
+(`PATCHBAY_HTTP_PORT`, default `127.0.0.1:8103`) and Traefik has no route to
 them. From your workstation:
 
 ```bash
-ssh -N -L 8090:127.0.0.1:8090 <user>@<host>
-# then open http://localhost:8090 — PATCHBAY_ADMIN_USER / PATCHBAY_ADMIN_PASSWORD
+ssh -N -L 8103:127.0.0.1:8103 <user>@<host>
+# then open http://localhost:8103 — PATCHBAY_ADMIN_USER / PATCHBAY_ADMIN_PASSWORD
 ```
 
 The console is for watching calls, testing an integration and trying a
@@ -634,6 +634,6 @@ above; check the browser dev-tools network tab for the failing presigned
 URL.
 
 **Port already in use.** Single-machine mode binds 3000, 3001, 8180, 9000
-(+ 8025 with the `mail` profile); TLS mode adds 80/443. Move the app ports
+(+ 9901 with the `mail` profile); TLS mode adds 80/443. Move the app ports
 with `FRONTEND_HTTP_PORT` / `MOBILE_HTTP_PORT`; the others are fixed in
 `docker-compose.yml`.

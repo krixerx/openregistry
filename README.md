@@ -73,18 +73,18 @@ same logins, just swap `localhost:3000` for `companylab.ai`.
 |---|---|---|---|
 | **Applicant portal** (PartA) | <http://localhost:3000> | `bart` | `bart` |
 | **Back office** (PartB, incidents) | <http://127.0.0.1:3002> | `homer` / `admin` | same as username |
-| **Mailpit inbox** (process-sent emails) | <http://localhost:8025> (needs `docker compose --profile dev up -d mailpit-ui`) | — | — |
+| **Mailpit inbox** (process-sent emails) | <http://localhost:9901> (needs `docker compose --profile dev up -d mailpit-ui`) | — | — |
 | **Keycloak admin console** (realm / users / clients) | <http://localhost:8180/admin/> | `admin` | `admin` |
 | **Traefik dashboard** (inspect ingress routes) | <http://localhost:8081/dashboard/> | — | — |
 | **Graylog** (centralised logs from every service) | <http://localhost:9900> (SSH tunnel on a server — see [Centralised logging](#centralised-logging-graylog)) | `admin` | `admin` |
 | **MCP endpoint** (Claude Desktop, Cursor, Codex, …) | <http://localhost:3000/mcp> | OAuth2 PKCE via Keycloak | (browser pops, log in as `bart`) |
 | &nbsp;&nbsp;↳ OAuth resource metadata | <http://localhost:3000/.well-known/oauth-protected-resource> | — | — |
 
-Everything public except Keycloak comes in through one ingress on port 3000: the
-frontend's nginx, or Traefik with `--profile traefik`. The back office has an
+Everything public except Keycloak comes in through one ingress on port 3000, the
+frontend's nginx. `--profile traefik` adds Traefik on 3003 beside it. The back office has an
 ingress of its own on `127.0.0.1:3002`. The engine container's 8080, the MCP
-container's 8090, the frontend's
-80, and Mailpit's 8025/1025 are no longer published to the host — they are
+container's 8090, the backend's
+8085, and Mailpit's 8025/1025 are not published to the host — they are
 reachable only via the path-routed front door (or, for Mailpit's web UI,
 the opt-in `dev` profile). Keycloak stays on its own port to avoid moving
 the issuer URL stamped into existing JWTs.
@@ -547,7 +547,7 @@ npm run dev
 ```
 
 Then open <http://localhost:5173>. The Vite dev server proxies `/api` to the
-backend on port 8085.
+backend on port 8101.
 
 ---
 
@@ -810,11 +810,11 @@ header Patchbay requires (`OutboundCredentialsInterceptor`). The model is in
 [`docs/service-files.md`](docs/service-files.md#integrations-a-service-may-call).
 
 [Mailpit](https://mailpit.axllent.org/) (`axllent/mailpit:latest`) is a tiny
-SMTP server + web UI; the inbox at <http://localhost:8025> visualizes every
+SMTP server + web UI; the inbox at <http://localhost:9901> visualizes every
 email the process sends. The default `docker compose up` keeps Mailpit
 network-internal — bring the inbox online with `docker compose --profile
 dev up -d mailpit-ui`, which spins up a socat sidecar that publishes
-:8025 to the host on demand.
+:9901 on the host on demand.
 
 ## PDF generation (Gotenberg + pdf-renderer)
 

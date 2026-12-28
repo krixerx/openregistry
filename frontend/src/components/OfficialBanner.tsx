@@ -19,7 +19,7 @@ function resolveMailpitUrl(): string {
   // On the deployed host the SPA and Mailpit share an origin, so a relative
   // path just works. Locally, Mailpit is on its own port (the `mail` profile).
   const host = window.location.hostname;
-  if (host === 'localhost' || host === '127.0.0.1') return 'http://localhost:8025/';
+  if (host === 'localhost' || host === '127.0.0.1') return 'http://localhost:9901/';
   return '/mailpit/';
 }
 

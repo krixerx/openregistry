@@ -139,7 +139,7 @@ Expected: `get_started` or `list_services` lists the two services
 Expected: Claude calls `describe_service('businessRegistration')`, then
 `start_process` and, after you confirm the values, `complete_task`. Demo mode
 routes every case to civil-servant review: approve it as `homer` in the SPA,
-and the approval email lands at http://localhost:8025 (bring the inbox online
+and the approval email lands at http://localhost:9901 (bring the inbox online
 with `docker compose --profile dev up -d mailpit-ui`; the default profile keeps
 it network-internal). The case then waits for payment on the web.
 

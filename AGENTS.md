@@ -6,15 +6,15 @@ OpenRegistry runs BPMN e-government services on a CIB seven 3.0 process engine, 
 
 ```bash
 docker compose up --build                        # full stack on http://localhost:3000
-docker compose --profile dev up -d mailpit-ui    # Mailpit inbox on :8025 (opt-in)
+docker compose --profile dev up -d mailpit-ui    # Mailpit inbox on :9901 (opt-in)
 ```
 
 **Logins:** `bart`/`bart` (applicant, PartA), `homer`/`homer` (civil servant, PartB) and `admin`/`admin` (administrator), both in the back office at `http://127.0.0.1:3002`. Keycloak is on `:8180`.
 
 Per-module dev loop:
 ```bash
-cd cib7 && mvn spring-boot:run       # engine :8080
-cd backend && mvn spring-boot:run    # API :8085
+cd cib7 && mvn spring-boot:run       # engine :8100
+cd backend && mvn spring-boot:run    # API :8101
 cd frontend && npm run dev           # Vite :5173, proxies /api
 cd mcp && npm run dev                # MCP sidecar
 ```

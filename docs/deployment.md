@@ -259,13 +259,13 @@ Rotating its secret works like the person registry's: a new
 in `.env`, then `docker compose up -d`, which recreates PostgREST and the engine.
 
 **Patchbay console.** Patchbay's console and admin API are published on the host's loopback only
-(`${PATCHBAY_HTTP_PORT:-127.0.0.1:8090}`) and never through Traefik. Reach
+(`${PATCHBAY_HTTP_PORT:-127.0.0.1:8103}`) and never through Traefik. Reach
 them over an SSH tunnel and log in with `PATCHBAY_ADMIN_USER` /
 `PATCHBAY_ADMIN_PASSWORD`:
 
 ```bash
-ssh -N -L 8090:127.0.0.1:8090 <user>@<host>
-# then open http://localhost:8090
+ssh -N -L 8103:127.0.0.1:8103 <user>@<host>
+# then open http://localhost:8103
 ```
 
 The console is for watching calls, testing an integration and trying a

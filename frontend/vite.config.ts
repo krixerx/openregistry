@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import type { ProxyOptions } from 'vite';
 
 // During `npm run dev`, /api is proxied to the business backend (backend/,
-// port 8085), the only gateway to the engine, so the browser always talks to
+// port 8101), the only gateway to the engine, so the browser always talks to
 // a same-origin URL (no CORS needed). In the Docker image, nginx performs the
 // equivalent proxy (see nginx.conf).
 //
@@ -36,7 +36,7 @@ export default defineConfig(({ mode }) => {
       port: backoffice ? 5174 : 5173,
       strictPort: true,
       proxy: {
-        '/api': { target: 'http://localhost:8085', configure: ingress },
+        '/api': { target: 'http://localhost:8101', configure: ingress },
         '/registry': {
           target: 'http://localhost:9911',
           rewrite: (path) => path.replace(/^\/registry\/([a-z][a-z0-9_]*)$/, '/rpc/list_$1'),

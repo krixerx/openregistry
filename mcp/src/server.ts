@@ -52,7 +52,7 @@ import {
   validateVariables,
 } from './services/manifest.js';
 
-const PORT = Number(process.env.PORT ?? 8090);
+const PORT = Number(process.env.PORT ?? 8102);
 const RESOURCE_URL = process.env.MCP_RESOURCE_URL ?? 'http://localhost:3000/mcp';
 // Public site origin, derived from the MCP endpoint by dropping the `/mcp`
 // suffix (e.g. https://companylab.ai/mcp -> https://companylab.ai). Used to
@@ -63,7 +63,7 @@ const SITE_HOST = new URL(SITE_BASE_URL).host;
 const KEYCLOAK_ISSUER =
   process.env.KEYCLOAK_ISSUER_URL ?? 'http://localhost:8180/realms/openregistry';
 const APPLICANT_PORTAL_URL = process.env.MCP_APPLICANT_PORTAL_URL ?? 'http://localhost:3000';
-const MAILPIT_URL = process.env.MCP_MAILPIT_URL ?? 'http://localhost:8025';
+const MAILPIT_URL = process.env.MCP_MAILPIT_URL ?? 'http://localhost:9901';
 
 // Sign-up goes through the SPA, not straight to Keycloak's registration
 // endpoint: openregistry-frontend requires PKCE, and only keycloak-js in the SPA can

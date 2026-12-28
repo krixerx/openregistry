@@ -29,7 +29,7 @@ services:
     restart: unless-stopped
     networks: [mail]
     ports:
-      - "8025:8025"
+      - "9901:8025"
     command: ["TCP-LISTEN:8025,fork,reuseaddr", "TCP:mailpit:8025"]
     depends_on:
       - mailpit
@@ -235,7 +235,7 @@ services:
       - /config:uid=10001
     ports:
       # An ip:port binding; never publish it on 0.0.0.0, reach it over an SSH tunnel.
-      - "${PATCHBAY_HTTP_PORT:-127.0.0.1:8090}:8080"
+      - "${PATCHBAY_HTTP_PORT:-127.0.0.1:8103}:8080"
     # Its log goes to stdout only (docs/logging.md); rotation keeps it from filling the disk.
     logging:
       driver: json-file

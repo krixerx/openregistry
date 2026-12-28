@@ -236,9 +236,9 @@ host_checks() {
   pb_bind=$(env_get PATCHBAY_HTTP_PORT)
   case "$pb_bind" in
     "" | 127.*:[0-9]* | "[::1]":[0-9]*)
-      echo "ok    PATCHBAY_HTTP_PORT on loopback (${pb_bind:-default 127.0.0.1:8090})" ;;
+      echo "ok    PATCHBAY_HTTP_PORT on loopback (${pb_bind:-default 127.0.0.1:8103})" ;;
     *)
-      echo "FAIL  PATCHBAY_HTTP_PORT=$pb_bind must be ip:port on loopback, e.g. 127.0.0.1:8090"
+      echo "FAIL  PATCHBAY_HTTP_PORT=$pb_bind must be ip:port on loopback, e.g. 127.0.0.1:8103"
       bad=1 ;;
   esac
   case "$(env_get APP_REQUIRE_REAL_SECRETS)" in

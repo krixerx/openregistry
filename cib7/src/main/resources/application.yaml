@@ -1,5 +1,5 @@
 server:
-  port: 8080
+  port: 8100
   # Behind the ingress: build redirect URIs (the webapps' OAuth2 login) from
   # X-Forwarded-*, so they name the public host.
   forward-headers-strategy: framework

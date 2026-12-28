@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { backofficeURL, isLocalUrl } from './portals';
 
-const mailpitUrl = process.env.E2E_MAILPIT_URL ?? 'http://localhost:8025';
+const mailpitUrl = process.env.E2E_MAILPIT_URL ?? 'http://localhost:9901';
 const minimalPdf = Buffer.from(
   '%PDF-1.1\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n' +
     '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%' +

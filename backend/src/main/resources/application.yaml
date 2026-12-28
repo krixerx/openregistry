@@ -1,5 +1,5 @@
 server:
-  port: 8085
+  port: 8101
 
 spring:
   application:
@@ -117,7 +117,7 @@ app:
       max-total: 300
   # Engine REST base URL (docker-network alias in compose, localhost for a
   # bare `mvn spring-boot:run` next to a locally running engine).
-  engine-url: ${ENGINE_URL:http://localhost:8080}
+  engine-url: ${ENGINE_URL:http://localhost:8100}
   # Shared secret for every /api/internal/** endpoint, which only the engine
   # calls, directly. The engine sends it as X-Internal-Token on its calls to
   # /api/internal/ only (OutboundCredentialsInterceptor), so it must equal the
@@ -126,7 +126,7 @@ app:
   # Patchbay, reached only for its person-* integrations (PersonDirectory),
   # with the same X-API-Key the engine sends (Patchbay's INBOUND_API_KEY).
   patchbay:
-    url: ${PATCHBAY_URL:http://localhost:8090}
+    url: ${PATCHBAY_URL:http://localhost:8103}
     api-key: ${PATCHBAY_API_KEY:patchbay-api-key-change-me}
   # The domain registry (PostgREST), for the case records the form gateway (/api/forms) drafts,
   # submits and reads and for checking and withdrawing certificates, as the role registry_backend:
@@ -150,7 +150,7 @@ app:
     provider-secret: ${PAYMENT_PROVIDER_SECRET:payment-provider-secret-change-me}
     # Where the mock provider delivers its signed callback: this backend's
     # own public callback endpoint, reached over HTTP like a real provider.
-    callback-url: ${PAYMENT_CALLBACK_URL:http://localhost:8085/api/public/payments/callback}
+    callback-url: ${PAYMENT_CALLBACK_URL:http://localhost:${server.port}/api/public/payments/callback}
   # Centralised logging (Graylog). Only consumed by logback-spring.xml, and only
   # when the `graylog` Spring profile is active — docker-compose.yml turns that
   # on, a bare `mvn spring-boot:run` leaves it off and logs to the console only.

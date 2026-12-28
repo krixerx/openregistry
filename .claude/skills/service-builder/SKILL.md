@@ -1643,8 +1643,8 @@ Next:
   docker compose up --build
   → PartA: http://localhost:3000 as bart / bart
   → PartB: http://localhost:3000 as homer / homer
-  → Cockpit:    http://localhost:8080/camunda/app/cockpit/  (incidents)
-  → Mailpit:    http://localhost:8025                       (notifications)
+  → Cockpit:    http://localhost:8100/camunda/app/cockpit/  (incidents)
+  → Mailpit:    http://localhost:9901                       (notifications)
   → MCP via Claude Desktop: configured per /mcp/README.md   (LLM round trip)
 
 The mcp container COPYs docs/business/services/ at image build time, so the

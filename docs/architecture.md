@@ -107,7 +107,7 @@ front of it.
   cib7 · backend · mcp · pdf-renderer ──GELF 12201──▶ graylog
                                                      (loopback-only UI,
                                                       SSH tunnel to reach it)
-  patchbay ──stdout──▶ docker compose logs patchbay  (console on loopback :8090)
+  patchbay ──stdout──▶ docker compose logs patchbay  (console on loopback :8103)
 ```
 
 The runtime pieces:
@@ -160,7 +160,7 @@ The runtime pieces:
   signature v4 hashes the host header.
 - **Mailpit** — local SMTP+HTTP test server. Notifications (reminder,
   send-back, approval) reach its `/api/v1/send` endpoint through Patchbay's
-  `mail-send` integration; the inbox at `:8025` renders them with attachments.
+  `mail-send` integration; the inbox at `:9901` renders them with attachments.
 - **Integration service (`patchbay`)** — [Patchbay](../patchbay/README.md), a
   pinned upstream release plus the packages `mail-send` and `pdf-render`,
   kept in git as unpacked console exports and imported at
@@ -206,9 +206,9 @@ The runtime pieces:
 |---|---|---|---|
 | React SPA | React 18 + TypeScript + Vite + React Router 7 | `frontend/` | Services / Tasks / TaskDetail pages, the renderer for the Camunda forms deployed with each process |
 | SPA auth client | `keycloak-js` | `frontend/src/auth/` | OIDC PKCE login + token refresh; gates every route |
-| Ingress (servers; `--profile traefik` locally) | Traefik 3 | `deploy/docker-compose.yml` (`traefik` service) | Single public front door on `:3000`; path-routes `/api` → backend; `/mcp`, `/.well-known/oauth-protected-resource` → mcp; everything else → frontend. No route reaches the engine (`/engine-rest` and `/camunda` answer 404 from the frontend catch-all). The engine, backend, MCP, frontend, and Mailpit are network-internal; only Traefik, Keycloak, and RustFS publish host ports. |
+| Ingress (servers; `--profile traefik` locally) | Traefik 3 | `deploy/docker-compose.yml` (`traefik` service) | Single public front door (`:443` on a server, `:3003` locally); path-routes `/api` → backend; `/mcp`, `/.well-known/oauth-protected-resource` → mcp; everything else → frontend. No route reaches the engine (`/engine-rest` and `/camunda` answer 404 from the frontend catch-all). The engine, backend, MCP, frontend, and Mailpit are network-internal; only Traefik, Keycloak, and RustFS publish host ports. |
 | HTTP server (prod) | nginx | `frontend/nginx.conf` | Serves the built SPA: `index.html` and `env.js` `no-store`, hashed `/assets/` cacheable for a year and a 404 when missing, everything else falls back to `index.html`. In single-machine mode it also proxies the same-origin paths (`/api`, `/mcp`, `/mobile`) and answers `/engine-rest` and `/camunda` with 404; upstreams are variables resolved per request through Docker's DNS, so a recreated container is found again. Behind Traefik those paths are routed directly. |
-| Dev server | Vite | `frontend/vite.config.ts` | Serves SPA in dev, proxies `/api` to `localhost:8085`, the only gateway to the engine. (Vite-dev does not use Traefik.) |
+| Dev server | Vite | `frontend/vite.config.ts` | Serves SPA in dev, proxies `/api` to `localhost:8101`, the only gateway to the engine. (Vite-dev does not use Traefik.) |
 | Engine app | Spring Boot 4, CIB seven 3.0 starters | `cib7/` | Embedded engine + REST API; no business endpoints |
 | Business microservice | Spring Boot 4 (webmvc + data-jpa + security) | `backend/` | All `/api/**`: public confirmation/payment links, documents (JPA `Document` metadata + S3 presigner), case history (JPA `CaseHistory` and `CaseHistoryStep`, one record per case from the engine's case events; the case lists, case pages, access checks, statistics and the keyword search behind the `search_cases` MCP tool read it); engine access via `/engine-rest` with the `openregistry-business` service account |
 | Object storage | RustFS (S3-compatible) | compose service | Applicant uploads + generated PDFs under `process/{piId}/…`; presigned URLs minted by the backend |
@@ -221,7 +221,7 @@ The runtime pieces:
 | Engine authorization bootstrap | `com/openregistry/engine/AuthorizationBootstrap.java` | local | The only group-level engine grants: applicants list and start services, civil servants read every case and retry jobs. Per-case access comes from `authorization/InitiatorAuthorizationListener.java` and the engine's default task authorizations (admins are handled by the plugin's `administratorGroupName`) |
 | Identity provider | Keycloak 26 | `deploy/keycloak/openregistry-realm.json` + compose services `keycloak` and `keycloak-config` | OIDC; state in the `keycloak` database; realm `openregistry`, applied from the realm file on every `up`, seeded once with two users: `bart` / `bart` (applicant — PartA) and `homer` / `homer` (civil servant + admin — PartB) |
 | Database | PostgreSQL 17 | `postgres` compose service, `postgres` Spring profile, Flyway | Engine (database `openregistry_cib7`), backend (database `openregistry_backend`), Keycloak (database `openregistry_keycloak`) and person registry (database `openregistry_persons`) state on the `postgres-data` volume, created by `postgres-setup`; in-memory H2 in the Java modules' tests |
-| Email sink | Mailpit | compose service | Captures every notification + attachment the process sends; UI at `:8025` |
+| Email sink | Mailpit | compose service | Captures every notification + attachment the process sends; UI at `:9901` |
 | PDF generator | Gotenberg 9 (headless Chromium) | compose service | Internal only — converts HTML → PDF over multipart REST |
 | PDF adapter | `pdf-renderer/` (Node + Express, 20 LOC) | local module, compose service | JSON-in / JSON-out facade over Gotenberg so the http-connector stays plain HTTP + JSON |
 | MCP sidecar | `mcp/` (Node + TypeScript + Express + `@modelcontextprotocol/sdk` + `jose`) | local module, compose service | Streamable HTTP MCP transport at `/mcp`; OAuth2 PKCE-loopback against Keycloak; JOSE jwtVerify at the door; Bearer-forwards to `/engine-rest`; Ajv-validates inputs against per-service manifests; uses `openregistry-backend` service account for invitation emails |
@@ -384,8 +384,8 @@ does no harm, because the page reads the state over REST each time a stream open
 
 | Environment | SPA origin | Engine + backend | Keycloak | How `/engine-rest` reaches the engine |
 |---|---|---|---|---|
-| Docker (`docker compose up`) | `http://localhost:3000` (the frontend nginx, container port 8080; Traefik with `--profile traefik`); back office `http://127.0.0.1:3002` | network-internal (nginx, or Traefik, routes `/api` to `backend:8085`, except `/api/internal/**` and the staff APIs, which answer 404; `/engine-rest` and `/camunda` answer 404) | `http://localhost:8180` (exposed) | only from the backend and MCP over `app`; every ingress answers `/engine-rest` with 404 |
-| Local dev | `http://localhost:5173` (Vite) | `http://localhost:8080` (`mvn spring-boot:run`) | `http://localhost:8180` (run Keycloak separately or via `docker compose up keycloak`) | only from the backend, at `http://localhost:8080`; Vite proxies `/api` to the backend |
+| Docker (`docker compose up`) | `http://localhost:3000` (the frontend nginx, container port 8080; with `--profile traefik` also Traefik on `http://localhost:3003`); back office `http://127.0.0.1:3002` | network-internal (nginx, or Traefik, routes `/api` to `backend:8085`, except `/api/internal/**` and the staff APIs, which answer 404; `/engine-rest` and `/camunda` answer 404) | `http://localhost:8180` (exposed) | only from the backend and MCP over `app`; every ingress answers `/engine-rest` with 404 |
+| Local dev | `http://localhost:5173` (Vite) | `http://localhost:8100` (`mvn spring-boot:run`) | `http://localhost:8180` (run Keycloak separately or via `docker compose up keycloak`) | only from the backend, at `http://localhost:8100`; Vite proxies `/api` to the backend |
 
 The SPA **always uses same-origin paths**: `/api/...`. That removes CORS from all engine and backend traffic: no
 `Access-Control-*` config on either Java service. (One browser call still
@@ -394,10 +394,21 @@ crosses origins: document uploads/downloads go directly to RustFS on
 the bucket's CORS policy to the SPA origin for exactly that.)
 
 Patchbay is not routed by any ingress. In Docker the engine reaches it at
-`http://patchbay:8080` and its console is on `http://127.0.0.1:8090`
+`http://patchbay:8080` and its console is on `http://127.0.0.1:8103`
 (`PATCHBAY_HTTP_PORT`); an engine run with `mvn spring-boot:run` defaults to
-`PATCHBAY_URL=http://localhost:8090` and `BACKEND_URL=http://localhost:8085`,
+`PATCHBAY_URL=http://localhost:8103` and `BACKEND_URL=http://localhost:8101`,
 so it reaches the compose Patchbay through that loopback binding.
+
+### Host ports
+
+| Range | What |
+|---|---|
+| 30xx, web apps | 3000 public portal, 3001 mobile app, 3002 back office, 3003 Traefik (local, `--profile traefik`; sign in to Swagger UI on 3000, its login returns there) |
+| 81xx, services | 8100 engine, 8101 backend and 8102 MCP when run outside Docker, 8103 Patchbay console, 8180 Keycloak |
+| 9xxx, data and tools | 9000 RustFS, 9900 Graylog, 9901 Mailpit, 9910 person registry, 9911 domain registry |
+
+A new host port goes in its range. The ports inside the containers are separate and do not
+change with these, because a server's own `routes.yml` names them.
 
 ### Deliberately not published
 
@@ -406,7 +417,7 @@ so it reaches the compose Patchbay through that loopback binding.
 | Graylog web UI | central log store; holds user ids and message content | published on `127.0.0.1:9900` only — `ssh -N -L 9900:127.0.0.1:9900 <user>@<host>` |
 | Graylog GELF inputs (`12201` UDP) | shippers are sibling containers | docker networks only (one `gelf-<shipper>` network each, see [Networks](#networks)), no host port |
 | Backend `/api/internal/**` | engine-only endpoints, called by the engine with `X-Internal-Token` | the `app` network, token checked in constant time; nginx and Traefik answer 404 |
-| Patchbay console and admin API | HTTP Basic, no lockout; the Test button calls any host Patchbay reaches | published on `127.0.0.1:8090` only (`PATCHBAY_HTTP_PORT`) — `ssh -N -L 8090:127.0.0.1:8090 <user>@<host>` |
+| Patchbay console and admin API | HTTP Basic, no lockout; the Test button calls any host Patchbay reaches | published on `127.0.0.1:8103` only (`PATCHBAY_HTTP_PORT`) — `ssh -N -L 8103:127.0.0.1:8103 <user>@<host>` |
 | Domain registry API (PostgREST) | the platform's registries; only public lists are routed (`GET /registry/<entity>`, anonymous) | the engine over `registry` with `REGISTRY_TOKEN`, the backend over `registry-backend` with `REGISTRY_BACKEND_TOKEN` (case records and the certificate register only); administrators on `127.0.0.1:9911` only (`REGISTRY_PORT`), with a one-hour token from `deploy/domain-registry-token.sh` |
 | Person registry API (PostgREST) | every person's personal code, names and contacts | Patchbay over `persons`; administrators on `127.0.0.1:9910` only (`PERSON_REGISTRY_PORT`): `ssh -N -L 9910:127.0.0.1:9910 <user>@<host>`, with a one-hour token from `deploy/person-registry-token.sh`; no request without a token |
 | Patchbay integration API, Gotenberg, pdf-renderer, Mailpit API | integration plumbing | only from the services that call each (Patchbay: the engine and the backend), see [Networks](#networks) |
@@ -500,7 +511,7 @@ The application services are listed below, plus the
   install manifest from the branding).
 - **mailpit** — `axllent/mailpit:v1.31.3`. Network-internal: web UI and send
   API on `8025`, SMTP on `1025` (Keycloak's account mail over `idp-mail`;
-  Patchbay's `mail-send` uses the HTTP API). The UI is published on `:8025` only through the `dev`-profile
+  Patchbay's `mail-send` uses the HTTP API). The UI is published on `:9901` only through the `dev`-profile
   `mailpit-ui` socat sidecar.
 - **gotenberg** — `gotenberg/gotenberg:9.12.0`. Headless Chromium wrapped in
   a REST API. Internal only (no host port mapping) on an `internal` network
@@ -517,7 +528,7 @@ The application services are listed below, plus the
   `openregistry-patchbay`). Runs as uid 10001. Integration API on `8080`,
   for the engine on `integration`; console and
   admin API published on
-  `${PATCHBAY_HTTP_PORT:-127.0.0.1:8090}`. `/config` is a `tmpfs`
+  `${PATCHBAY_HTTP_PORT:-127.0.0.1:8103}`. `/config` is a `tmpfs`
   (`/config:uid=10001`), so every start imports the packages into an empty
   folder: each integration goes live with the version its package holds, and
   a console change is gone after a restart. Connection addresses come from
@@ -852,7 +863,7 @@ End-to-end Keycloak authentication, authorization, and a single seeded user:
   (who completed each step) and the services' logs in Graylog; the engine's
   own history and operation log cover only running cases and those ended in
   the last day.
-- **No HTTPS.** Compose serves plain HTTP on `:3000`, `:8080`, and `:8180` —
+- **No HTTPS.** Compose serves plain HTTP on `:3000` and `:8180` —
   fine for local dev, not for the network. Production deploys need TLS in
   front of Keycloak and the SPA/backend.
 

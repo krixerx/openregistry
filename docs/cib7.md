@@ -164,8 +164,8 @@ templates reach a bean by name only when it is in
 
 | Bean | Env var | Used by BPMN as |
 |---|---|---|
-| `patchbayBaseUrl` | `PATCHBAY_URL` (default `http://localhost:8090`) | `${patchbayBaseUrl}/api/v1/integrations/<slug>` for every external system: `mail-send` and `pdf-render`. Patchbay holds each system's address, mapping and secrets |
-| `backendBaseUrl` | `BACKEND_URL` (default `http://localhost:8085`) | `${backendBaseUrl}/api/...` for the backend paths a service may call (`/api/internal/**`, `/api/public/**`) |
+| `patchbayBaseUrl` | `PATCHBAY_URL` (default `http://localhost:8103`) | `${patchbayBaseUrl}/api/v1/integrations/<slug>` for every external system: `mail-send` and `pdf-render`. Patchbay holds each system's address, mapping and secrets |
+| `backendBaseUrl` | `BACKEND_URL` (default `http://localhost:8101`) | `${backendBaseUrl}/api/...` for the backend paths a service may call (`/api/internal/**`, `/api/public/**`) |
 | `registryBaseUrl` | `REGISTRY_URL` (default `http://localhost:9911`) | `${registryBaseUrl}/rpc/<op>_<entity>` for the domain registry functions generated from a service's `data/<entity>.md` (`lookup_vehicles`) |
 | `frontendBaseUrl` | `FRONTEND_BASE_URL` | links embedded in confirmation / payment emails |
 
@@ -518,7 +518,7 @@ manifest plus the documented SPA-only fields).
 
 ```yaml
 server:
-  port: 8080
+  port: 8100
 
 camunda.bpm:
   auto-deployment-enabled: false
@@ -534,7 +534,7 @@ camunda.bpm:
 
 | Key | Why |
 |---|---|
-| `server.port: 8080` | Hard-coded so the SPA proxy targets are stable in both dev and Docker |
+| `server.port: 8100` | For a run outside Docker. The image sets `SERVER_PORT=8080`, the port other containers and `routes.yml` use |
 | `camunda.bpm.auto-deployment-enabled: false` | The starter's auto-deploy would bundle every BPMN/DMN into one `SpringAutoDeployment` — a single versioning/rollback unit for ALL services. `ServiceDeployments.java` replaces it (see below) |
 | `camunda.bpm.database.schema-update: false` | Flyway creates and upgrades the `ACT_*` tables (`V1__Baseline` runs the jar's create scripts); the engine only checks the schema version. `true` would never apply an upgrade script |
 | `history-cleanup-*`, `history-removal-time-strategy` | Engine history retention, below |
@@ -1106,9 +1106,9 @@ docker build -t openregistry-cib7 cib7/
 # …or just:  docker compose up --build
 ```
 
-The engine listens on `http://localhost:8080/engine-rest` and the
+The engine listens on `http://localhost:8100/engine-rest` and the
 CIB seven webapps (Cockpit / Tasklist / Admin) on
-`http://localhost:8080/camunda` when run standalone (`mvn spring-boot:run`
+`http://localhost:8100/camunda` when run standalone (`mvn spring-boot:run`
 or the bare jar). Under `docker compose up` the engine publishes no port and
 no ingress routes it: `/engine-rest` and `/camunda` answer 404 on the
 citizen, mobile and back-office ingresses. Only the backend and MCP call it,

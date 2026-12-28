@@ -23,8 +23,7 @@ services:
       MAPPER_CALL_LOG: "on"
 
   traefik:
-    # Off by default: the frontend nginx covers every public route, on the same port 3000,
-    # so both cannot run as they are.
+    # Off by default: the frontend nginx covers every public route.
     profiles: !override [traefik]
     restart: !reset null
     networks: !override [edge, registry-public]
@@ -38,7 +37,7 @@ services:
       - --api.dashboard=true
       - --api.insecure=true # dashboard auth-free, only safe because :8081 is dev-host only
     ports: !override
-      - "3000:80"
+      - "3003:80"
       - "127.0.0.1:8081:8080" # Traefik dashboard at http://localhost:8081/dashboard/ — loopback only
     volumes: !override
       # Even read-only, the socket gives root-equivalent access to the host's Docker,
@@ -67,7 +66,7 @@ services:
       dockerfile: mcp/Dockerfile
     restart: !reset null
     environment:
-      MCP_MAILPIT_URL: http://localhost:8025
+      MCP_MAILPIT_URL: http://localhost:9901
     labels:
       traefik.enable: "true"
       traefik.http.routers.mcp.rule: 'PathPrefix(`/mcp`) || Path(`/.well-known/oauth-protected-resource`)'
@@ -120,6 +119,9 @@ services:
       context: ..
       dockerfile: backend/Dockerfile
     restart: !reset null
+    environment:
+      # Both portals and the dev Traefik.
+      APP_S3_CORSALLOWEDORIGINS: ${PUBLIC_FRONTEND_URL:-http://localhost:3000},${PUBLIC_BACKOFFICE_URL:-http://localhost:3002},http://localhost:3003
     labels:
       traefik.enable: "true"
       # Paths left out here fall to the frontend nginx, which answers 404: /api/internal is

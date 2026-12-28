@@ -26,5 +26,6 @@ WORKDIR /app
 COPY --from=build /build/cib7/target/*.jar app.jar
 RUN chown app:app /app
 USER 10001:10001
+ENV SERVER_PORT=8080
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]

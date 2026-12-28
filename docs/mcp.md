@@ -526,10 +526,10 @@ misleading `200` of `index.html`.
 
 | Env var | Where | Default | Purpose |
 |---|---|---|---|
-| `PORT` | `mcp/src/server.ts` | `8090` | HTTP port the sidecar listens on. |
+| `PORT` | `mcp/src/server.ts` | `8102` (the image sets `8090`) | HTTP port the sidecar listens on. |
 | `MCP_RESOURCE_URL` | `mcp/src/server.ts` | `http://localhost:3000/mcp` | Browser-visible MCP URL (via nginx). Stamped into the OAuth resource metadata. |
 | `MCP_APPLICANT_PORTAL_URL` | `mcp/src/server.ts` | `http://localhost:3000` | SPA base URL. Used as the redirect target on signup / invitation / reset flows so the user lands back at the applicant portal already signed in. |
-| `MCP_MAILPIT_URL` | `mcp/src/server.ts` | `http://localhost:8025` | Browser-visible Mailpit URL. Surfaced in tool responses and `SERVER_INSTRUCTIONS` so Claude can tell the user where to read the verification / invitation email. |
+| `MCP_MAILPIT_URL` | `mcp/src/server.ts` | `http://localhost:9901` | Browser-visible Mailpit URL. Surfaced in tool responses and `SERVER_INSTRUCTIONS` so Claude can tell the user where to read the verification / invitation email. |
 | `KEYCLOAK_ISSUER_URL` | `mcp/src/server.ts`, `mcp/src/auth/verify.ts` | `http://localhost:8180/realms/openregistry` | Browser-visible Keycloak realm URL. Used in token signature verification (issuer claim) and stamped into hosted-page deep links. Must match `KC_HOSTNAME_URL` on the keycloak container. |
 | `KEYCLOAK_INTERNAL_URL` | `mcp/src/auth/verify.ts`, `mcp/src/keycloak/admin.ts` | `http://keycloak:8080` | Docker-internal Keycloak URL. Used for JWKS fetch (signature verification) and admin REST calls — neither path needs to traverse the host network. |
 | `KEYCLOAK_REALM` | `mcp/src/auth/verify.ts`, `mcp/src/keycloak/admin.ts` | `openregistry` | Realm name. |
@@ -578,9 +578,9 @@ For local dev without Docker:
 ```bash
 cd mcp
 npm install
-PORT=8090 \
-  ENGINE_URL=http://localhost:8080 \
-  BUSINESS_URL=http://localhost:8085 \
+PORT=8102 \
+  ENGINE_URL=http://localhost:8100 \
+  BUSINESS_URL=http://localhost:8101 \
   KEYCLOAK_ISSUER_URL=http://localhost:8180/realms/openregistry \
   MCP_RESOURCE_URL=http://localhost:3000/mcp \
   SERVICES_SPEC_DIR=../docs/business/services \
