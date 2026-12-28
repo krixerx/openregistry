@@ -691,4 +691,31 @@ if [ "$fail" = 1 ]; then
   echo "Deploy finished but smoke tests FAILED — inspect: docker compose logs -f" >&2
   exit 1
 fi
+
+# --- 5. prune, only after a good deploy -------------------------------------
+KEEP_BACKUPS=5
+# prune_backups <prefix> <suffix>: the stamp sorts by time.
+prune_backups() {
+  local f
+  for f in $(ls -1 "$1"[0-9]*"$2" 2>/dev/null | sort -r | tail -n +$((KEEP_BACKUPS + 1))); do
+    rm -f -- "$f" && echo "removed old backup $f"
+  done
+}
+say "pruning old backups and images"
+for db in openregistry_cib7 openregistry_backend openregistry_keycloak openregistry_persons openregistry_registry; do
+  prune_backups "pg-$db-" .dump
+done
+prune_backups rustfs-backup- .tgz
+# Docker lists Docker Hub images without the registry's name.
+image_prefix=$(env_get IMAGE_PREFIX)
+image_prefix=${image_prefix:-docker.io/krixerx/openregistry}
+image_prefix=${image_prefix#docker.io/}
+image_tag=$(env_get TAG)
+docker image ls --format '{{.Repository}}:{{.Tag}}' | while IFS= read -r image; do
+  case "$image" in
+    *":${image_tag:-latest}"|*":<none>") ;;
+    # Without --force, so an image a container still uses stays.
+    "$image_prefix"-*) docker image rm "$image" >/dev/null 2>&1 && echo "removed old image $image" || true ;;
+  esac
+done
 say "deploy OK — $(docker compose "${PROFILES[@]}" ps --format '{{.Service}} {{.Status}}' | wc -l) services up"
