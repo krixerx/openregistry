@@ -458,8 +458,8 @@ holds no token it accepts.
 ### Upgrading — from GitHub Actions
 
 If you have push access to the repository, you do not need to log in to
-the host at all. **Actions → Deploy to VM → Run workflow** ships this
-bundle from the commit you pick, pins the image tag to it and runs
+the host at all. Every green build of `main` deploys itself, and **Actions →
+Deploy to VM → Run workflow** deploys a commit you pick: it ships that commit's bundle, pins the image tag to it and runs
 `deploy.sh` on the host for you; the run log is the deployment record.
 Setup, inputs and how to roll back: [`../docs/ci-cd.md`](../docs/ci-cd.md).
 
@@ -575,7 +575,7 @@ appear.
 
 `deploy.sh` backs up the databases and the documents before every deploy:
 `pg-<db>-<stamp>.dump` for each database and `rustfs-backup-<stamp>.tgz`,
-in this folder. They accumulate; prune them, and keep the
+in this folder. A good deploy keeps the five newest of each. Keep the
 `pg-openregistry_keycloak-*.dump` and `pg-openregistry_persons-*.dump` files private, since they hold every password hash and every person's personal code and contacts.
 Restoring is in *Back up and restore the databases* in
 `docs/deployment.md`. `docker compose down -v` deletes everything.

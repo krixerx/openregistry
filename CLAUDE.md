@@ -208,8 +208,9 @@ cannot be deployed.
 names the images (`IMAGE_PREFIX`) and the deployed commit (`TAG`), and the
 official Keycloak image mounts `deploy/keycloak/` (realm, users, theme) and
 the branding the Deploy to VM workflow copies from `frontend/public/branding`
-into the host's `branding/`. The workflow takes a commit of this repository
-(`ref`) and ships its kit (`docs/ci-cd.md`). Smoke tests in `deploy.sh`
+into the host's `branding/`. The workflow runs after every green build of a push to
+`main`, or by hand for a commit (`ref`), and ships its kit (`docs/ci-cd.md`), so an applied
+Flyway migration is never edited. Smoke tests in `deploy.sh`
 must not name a service.
 
 ## Changing a service

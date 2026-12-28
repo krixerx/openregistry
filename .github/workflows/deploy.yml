@@ -21,14 +21,44 @@ on:
 permissions:
   contents: read
 
-# Never cancelled: a half-applied compose file is worse than a queued run.
-concurrency:
-  group: deploy-vm
-  cancel-in-progress: false
+env:
+  DEPLOY_REF: ${{ inputs.ref || github.event.workflow_run.head_sha || github.sha }}
 
 jobs:
+  # Outside the deploy's concurrency group, where an outdated run would replace a queued newer one.
+  gate:
+    name: Is this commit to be deployed
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.tip.outputs.go }}
+    steps:
+      - id: tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          TIP=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$TIP" = "$DEPLOY_REF" ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            echo "${DEPLOY_REF::7} is no longer the tip of main (${TIP::7} is), so its own build deploys instead." \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
   preflight:
     name: VM reachability and host readiness
+    needs: gate
+    if: needs.gate.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -39,6 +69,8 @@ jobs:
     steps:
       # A local action has to be on disk before it can be used.
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.DEPLOY_REF }}
 
       - name: Network path to the host
         run: |
@@ -81,7 +113,7 @@ jobs:
           ssh vm 'echo "login OK as $(id -un); groups: $(id -Gn)"'
           # A missing compose plugin or docker group has to fail here, not mid-deploy.
           ssh vm 'docker version --format "docker {{.Server.Version}}" && docker compose version'
-          ssh vm "ls -la '$DEPLOY_DIR' 2>/dev/null || echo 'DEPLOY_DIR $DEPLOY_DIR does not exist yet - the first deploy creates it'"
+          ssh vm "test -d '$DEPLOY_DIR' || echo 'DEPLOY_DIR $DEPLOY_DIR does not exist yet - the first deploy creates it'"
           ssh vm "test -f '$DEPLOY_DIR/.env' \
             && echo '.env present (this workflow never overwrites it)' \
             || echo 'no .env - the stack would come up on the localhost defaults; write one before deploying to a real hostname'"
@@ -114,6 +146,10 @@ jobs:
     if: ${{ !inputs.preflight_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Never cancelled: a half-applied compose file is worse than a queued run.
+    concurrency:
+      group: deploy-vm
+      cancel-in-progress: false
     # Gives GitHub a deployment history, and a place for a required reviewer.
     environment: vm
     env:
@@ -124,16 +160,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ env.DEPLOY_REF }}
 
       - name: Resolve the commit
         id: commit
-        # Through the environment: free text spliced into a script is a shell injection.
-        env:
-          INPUT_REF: ${{ inputs.ref }}
+        # DEPLOY_REF through the environment: free text spliced into a script is a shell injection.
         run: |
-          case "$INPUT_REF" in
-            *[!A-Za-z0-9._/-]*) echo "FATAL: '$INPUT_REF' is not a commit, tag or branch name."; exit 1 ;;
+          case "$DEPLOY_REF" in
+            *[!A-Za-z0-9._/-]*) echo "FATAL: '$DEPLOY_REF' is not a commit, tag or branch name."; exit 1 ;;
           esac
           case "$IMAGE_PREFIX" in
             *[!a-z0-9._/:-]*) echo "FATAL: IMAGE_PREFIX '$IMAGE_PREFIX' is not an image name."; exit 1 ;;
@@ -293,7 +327,6 @@ jobs:
       - name: Summary
         if: always()
         env:
-          DEPLOY_REF: ${{ inputs.ref || github.ref_name }}
           TAG: ${{ steps.commit.outputs.tag }}
           BACKUP: ${{ inputs.skip_backup && 'skipped' || 'taken on the host' }}
           JOB_STATUS: ${{ job.status }}
@@ -310,8 +343,9 @@ jobs:
             echo "| Result | $JOB_STATUS |"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Logs from the host (on failure)
+      # No container logs: this run's log is public, and theirs hold personal data and links.
+      - name: Container states on the host (on failure)
         if: failure()
         run: |
           ssh vm "cd '$DEPLOY_DIR' && docker compose ps -a" || true
-          ssh vm "cd '$DEPLOY_DIR' && docker compose logs --tail=80 --no-color" || true
+          echo "The logs stay on the host: cd $DEPLOY_DIR && docker compose logs --tail=80"

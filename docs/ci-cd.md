@@ -27,7 +27,7 @@ is and how to install it) and [`deployment.md`](deployment.md)
 | [`docker-publish.yml`](../.github/workflows/docker-publish.yml) | every push to `main`, a `v<x.y.z>` tag, or by hand | Runs `quality.yml`, and only if it passes builds the nine images, one complete image per module (`krixerx/openregistry-<module>` for frontend, mobile, engine, backend, mcp, pdf-renderer, patchbay, person-registry and domain-registry; patchbay is the pinned Patchbay release with the integration packages), scans each with Trivy (fails on a fixable HIGH or CRITICAL vulnerability, before anything is pushed) and pushes them, each tagged `latest` and the commit's 7-character SHA, and on a `v<x.y.z>` tag also `<x.y.z>`. |
 | [`security.yml`](../.github/workflows/security.yml) | every PR, every push to `main`, Mondays 05:17 UTC | `npm audit --audit-level=high` for `frontend`, `mcp`, `scripts` and `pdf-renderer`, and a Trivy filesystem scan (Maven poms, npm locks, committed secrets; HIGH and CRITICAL with a fix). Not a publish gate, so a new advisory turns it red without blocking unrelated merges. |
 | [`codeql.yml`](../.github/workflows/codeql.yml) | **only when you ask** (`workflow_dispatch`) | CodeQL static analysis with the `security-extended` queries for `java-kotlin` (`cib7`, `backend`), `javascript-typescript` (`frontend`, `mcp`, `pdf-renderer`, `scripts`) and `actions`, all in build-mode none. Findings go to Security > Code scanning. Fails only if the analysis itself fails, not on findings. |
-| [`deploy.yml`](../.github/workflows/deploy.yml) | **only when you ask** (`workflow_dispatch`) | Ships the `deploy/` bundle to the VM over SSH and runs the host's `deploy.sh`. Builds nothing. |
+| [`deploy.yml`](../.github/workflows/deploy.yml) | after every green `docker-publish.yml` run of a push to `main`, or by hand (`workflow_dispatch`) | Ships the `deploy/` bundle to the VM over SSH and runs the host's `deploy.sh`. Builds nothing. |
 
 [`dependabot.yml`](../.github/dependabot.yml) opens weekly update PRs for
 Maven (`cib7`, `backend`), npm (`frontend`, `mcp`, `scripts`,
@@ -50,9 +50,12 @@ with no exceptions.
 The file stays because `docker-publish.yml` names it; `security.yml` also
 passes the cib7 one to the filesystem scan.
 
-The deploy is manual on purpose: a deploy restarts the engine and can run
-schema migrations against the live Postgres data, which is not something a
-merge should decide.
+**Every push to `main` whose build is green is deployed**, documentation-only
+pushes included. The deploy is a run of its own, so a failed deploy leaves the
+build green and the images usable. A commit that is no longer the tip of
+`main` when its build finishes is skipped: the newer commit's build deploys. If
+that newer build fails, nothing is deployed until the next green one. A tag or
+a manual build deploys nothing.
 
 
 ### CI path filters
@@ -125,7 +128,8 @@ reads if it is there. Run `node --test '.github/ci/*.test.mjs'` and
 
 ## The deploy, step by step
 
-Dispatch it from **Actions → Deploy to VM → Run workflow**, or:
+It starts by itself after a green build of `main`. By hand, for a rollback or a
+check, dispatch it from **Actions → Deploy to VM → Run workflow**, or:
 
 ```bash
 gh workflow run deploy.yml --ref main
@@ -182,8 +186,9 @@ What the run does:
    rather than the image ID (an ID is the config digest in the classic
    image store and the manifest digest in the containerd one, so
    comparing IDs fails a perfectly good deploy).
-8. On failure, dumps `docker compose ps -a` and the last 80 log lines
-   from the host into the run log.
+8. On failure, prints `docker compose ps -a`. The containers' logs stay on the
+   host, because the repository's run logs are public and the containers' hold
+   personal data and capability links.
 
 **Never touched on the host:** `.env` (beyond those two lines),
 `traefik/dynamic/*.yml`, `traefik/certs/*`, `traefik/acme/`,
@@ -314,8 +319,11 @@ schema a newer image already migrated is not rolled back, see below.
   The first deploy that brings Postgres starts with empty databases: the
   cases that were in the old in-memory H2 are gone.
 - **`deploy.sh` runs with `--yes` here**, so the confirmation you get
-  interactively on the host is not in the loop. The dispatch is the
+  interactively on the host is not in the loop. The push to `main` is the
   confirmation.
+- **An applied migration is frozen.** Flyway refuses a changed file it has
+  already run, so editing a `V1` baseline stops the next deploy at startup. A
+  schema change is a new migration, or the host's data is reset by hand first.
 - **The realm file is applied on every deploy, the users file once.**
   `keycloak-config` brings clients, roles, groups, client scopes and realm
   settings to the shipped `openregistry-realm.json` on every `up`, and never
@@ -327,7 +335,8 @@ schema a newer image already migrated is not rolled back, see below.
   `openregistry_persons`, registries in `openregistry_registry`, documents in the `rustfs-data` volume. `deploy.sh` dumps the five databases and tars the volume into
   the deploy directory before touching anything unless you pass
   `skip_backup`, and fails the deploy if the realm holds fewer accounts
-  afterwards. The dumps and tarballs accumulate on the host; prune them.
+  afterwards. A good deploy keeps the five newest backups and removes this
+  project's images of other commits that no container uses.
 - **First boot is slow.** The engine waits for Keycloak to become
   healthy; `deploy.sh` allows five minutes before calling it a failure.
 - **No image without green quality gates.** `docker-publish.yml` calls
