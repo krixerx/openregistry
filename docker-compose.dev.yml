@@ -23,8 +23,8 @@ services:
       MAPPER_CALL_LOG: "on"
 
   traefik:
-    # Off by default: its Docker provider can hang on Docker Desktop for Windows,
-    # and the frontend nginx covers every public route.
+    # Off by default: the frontend nginx covers every public route, on the same port 3000,
+    # so both cannot run as they are.
     profiles: !override [traefik]
     restart: !reset null
     networks: !override [edge, registry-public]
@@ -33,7 +33,6 @@ services:
       - --providers.docker.exposedbydefault=false
       # The backends sit on several networks; Traefik shares only `edge` with them.
       - --providers.docker.network=openregistry-edge
-      # Set explicitly: without it the Docker client retries forever on Docker Desktop.
       - --providers.docker.endpoint=unix:///var/run/docker.sock
       - --entrypoints.web.address=:80
       - --api.dashboard=true
