@@ -1,6 +1,4 @@
-# Dockerfile-specific ignore file: BuildKit uses it instead of the repo-root
-# .dockerignore when building cib7/Dockerfile with the repo root as context.
-# Only the engine module and the branding its jar embeds go into the context.
+# The build context is the repo root, so list only what the image needs.
 *
 !cib7
 !frontend/public/branding

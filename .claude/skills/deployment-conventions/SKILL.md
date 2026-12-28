@@ -23,7 +23,7 @@ to skip. **INFO** is advice. `/review` uses these levels.
 |---|---|---|---|
 | D1 | BLOCKER P2 | `proxy_pass` to a container uses `resolver 127.0.0.11` and a variable, never a literal host | [D1](#d1) |
 | D2 | BLOCKER P2 | `index.html` and `env.js` are `no-store`; hashed assets are cacheable; a missing asset is a 404, never the SPA shell | [D2](#d2) |
-| D3 | BLOCKER P1 | A `location` with its own `add_header` includes a complete header snippet | `frontend/nginx.conf` header comment; `docs/security.md` §8 |
+| D3 | BLOCKER P1 | A `location` with its own `add_header` includes a complete header snippet, because nginx then drops the server's | `frontend/docker/snippets/`; `docs/security.md` §8 |
 | D4 | BLOCKER P1 | The CSP allows no inline script; per-deployment origins are written at container start | `frontend/docker/40-runtime-env.sh`; F2 |
 | D5 | BLOCKER P1 | `/api/internal/**` answers 404 at every ingress | `docs/security.md` §5, §8 |
 | D6 | BLOCKER P1 | The engine sends `X-Internal-Token` only to the backend's `/api/internal/` and `Authorization: Bearer` only on `${registryBaseUrl}/rpc/`; Patchbay requires `X-API-Key`; connector calls follow no redirect | `docs/security.md` §5, §9; `OutboundCredentialsInterceptorTest`, `OutboundRedirectTest` |

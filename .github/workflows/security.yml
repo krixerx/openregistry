@@ -1,8 +1,5 @@
-# Dependency and secret scanning (docs/security.md rule 11).
-#
-# Separate from quality.yml on purpose: a newly published advisory should turn
-# this red on the weekly run without blocking an unrelated fix from merging.
-# The image scan that does block publishing lives in docker-publish.yml.
+# Dependency and secret scanning (docs/security.md rule 11), apart from quality.yml so that
+# a new advisory does not block an unrelated fix.
 name: security
 
 on:
@@ -39,8 +36,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # Covers the Maven poms and npm lock files, plus committed secrets.
-      # OS packages of the base images are the image scan's job.
       # Pinned to a commit: trivy-action's tags have been re-pointed before.
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -52,5 +47,4 @@ jobs:
           exit-code: "1"
           format: table
           skip-dirs: "**/node_modules,**/target,**/dist"
-          # Accepted findings, each with a reason, a path scope and an expiry.
           trivyignores: cib7/.trivyignore.yaml

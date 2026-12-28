@@ -1,11 +1,5 @@
-# Quality gates: formatting (Spotless/Prettier), lint, typecheck, tests, build.
-#
-# Runs on every pull request, weekly, by hand, and on main as the first job of
-# docker-publish.yml, which calls it (workflow_call) and publishes images only
-# when ci-ok passes (docs/security.md rule 11). The changes job selects the jobs
-# whose filters in .github/ci/paths.json a changed file matches; a tag, a manual
-# or scheduled run, a change under .github/, an unknown file or an unknown diff
-# base runs every job (docs/ci-cd.md, "CI path filters").
+# The checks behind ci-ok: on every pull request, weekly, by hand, and called by
+# docker-publish.yml on main (docs/ci-cd.md, "CI path filters").
 name: quality
 
 on:
@@ -17,7 +11,7 @@ on:
 
 permissions:
   contents: read
-  # The changes job reads the last successful docker-publish.yml run on main.
+  # The changes job reads the last successful publish run.
   actions: read
 
 # Only a pull request shares a group with its earlier runs; on main the group is
@@ -49,8 +43,7 @@ jobs:
       - run: node .github/ci/select.mjs --check
       - run: node --test 'scripts/*.test.mjs'
       - run: node scripts/check-comments.mjs
-      # Every way of not knowing the changed files sets BASE_ERROR, which selects
-      # every job; this step itself does not fail on it.
+      # Not knowing the changed files sets BASE_ERROR, which selects every job.
       - id: select
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -99,7 +92,6 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-      # `verify` runs spotless:check and the test phase for the module.
       - run: mvn -B -f ${{ matrix.module }}/pom.xml verify
 
   frontend:
@@ -113,8 +105,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          # 24 ships npm 11, which writes the lock: npm 10's arborist crashes resolving
-          # vitest 4's peer set ("reading 'edgesOut'").
+          # npm 10 crashes resolving vitest 4's peers.
           node-version: '24'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
@@ -136,7 +127,6 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          # 24, matching mcp/Dockerfile. Node 20 reached end of life in April 2026.
           node-version: '24'
           cache: npm
           cache-dependency-path: mcp/package-lock.json
@@ -146,12 +136,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test -- --run
 
-  # Accounts and the realm sync across compose recreates, image changes and
-  # realm updates, on a real Keycloak and Postgres (e2e/persistence/check.sh).
-  # It does not run deploy.sh: the count guard and the cut-over were rehearsed
-  # by hand (design D6 of the persist-keycloak-users change). The negative step removes the
-  # KC_DB settings and requires the check to fail because an account was lost,
-  # so a green run proves the check can tell.
+  # The second step removes the KC_DB settings and requires a lost account, so a green run
+  # proves the check can tell.
   keycloak-persistence:
     needs: changes
     if: needs.changes.outputs.persistence != 'false'
@@ -177,8 +163,6 @@ jobs:
             exit 1
           }
 
-  # Migrates a throwaway Postgres with the person-registry image and runs the
-  # registry's SQL checks (person-registry/test/run-tests.sh).
   person-registry:
     needs: changes
     if: needs.changes.outputs.person_registry != 'false'
@@ -188,9 +172,6 @@ jobs:
       - uses: actions/checkout@v7
       - run: sh person-registry/test/run-tests.sh
 
-  # Migrates a throwaway Postgres with the domain-registry image, runs its SQL
-  # checks and then PostgREST's answers over HTTP, the anonymous refusals
-  # included (domain-registry/test/run-tests.sh).
   domain-registry:
     needs: changes
     if: needs.changes.outputs.domain_registry != 'false'
@@ -200,8 +181,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: sh domain-registry/test/run-tests.sh
 
-  # The one result to read and, once available, to require: green only when
-  # changes succeeded and every other job passed or was skipped by selection.
+  # Green only when changes succeeded and every other job passed or was not selected.
   ci-ok:
     if: always()
     needs: [changes, java, frontend, mcp, person-registry, domain-registry, keycloak-persistence]

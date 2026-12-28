@@ -1,7 +1,4 @@
-# openregistry-domain-registry: the domain registry's migrations, run once per `up` by the
-# domain-registry-migrate one-shot before PostgREST starts. The data model is the SQL in
-# db/migration; PostgREST itself runs from its official image (deploy/docker-compose.yml).
-#   docker build -t openregistry-domain-registry domain-registry
+# The domain registry's migrations, run on every `up` before PostgREST starts.
 FROM flyway/flyway:13.13.0-alpine
 
 COPY db/migration /flyway/sql

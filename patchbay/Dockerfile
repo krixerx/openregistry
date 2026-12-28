@@ -1,15 +1,9 @@
-# Patchbay image (openregistry-patchbay): the pinned upstream release plus the
-# integration packages (mail-send, pdf-render), imported at every start. A new
-# integration is a new folder under packages/.
-#
-# Packages live in git unpacked (packages/<nn>-<name>/, the content of a
-# console Export) and are zipped here, so the import order is the folder
-# names. See README.md and design D7 to D9 of replace-esb-with-patchbay.
+# The pinned Patchbay release with our integration packages, imported at every start in
+# the order of their folder names (README.md).
 
 FROM alpine:3.25.1 AS packages
 RUN apk add --no-cache zip
 COPY packages/ /src/
-# zip -X leaves out extra file attributes; -D leaves out directory entries.
 RUN mkdir /import \
  && cd /src \
  && for d in */; do \
@@ -19,6 +13,6 @@ RUN mkdir /import \
  && ls /import/*.zip
 
 FROM krixerx/patchbay:0.1.0
-# The upstream image already runs as mapper (uid 10001); no USER change.
+# The upstream image already runs as uid 10001.
 COPY --from=packages /import/ /import/
 ENV MAPPER_IMPORT_DIR=/import

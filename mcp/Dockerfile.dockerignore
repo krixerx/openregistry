@@ -1,7 +1,4 @@
-# Dockerfile-specific ignore file: BuildKit uses it instead of the repo-root
-# .dockerignore when building mcp/Dockerfile with the repo root as context.
-# Besides mcp/, the image takes the service specs (manifests and training
-# markdown), the engine's form schemas and the shared value definitions.
+# The build context is the repo root, so list only what the image needs.
 *
 !mcp
 !docs/business/services

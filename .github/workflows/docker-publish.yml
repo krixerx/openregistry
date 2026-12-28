@@ -3,8 +3,7 @@ name: Build and push Docker images
 on:
   push:
     branches: [main]
-    # A release tag v<major>.<minor>.<patch> also publishes every image
-    # as <major>.<minor>.<patch>.
+    # A release tag also publishes every image under its version.
     tags: ["v*.*.*"]
   workflow_dispatch:
 
@@ -12,14 +11,10 @@ permissions:
   contents: read
 
 jobs:
-  # The quality workflow, called as a reusable workflow. It runs every check the
-  # changes since the last successfully published commit select, and every check
-  # on a tag or a manual run; nothing is published unless its ci-ok job passes
-  # (docs/security.md rule 11).
+  # Nothing is published unless its ci-ok passes (docs/security.md rule 11).
   quality:
     name: Quality gates
-    # A called workflow gets no more than this; quality.yml's changes job reads
-    # this workflow's runs to find the last published commit.
+    # A called workflow gets no more than this.
     permissions:
       contents: read
       actions: read
@@ -33,14 +28,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # One complete image per module, openregistry-<module>. Built from
-          # the repository root where a module needs files of another one
-          # (the engine and mobile the branding, mobile the catalog texts,
-          # mcp the specs and process files).
+          # The context is the repo root where an image needs another module's files.
           - image: openregistry-frontend
             context: .
             dockerfile: ./frontend/Dockerfile
-          # The same Dockerfile with the back-office pages and ingress.
           - image: openregistry-backoffice
             context: .
             dockerfile: ./frontend/Dockerfile
@@ -61,17 +52,12 @@ jobs:
           - image: openregistry-pdf-renderer
             context: ./pdf-renderer
             dockerfile: ./pdf-renderer/Dockerfile
-          # The person registry's migrations (Flyway); PostgREST runs from its
-          # official image.
           - image: openregistry-person-registry
             context: ./person-registry
             dockerfile: ./person-registry/Dockerfile
-          # The domain registry's migrations (Flyway, the generated registries);
-          # PostgREST runs from its official image.
           - image: openregistry-domain-registry
             context: ./domain-registry
             dockerfile: ./domain-registry/Dockerfile
-          # The pinned Patchbay release plus the integration packages.
           - image: openregistry-patchbay
             context: ./patchbay
             dockerfile: ./patchbay/Dockerfile
@@ -85,14 +71,11 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # The build date, passed as PACKAGES_REFRESH so a Dockerfile's
-      # package-upgrade layer is rebuilt at least daily instead of being
-      # served from the gha cache with fixes it predates. Computed once so
-      # the scanned build and the pushed build share every layer.
+      # Rebuilds the package-upgrade layer daily. Computed once, so the scanned and the pushed
+      # build share every layer.
       - id: refresh
         run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
 
-      # Produces `latest` and `sha-<short>` tags for every push to main.
       - id: meta
         uses: docker/metadata-action@v6
         with:
@@ -102,8 +85,7 @@ jobs:
             type=sha,format=short,prefix=
             type=semver,pattern={{version}}
 
-      # Built into the runner's local image store first, so the scan below
-      # looks at exactly what would be pushed and a failed scan pushes nothing.
+      # Loaded locally first, so a failed scan pushes nothing.
       - name: Build for scanning
         uses: docker/build-push-action@v7
         with:
@@ -117,10 +99,7 @@ jobs:
             PACKAGES_REFRESH=${{ steps.refresh.outputs.date }}
             PORTAL=${{ matrix.portal || 'citizen' }}
 
-      # Fails on HIGH/CRITICAL vulnerabilities that have a fix available.
-      # Accepted findings go in a per-image ignore file (matrix.trivyignores)
-      # with a reason, a path scope and an expiry, not in this file; an image
-      # without one is scanned with no exceptions at all.
+      # Accepted findings go in the image's ignore file, with a reason, a path and an expiry.
       # Pinned to a commit: trivy-action's tags have been re-pointed before.
       - name: Scan image (Trivy)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -132,7 +111,6 @@ jobs:
           format: table
           trivyignores: ${{ matrix.trivyignores }}
 
-      # Same inputs and cache as the scanned build, so this is a cache hit.
       - uses: docker/build-push-action@v7
         with:
           context: ${{ matrix.context }}

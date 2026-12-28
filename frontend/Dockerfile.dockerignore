@@ -1,6 +1,4 @@
-# Dockerfile-specific ignore file: BuildKit uses it instead of the repo-root
-# .dockerignore when building frontend/Dockerfile with the repo root as context.
-# Only the frontend module goes into the context.
+# The build context is the repo root, so list only what the image needs.
 *
 !frontend
 frontend/node_modules

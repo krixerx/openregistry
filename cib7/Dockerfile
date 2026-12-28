@@ -1,36 +1,20 @@
-# The engine image: CIB seven, the plugins and every service's engine files
-# (processes/, templates/, documents/), with the SPA's branding for the PDFs.
-#
-# Build context is the repo root (see docker-compose.dev.yml);
-# cib7/Dockerfile.dockerignore limits it to cib7/ and frontend/public/branding,
-# which the pom adds to the jar as branding/. The tests are skipped here.
+# The engine image: CIB seven, the plugins, every service's engine files and the
+# branding for the PDFs. Built from the repo root; the tests are skipped here.
 
-# --- build stage ---------------------------------------------------------
 FROM maven:3.10.2-eclipse-temurin-25 AS build
 WORKDIR /build/cib7
 COPY frontend/public/branding/ /build/frontend/public/branding/
 COPY cib7/ .
-# Maven skips a missing resource directory with a log line only; without the
-# branding every PDF would render unbranded, so a jar without it fails here.
+# Maven only logs a missing resource folder, so a jar without the branding fails here.
 RUN mvn -B -DskipTests clean package \
  && jar tf target/*.jar > /tmp/jar-content \
  && grep -q '^BOOT-INF/classes/branding/brand.json$' /tmp/jar-content \
  && grep -q '^BOOT-INF/classes/processes/' /tmp/jar-content
 
-# --- runtime stage -------------------------------------------------------
-# Pinned to a Temurin patch release; Dependabot's docker ecosystem proposes
-# the next one.
 FROM eclipse-temurin:25.0.5.1_2-jre
-# Runs as an unprivileged system user (docs/security.md rule 11). The jar is
-# root-owned and read-only to it; /app is its own so anything the app writes
-# next to the jar does not need root.
-# Pebble, Canonical's service manager, ships in the Temurin Ubuntu image as a
-# Go binary whose stdlib Trivy flags (CVE-2026-97031 and others, 2026-10-13).
-# The JVM is the entrypoint and nothing starts Pebble, so it goes.
-# The base image lags Ubuntu's security pocket, so every package is upgraded
-# (apt CVE-2026-109518 blocked publishing, 2026-11-23). PACKAGES_REFRESH (the
-# build date, docker-publish.yml) changes daily, so the CI layer cache cannot
-# keep serving an upgrade layer older than Ubuntu's newest fixes.
+# Unprivileged, and the jar is read-only to it (docs/security.md rule 11). Pebble goes
+# because nothing starts it and the image scan flags its Go libraries.
+# PACKAGES_REFRESH changes daily, so a cached layer cannot hide new Ubuntu fixes.
 ARG PACKAGES_REFRESH
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
