@@ -1,5 +1,6 @@
 package com.openregistry.engine.policy;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -28,9 +29,11 @@ class FormSchemaRegistryTest {
     Map<String, VariablePolicy> policies =
         VariablePolicyRegistry.load("classpath*:processes/*/variable-policy.json");
     for (VariablePolicy policy : policies.values()) {
-      assertTrue(
+      assertEquals(
+          !policy.start().isEmpty(),
           registry.forStart(policy.processDefinitionKey()).isPresent(),
-          policy.processDefinitionKey() + " has no start schema");
+          policy.processDefinitionKey()
+              + " needs a start schema exactly when its policy allows start variables");
       for (String form : policy.forms().keySet()) {
         assertTrue(
             registry.forForm(policy.processDefinitionKey(), form).isPresent(),
