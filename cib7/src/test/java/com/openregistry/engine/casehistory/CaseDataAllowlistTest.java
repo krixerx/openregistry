@@ -18,13 +18,12 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-/** The case history's variable allowlist against both services' policies and specs. */
+/** The case history's allowlist against both services' policies and specs. */
 @Tag("pack")
 class CaseDataAllowlistTest {
 
   private static final Set<String> SERVICES = Set.of("vehicleRegistration", "businessRegistration");
 
-  /** Tokens, consent state and configuration of both services that must never leave the engine. */
   private static final List<String> NEVER_IN_HISTORY =
       List.of(
           "initiator",
@@ -97,10 +96,9 @@ class CaseDataAllowlistTest {
     assertThat(allowlist.allows("vehicleRegistration", "pendingIdDocument")).isTrue();
     assertThat(allowlist.allows("vehicleRegistration", "pendingAoaDocument")).isFalse();
     assertThat(allowlist.allows("businessRegistration", "pendingAoaDocument")).isTrue();
-    // The application lives in the case record, so the case history never copies it.
     assertThat(allowlist.allows("businessRegistration", "companyName")).isFalse();
     assertThat(allowlist.allows("vehicleRegistration", "objectId")).isFalse();
-    // Shown on the review form, so an ended case's page still shows it.
+    // Shown on the review form, so an ended case's page needs it.
     assertThat(allowlist.allows("vehicleRegistration", "price")).isTrue();
     assertThat(allowlist.allows("businessRegistration", "price")).isFalse();
     assertThat(allowlist.allows("unknownProcess", "objectId")).isFalse();

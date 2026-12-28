@@ -23,11 +23,8 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
 /**
- * Holds the pack to the project's spec-first rule: every BPMN service task and decision has a spec
- * under the pack's {@code docs/business/services/<service>/}, and the payload template a spec
- * carries is the one the engine runs. Services once ran with most of their integrations
- * unspecified, which also hid two inline JSON payloads that could not escape a reviewer's free
- * text.
+ * Every service task and decision has a spec, and the template a spec shows is the one the engine
+ * runs.
  */
 @Tag("pack")
 class ServiceSpecsTest {
@@ -63,7 +60,7 @@ class ServiceSpecsTest {
     return Files.readString(path).replace("\r\n", "\n");
   }
 
-  /** The template resource each service task's payload uses, or null for none (a GET). */
+  /** Null for a task without a payload. */
   private static Map<String, String> payloadTemplates(Document doc) {
     Map<String, String> out = new HashMap<>();
     NodeList tasks = doc.getElementsByTagNameNS(BPMN_NS, "serviceTask");
@@ -129,10 +126,7 @@ class ServiceSpecsTest {
     }
   }
 
-  /**
-   * JUEL cannot escape for JSON, so an inline payload with an expression breaks on a quote or a
-   * line break in the value (docs/security.md, encode at every boundary).
-   */
+  /** JUEL cannot escape for JSON, so a quote in a value would break the payload. */
   @ParameterizedTest
   @MethodSource("services")
   void noPayloadIsInlineJsonWithExpressions(String service) throws Exception {

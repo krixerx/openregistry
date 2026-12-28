@@ -12,14 +12,11 @@ import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 /**
- * The languages the services are offered in, {@code openregistry.languages} in {@code
- * application.yaml}; the first is the default. Read from the file rather than bound through Spring
- * because the BPMN parse listener and the tests need it outside a context, and the list must match
- * the documents and texts shipped with this build, so it is not an operator setting.
+ * The languages the services are offered in, the first being the default. Read from the file,
+ * because the parse listener and tests need them outside Spring.
  */
 public record Languages(List<String> all) {
 
-  /** The languages the platform has texts for. */
   public static final List<String> SUPPORTED = List.of("en", "ar", "es");
 
   private static final String KEY = "openregistry.languages";
@@ -48,7 +45,6 @@ public record Languages(List<String> all) {
     all = List.copyOf(all);
   }
 
-  /** The configured languages from the classpath {@code application.yaml}. */
   public static Languages configured() {
     ClassPathResource resource = new ClassPathResource("application.yaml");
     try (InputStream in = resource.getInputStream()) {
@@ -58,10 +54,7 @@ public record Languages(List<String> all) {
     }
   }
 
-  /**
-   * {@code openregistry.languages} of an {@code application.yaml}'s first document, the one without
-   * a profile.
-   */
+  /** Reads the first document of the file, the one without a profile. */
   public static List<String> fromYaml(InputStream yaml) {
     Object first =
         new Yaml(new SafeConstructor(new LoaderOptions())).loadAll(yaml).iterator().next();
@@ -74,7 +67,6 @@ public record Languages(List<String> all) {
     throw new IllegalArgumentException(KEY + " must be a list of language codes");
   }
 
-  /** The default language: the first configured. */
   public String defaultLanguage() {
     return all.get(0);
   }

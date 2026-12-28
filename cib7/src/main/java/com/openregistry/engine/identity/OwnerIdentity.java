@@ -11,8 +11,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * The bean {@code caseOwner}: the case owner's given name, family name and email, from the assisted
- * case's {@code personSnapshot} or the owner's Keycloak account; unknown keys are absent.
+ * The bean {@code caseOwner}: the owner's name and email, from {@code personSnapshot} or the
+ * Keycloak account. Unknown keys are left out.
  */
 @Component("caseOwner")
 public class OwnerIdentity {

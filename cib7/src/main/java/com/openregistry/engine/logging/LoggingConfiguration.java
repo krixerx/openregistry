@@ -5,18 +5,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
-/**
- * Registers {@link MdcUserFilter} on every request so log events carry {@code user_id}.
- *
- * <p>The order is the only subtle thing here. Spring Security's {@code FilterChainProxy} sits at
- * servlet-filter order {@code -100}; it runs its internal filters, populates the {@code
- * SecurityContext}, and only then continues down the outer servlet chain. Registering one step
- * later therefore guarantees an authenticated principal is available, while registering earlier
- * would silently see an empty context and never log a user at all.
- *
- * <p>The {@code -100} is Spring Boot's {@code SecurityProperties.DEFAULT_FILTER_ORDER}, inlined
- * because Boot 4 dropped that constant and the backend module needs the same number.
- */
+/** Runs {@link MdcUserFilter} one step after Spring Security (order -100), so the user is known. */
 @Configuration
 public class LoggingConfiguration {
 

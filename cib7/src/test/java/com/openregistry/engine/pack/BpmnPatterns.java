@@ -12,11 +12,8 @@ import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
 /**
- * The multi-instance rule of the service-builder's flow patterns (SKILL.md § 5, platform API 3.2):
- * a loop over a list is a multi-instance <em>subprocess</em>, never a multi-instance service, send
- * or business rule task, and every connector output inside the subprocess is a local variable of
- * each instance (a {@code camunda:inputParameter} of the subprocess), so one item's bytes or ids
- * cannot overwrite another's at process scope.
+ * A loop over a list must be a multi-instance subprocess with local connector outputs, so one item
+ * cannot overwrite another's (service-builder skill, § 5).
  */
 final class BpmnPatterns {
 
@@ -26,7 +23,6 @@ final class BpmnPatterns {
 
   private BpmnPatterns() {}
 
-  /** Every rule {@code xml} breaks, each prefixed with {@code name}; empty when it conforms. */
   static List<String> problems(String name, String xml) {
     List<String> problems = new ArrayList<>();
     NodeList loops;
@@ -75,7 +71,6 @@ final class BpmnPatterns {
     return problems;
   }
 
-  /** Every camunda element of that local name below {@code parent}. */
   private static List<Element> children(Element parent, String localName) {
     NodeList nodes = parent.getElementsByTagNameNS(CAMUNDA, localName);
     List<Element> out = new ArrayList<>();
@@ -85,7 +80,7 @@ final class BpmnPatterns {
     return out;
   }
 
-  /** Whether the parameter is the subprocess's own (its extensionElements), not an inner task's. */
+  /** False for a parameter of a task inside the subprocess. */
   private static boolean ownedBy(Element parameter, Element subProcess) {
     Node inputOutput = parameter.getParentNode();
     Node extensions = inputOutput == null ? null : inputOutput.getParentNode();

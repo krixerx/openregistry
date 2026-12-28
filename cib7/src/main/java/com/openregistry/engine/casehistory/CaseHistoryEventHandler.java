@@ -33,10 +33,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-/**
- * Maps the engine's history events to case events and writes them to the outbox in the engine's
- * transaction; the mapping and the per-command state it needs are in docs/cib7.md, "Case events".
- */
+/** Turns the engine's history events into case events (docs/cib7.md, "Case events"). */
 class CaseHistoryEventHandler implements HistoryEventHandler {
 
   static final String DECISION = "decision";
@@ -105,7 +102,6 @@ class CaseHistoryEventHandler implements HistoryEventHandler {
     }
   }
 
-  /** Records the display name of the case's applicant; called once at the start of a case. */
   void named(String caseId, String applicantName) {
     ObjectNode facts = facts(CASE_NAMED);
     facts.put("name", applicantName);
@@ -142,7 +138,7 @@ class CaseHistoryEventHandler implements HistoryEventHandler {
       append(caseId, null, facts);
     } else if (event.isEventOfType(HistoryEventTypes.TASK_INSTANCE_COMPLETE)
         || event.isEventOfType(HistoryEventTypes.TASK_INSTANCE_DELETE)) {
-      // A deletion reports the task as "complete" with the delete reason, so the reason decides.
+      // A deletion also arrives as "complete", so the reason decides.
       if (TaskEntity.DELETE_REASON_COMPLETED.equals(event.getDeleteReason())) {
         ObjectNode facts = facts("step-completed");
         facts.put("stepId", taskId);
@@ -239,7 +235,7 @@ class CaseHistoryEventHandler implements HistoryEventHandler {
     return (date != null ? date : ClockUtil.getCurrentTime()).toInstant();
   }
 
-  /** Nudges the dispatcher once per command, after its transaction committed. */
+  /** Once per command, after its transaction commits. */
   private void written() {
     CommandContext context = Context.getCommandContext();
     CommandState state = state();
@@ -266,7 +262,7 @@ class CaseHistoryEventHandler implements HistoryEventHandler {
         });
   }
 
-  /** The first static candidate group without a leading slash; an expression gives none. */
+  /** Skips an expression. */
   private static String firstGroup(UserTask task) {
     List<String> groups = task.getCamundaCandidateGroupsList();
     if (groups == null || groups.isEmpty()) {
@@ -284,14 +280,13 @@ class CaseHistoryEventHandler implements HistoryEventHandler {
     if (context == null) {
       return new CommandState();
     }
-    // Weak keys: a command's state goes with its context. It is not removed on close, because
-    // task update events fire from the engine's own close listeners.
+    // Weak keys, because the engine's close listeners still fire events, so nothing can be removed
+    // on close.
     return commands.computeIfAbsent(context, c -> new CommandState());
   }
 
   private record UserTaskInfo(String formRef, String candidateGroup) {}
 
-  /** What one engine command has seen so far. */
   private static final class CommandState {
     final Map<String, String> decisions = new HashMap<>();
     final Map<String, String> created = new HashMap<>();

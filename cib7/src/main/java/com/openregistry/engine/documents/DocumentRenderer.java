@@ -25,37 +25,17 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Component;
 
 /**
- * Renders the services' hand-designed documents ({@code documents/pdf/*.ftlh} for PDFs, {@code
- * documents/email/*.ftl} for email bodies) for the connector payload templates, which call {@code
- * ${documents.html("certificate", execution)}} or {@code ${documents.text(...)}} and only wrap the
- * result in the payload JSON.
- *
- * <p>Needed because the engine's own FreeMarker script engine has no template loader, so a payload
- * template cannot {@code <#include>} anything; layout and payload used to be one file per document,
- * with the brand repeated in each. Here documents share {@code _brand.ftl} and see {@code brand}
- * (see {@link DocumentBrand}).
- *
- * <p>A document sees the case's variables, {@code execution}, the reserved beans {@code
- * frontendBaseUrl} and {@code links} (which win over variables of the same name, as in BPMN),
- * {@code brand}, {@code marks} (the QR code and rosette of a certificate, see {@link
- * DocumentMarks}), and {@code record}, the case's record from the domain registry when its service
- * has one, read on first access. {@code .ftlh} documents escape every value for HTML by default;
- * {@code ?new} and {@code ?api} are off.
- *
- * <p>A document renders as the {@code <name>_<lang>} variant for the case's {@code caseLanguage}
- * (the base file for {@code en}, the default of {@link Languages} when the case has none) with the
- * brand texts of that language; a missing variant fails the render. A document sees the language it
- * is rendered in as {@code caseLanguage}.
+ * The bean {@code documents}: renders the PDF documents and email bodies in the case's language for
+ * the payload templates, which cannot include files (docs/cib7.md).
  */
 @Component("documents")
 public class DocumentRenderer {
 
   private static final Pattern NAME = Pattern.compile("^[a-z0-9][a-z0-9-]{0,62}$");
 
-  /** Line breaks, tabs and other controls (Cc) plus every Unicode space and line separator (Z). */
   private static final Pattern WHITESPACE_OR_CONTROL = Pattern.compile("[\\p{Cc}\\p{Z}]+");
 
-  /** The reserved beans a document may use; the outbound base URLs and the PDF helper stay out. */
+  /** The outbound addresses stay out. */
   private static final String[] BEANS = {"frontendBaseUrl", "links"};
 
   private final Configuration configuration;
@@ -73,17 +53,16 @@ public class DocumentRenderer {
         Languages.configured());
   }
 
-  /** For tests: beans by name, and the classpath folders of the documents and the branding. */
+  /** For tests. */
   public DocumentRenderer(Function<String, Object> beans, String documentsRoot, String brandRoot) {
     this(beans, documentsRoot, brandRoot, Languages.configured());
   }
 
-  /** For tests: as above, in the given languages. */
+  /** For tests. */
   public DocumentRenderer(
       Function<String, Object> beans, String documentsRoot, String brandRoot, Languages languages) {
     this.beans = beans;
     this.languages = languages;
-    // Read once: the brand is part of the image, so it cannot change while running.
     DocumentBrand brand = new DocumentBrand(brandRoot);
     Map<String, Map<String, Object>> byLanguage = new LinkedHashMap<>();
     for (String language : languages.all()) {
@@ -94,8 +73,7 @@ public class DocumentRenderer {
     c.setTemplateLoader(new ClassTemplateLoader(DocumentRenderer.class, "/" + documentsRoot));
     c.setTemplateLookupStrategy(new LanguageLookupStrategy());
     c.setDefaultEncoding("UTF-8");
-    // Deterministic output: years and counts print as 2019, not 2,019; amounts use
-    // ?string("0.00") explicitly.
+    // A year prints as 2019, not 2,019.
     c.setLocale(Locale.US);
     c.setNumberFormat("computer");
     c.setRecognizeStandardFileExtensions(true);
@@ -108,25 +86,16 @@ public class DocumentRenderer {
     this.configuration = c;
   }
 
-  /** The PDF document {@code documents/pdf/<name>.ftlh}, as HTML. */
   public String html(String name, VariableScope execution) {
     return render("pdf/" + checked(name) + ".ftlh", execution, null);
   }
 
-  /**
-   * The PDF document in a fixed language instead of the case's, for a document the country's
-   * language dictates; a language the deployment does not configure falls back like {@code
-   * caseLanguage} does.
-   */
+  /** For a document whose language the law sets, not the case. */
   public String html(String name, String language, VariableScope execution) {
     return render("pdf/" + checked(name) + ".ftlh", execution, language);
   }
 
-  /**
-   * The email body {@code documents/email/<name>.ftl}, as plain text. A subject document ({@code
-   * <name>-subject}) comes back collapsed to one line: it interpolates applicant-written names, and
-   * a line break in a mail header would let them add headers of their own.
-   */
+  /** A subject comes back as one line, or a line break in a name could add a mail header. */
   public String text(String name, VariableScope execution) {
     String text = render("email/" + checked(name) + ".ftl", execution, null);
     return name.endsWith("-subject") ? oneLine(text) : text;

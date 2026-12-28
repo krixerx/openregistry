@@ -79,7 +79,6 @@ class RealmFilesTest {
                     u.path("username").asText() + " belongs in the pack's users file"));
   }
 
-  /** The engine trusts the business group's grants only with the business client's token. */
   @Test
   void onlyTheBackendsAccountIsInTheBusinessGroupAndNoAccountIsAnAdministrator()
       throws IOException {
@@ -107,7 +106,7 @@ class RealmFilesTest {
   @Tag("pack")
   @Test
   void thePacksUsersJoinOnlyCoreGroups() throws IOException {
-    // A pack need not seed users; a customer may create them in Keycloak instead.
+    // Users can also be created in Keycloak.
     assumeTrue(java.nio.file.Files.exists(PACK_USERS), "the pack seeds no users");
     JsonNode file = read(PACK_USERS);
     assertEquals(read(CORE_REALM).path("realm").asText(), file.path("realm").asText());
@@ -146,10 +145,7 @@ class RealmFilesTest {
     }
   }
 
-  /**
-   * The login page offers the core's UI languages (one folder each in {@code
-   * frontend/src/i18n/locales}), with the theme's shell strings in each.
-   */
+  /** One folder each in {@code frontend/src/i18n/locales}. */
   @Test
   void theRealmOffersTheCoreLanguagesWithThemeStrings() throws IOException {
     Set<String> core = new TreeSet<>();
@@ -173,9 +169,8 @@ class RealmFilesTest {
   }
 
   /**
-   * An unresolved placeholder becomes the literal value (Keycloak's import) or fails the realm
-   * sync, and a Keycloak built-in text such as {@code ${role_offline-access}} would need escaping
-   * as {@code $${...}} for the sync. So every placeholder must be a variable that both readers get.
+   * An unresolved one becomes the literal value or fails the realm sync (deployment-conventions
+   * D8).
    */
   @Test
   void everyRealmPlaceholderIsPassedToKeycloakAndTheRealmSync() throws IOException {
@@ -194,7 +189,7 @@ class RealmFilesTest {
     }
   }
 
-  /** With other values the sync would undo what Keycloak imported, on every start. */
+  /** Other values would undo the import on every start. */
   @Test
   void theRealmSyncGetsKeycloaksValues() throws IOException {
     Map<?, ?> keycloak = environment("keycloak");
@@ -208,7 +203,7 @@ class RealmFilesTest {
     assertEquals(keycloak.get("KC_BOOTSTRAP_ADMIN_PASSWORD"), sync.get("KEYCLOAK_PASSWORD"));
   }
 
-  /** Each deployment names its own mail relay and its password in .env, never in git (D8). */
+  /** Each deployment sets its own in .env (deployment-conventions D8). */
   @Test
   void theRealmsMailServerIsOnlyPlaceholders() throws IOException {
     JsonNode smtp = read(CORE_REALM).path("smtpServer");
@@ -236,7 +231,6 @@ class RealmFilesTest {
     return literals;
   }
 
-  /** keycloak-config-cli talks to the admin API of the Keycloak version its tag names. */
   @Test
   void theRealmSyncIsBuiltForKeycloaksMajorVersion() throws IOException {
     assertEquals(

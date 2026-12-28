@@ -6,10 +6,8 @@ import freemarker.cache.TemplateLookupStrategy;
 import java.io.IOException;
 
 /**
- * Picks {@code <name>_<lang>.<ext>} for the language passed as the custom lookup condition, leaving
- * the locale at {@code en_US} so numbers do not change (FreeMarker's locale-based lookup would
- * switch number formatting with the file). A missing variant fails, except for a partial ({@code _}
- * prefix), which may stay one shared file. No condition means the base file.
+ * Picks the {@code <name>_<lang>} file without changing the locale, which would change number
+ * formats. A missing one fails, except for a shared partial ({@code _} prefix).
  */
 final class LanguageLookupStrategy extends TemplateLookupStrategy {
 

@@ -19,10 +19,8 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * An in-memory domain registry on loopback for every engine context test, so a service whose start
- * writes its case record can start without the real one. It keeps what {@code update_<entity>}
- * writes, answers {@code get_<entity>} with it, and {@code facts_<entity>} with what a test set
- * through {@link #facts}; every other function, and a case it does not know, answers 404.
+ * An in-memory domain registry for the engine tests: keeps what {@code update_} writes, and answers
+ * {@code facts_} with what a test set. Everything else is 404.
  */
 public final class StubDomainRegistry {
 
@@ -38,26 +36,25 @@ public final class StubDomainRegistry {
     return "http://127.0.0.1:" + SERVER.getAddress().getPort();
   }
 
-  /** The row {@code update_} calls built up for a case, or null. */
+  /** Null when nothing was written. */
   public static ObjectNode row(String entity, String caseId) {
     return ROWS.get(entity + "/" + caseId);
   }
 
-  /** Stores a row as if the backend had submitted it. */
+  /** As if the backend had submitted it. */
   public static void row(String entity, String caseId, ObjectNode row) {
     ObjectNode copy = row.deepCopy();
     copy.put("caseId", caseId);
     ROWS.put(entity + "/" + caseId, copy);
   }
 
-  /** What {@code facts_<entity>} answers for a case. */
   public static void facts(String entity, String caseId, ObjectNode facts) {
     ObjectNode copy = facts.deepCopy();
     copy.put("caseId", caseId);
     FACTS.put(entity + "/" + caseId, copy);
   }
 
-  /** Every call so far, as {@code "<path> <case id> <Authorization>"}. */
+  /** As {@code "<path> <case id> <Authorization>"}. */
   public static List<String> calls() {
     return List.copyOf(CALLS);
   }
@@ -121,10 +118,7 @@ public final class StubDomainRegistry {
     return path.substring(prefix.length()).replace('_', '-');
   }
 
-  /**
-   * Points {@code REGISTRY_URL} at the stub, below every other property source, so a test's own
-   * {@code @DynamicPropertySource} stub still wins.
-   */
+  /** Below every other property source, so a test's own stub wins. */
   public static final class Initializer
       implements ApplicationContextInitializer<ConfigurableApplicationContext> {
     @Override

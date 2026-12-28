@@ -19,9 +19,8 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 /**
- * Plain-Mockito tests for the MDC bridge. Worth testing because the failure mode is silent: a
- * broken resolver produces log events that Graylog happily accepts with no {@code user_id} at all,
- * and a missing cleanup leaks one request's user onto the next request sharing the thread.
+ * The user name is on the log lines of the request and gone after it. A fault here would show
+ * nowhere else.
  */
 class MdcUserFilterTest {
 
@@ -94,13 +93,13 @@ class MdcUserFilterTest {
           .doFilter(request, response);
       filter.doFilter(request, response, failing);
     } catch (Exception expected) {
-      // The exception is the point of the test; only the cleanup is asserted.
+      // Only the cleanup is tested.
     }
 
     assertNull(MDC.get(MdcUserFilter.USER_ID));
   }
 
-  /** Runs the filter and reports what the MDC held while the chain was executing. */
+  /** What the MDC held while the request ran. */
   private String userIdSeenBy(MdcUserFilter subject) throws Exception {
     String[] seen = new String[1];
     FilterChain chain = mock(FilterChain.class);

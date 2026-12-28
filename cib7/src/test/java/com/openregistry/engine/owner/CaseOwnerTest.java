@@ -23,18 +23,14 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * An assisted start by an administrator makes the person the case owner: {@code initiator}, the
- * per-case grants and the applicant task follow {@code onBehalfOf}, not the account that started
- * it.
+ * In an assisted start the initiator, the grants and the applicant task follow {@code onBehalfOf},
+ * not the account that started the case.
  */
 @SpringBootTest
 @ActiveProfiles("test")
 class CaseOwnerTest {
 
-  /**
-   * Starts through the Java API, past the REST filter that lets only an administrator set {@code
-   * onBehalfOf} ({@code VariableWritePolicyFilterTest}); the group gives it the start grant.
-   */
+  /** Starts through the Java API, past the REST filter; its group gives the right to start. */
   private static final String SERVICE_ACCOUNT = "service-account-openregistry-business";
 
   private static final List<String> STARTER_GROUPS = List.of("applicant");
@@ -221,7 +217,7 @@ class CaseOwnerTest {
         .singleResult();
   }
 
-  /** Civil servants read every task through {@code READ_TASK}; filling one needs the grant. */
+  /** They may read every task, but filling one needs a grant on it. */
   @Test
   void aCivilServantCannotFillTheApplicantTaskOfASelfStartedCase() {
     String pi = startAs("bart", List.of("applicant"), Map.of());

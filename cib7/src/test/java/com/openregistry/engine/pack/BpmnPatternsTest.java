@@ -8,7 +8,7 @@ import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** Negative tests for the multi-instance rule of the flow patterns (platform API 3.2). */
+/** Loops that {@link BpmnPatterns} must refuse. */
 class BpmnPatternsTest {
 
   private static final String HEAD =

@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** The engine's rosette against the points the portal's own geometry gave for the same seeds. */
+/** The engine's rosette against the points the portal draws for the same seeds. */
 class RosettePathsTest {
 
   private static final Path VECTORS = Path.of("../frontend/src/components/rosette-vectors.json");

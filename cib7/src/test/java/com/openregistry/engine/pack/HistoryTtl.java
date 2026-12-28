@@ -9,8 +9,8 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
 /**
- * The engine keeps an ended case's history one day: every BPMN process and DMN decision of a
- * service declares {@code historyTimeToLive="P1D"}. The case history lives in the backend.
+ * Requires {@code historyTimeToLive="P1D"} on every process and decision; the backend keeps the
+ * case history.
  */
 final class HistoryTtl {
 
@@ -18,10 +18,6 @@ final class HistoryTtl {
 
   private HistoryTtl() {}
 
-  /**
-   * Every process or decision in {@code xml} without a one-day TTL, each prefixed with {@code
-   * name}.
-   */
   static List<String> problems(String name, String xml) {
     List<String> problems = new ArrayList<>();
     NodeList all;

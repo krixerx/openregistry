@@ -19,24 +19,8 @@ import org.cibseven.bpm.engine.impl.task.TaskDefinition;
 import org.cibseven.bpm.engine.impl.util.xml.Element;
 
 /**
- * Wires the identity prefill and tamper-validation listeners onto every parsed process, without
- * touching the BPMN XML (which {@code /service-builder} regenerates from markdown specs and would
- * otherwise clobber).
- *
- * <ul>
- *   <li>Every process start event gets {@link IdentityPopulationListener}; it no-ops for processes
- *       not registered in {@link IdentityFieldRegistry}.
- *   <li>Every process start event gets {@link CaseLanguageListener}, which sets the case language.
- *   <li>Only user tasks assigned to {@code ${initiator}} (the applicant / Part A tasks) get {@link
- *       IdentityValidationListener}, and {@link AssistedTaskListener}, which opens them to civil
- *       servants in an assisted case. Civil-servant tasks ({@code candidateGroups=civil-servant})
- *       are left untouched — we trust them.
- *   <li>A user task whose form has a {@code completedBy} section in its process's policy gets a
- *       {@link CompletedByListener} for that form's bindings (platform API 3.2).
- * </ul>
- *
- * <p>The listeners are stateless, so a single shared instance of each is reused across all parsed
- * definitions.
+ * Adds the identity, case language, assisted start and {@code completedBy} listeners to the parsed
+ * processes, because generated BPMN could miss them.
  */
 public class IdentityBpmnParseListener extends AbstractBpmnParseListener {
 
@@ -47,17 +31,13 @@ public class IdentityBpmnParseListener extends AbstractBpmnParseListener {
   private final ExecutionListener languageListener = new CaseLanguageListener();
   private final TaskListener assistedTaskListener = new AssistedTaskListener();
 
-  /** Process key to form id to (variable to source), from this engine's policies. */
+  /** Process key to form id to variable to source. */
   private final Map<String, Map<String, Map<String, IdentityFieldRegistry.Source>>> completedBy;
 
-  /** A listener without {@code completedBy} bindings. */
   public IdentityBpmnParseListener() {
     this(List.of());
   }
 
-  /**
-   * @param policies the engine's variable policies, read for their {@code completedBy} sections
-   */
   public IdentityBpmnParseListener(Collection<VariablePolicy> policies) {
     this.completedBy = IdentityFieldRegistry.completedByFromPolicies(policies);
   }

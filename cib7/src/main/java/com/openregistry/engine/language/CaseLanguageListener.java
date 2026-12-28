@@ -10,12 +10,8 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
- * Sets {@link CaseLanguage#VARIABLE} when a process starts. A REST start runs this listener on the
- * request thread, so the header is read here; a start without a request (message, timer, job) gets
- * the default language.
- *
- * <p>A value already present and among the configured languages is kept: a called process receives
- * its parent's language that way, and only administrators can put it in a start body.
+ * Sets the case language at start from the request's {@code Accept-Language}. Keeps a value already
+ * set, which a called process gets from its parent.
  */
 public class CaseLanguageListener implements ExecutionListener {
 

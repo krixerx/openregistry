@@ -36,9 +36,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Both services' own processes, from issuing the certificate to the end: a step that fails before
- * the certificate is stored is retried from the register, so the stored PDF carries the token the
- * register gave first, and a failing certificate email leaves the certificate and outcome alone.
+ * A step that fails after a certificate is issued is retried with the same token, and a failed
+ * email leaves the certificate and outcome alone.
  */
 @Tag("pack")
 @SpringBootTest(
@@ -54,7 +53,7 @@ class CertificateRetryTest {
   private static final String MAIL = "/api/v1/integrations/mail-send";
   private static final String STORE = "/api/internal/documents/server-upload";
 
-  /** The register's entries: a token per case, made on the first call and kept. */
+  /** A token per case, made on the first call and kept. */
   private static final Map<String, String> TOKENS = new ConcurrentHashMap<>();
 
   private static final List<String> CALLS = new CopyOnWriteArrayList<>();

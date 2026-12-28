@@ -81,7 +81,7 @@ class CertificateColourTest {
     assertThat(problems("card_es.ftlh", texts.get("card_es.ftlh"), "travel", css)).hasSize(1);
   }
 
-  /** Every language of each document that has a verification block in at least one of them. */
+  /** Every language of a document that has a verification block in any of them. */
   private static Map<String, String> certificates(Map<String, String> texts) {
     Set<String> names = new HashSet<>();
     texts.forEach(

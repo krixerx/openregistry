@@ -13,9 +13,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * The engine, the backend and the SPA offer the same languages in the same order: a case started in
- * a language the backend or the SPA lacks would render with text keys, and the first entry is each
- * one's default.
+ * The engine, the backend and the portal offer the same languages in the same order; the first is
+ * the default of each.
  */
 class LanguagesAgreeTest {
 

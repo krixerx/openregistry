@@ -14,8 +14,8 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The bean {@code records}: the calling case's own case record, for payload templates and
- * documents. It takes an execution, never a key, and reads through the http-connector.
+ * The bean {@code records}: the calling case's record from the domain registry. It takes no key, so
+ * a template reads only its own case.
  */
 @Component("records")
 public class CaseRecords implements RecordSource {
@@ -32,11 +32,7 @@ public class CaseRecords implements RecordSource {
     this.registryBaseUrl = registryBaseUrl;
   }
 
-  /**
-   * The case record as a map of its camelCase fields (lists as lists of maps). Fails, and so makes
-   * the calling task an incident, when the service has no case record, the case has none or the
-   * registry does not answer: a document rendered without its application would be wrong.
-   */
+  /** Fails when there is no record, because a document without its application would be wrong. */
   @Override
   public Map<String, Object> get(VariableScope execution) {
     if (!(execution instanceof DelegateExecution delegate)) {

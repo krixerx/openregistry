@@ -7,9 +7,8 @@ import org.cibseven.bpm.engine.variable.value.StringValue;
 import org.springframework.stereotype.Component;
 
 /**
- * Base64 and byte[] bridge for PDFs, exposed to BPMN and payload templates as the bean {@code pdf}.
- * A String variable over 4000 characters fails the history flush, so a kept PDF is {@code byte[]};
- * {@link #transientBytes} keeps it out of the database altogether.
+ * The bean {@code pdf}: base64 to bytes and back for BPMN and templates. A String over 4000
+ * characters does not fit the history table, so a stored PDF is {@code byte[]}.
  */
 @Component("pdf")
 public class PdfHelper {
@@ -22,15 +21,12 @@ public class PdfHelper {
     return Base64.getEncoder().encodeToString(bytes);
   }
 
-  /**
-   * The decoded bytes as a transient value: readable by the following tasks and templates of the
-   * same transaction, and never written to {@code ACT_RU_VARIABLE} or history.
-   */
+  /** Readable only within the same transaction and never written to the database. */
   public BytesValue transientBytes(String base64) {
     return Variables.byteArrayValue(decode(base64), true);
   }
 
-  /** A transient text, for a PDF's filename when it carries case data such as a company name. */
+  /** For a file name that carries case data, such as a company name. */
   public StringValue transientName(String name) {
     return Variables.stringValue(name, true);
   }

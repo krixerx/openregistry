@@ -29,21 +29,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * Runs every decision spec's examples against the pack's DMN (docs/service-files.md, "Service
- * examples"): a decision's expected behaviour is pack data, so it travels with the pack and holds
- * for any pack.
- *
- * <p>A spec {@code decisions/<id>.md} names its {@code **Decision id:**} and {@code **Output
- * variable:**} and has an {@code ## Examples} table: one column per input variable, one for the
- * output, values as JSON literals in backticks ({@code `30`}, {@code `3000.0`}, {@code "citizen"},
- * {@code null}). An {@code ## Examples without `<rule id>`} table is evaluated with that rule
- * removed, for a rule that switches the real policy off (a demo rule). Each row must match exactly
- * one rule.
- *
- * <p>A literal decision (platform API 3.2, {@code **Kind:** `literal`}) is one FEEL expression; its
- * spec's {@code ## Expression} {@code feel} block must equal the DMN's text, and each example row
- * is evaluated with {@code evaluateDecision}. A cell may also be a JSON list or object, passed as a
- * Spin JSON value as the engine stores the forms' Json variables.
+ * Runs the examples of every decision spec against its DMN (docs/service-files.md, "Service
+ * examples").
  */
 @Tag("pack")
 class DecisionExamplesTest {
@@ -64,11 +51,7 @@ class DecisionExamplesTest {
     assertTrue(checked > 0 || decisionSpecs(SPECS).isEmpty(), "no decision examples ran");
   }
 
-  /**
-   * The literal-decision path on a fixture (src/test/resources/literal-decisions): a FEEL list
-   * filter over a Spin JSON list and date arithmetic pass, and a wrong expectation, a spec whose
-   * expression differs from the DMN, or a table decision declared literal are each reported.
-   */
+  /** Uses the fixture in src/test/resources/literal-decisions. */
   @Test
   void literalDecisionsAreEvaluatedAndCheckedAgainstTheirSpec() throws Exception {
     Path fixture = Path.of(DecisionExamplesTest.class.getResource("/literal-decisions").toURI());
@@ -99,7 +82,7 @@ class DecisionExamplesTest {
     assertTrue(problems.get(1).contains("0, expected 1"), problems.toString());
   }
 
-  /** Runs every decision spec under {@code specs} against the DMN under {@code engine}. */
+  /** The number of specs checked. */
   static int check(Path specs, Path engine, List<String> problems) throws IOException {
     int checked = 0;
     for (Path spec : decisionSpecs(specs)) {
@@ -153,7 +136,6 @@ class DecisionExamplesTest {
     return checked;
   }
 
-  /** The FEEL text of a literal decision, as the DMN holds it. */
   private static String literalText(Path dmn, String decisionId) throws IOException {
     try (InputStream in = Files.newInputStream(dmn)) {
       DmnModelInstance model = Dmn.readModelFromStream(in);
@@ -203,10 +185,7 @@ class DecisionExamplesTest {
     return row;
   }
 
-  /**
-   * A cell as a JSON literal: numbers keep integer or double, strings and null as they are, a list
-   * or an object becomes a Spin JSON value (as the engine stores a form's Json variable).
-   */
+  /** A list or object becomes a Spin JSON value, as the engine stores one from a form. */
   private static Object value(String cell) throws IOException {
     JsonNode node = JSON.readTree(SpecTables.unquote(cell));
     if (node == null || node.isNull()) {

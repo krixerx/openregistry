@@ -45,8 +45,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * Back-office accounts against the real engine and filters: served only with a token issued to the
- * back-office client that came through the internal ingress, refused on every other call.
+ * Staff accounts are served only with a back-office token through the internal ingress, tested in
+ * the running engine.
  */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -128,7 +128,7 @@ class BackofficeAccessFilterTest {
     tasks.clear();
   }
 
-  /** A standalone task offered to a group, and assigned to someone when the assignee is given. */
+  /** Unassigned when the assignee is null. */
   private String task(String group, String assignee) {
     TaskService taskService = processEngine.getTaskService();
     Task task = taskService.newTask();

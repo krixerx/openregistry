@@ -18,14 +18,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * Runs every form spec's submission examples against the form's value schema, the one the engine
- * checks every completion with (docs/service-files.md, "Service examples"). The rules a form's
- * values must keep are pack data, tested with the pack.
- *
- * <p>A spec {@code forms/<id>.md} whose form has a schema has a {@code ## Submission examples}
- * section: a valid submission in a {@code json} code block, then a table {@code | Change | Result |
- * Why |}. A change is a JSON object whose fields replace the submission's (a whole list or object
- * at a time); the result is {@code accepted} or {@code refused}.
+ * Runs the submission examples of every form spec against the form's value schema
+ * (docs/service-files.md, "Service examples").
  */
 @Tag("pack")
 class SubmissionExamplesTest {

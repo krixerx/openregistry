@@ -8,23 +8,12 @@ import org.cibseven.bpm.engine.impl.cfg.AbstractProcessEnginePlugin;
 import org.cibseven.bpm.engine.impl.cfg.ProcessEngineConfigurationImpl;
 import org.springframework.stereotype.Component;
 
-/**
- * Registers {@link IdentityBpmnParseListener} as a custom pre-parse listener so every deployed
- * process gets applicant-identity prefill (at start) and tamper validation (on applicant task
- * completion).
- *
- * <p>The CIB seven Spring Boot starter discovers every {@code ProcessEnginePlugin} bean and wires
- * it into the engine — the same mechanism that activates {@code OutboundCredentialsInterceptor} and
- * {@code KeycloakIdentityProvider}.
- */
+/** Registers {@link IdentityBpmnParseListener} on the engine. */
 @Component
 public class IdentityProcessEnginePlugin extends AbstractProcessEnginePlugin {
 
   private final VariablePolicyRegistry policies;
 
-  /**
-   * @param policies this engine's variable policies, for their {@code completedBy} sections
-   */
   public IdentityProcessEnginePlugin(VariablePolicyRegistry policies) {
     this.policies = policies;
   }

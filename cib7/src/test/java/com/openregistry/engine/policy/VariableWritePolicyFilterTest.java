@@ -47,30 +47,17 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * Negative tests for docs/security.md rule 2, end to end through the real {@code /engine-rest}
- * security chain: JWT validation, the CIB seven security starter's engine authentication filter,
- * {@link VariableWritePolicyFilter} and the engine's JAX-RS resources.
- *
- * <p>Tokens are signed with a key generated here and served from a local JWKS endpoint that {@code
- * spring.security.oauth2.resourceserver.jwt.jwk-set-uri} points at, so no Keycloak is needed. Users
- * and groups live in the H2 identity tables (the Keycloak identity provider is mocked out).
- *
- * <p>{@code policyTest} (src/test/resources/authz) has an applicant form allowing {@code note} and
- * {@code amount}, and a review form allowing {@code decision} and {@code sendBackReason}; {@code
- * noPolicyTest} has no policy at all; {@code formRefTest} has a bare-formKey task its policy names
- * and a form ref its policy does not; {@code startRequiredTest} requires a {@code note} at start.
- * The value schemas (authz/schemas) constrain {@code note} to non-blank and {@code amount} to 1 to
- * 10 on the applicant form ({@code note} only at start), and require a {@code decision} on the
- * review form.
+ * Tests docs/security.md rule 2 through the real {@code /engine-rest} security chain, with tokens
+ * signed here and users in H2 instead of Keycloak. The fixtures are in src/test/resources/authz.
  */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
       "app.backoffice.ingress-token=" + VariableWritePolicyFilterTest.INGRESS_TOKEN,
       "camunda.bpm.job-execution.enabled=false",
-      // Hidden here so the REST start of a hidden service is tested with a real token.
+      // For the test that a hidden service cannot be started.
       "openregistry.hidden-services=vehicle-registration",
-      // Keycloak group ids contain hyphens; the H2 identity tables reject them by default.
+      // The H2 identity tables refuse hyphens in group ids by default.
       "camunda.bpm.generic-properties.properties.group-resource-whitelist-pattern=[a-zA-Z0-9_-]+",
       "app.variable-policy.locations=classpath*:processes/*/variable-policy.json,"
           + "classpath*:authz/*variable-policy.json",
@@ -80,7 +67,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @ActiveProfiles("test")
 class VariableWritePolicyFilterTest {
 
-  /** Every caller here comes through the back office, so staff reach the variable policy. */
+  /** Every caller here comes through the back office, so staff reach the filter under test. */
   static final String INGRESS_TOKEN = "test-ingress-token";
 
   private static final String ISSUER = "http://issuer.test/realms/openregistry";
@@ -155,7 +142,6 @@ class VariableWritePolicyFilterTest {
   void tokenWithWrongAudienceOrIssuerIsRejected() throws Exception {
     assertEquals(200, get(token("bart", ISSUER, "openregistry-rest-api")).statusCode());
     assertEquals(401, get(token("bart", ISSUER, "some-other-api")).statusCode());
-    // No `aud` claim at all (e.g. a bare client-credentials token): 401, not a 500.
     assertEquals(401, get(token("bart", ISSUER, null)).statusCode());
     assertEquals(
         401,
@@ -166,8 +152,7 @@ class VariableWritePolicyFilterTest {
 
   @Test
   void anonymousRequestsAreRejectedIncludingTheServiceList() throws Exception {
-    // The service list was anonymous here until the backend's /api/public/services took it over.
-    // The engine's own whitelist, which the security starter leaves out, is closed as well.
+    // The engine's own whitelist, which the security starter leaves open.
     for (String path :
         List.of(
             "/process-definition",
@@ -188,7 +173,7 @@ class VariableWritePolicyFilterTest {
 
   @Test
   void engineUserIsPreferredUsernameNotSubject() throws Exception {
-    // Keycloak's `sub` is a UUID; the engine knows users by login name.
+    // `sub` is a UUID; the engine knows users by login name.
     assertEquals(
         401, get(token("uuid-of-bart", null, ISSUER, "openregistry-rest-api")).statusCode());
 
@@ -276,7 +261,7 @@ class VariableWritePolicyFilterTest {
       assertNotNull(
           processEngine.getTaskService().createTaskQuery().taskId(task.getId()).singleResult(),
           "task stays open after a refused completion with " + forbidden);
-      // initiator was set by the engine at start; the refused write must not have replaced it.
+      // The engine's own value stays.
       assertEquals(
           forbidden.equals("initiator") ? "bart" : null,
           processEngine.getRuntimeService().getVariable(pi, forbidden),
@@ -562,12 +547,12 @@ class VariableWritePolicyFilterTest {
       assertRefusedByTheFilter(post(user, path + "activate", activate));
       assertRefusedByTheFilter(post(user, path + "complete", "{" + variables + "}"));
     }
-    // The execution is no ad-hoc subprocess, so the engine itself refuses what the filter passes.
+    // Not an ad-hoc subprocess, so the engine refuses what the filter lets through.
     int passed = send("admin", "POST", path + "complete", "{" + variables + "}");
     assertTrue(passed != 403 && passed >= 400, "answered " + passed);
   }
 
-  /** The engine's own authorization may answer 403 too, which would hide a gap in the filter. */
+  /** The engine can answer 403 too, which would hide a gap in the filter. */
   private static void assertRefusedByTheFilter(HttpResponse<String> response) {
     assertEquals(403, response.statusCode());
     assertTrue(response.body().contains("VariablePolicyViolation"), response.body());
@@ -669,11 +654,6 @@ class VariableWritePolicyFilterTest {
             "{\"modifications\":{\"amount\":{\"value\":99,\"type\":\"Integer\"}}}"));
   }
 
-  /**
-   * A {@code completedBy} variable (platform API 3.2) is set by the engine from the user who
-   * completes the form: a client that sends it is refused with 403 like any unlisted variable, and
-   * the engine's value is the completing user's.
-   */
   @Test
   void reviewerCannotWriteCompletedByVariableTheEngineSetsIt() throws Exception {
     String pi = start("bart", "policyTest", "{}");
@@ -704,7 +684,6 @@ class VariableWritePolicyFilterTest {
     assertEquals("homer", historicVariable(pi, "reviewerId"));
   }
 
-  /** Even a caller that bypasses the filter (the admin) cannot choose the completedBy value. */
   @Test
   void completedByVariableIgnoresAValueSentByTheAdmin() throws Exception {
     String pi = start("bart", "policyTest", "{}");
@@ -797,7 +776,7 @@ class VariableWritePolicyFilterTest {
     assertTrue(refused.body().contains("not writable from form 'unlisted-form'"), refused.body());
   }
 
-  // Case number (platform API 3.2): policyTest's policy has caseNumber {prefix: PT, width: 6}.
+  // policyTest's policy has caseNumber {prefix: PT, width: 6}.
 
   @Test
   void startMintsTheCaseNumberAsBusinessKeyAndVariable() throws Exception {
@@ -854,7 +833,6 @@ class VariableWritePolicyFilterTest {
             .createProcessInstanceQuery()
             .processInstanceBusinessKey("PT999999")
             .count());
-    // An administrator may send one, but the engine's case number replaces it.
     String pi = start("admin", "policyTest", "{\"businessKey\":\"PT999999\"}");
     String key =
         processEngine

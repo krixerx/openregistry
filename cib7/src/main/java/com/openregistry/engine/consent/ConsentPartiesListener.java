@@ -15,35 +15,15 @@ import org.cibseven.bpm.engine.delegate.TaskListener;
 import org.cibseven.spin.plugin.variable.SpinValues;
 
 /**
- * Turns the co-owner / co-founder list an applicant submitted into server-owned consent state
- * (docs/security.md rule 3). Attached as a {@code complete} task listener on the applicant's submit
- * task, so it runs after the submitted variables are written and before the case moves on.
- *
- * <p>It keeps only {@code name} and {@code email} of each party, assigns party ids ({@code p1},
- * {@code p2}, ...; the applicant is {@code applicant}), and drops anything else the client sent:
- * tokens, party ids, a pre-filled confirmations map, the reject/sent flags. The confirmations map
- * is rebuilt keyed by party id with only the applicant approved, and {@code consentRound} is
- * replaced so every link minted for an earlier round stops verifying.
- *
- * <p>The round is the submission time in epoch milliseconds rather than "previous + 1": the
- * previous value is a process variable, and the client could have written it in this same request.
- * A timestamp grows on every resubmission without reading anything the client controls.
- *
- * <p>Configured per process through field injection: {@code partiesVariable} (the list, e.g. {@code
- * additionalOwners}), {@code confirmationsVariable} ({@code ownerConfirmations}), {@code
- * rejectedVariable} ({@code rejectedByOwner}) and {@code sentVariable} ({@code sentToProcess}).
- *
- * <p>With the field {@code partiesFromRecord} set to {@code true} the parties live in the case
- * record, which assigns their ids on submit, and a later task loads their ids into the parties
- * variable from the record; the listener then leaves that variable alone and still resets the
- * confirmations, the round and the flags.
+ * Rebuilds the co-signing state from the submitted list: new party ids, confirmations reset and a
+ * new round, so earlier links stop working (docs/security.md rule 3).
  */
 public class ConsentPartiesListener implements TaskListener {
 
   static final int MAX_NAME = 200;
   static final int MAX_EMAIL = 254;
 
-  /** Variables earlier versions let the browser write; removed so no stale token survives. */
+  /** Not written any more; removed so that a client cannot leave one. */
   private static final String LEGACY_APPLICANT_TOKEN = "applicantToken";
 
   private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -82,9 +62,8 @@ public class ConsentPartiesListener implements TaskListener {
   }
 
   /**
-   * Reduces whatever the client sent (Spin JSON, a JSON string, a list of maps, or nothing) to
-   * {@code [{partyId, name, email}]}. Entries without a name and an email are dropped; the form
-   * validates both, so a gap here means a client that skipped the form.
+   * Keeps only name and email, and drops an entry without both, which only a client that skipped
+   * the form can send.
    */
   static ArrayNode sanitize(Object raw) {
     ArrayNode out = MAPPER.createArrayNode();
@@ -115,7 +94,7 @@ public class ConsentPartiesListener implements TaskListener {
       if (raw instanceof Collection<?> || raw instanceof java.util.Map<?, ?>) {
         return MAPPER.valueToTree(raw);
       }
-      // SpinJsonNode.toString() and a plain String variable both yield the JSON text.
+      // Both a SpinJsonNode and a String give the JSON text.
       return MAPPER.readTree(raw.toString());
     } catch (JsonProcessingException | IllegalArgumentException e) {
       return null;

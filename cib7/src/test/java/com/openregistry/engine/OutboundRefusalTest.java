@@ -30,8 +30,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * A connector call that Patchbay refuses (4xx) or cannot carry out (5xx) fails its job, which the
- * engine retries and then turns into an incident, instead of completing as if the mail was sent.
+ * A refused or failed connector call fails its job and becomes an incident, instead of passing as
+ * done.
  */
 @SpringBootTest(
     properties = {

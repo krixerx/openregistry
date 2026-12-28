@@ -18,49 +18,15 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 /**
- * The only place group-level engine grants are created. Everything else an ordinary user can do
- * comes from per-resource grants the engine or our listeners create as a case runs.
- *
- * <p>Engine grants in CIB seven (as in Camunda 7) only ever add access. There is no implicit
- * "assignee only" filter on top of a wildcard, so a {@code TASK:*} grant really does open every
- * task. The model is therefore:
- *
- * <ul>
- *   <li><b>applicant</b>: may list and start services. Their own case becomes readable through the
- *       per-instance grants {@code InitiatorAuthorizationListener} creates at process start; their
- *       own tasks through the engine's default task authorizations for the assignee ({@code READ}
- *       plus {@code defaultUserPermissionNameForTask}, i.e. {@code UPDATE}).
- *   <li><b>civil-servant</b>: may read every case (instances, tasks, history) and retry failed
- *       jobs. They work only the tasks routed to a candidate group they belong to, through the
- *       engine's default group authorization on each such task; there is no {@code UPDATE_TASK} or
- *       {@code TASK:*} grant that would let them complete an applicant's task. The one exception is
- *       an assisted case, whose applicant tasks {@code AssistedTaskListener} routes to them too.
- *   <li><b>openregistry-business</b>: the backend's service account. It reads definitions,
- *       deployments, cases and incidents, starts assisted cases, deletes drafts, sets consent,
- *       payment and owner state, assigns tasks (and claims review tasks for a reviewer) and grants
- *       a user READ on one case. {@code BusinessAccountFilter} narrows each of these to the calls
- *       and bodies the backend sends.
- *   <li><b>openregistry-admin</b>: handled by the {@code cibseven-keycloak} plugin's {@code
- *       administratorGroupName}, not here.
- * </ul>
- *
- * <p>Process-definition grants use the wildcard resource id because a per-definition grant would
- * make every new spec-generated service a Java change; the wildcard is limited to what a role may
- * do on every case anyway.
- *
- * <p>Converges on every start: a missing grant is created, one with different permissions is
- * rewritten, and grants this class used to create but no longer should are deleted.
+ * Creates and corrects the grants of each group at every start, the only place for them. A grant
+ * only adds access, so a wildcard opens every case (docs/cib7.md).
  */
 @Component
 public class AuthorizationBootstrap {
 
   private static final Logger LOG = LoggerFactory.getLogger(AuthorizationBootstrap.class);
 
-  // The cibseven-keycloak plugin exposes Keycloak group IDs without the
-  // leading slash, even when `useGroupPathAsCamundaGroupId: true` is set
-  // (the path "/applicant" becomes the engine group id "applicant"). All
-  // engine-side references — authorizations and BPMN candidateGroups —
-  // must use this slash-less form to match.
+  // Engine group ids have no leading slash, unlike the Keycloak paths.
   public static final String APPLICANT_GROUP = "applicant";
   static final String CIVIL_SERVANT_GROUP = "civil-servant";
   static final String BUSINESS_GROUP = "openregistry-business";
@@ -79,17 +45,12 @@ public class AuthorizationBootstrap {
     grantCivilServant(auth);
     grantBusiness(auth);
 
-    // Wildcard task grants from earlier versions of this class. H2 is
-    // in-memory today, but a persistent database would keep them forever.
+    // A database may still hold these from an earlier version.
     revoke(auth, APPLICANT_GROUP, Resources.TASK, "*");
     revoke(auth, CIVIL_SERVANT_GROUP, Resources.TASK, "*");
   }
 
-  /**
-   * Applicants see the service catalogue and start cases. {@code PROCESS_INSTANCE:* CREATE} is what
-   * {@code POST /process-definition/key/{key}/start} checks besides {@code CREATE_INSTANCE}; it
-   * does not grant access to any existing instance.
-   */
+  /** {@code PROCESS_INSTANCE:* CREATE} is needed to start a case and opens no existing one. */
   private void grantApplicant(AuthorizationService auth) {
     grant(
         auth,
@@ -102,10 +63,8 @@ public class AuthorizationBootstrap {
   }
 
   /**
-   * Civil servants read every case: definitions and BPMN XML for the worklist, runtime instances,
-   * tasks and incidents, and the history behind the read-only case view. {@code RETRY_JOB} is the
-   * narrowest permission {@code PUT /job/{id}/retries} accepts (the engine also accepts {@code
-   * UPDATE_INSTANCE}, which would additionally allow changing variables and modifying instances).
+   * {@code RETRY_JOB} is the narrowest permission for retrying a job; {@code UPDATE_INSTANCE} would
+   * also allow changing variables.
    */
   private void grantCivilServant(AuthorizationService auth) {
     grant(
@@ -120,11 +79,7 @@ public class AuthorizationBootstrap {
         ProcessDefinitionPermissions.RETRY_JOB);
   }
 
-  /**
-   * The backend's service account. {@code UPDATE_INSTANCE} is what message correlation checks, and
-   * {@code AUTHORIZATION CREATE} lets it grant a user one case; both are wider in the engine than
-   * the backend's use, which {@code BusinessAccountFilter} enforces.
-   */
+  /** Wider than what the backend does; {@code BusinessAccountFilter} narrows it to its calls. */
   private void grantBusiness(AuthorizationService auth) {
     grant(
         auth,

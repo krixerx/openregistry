@@ -23,12 +23,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Lets the back-office groups count only through the back office (docs/security.md §14): the token
- * must be issued to the back-office client and the request must carry the internal ingress's token.
- * Anywhere else a member of those groups is served with them removed, as the applicant they also
- * are, and may not change a task offered to those groups: being its assignee gives a personal right
- * on it that removing the groups would not take away. A member who is no applicant is refused
- * there, because the bootstrap administrator holds personal rights on everything.
+ * Lets staff groups count only through the back office (docs/security.md §14). Elsewhere staff are
+ * served as the applicant they also are, and one who is no applicant is refused.
  */
 public class BackofficeAccessFilter extends OncePerRequestFilter {
 
@@ -102,7 +98,7 @@ public class BackofficeAccessFilter extends OncePerRequestFilter {
         .write("{\"type\":\"BackofficeAccessViolation\",\"message\":\"" + why + "\"}");
   }
 
-  /** Whether the path names a task one of the back-office groups is a candidate for. */
+  /** An assignee keeps a personal right on a task, so removing the group is not enough. */
   private boolean backofficeTask(String path) {
     Matcher m = TASK_PATH.matcher(path == null ? "" : path);
     if (!m.matches()) {

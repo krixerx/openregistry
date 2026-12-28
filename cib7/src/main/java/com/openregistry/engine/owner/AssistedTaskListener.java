@@ -6,10 +6,8 @@ import org.cibseven.bpm.engine.delegate.DelegateTask;
 import org.cibseven.bpm.engine.delegate.TaskListener;
 
 /**
- * Applicant tasks of an assisted case: on create it adds the {@code civil-servant} candidate group,
- * so civil servants can read and fill the task for the owner; on assignment it refuses any assignee
- * but the case's {@code initiator}, because that group's default task permission would otherwise
- * let a civil servant claim the task. A self-started case is left alone.
+ * Opens the applicant tasks of an assisted case to civil servants, but refuses any assignee other
+ * than the case owner.
  */
 public class AssistedTaskListener implements TaskListener {
 

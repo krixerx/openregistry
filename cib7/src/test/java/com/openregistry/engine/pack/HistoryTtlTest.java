@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 
-/** Negative tests for the pack check that pins the engine history TTL to one day. */
+/** Files that {@link HistoryTtl} must refuse. */
 class HistoryTtlTest {
 
   private static String bpmn(String ttl) {

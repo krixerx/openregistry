@@ -14,8 +14,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Each credential goes to its own destination and nowhere else, and a header the BPMN set cannot
- * override or carry it (docs/security.md rule 9, docs/cib7.md).
+ * Each credential goes only to its own destination, whatever the BPMN sets (docs/security.md rule
+ * 9).
  */
 class OutboundCredentialsInterceptorTest {
 
@@ -97,31 +97,25 @@ class OutboundCredentialsInterceptorTest {
   @ParameterizedTest
   @ValueSource(
       strings = {
-        // Backend outside /api/internal/.
         "http://backend:8085/api/public/consent/owner/X",
         "http://backend:8085/api/internalx/y",
         "http://backend:8085/api/documents/x",
-        // Dot segments that leave /api/internal/.
         "http://backend:8085/api/internal/../public/consent/x",
         "http://backend:8085/api/internal/./../../api/public/x",
-        // Patchbay outside its integration API, or the backend's path on Patchbay.
         "http://patchbay:8080/admin/integrations",
         "http://patchbay:8080/api/v1/integrations/../../../admin/api/x",
         "http://patchbay:8080/api/internal/documents/move-pending",
-        // The integration path on the backend.
         "http://backend:8085/api/v1/integrations/mail-send",
-        // Foreign hosts, other ports and schemes.
         "http://evil.example/api/internal/x",
         "http://evil.example/api/v1/integrations/mail-send",
         "http://backend:9999/api/internal/x",
         "https://backend:8085/api/internal/x",
         "http://patchbay:8081/api/v1/integrations/mail-send",
-        // Host-suffix and userinfo tricks.
+        // Host suffixes and user info.
         "http://backend:8085.evil/api/internal/x",
         "http://backend.evil:8085/api/internal/x",
         "http://backend:8085@evil/api/internal/x",
         "http://patchbay:8080@evil/api/v1/integrations/mail-send",
-        // The registry outside /rpc/, the registry's path elsewhere, and its host tricks.
         "http://domain-registry:3000/",
         "http://domain-registry:3000/vehicles",
         "http://domain-registry:3000/rpc/../vehicles",

@@ -4,8 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The fine geometry of a case's rosette, the same as the portal's {@code rosettePaths.ts}; both are
- * checked against {@code rosette-vectors.json}, so the paper and the page show one shape.
+ * The rosette's shape, the same as the portal's {@code rosettePaths.ts}; {@code
+ * rosette-vectors.json} checks both.
  */
 final class RosettePaths {
 
@@ -23,7 +23,7 @@ final class RosettePaths {
 
   private RosettePaths() {}
 
-  /** One SVG path per ring, outermost first, each made of several closed waves. */
+  /** The outermost ring first. */
   static List<String> of(String seed) {
     int shape = shapeBits(seed);
     List<String> rings = new ArrayList<>();

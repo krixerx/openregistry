@@ -552,6 +552,14 @@ service's expected behaviour holds on every change:
 Cells are JSON literals in backticks. Examples are required wherever the
 section exists; flow scenarios are recommended, not required.
 
+In a flow scenario, `{"expectEnded": "<end event id>"}` checks where the case
+ended, and `runJobs` leaves a timer that is not due (`fireTimer` fires it).
+Without an `http` answer of the scenario's own, the stub answers `pdf-render`
+with a small PDF, `mail-send` and `documents/server-upload` with an id,
+`upsert_<entity>` with the body it was sent, `issue_certificate` with a fixed
+token and date, and every other call with 404, so a registry lookup finds
+nothing.
+
 ## Shared value rules
 
 `cib7/src/main/resources/schemas/core-v1.json`

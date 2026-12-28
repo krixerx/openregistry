@@ -17,12 +17,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * A deployed BPMN reaches only the reserved beans (docs/security.md rule 2): an expression or
- * payload template that names any other Spring bean must fail instead of reading the engine's
- * configuration. Without the restriction a pack's connector input could read {@code
- * ${environment.getProperty('INTERNAL_TASK_TOKEN')}} and post the secret to its own integration.
- * Both resolution paths are probed, JUEL (connector inputs) and FreeMarker (payload templates),
- * because the engine resolves beans for them through different mechanisms.
+ * An expression or template that names a bean outside the reserved ones fails, in JUEL and in
+ * FreeMarker, which find beans in different ways (docs/cib7.md).
  */
 @SpringBootTest(
     properties = {

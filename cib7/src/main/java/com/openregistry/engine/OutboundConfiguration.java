@@ -5,18 +5,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * The three outbound addresses a BPMN connector may use (docs/service-files.md).
- *
- * <p>The engine reaches external systems (mail, PDF rendering, a pack's own systems) only through
- * Patchbay integrations, at {@code ${patchbayBaseUrl}/api/v1/integrations/<slug>}; the backend only
- * at its own address, {@code ${backendBaseUrl}/api/...}; and the domain registry, the platform's
- * own data, directly at {@code ${registryBaseUrl}/rpc/<function>}. Patchbay holds each external
- * system's address, mapping and secrets, so the engine knows none of them. All three names are in
- * {@link ReservedBeansPlugin#RESERVED_NAMES}, so a process variable cannot redirect a connector,
- * and {@link OutboundCredentialsInterceptor} attaches each credential only to its own destination.
- *
- * <p>The {@code localhost} defaults serve {@code mvn spring-boot:run}; Docker sets {@code
- * PATCHBAY_URL}, {@code BACKEND_URL} and {@code REGISTRY_URL}.
+ * The addresses a BPMN connector may call, as beans that a process variable cannot replace
+ * (docs/cib7.md).
  */
 @Configuration
 public class OutboundConfiguration {

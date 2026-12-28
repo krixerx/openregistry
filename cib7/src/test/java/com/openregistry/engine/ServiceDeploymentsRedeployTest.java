@@ -22,10 +22,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * Redeploying a service on a persistent database: a changed BPMN must take its DMN along, because
- * business rule tasks bind decisions by deployment. Regression for the incident "no decision
- * definition deployed with key 'vehicle-auto-approval' in deployment ..." after the BPMN alone was
- * redeployed. Own context (and dirtied after), because it adds deployments and process versions.
+ * A changed BPMN is redeployed together with its DMN, or its decisions are not found. In a context
+ * of its own, because it adds versions.
  */
 @SpringBootTest(properties = "test.context=service-deployments-redeploy")
 @ActiveProfiles("test")
@@ -60,7 +58,7 @@ class ServiceDeploymentsRedeployTest {
 
   @Test
   void deploymentMissingTheDmnIsRepaired() throws Exception {
-    // What the old deployChangedOnly=true left behind: the BPMN without its DMN.
+    // A deployment holding the BPMN without its DMN.
     repository()
         .createDeployment()
         .name("redeploy-broken")

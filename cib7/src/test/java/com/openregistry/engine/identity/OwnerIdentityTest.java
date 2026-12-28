@@ -13,7 +13,7 @@ import org.cibseven.bpm.engine.impl.persistence.entity.UserEntity;
 import org.cibseven.spin.Spin;
 import org.junit.jupiter.api.Test;
 
-/** The caseOwner bean: the snapshot's person in an assisted case, else the owner's account. */
+/** The person of the snapshot in an assisted case, else the owner's account. */
 class OwnerIdentityTest {
 
   private final OwnerIdentity owner = new OwnerIdentity();

@@ -24,8 +24,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * A PDF mapped through {@code pdf.transientBytes} reaches the later connectors and payload
- * templates of its transaction and is never written to the runtime or history variable tables.
+ * A transient PDF reaches the later tasks of its transaction and is never written to a variable
+ * table.
  */
 @SpringBootTest(
     properties = {

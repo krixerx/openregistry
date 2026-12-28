@@ -16,12 +16,8 @@ import org.cibseven.bpm.engine.impl.util.xml.Element;
 import org.springframework.stereotype.Component;
 
 /**
- * Attaches {@link InitiatorAuthorizationListener} to every deployed process (on start) and every
- * user task (on create), without touching the generated BPMN.
- *
- * <p>A parse listener rather than BPMN markup because the BPMN is regenerated from the service
- * spec; a per-file listener would be one forgotten line away from an applicant who cannot see their
- * own case.
+ * Adds {@link InitiatorAuthorizationListener} to every process and user task, because generated
+ * BPMN could miss it.
  */
 @Component
 public class InitiatorAuthorizationPlugin extends AbstractProcessEnginePlugin {

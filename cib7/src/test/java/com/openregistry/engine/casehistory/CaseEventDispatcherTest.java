@@ -167,7 +167,6 @@ class CaseEventDispatcherTest {
     replies.put(caseId, new ArrayDeque<>(List.of(answers)));
   }
 
-  /** Writes events 1..n for a case, as the engine's handler does. */
   private void events(String caseId, int n) {
     transactions.executeWithoutResult(
         status -> {
@@ -393,7 +392,6 @@ class CaseEventDispatcherTest {
     assertThat(pending("case-a")).isEmpty();
   }
 
-  /** A clock the test moves by hand. */
   private static final class MutableClock extends Clock {
     private Instant now = Instant.parse("2026-01-01T00:00:00Z");
 

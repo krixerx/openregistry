@@ -21,11 +21,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Every document exists in each configured language ({@code openregistry.languages}): the base file
- * is English and each other language is a {@code <name>_<lang>} variant, which the {@code
- * documents} bean renders without falling back. A partial may stay one shared file, but once it has
- * a variant it needs all of them. This holds anywhere under {@code documents/}, as the renderer's
- * lookup does.
+ * Requires every document in each configured language. A partial may stay one shared file, but
+ * needs all variants once it has one.
  */
 @Tag("pack")
 class PackDocumentsTest {
@@ -40,11 +37,7 @@ class PackDocumentsTest {
     assertTrue(problems.isEmpty(), String.join("\n", problems));
   }
 
-  /**
-   * One line per missing or stray variant, naming the file and the language. A file is a variant
-   * when its name ends in {@code _<lang>} for a language the core supports; any other file is a
-   * document of its own.
-   */
+  /** A file is a variant only when {@code _<lang>} names a supported language. */
   static List<String> problems(Path documents, List<String> languages) throws IOException {
     List<String> variantLanguages = languages.stream().filter(l -> !l.equals("en")).toList();
     Set<String> files = new TreeSet<>();

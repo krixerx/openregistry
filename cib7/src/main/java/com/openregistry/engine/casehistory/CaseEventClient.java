@@ -16,16 +16,13 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
-/**
- * Posts one case's events to the backend's ingest, following no redirect and adding credentials
- * only by {@link OutboundCredentialsInterceptor#credentialFor}.
- */
+/** Posts a case's events to the backend, following no redirect. */
 @Component
 public class CaseEventClient {
 
   static final String PATH = "/api/internal/case-history/events";
 
-  /** What the backend answered; {@code expectedSeq} is set for a sequence gap. */
+  /** {@code expectedSeq} is set only for a gap in the sequence. */
   public record Answer(int status, Long lastSeq, Long expectedSeq) {
     boolean accepted() {
       return status == 200;

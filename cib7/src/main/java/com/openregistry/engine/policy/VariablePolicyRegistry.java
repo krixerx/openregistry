@@ -24,19 +24,12 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.stereotype.Component;
 
 /**
- * Loads every {@code variable-policy.json} at startup and answers "may a client write variable x
- * here?" for {@link VariableWritePolicyFilter}.
- *
- * <p>A process definition without a policy file gets no entry, which the filter treats as "no
- * client may write any variable": a new service whose builder run forgot the policy fails closed,
- * with a log line naming the key, instead of accepting anything. A malformed file, a duplicate key
- * or a policy that lists a name no client may ever write ({@link #NEVER_WRITABLE}) stops the engine
- * from starting, so a bad policy cannot ship.
+ * Which variables a client may write, from each {@code variable-policy.json}. A bad file stops the
+ * engine, and a process without one accepts no variables.
  */
 @Component
 public class VariablePolicyRegistry {
 
-  /** Where the pack's policies sit on the classpath. */
   public static final String DEFAULT_LOCATION = "classpath*:processes/*/variable-policy.json";
 
   private static final Logger LOG = LoggerFactory.getLogger(VariablePolicyRegistry.class);
@@ -44,11 +37,8 @@ public class VariablePolicyRegistry {
   private static final ObjectMapper JSON = new ObjectMapper();
 
   /**
-   * Names no policy may list whatever the spec says: the reserved configuration beans, the
-   * initiator the engine sets from the authenticated user, the case language it sets at start, and
-   * the state the core itself writes for every pack: the co-signing round and party a capability
-   * link is bound to (docs/security.md rule 3), the payment facts the backend sets only on a signed
-   * provider callback (rule 4), and the case owner of an assisted start.
+   * Variables the engine or the backend sets itself, so no policy may list them (docs/security.md
+   * rules 2 to 4).
    */
   static final Set<String> NEVER_WRITABLE;
 
@@ -62,9 +52,8 @@ public class VariablePolicyRegistry {
     names.add("paymentReceived");
     names.add("paymentReference");
     names.add("paidAmount");
-    // Minted by the engine at start for a policy with a caseNumber section (platform API 3.2).
     names.add(VariablePolicy.CASE_NUMBER_VARIABLE);
-    // Set only by the backend's assisted start (BusinessAccountFilter).
+    // Set only when staff start a case for a person.
     names.addAll(CaseOwner.VARIABLES);
     NEVER_WRITABLE = Set.copyOf(names);
   }
@@ -79,12 +68,12 @@ public class VariablePolicyRegistry {
     this.policies = load(locations);
   }
 
-  /** Builds a registry from already parsed policies; for tests. */
+  /** For tests. */
   VariablePolicyRegistry(Map<String, VariablePolicy> policies) {
     this.policies = Map.copyOf(policies);
   }
 
-  /** The policy for a process definition key, logging once per key when there is none. */
+  /** Logs a missing policy once per process. */
   public Optional<VariablePolicy> forProcess(String processDefinitionKey) {
     VariablePolicy policy =
         processDefinitionKey == null ? null : policies.get(processDefinitionKey);
@@ -97,7 +86,6 @@ public class VariablePolicyRegistry {
     return Optional.ofNullable(policy);
   }
 
-  /** Every loaded policy, keyed by process definition key. */
   public Map<String, VariablePolicy> all() {
     return policies;
   }
@@ -187,7 +175,6 @@ public class VariablePolicyRegistry {
   private static final java.util.regex.Pattern RECORD_ENTITY =
       java.util.regex.Pattern.compile("^[a-z][a-z0-9-]{0,40}$");
 
-  /** The optional {@code record}: the entity of the case record, as its data spec names it. */
   private static String record(JsonNode root, String source) {
     JsonNode node = root.get("record");
     if (node == null || node.isNull()) {
@@ -202,10 +189,6 @@ public class VariablePolicyRegistry {
   private static final java.util.regex.Pattern CASE_PREFIX =
       java.util.regex.Pattern.compile("^[A-Z][A-Z0-9-]{0,9}$");
 
-  /**
-   * The optional {@code caseNumber} section, exactly {@code {prefix, width}}: an upper-case prefix
-   * of at most 10 characters and a width from 1 to 12 digits.
-   */
   private static VariablePolicy.CaseNumber caseNumber(JsonNode root, String source) {
     JsonNode node = root.get("caseNumber");
     if (node == null || node.isNull()) {
@@ -234,9 +217,8 @@ public class VariablePolicyRegistry {
   }
 
   /**
-   * The optional {@code completedBy} section: form id to (variable to account attribute). Each
-   * variable is set by the engine from the user who completes that form's task, so it must not be
-   * writable by any client anywhere in the policy, nor be an identity or reserved variable.
+   * Form to variable to account attribute. Refuses a variable that a client may write anywhere in
+   * the policy.
    */
   private static Map<String, Map<String, String>> completedBy(
       JsonNode node,

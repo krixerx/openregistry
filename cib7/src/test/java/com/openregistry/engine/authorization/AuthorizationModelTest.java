@@ -29,12 +29,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * Negative tests for docs/security.md rule 1, against the real engine configuration and the grants
- * {@code AuthorizationBootstrap} creates at startup.
- *
- * <p>Users are simulated with {@code IdentityService.setAuthentication(user, groups)}, which is
- * what the Keycloak REST filter does for each request; the engine's authorization checks only look
- * at that authentication, so no Keycloak is needed.
+ * What each group may not do (docs/security.md rule 1), with the real grants. Users are set on the
+ * engine directly, as the REST filter does.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -88,7 +84,7 @@ class AuthorizationModelTest {
 
   @Test
   void noApplicationGroupHoldsAWildcardTaskGrant() {
-    // The admin-user bootstrap gives the admin USER every resource; groups get none.
+    // The user gets every resource; groups get none.
     assertEquals(
         0,
         processEngine

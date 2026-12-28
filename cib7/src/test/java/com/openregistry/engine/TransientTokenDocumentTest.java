@@ -27,8 +27,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * A certificate's token mapped through {@code pdf.transientName} reaches the document rendered in
- * the same transaction unchanged, and no table of the engine's database ever holds it.
+ * A certificate's token reaches the document of the same transaction, and no database table ever
+ * holds it.
  */
 @SpringBootTest(
     properties = {
@@ -109,7 +109,7 @@ class TransientTokenDocumentTest {
     assertThat(columnsHolding(TOKEN)).isEmpty();
   }
 
-  /** Every column of every table with a value that contains the text, as text or as bytes. */
+  /** Searches text and byte columns of every table. */
   private List<String> columnsHolding(String text) {
     List<String> tables =
         jdbc.queryForList(

@@ -25,8 +25,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * Hiding a service deletes what the engine holds of it, cases included, and nothing of any other
- * service. Runs on probe processes in its own context, because it deletes deployments.
+ * Hiding a service deletes it with its cases and nothing of other services. In a context of its
+ * own, because it deletes deployments.
  */
 @SpringBootTest(
     properties = {"openregistry.hidden-services=", "camunda.bpm.job-execution.enabled=false"})

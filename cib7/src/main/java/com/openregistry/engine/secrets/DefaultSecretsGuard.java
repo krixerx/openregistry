@@ -10,26 +10,19 @@ import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
 
 /**
- * Startup guard against running the engine on the committed dev-default outbound secrets, the
- * engine's copy of the backend's guard of the same name. The defaults in {@code application.yaml}
- * make {@code docker compose up} work with zero setup, but they are public, so a deployment that
- * still runs on them hands Patchbay's integration API and the backend's {@code /api/internal/**} to
- * anyone on their networks.
- *
- * <p>Logs a WARN whenever a known dev default is in effect, and refuses to start when the {@code
- * prod} Spring profile is active or {@code APP_REQUIRE_REAL_SECRETS=true} is set.
+ * Warns about dev default secrets, and refuses to start on them in the {@code prod} profile or with
+ * {@code APP_REQUIRE_REAL_SECRETS=true}.
  */
 @Component
 public class DefaultSecretsGuard implements InitializingBean {
 
   private static final Logger log = LoggerFactory.getLogger(DefaultSecretsGuard.class);
 
-  /** The engine's registry token signed with the committed dev REGISTRY_JWT_SECRET. */
+  /** Signed with the dev REGISTRY_JWT_SECRET. */
   static final String REGISTRY_DEV_TOKEN =
       "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoicmVnaXN0cnlfZW5naW5lIn0"
           + ".iPPYkF1pfrZCFMY-d4s_jO3nzsLkdgsnmWgMLu5QY4g";
 
-  /** Effective-config property → the committed dev default it must not equal in prod. */
   static final Map<String, String> DEV_DEFAULTS =
       Map.of(
           "app.patchbay.api-key", "patchbay-api-key-change-me",
@@ -70,7 +63,7 @@ public class DefaultSecretsGuard implements InitializingBean {
         hits);
   }
 
-  // Patchbay 0.1.0 lets every integration call through when its key is empty.
+  // Patchbay lets every call through when its key is empty.
   private static boolean isDefaultOrBlank(String value, String devDefault) {
     return value == null || value.isBlank() || devDefault.equals(value);
   }

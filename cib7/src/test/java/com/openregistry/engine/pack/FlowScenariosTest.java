@@ -46,50 +46,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * Runs every service's flow scenarios on the pack's deployed processes (docs/service-files.md,
- * "Service examples"): how a case moves through its process is pack data, tested with the pack.
- *
- * <p>A service README may have a {@code ## Flow scenarios} section with one {@code ### Scenario:
- * <name>} per case, each a {@code json} code block: {@code start} (the start variables) and an
- * ordered list of {@code steps}, each one of
- *
- * <ul>
- *   <li>{@code {"expectTask": "<task id>"}}: that user task is open;
- *   <li>{@code {"complete": "<task id>", "variables": {...}}}: completes it, an object or a list
- *       becoming a Spin JSON variable as the engine stores the forms' Json values; with {@code
- *       "record": {...}} the form's application went to the case record, so the stub answers the
- *       case record's {@code facts_} function with that object and the job that loads the facts
- *       runs right after the completion;
- *   <li>{@code {"expectVariables": {...}}}: the case's variables have these values (once the case
- *       has ended, its process-scope variables in history, 3.2);
- *   <li>{@code {"expectWaitingAt": "<activity id>"}}: the case waits there, at a user task, a
- *       receive task or an asynchronous step;
- *   <li>{@code {"runJobs": true}} (platform API 3.2): runs every due job of the case, again and
- *       again until none is left, so the case passes its asynchronous steps and connector calls; a
- *       timer that is not due stays;
- *   <li>{@code {"fireTimer": "<activity id>"}} (3.2): fires that timer now, due or not;
- *   <li>{@code {"message": "<message name>", "variables": {...}}}: correlates that message to the
- *       case with those variables, as the backend does for a payment or a signature;
- *   <li>{@code {"expectCalls": {"<METHOD> <path>": n}}} (3.2): the case's connectors made that many
- *       calls to the path so far, a request's query being part of the key ({@code "<METHOD>
- *       <path>?<raw query>"}, matched exactly); a key ending in {@code *} counts every call whose
- *       {@code "<METHOD> <path>"} starts with the rest (3.2);
- *   <li>{@code {"expectEnded": "<end event id>"}} (3.2): the case has ended at that end event.
- * </ul>
- *
- * The job executor is off, so without {@code runJobs} the case stops at the first asynchronous
- * step. Connectors call a stub on loopback, never a real system: {@code patchbayBaseUrl}, {@code
- * backendBaseUrl} and {@code registryBaseUrl} point at it. It answers {@code pdf-render} with a
- * small PDF, {@code mail-send} and {@code documents/server-upload} with an id, a registry {@code
- * POST /rpc/upsert_<entity>} (3.2) with its own body, {@code POST /rpc/issue_certificate} with a
- * fixed token and date and the number it was sent, and every other call 404 (a registry lookup
- * finds nobody), unless the scenario's {@code "http": {"<METHOD> <path>": {"status": 200, "body":
- * {...}}}} says otherwise; the key carries the raw query when the request has one, so two calls
- * differing only in the query answer differently, and a key ending in {@code *} answers every call
- * that starts with the rest and has no key of its own. A start or a {@code complete} step may carry
- * {@code "as": {"id", "firstName", "lastName", "email"}}: the case is started or the task completed
- * as that user (created in the engine's identity tables), so the identity and {@code completedBy}
- * listeners see a user.
+ * Runs the flow scenarios of every service README on the deployed processes, with connectors
+ * answered by a stub (docs/service-files.md, "Service examples").
  */
 @Tag("pack")
 @SpringBootTest(properties = "camunda.bpm.job-execution.enabled=false")
@@ -101,17 +59,15 @@ class FlowScenariosTest {
   private static final String PREFIX = "Scenario: ";
   private static final ObjectMapper JSON = new ObjectMapper();
 
-  /** "%PDF-1.4\n", the stub's rendered document. */
+  /** "%PDF-1.4\n" */
   private static final String PDF_BASE64 = "JVBERi0xLjQK";
 
   private static final int MAX_JOB_RUNS = 200;
 
-  /**
-   * What the stub answers per "METHOD path[?raw query]" in the running scenario; set per scenario.
-   */
+  /** By "METHOD path[?raw query]"; set per scenario. */
   private static volatile JsonNode answers = JSON.createObjectNode();
 
-  /** The calls the stub received in the running scenario, as "METHOD path[?raw query]". */
+  /** As "METHOD path[?raw query]". */
   private static final List<String> CALLS = new CopyOnWriteArrayList<>();
 
   private static final HttpServer STUB = stub();
@@ -157,10 +113,7 @@ class FlowScenariosTest {
   }
 
   /**
-   * The flow patterns of the service-builder (§ 5) on a fixture process
-   * (src/test/resources/flow-patterns): a timer catch event whose duration is a variable, a
-   * sequential multi-instance subprocess whose per-item connector outputs stay local, and the "not
-   * found" flag of a registry read.
+   * The patterns of the service-builder skill, on the fixture in src/test/resources/flow-patterns.
    */
   @Test
   void theFlowPatternsRunWithJobsAndTimers() throws IOException {
@@ -185,9 +138,7 @@ class FlowScenariosTest {
     assertEquals(List.of(), problems);
   }
 
-  /**
-   * A scenario that expects what the case does not do is reported, so the harness really checks.
-   */
+  /** Proves that the harness itself checks. */
   @Test
   void aWrongExpectationIsReported() throws IOException {
     engine
@@ -365,8 +316,6 @@ class FlowScenariosTest {
             .fields()
             .forEachRemaining(
                 e -> {
-                  // A key ending in "*" counts the calls whose "METHOD path" starts with the rest
-                  // (platform API 3.2), e.g. every write of one registry.
                   String key = e.getKey();
                   long count =
                       key.endsWith("*")
@@ -397,8 +346,8 @@ class FlowScenariosTest {
   }
 
   /**
-   * The case's events wait in the outbox (delivery is off in tests): numbered 1, 2, 3 with no gap,
-   * starting with {@code case-started}, and ending with {@code case-ended} once the case has ended.
+   * Numbered from 1 without a gap, from {@code case-started} to {@code case-ended}; tests deliver
+   * none.
    */
   private List<String> outboxProblems(String at, String processInstanceId) {
     List<Map<String, Object>> rows =
@@ -444,10 +393,7 @@ class FlowScenariosTest {
     return m.find() ? m.group(1) : "";
   }
 
-  /**
-   * The case's process-scope variables; from history once the case has ended (3.2), so a scenario
-   * can check what a finished case computed.
-   */
+  /** From history once the case has ended. */
   private Map<String, Object> processVariables(String processInstanceId) {
     boolean running =
         engine
@@ -471,10 +417,7 @@ class FlowScenariosTest {
     return values;
   }
 
-  /**
-   * Runs the case's due jobs until none is left; the problem when one fails, else null. A timer
-   * that is not due yet is not run.
-   */
+  /** The problem when a job fails, else null. A timer that is not due stays. */
   private String runJobs(ProcessInstance pi) {
     for (int i = 0; i < MAX_JOB_RUNS; i++) {
       List<Job> due =
@@ -513,7 +456,7 @@ class FlowScenariosTest {
           Pattern.DOTALL);
   private static final Pattern FACTS_CALL = Pattern.compile("/rpc/(facts_[a-z0-9_]+)<");
 
-  /** The process's tasks that load a case record's facts, by activity id, with their function. */
+  /** Activity id to the registry function it calls. */
   private Map<String, String> factsTasks(ProcessInstance pi) {
     String xml =
         org.cibseven.bpm.model.bpmn.Bpmn.convertToString(
@@ -529,7 +472,6 @@ class FlowScenariosTest {
     return out;
   }
 
-  /** Runs the case's due jobs at the given activities only. */
   private String runJobsAt(ProcessInstance pi, java.util.Set<String> activities) {
     if (activities.isEmpty()) {
       return null;
@@ -562,9 +504,8 @@ class FlowScenariosTest {
   }
 
   /**
-   * Authenticates as the scenario's user, creating it in the engine's identity tables; the user id,
-   * or null when the step names none. The user is an admin of the engine, so its grants never get
-   * in the way of the routing a scenario checks.
+   * Null when the step names no user. The user is an engine admin, so grants never affect the
+   * routing.
    */
   private String as(JsonNode user) {
     if (!user.isObject()) {
@@ -620,8 +561,7 @@ class FlowScenariosTest {
       status = 200;
       body = "{\"attachmentId\": \"stub-attachment-" + CALLS.size() + "\"}";
     } else if (call.startsWith("POST /rpc/upsert_")) {
-      // A registry upsert (3.2) answers the stored row; the stub stores nothing and echoes the
-      // body, so an output mapping that reads the key back sees it.
+      // An upsert answers the stored row; the stub stores nothing and echoes the body.
       status = 200;
       body = new String(request, StandardCharsets.UTF_8);
     } else if (call.equals("POST /rpc/issue_certificate")) {
@@ -668,7 +608,7 @@ class FlowScenariosTest {
     return tasks.size() == 1 ? tasks.get(0) : null;
   }
 
-  /** A JSON literal against an engine value: numbers by value, everything else by text. */
+  /** Numbers by value, everything else by text. */
   private static boolean same(JsonNode expected, Object actual) {
     if (expected.isNull()) {
       return actual == null;
@@ -708,7 +648,6 @@ class FlowScenariosTest {
     return out;
   }
 
-  /** A service's process key, from its variable policy. */
   private static String processKey(String service) throws IOException {
     Path policy = ENGINE.resolve("processes").resolve(service).resolve("variable-policy.json");
     return JSON.readTree(policy.toFile()).path("processDefinitionKey").asText();

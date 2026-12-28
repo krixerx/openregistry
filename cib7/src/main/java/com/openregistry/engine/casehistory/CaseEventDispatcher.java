@@ -21,8 +21,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Delivers the outbox to the backend, per case in sequence order and at least once, with per-case
- * back-off and parking of a case the backend lost (docs/cib7.md, "Case events").
+ * Delivers the outbox to the backend, in order and at least once per case (docs/cib7.md, "Case
+ * events").
  */
 @Component
 public class CaseEventDispatcher implements SmartLifecycle {
@@ -121,7 +121,7 @@ public class CaseEventDispatcher implements SmartLifecycle {
     return executor != null;
   }
 
-  /** Runs a round soon; several nudges before it starts make one round. */
+  /** Several calls before the round starts make one round. */
   public void nudge() {
     ScheduledExecutorService running = executor;
     if (running != null && nudged.compareAndSet(false, true)) {
@@ -145,7 +145,6 @@ public class CaseEventDispatcher implements SmartLifecycle {
     }
   }
 
-  /** One delivery round over the cases that are due, at most {@code batch-size} events. */
   void round() {
     Instant now = clock.instant();
     int budget = batchSize;
@@ -192,7 +191,7 @@ public class CaseEventDispatcher implements SmartLifecycle {
     return rows.size();
   }
 
-  /** The leading run of consecutive sequence numbers; the backend refuses a batch with a hole. */
+  /** The backend refuses a batch with a gap. */
   static List<CaseEventOutbox.Row> consecutive(List<CaseEventOutbox.Row> rows) {
     for (int i = 1; i < rows.size(); i++) {
       if (rows.get(i).seq() != rows.get(i - 1).seq() + 1) {

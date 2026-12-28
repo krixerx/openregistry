@@ -15,23 +15,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * Mints the capability tokens that email templates put into public links (docs/security.md rule 3):
- * {@code ${frontendBaseUrl}/consent/owner/${links.consent(execution, "owner", partyId)}}.
- *
- * <p>A token is never stored. It is {@code base64url(payload) + "." + base64url(hmac)} where the
- * payload is {@code processInstanceId|partyId|purpose|round|expiresAtEpochSeconds} and the HMAC is
- * SHA-256 over the encoded payload segment, keyed with {@code LINK_SIGNING_SECRET}. The backend's
- * {@code CapabilityLinkVerifier} checks the same format; both modules carry the same fixed test
- * vector so a format change in one fails the other's build.
- *
- * <p>Consent tokens carry the case's current {@code consentRound}, which {@link
- * com.openregistry.engine.consent.ConsentPartiesListener} replaces on every (re)submission, so a
- * resubmission invalidates every earlier link. Payment tokens carry round 0: the payment is not
- * re-issued per round, and the session state in the backend decides whether it is still payable.
- *
- * <p>Registered under the bean name {@code links} in {@link
- * com.openregistry.engine.ReservedBeansPlugin}, so a process variable called {@code links} cannot
- * replace it.
+ * The bean {@code links}: signs the tokens of the links in emails (docs/security.md rule 3). The
+ * backend's {@code CapabilityLinkVerifier} reads the same format, and both have the same test
+ * vector.
  */
 @Component("links")
 public class CapabilityLinks {
@@ -68,16 +54,15 @@ public class CapabilityLinks {
     this.clock = clock;
   }
 
-  /** State-fee payment link token for the case's applicant. */
+  /** Always round 0: a resubmission does not replace the payment link. */
   public String payment(DelegateExecution execution) {
     long expiresAt = clock.instant().plus(paymentTtl).getEpochSecond();
     return mint(execution.getProcessInstanceId(), APPLICANT_PARTY, PURPOSE_PAYMENT, 0L, expiresAt);
   }
 
   /**
-   * Co-signing link token for {@code partyId} in the current consent round. {@code purpose} is a
-   * consent purpose the pack declares ({@code backend/consent/<purpose>.yaml}); the backend refuses
-   * a token whose purpose it does not serve, so the engine only checks the shape.
+   * For the current round only. The backend refuses a purpose it does not serve, so only its shape
+   * is checked here.
    */
   public String consent(DelegateExecution execution, String purpose, String partyId) {
     if (purpose == null
@@ -94,7 +79,7 @@ public class CapabilityLinks {
     return mint(execution.getProcessInstanceId(), partyId, purpose, number.longValue(), expiresAt);
   }
 
-  /** Builds and signs one token. Public for the cross-module test vector. */
+  /** Public for the test vector shared with the backend. */
   public String mint(
       String processInstanceId, String partyId, String purpose, long round, long expiresAt) {
     requireSafe("processInstanceId", processInstanceId);

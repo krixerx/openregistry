@@ -10,8 +10,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * Checks the service pack's generated value schemas against the variable policies they pair with,
- * and that a schema without its process and form stops the startup. No Spring context.
+ * The generated value schemas match the variable policies, and a schema without its process or form
+ * stops the start.
  */
 class FormSchemaRegistryTest {
 
@@ -39,8 +39,7 @@ class FormSchemaRegistryTest {
     }
   }
 
-  // The rules each form's values must keep are its spec's Submission examples,
-  // run by SubmissionExamplesTest (a pack check).
+  // What each form accepts is tested by SubmissionExamplesTest.
 
   @Test
   void schemaWithoutProcessAndFormStopsStartup() {

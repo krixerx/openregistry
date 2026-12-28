@@ -15,10 +15,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * A process variable named like a reserved configuration bean must not change what BPMN expressions
- * and FreeMarker templates resolve (docs/security.md rule 2). The test process resolves {@code
- * backendBaseUrl} and {@code registryBaseUrl} through JUEL and every base URL through an inline
- * FreeMarker script after the start variables tried to overwrite all four.
+ * A process variable named like a reserved bean does not replace it, in JUEL or in FreeMarker
+ * (docs/security.md rule 2).
  */
 @SpringBootTest
 @ActiveProfiles("test")

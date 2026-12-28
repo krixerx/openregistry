@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** Negative tests for the pack check on DMN (platform API 3.2): plain FEEL only. */
+/** Decisions that {@link DmnSafety} must refuse. */
 class DmnSafetyTest {
 
   private static String literal(String attributes, String text) {

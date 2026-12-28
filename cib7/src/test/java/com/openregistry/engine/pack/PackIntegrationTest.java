@@ -33,11 +33,8 @@ import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 
 /**
- * What a service's BPMN may call (docs/service-files.md). The engine reaches outside only through
- * Patchbay integrations, the backend's own paths, the domain registry's generated functions and its
- * {@code issue_certificate}, and adds each credential itself; these rules keep the BPMN on those
- * destinations. Every rule has a negative case on an inline fixture below, so a rule that stopped
- * firing fails here rather than passing silently.
+ * Keeps the connectors of the BPMN on the destinations docs/service-files.md allows. Every rule
+ * also has a case it must refuse.
  */
 @Tag("pack")
 class PackIntegrationTest {
@@ -54,29 +51,20 @@ class PackIntegrationTest {
 
   private static final String REGISTRY_RPC = "${registryBaseUrl}/rpc/";
 
-  /** A function a connector may call: a registry operation, or a case record's facts or update. */
   private static final Pattern REGISTRY_FUNCTION =
       Pattern.compile("(list|lookup|upsert|increment|facts|update)_[a-z][a-z0-9_]*");
 
-  /**
-   * The functions of the core's certificate register (V1__baseline.sql) a process may call: it
-   * issues, while checking and withdrawing are the backend's.
-   */
+  /** A process only issues certificates; the backend checks and withdraws them. */
   private static final Set<String> CORE_REGISTRY_FUNCTIONS = Set.of("issue_certificate");
 
-  /** The API functions a generated registry file creates. */
   private static final Pattern CREATED_FUNCTION =
       Pattern.compile("(?m)^CREATE FUNCTION api\\.([a-z][a-z0-9_]*)\\(");
 
   private static final String INTEGRATIONS = PATCHBAY + "/api/v1/integrations/";
 
-  /** The integrations of Patchbay's packages (patchbay/packages/). */
   private static final Set<String> CORE_SLUGS = Set.of("mail-send", "pdf-render");
 
-  /**
-   * The person registry's integrations, called by the backend only: a process reads the person from
-   * the variables the backend sets at an assisted start, never from the registry.
-   */
+  /** A process reads the person from the variables of an assisted start, not from the registry. */
   private static final Set<String> BACKEND_SLUGS =
       Set.of("person-find", "person-create", "person-update");
 
@@ -92,21 +80,12 @@ class PackIntegrationTest {
 
   private static final ObjectMapper JSON = new ObjectMapper();
 
-  /**
-   * What a service offers its connectors: the functions the declared registries generate, and
-   * further integrations a fixture declares.
-   */
+  /** Fixtures use {@code packSlugs} to declare integrations of their own. */
   record Service(Set<String> registryFunctions, Set<String> packSlugs) {}
 
-  // ---------------------------------------------------------------------------------------------
-  // Connector URLs in the pack's BPMN
-  // ---------------------------------------------------------------------------------------------
+  // Connector URLs
 
-  /**
-   * Why a connector URL is refused, or empty when the platform API offers that destination to a
-   * pack. {@code registryFunctions} are the API functions the generated registry files create;
-   * {@code packSlugs} are further integrations a fixture declares.
-   */
+  /** Empty when the URL is allowed. */
   static Optional<String> connectorUrlProblem(
       String url, Set<String> registryFunctions, Set<String> packSlugs) {
     if (url.contains("${busBaseUrl}")) {
@@ -174,7 +153,6 @@ class PackIntegrationTest {
             + ": a connector calls no other host");
   }
 
-  /** Every connector rule a BPMN document breaks, each line naming the file's connector. */
   static List<String> connectorProblems(String file, String bpmnXml, Service service) {
     List<String> problems = new ArrayList<>();
     Document document;
@@ -220,7 +198,7 @@ class PackIntegrationTest {
   private static final Set<String> CREDENTIAL_HEADERS =
       Set.of("x-internal-token", "x-api-key", "authorization");
 
-  /** All attribute values and text under an element: a header name may be a key or a script. */
+  /** A header name may be a key or stand in a script. */
   private static String allText(Node node) {
     StringBuilder out = new StringBuilder();
     if (node.getNodeType() == Node.TEXT_NODE || node.getNodeType() == Node.CDATA_SECTION_NODE) {
@@ -251,7 +229,6 @@ class PackIntegrationTest {
     return null;
   }
 
-  /** The API functions the generated registry files create ({@code V1.<n>__<entity>.sql}). */
   static Set<String> declaredRegistryFunctions() throws IOException {
     Set<String> out = new TreeSet<>();
     for (Path file : files(RepoPaths.DOMAIN_REGISTRY, ".sql")) {
@@ -265,7 +242,6 @@ class PackIntegrationTest {
     return out;
   }
 
-  /** The integrations Patchbay packages declare, from each manifest and services/ file. */
   private static Set<String> declaredSlugs(Path patchbay) throws IOException {
     Set<String> slugs = new TreeSet<>();
     for (Path dir : packageDirs(patchbay)) {
@@ -381,7 +357,6 @@ class PackIntegrationTest {
 
   @Test
   void aBackendInternalPathPasses() {
-    // Scenario: Connector to an offered backend path.
     assertEquals(
         List.of(), connectorProblemsOf(BACKEND + "/api/internal/documents/server-upload", ""));
   }
@@ -411,26 +386,23 @@ class PackIntegrationTest {
   @Test
   void otherDestinationsThePackMayNotCallAreRefused() {
     Map<String, String> refused = new LinkedHashMap<>();
-    // A host that merely starts like the bean, or hides behind it.
+    // A host that only starts like the bean, or hides behind it.
     refused.put(PATCHBAY + ".evil.example/api/v1/integrations/mail-send", "must start with");
     refused.put(PATCHBAY + "@evil.example/api/v1/integrations/mail-send", "must start with");
     refused.put(PATCHBAY + "/api/v1/integrations", "must start with");
     refused.put("${frontendBaseUrl}/api/v1/integrations/mail-send", "must start with");
-    // Patchbay's own surfaces other than the integration API.
+    // Outside the integration API.
     refused.put(PATCHBAY + "/admin/integrations", "must start with");
     refused.put(PATCHBAY + "/actuator/health", "must start with");
-    // Slugs that are not one plain segment, or not core and not declared.
     refused.put(INTEGRATIONS + "mail-send/extra", "one plain segment");
     refused.put(INTEGRATIONS + "mail-send/", "one plain segment");
     refused.put(INTEGRATIONS + "Mail-Send", "one plain segment");
     refused.put(INTEGRATIONS + "mailsend", "is not declared by a package in patchbay/packages");
-    // A pack slug is declared by a package of this pack, not by any pack.
     refused.put(INTEGRATIONS + "pack-other", "is not declared by a package in patchbay/packages");
-    // The person integrations are declared, but only the backend calls them.
+    // Declared, but only the backend calls them.
     refused.put(INTEGRATIONS + "person-find", "the backend's person integration");
     refused.put(INTEGRATIONS + "person-update", "the backend's person integration");
     refused.put(INTEGRATIONS + "person-other", "the backend's person integration");
-    // Dot segments, queries, fragments and their escaped forms.
     refused.put(INTEGRATIONS + "mail-send?target=evil", "plain path");
     refused.put(INTEGRATIONS + "mail-send#x", "plain path");
     refused.put(INTEGRATIONS + "../../admin/integrations", "plain path");
@@ -438,7 +410,6 @@ class PackIntegrationTest {
     refused.put(BACKEND + "/api/internal/documents/%2e%2e/cases", "plain path");
     refused.put(REGISTRY_RPC + "lookup_vehicles/../../internal", "plain path");
     refused.put(REGISTRY_RPC + "lookup_vehicles?vin=${objectId}", "plain path");
-    // Backend paths the platform API does not offer.
     refused.put(BACKEND + "/api/internal/case-index", "not a backend path");
     refused.put(BACKEND + "/api/internal/documents/server-upload/extra", "not a backend path");
     refused.put(BACKEND + "/engine-rest/process-definition", "not a backend path");
@@ -446,15 +417,14 @@ class PackIntegrationTest {
     refused.put(BACKEND + "/api/internal/registry/vehicles", "not a backend path");
     refused.put(BACKEND + "/api/public/registry/vehicles", "not a backend path");
     refused.put(BACKEND + "api/internal/documents/server-upload", "must start with");
-    // Registry functions that are not generated, or not generated for a declared registry.
     refused.put(REGISTRY_RPC + "upsert_vehicles", "not generated for a declared registry");
     refused.put(REGISTRY_RPC + "lookup_people", "not generated for a declared registry");
     refused.put(REGISTRY_RPC + "check_row", "not one generated name");
-    // A case record's form functions are the backend's, never a connector's.
+    // The backend calls these, never a connector.
     refused.put(REGISTRY_RPC + "submit_business_applications", "not one generated name");
     refused.put(REGISTRY_RPC + "save_draft_business_applications", "not one generated name");
     refused.put(REGISTRY_RPC + "get_business_applications", "not one generated name");
-    // The backend checks and withdraws certificates; a process only issues them.
+    // These are the backend's too.
     refused.put(REGISTRY_RPC + "withdraw_certificate", "not one generated name");
     refused.put(REGISTRY_RPC + "verify_certificate", "not one generated name");
     refused.put(REGISTRY_RPC + "get_certificate", "not one generated name");
@@ -504,12 +474,10 @@ class PackIntegrationTest {
       assertEquals(1, problems.size(), header + " -> " + problems);
       assertTrue(problems.get(0).contains(header.toLowerCase(Locale.ROOT)), problems.get(0));
     }
-    // The header named in a script, not as a map key.
     String scripted =
         "<camunda:inputParameter name=\"headers\"><camunda:script scriptFormat=\"juel\">"
             + "${{'X-Internal-Token': 'x'}}</camunda:script></camunda:inputParameter>";
     assertEquals(1, connectorProblemsOf(INTEGRATIONS + "mail-send", scripted).size());
-    // Ordinary headers are fine.
     String ordinary =
         "<camunda:inputParameter name=\"headers\"><camunda:map>"
             + "<camunda:entry key=\"Content-Type\">application/json</camunda:entry>"
@@ -534,17 +502,11 @@ class PackIntegrationTest {
     assertTrue(BACKEND_SLUGS.stream().allMatch(slug -> slug.startsWith(BACKEND_SLUG_PREFIX)));
   }
 
-  // ---------------------------------------------------------------------------------------------
-  // Expressions that reach reflection or the engine (defence in depth, NOT the fix)
-  // ---------------------------------------------------------------------------------------------
+  // Expressions that reach reflection or the engine
 
   /**
-   * Spellings that reach reflection, the engine or arbitrary classes from a JUEL or FreeMarker
-   * expression. A text scan: it is bypassable (string concatenation, {@code "get"+"Class"},
-   * FreeMarker's {@code ?lower_case}/{@code ?interpret} tricks, unusual whitespace or unicode
-   * escapes), so it catches only the plain forms and the honest mistake. The guard that actually
-   * closes the hole is in the engine (handoffs.md, "Restricting beans does not stop a pack BPMN
-   * from reaching secrets"); this check says "no" early, at pack check time.
+   * Finds only the plain spellings, so it catches a mistake, not an attack (docs/service-files.md,
+   * "What a service cannot do").
    */
   private static final Map<String, Pattern> REFLECTION = new LinkedHashMap<>();
 
@@ -558,7 +520,6 @@ class PackIntegrationTest {
     REFLECTION.put("ObjectConstructor", Pattern.compile("ObjectConstructor"));
   }
 
-  /** The reflection spellings in a pack file's text; empty when it holds none. */
   static List<String> reflectionProblems(String file, String text) {
     List<String> problems = new ArrayList<>();
     REFLECTION.forEach(
@@ -608,7 +569,6 @@ class PackIntegrationTest {
             fail("expected " + name + " in " + problems + " for " + text);
           }
         });
-    // Ordinary expressions and prose pass; the scan names tokens, not words like "execute".
     for (String ok :
         List.of(
             "${execution.processInstanceId}",

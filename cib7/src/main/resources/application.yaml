@@ -1,39 +1,19 @@
 server:
   port: 8100
-  # Behind the ingress: build redirect URIs (the webapps' OAuth2 login) from
-  # X-Forwarded-*, so they name the public host.
+  # The webapps' login redirect names the host the request came through.
   forward-headers-strategy: framework
 
 spring:
   application:
     name: openregistry
-  # No datasource in the default profile: with H2 on the classpath Spring
-  # Boot provisions an in-memory database, which is what tests and
-  # `mvn spring-boot:run` use. The `postgres` profile (end of this file,
-  # switched on by docker-compose) points at the persistent database.
-  # Either way Flyway owns the schema: V1__Baseline runs the engine
-  # jar's own create scripts for the detected database, and
-  # ProcessEngineAfterFlywayDetector makes the engine wait for it.
+  # Flyway owns the schema in both profiles. The default one runs on an in-memory H2, for
+  # tests and `mvn spring-boot:run`.
   flyway:
-    # The engine shares no database with anything else, so Flyway's history
-    # table sits next to the ACT_* tables.
+    # Keeps SQL migrations apart from the Java migration beans.
     locations: classpath:db/migration/engine
 
-  # OAuth2 client config for the legacy CIB seven webapps (Cockpit / Tasklist
-  # / Admin), served from /camunda/**. Wires the Authorization Code flow
-  # against Keycloak. A registered client is what switches on the security
-  # starter's webapp login chain. Its SSO logout stays off: it needs
-  # Keycloak's end_session_endpoint, which only discovery provides, so a
-  # webapp logout ends the engine session and not the Keycloak one.
-  #
-  # We DELIBERATELY omit `provider.keycloak.issuer-uri` here: setting it would
-  # make Spring perform OIDC discovery at startup, which fails inside Docker
-  # because the engine container can't reach the browser-visible Keycloak
-  # URL. Listing every endpoint explicitly avoids the discovery call and lets
-  # us split internal vs external URLs cleanly:
-  #
-  #   authorization-uri -> browser (KEYCLOAK_ISSUER_URL = http://localhost:8180)
-  #   token / jwk / userinfo URIs -> backend (KEYCLOAK_URL = http://keycloak:8080)
+  # Login of the engine's webapps (docs/cib7.md, "Webapp SSO"). No issuer-uri: it would make
+  # Spring call the browser's Keycloak address at startup, which the container cannot reach.
   security:
     oauth2:
       client:
@@ -44,44 +24,19 @@ spring:
             client-secret: ${KEYCLOAK_WEBAPPS_CLIENT_SECRET:openregistry-webapps-secret}
             authorization-grant-type: authorization_code
             redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
-            # `openid` only — the openregistry realm registers just `openregistry-claims`
-            # and `openregistry-rest-api-audience` as client scopes; asking for
-            # `profile` or `email` makes Keycloak reject the auth request
-            # with `Invalid scopes` and bounces the user to /login?error
-            # "Invalid credentials". `openregistry-claims` is the client's default
-            # scope and supplies preferred_username + group claims, so
-            # `openid` alone is enough for Spring's OidcUserService to build
-            # the principal from the ID token.
+            # Not `profile` or `email`: the realm has no such client scopes, and Keycloak
+            # would refuse the login with "Invalid scopes".
             scope: openid
         provider:
           keycloak:
             authorization-uri: ${KEYCLOAK_ISSUER_URL:http://localhost:8180}/realms/${KEYCLOAK_REALM:openregistry}/protocol/openid-connect/auth
             token-uri:         ${KEYCLOAK_URL:http://localhost:8180}/realms/${KEYCLOAK_REALM:openregistry}/protocol/openid-connect/token
             jwk-set-uri:       ${KEYCLOAK_URL:http://localhost:8180}/realms/${KEYCLOAK_REALM:openregistry}/protocol/openid-connect/certs
-            # user-info-uri intentionally OMITTED. With it set, Spring's
-            # OidcUserService fetches /userinfo from the *internal* URL
-            # (KEYCLOAK_URL = http://keycloak:8080) using a token whose `iss`
-            # claim is the *public* URL (http://localhost:8180, pinned by
-            # KC_HOSTNAME_URL). Keycloak rejects the mismatched issuer and
-            # Spring treats it as a login failure ("Invalid credentials").
-            # Because we request `scope: openid`, an ID token is always issued
-            # and Spring extracts preferred_username from its claims — no
-            # userinfo call needed.
+            # No user-info-uri: Keycloak refuses the internal call because the token names
+            # the public issuer. The ID token already holds the user name.
             user-name-attribute: preferred_username
-      # Bearer tokens on /engine-rest (the security starter's resource server,
-      # which jwk-set-uri switches on). Boot builds the JwtDecoder from these,
-      # as in the backend:
-      #   jwk-set-uri — where the engine fetches signing keys: the internal
-      #                 docker-network URL (KEYCLOAK_URL), since the engine
-      #                 cannot reach the browser's Keycloak URL;
-      #   issuer-uri  — the public URL Keycloak stamps into `iss`; with
-      #                 jwk-set-uri also set, Boot uses it only for the
-      #                 string-equality issuer check (no OIDC discovery);
-      #   audiences   — must contain openregistry-rest-api, the audience the realm's
-      #                 openregistry-rest-api-audience scope adds. A token without any
-      #                 `aud` claim is rejected as well;
-      #   principal-claim-name — the engine user is the login name, not
-      #                 Keycloak's UUID `sub`; a token without it gets 401.
+      # Bearer tokens on /engine-rest. With jwk-set-uri set, issuer-uri is only compared
+      # with `iss`, never called (docs/cib7.md, "Configuration surface").
       resourceserver:
         jwt:
           principal-claim-name: preferred_username
@@ -91,68 +46,48 @@ spring:
             - ${KEYCLOAK_REST_AUDIENCE:openregistry-rest-api}
 
 
-# The languages the services are offered in; the first is the default. Every
-# document, form and text ships in each. Must equal the backend's list and
-# languages in frontend/public/content/catalog.json (LanguagesAgreeTest).
+# The first is the default. Must equal the backend's list and languages in
+# frontend/public/content/catalog.json (LanguagesAgreeTest).
 openregistry:
   languages: [en, es]
-  # Service folders (processes/<service>) this deployment does not offer. The engine
-  # deletes whatever it holds of them, cases included; see ServiceDeployments.
+  # The engine deletes these services with all their cases (docs/cib7.md, "Hidden
+  # services").
   hidden-services: ${HIDDEN_SERVICES:}
 
 app:
-  # The back office (docs/security.md §14): a member of one of these engine
-  # groups is served only for a token issued to the back-office client that
-  # arrived through the internal ingress, which adds the ingress token as the
-  # X-Backoffice-Ingress header. Anyone else in these groups is refused.
+  # Members of these groups count as staff only through the back office (docs/security.md
+  # §14).
   backoffice:
     client-id: openregistry-backoffice
     groups: civil-servant,openregistry-admin
     ingress-token: ${BACKOFFICE_INGRESS_TOKEN:backoffice-ingress-token-change-me}
-  # The backend's service account: the engine group it is the only member of, and
-  # the client its tokens must be issued to (azp). BusinessAccountFilter allows
-  # that group only the engine calls the backend makes.
+  # BusinessAccountFilter allows this group only the calls the backend makes.
   business-account:
     group: openregistry-business
     client-id: openregistry-business
-    # Candidate groups whose unassigned tasks the backend may claim for a member
-    # (automatic reviewer assignment).
+    # The backend may claim unassigned tasks of these groups for a member.
     reviewer-groups: civil-servant
   keycloak:
-    # The token claim that names the log's user_id (MdcUserFilter); the same
-    # claim as resourceserver.jwt.principal-claim-name, which names the
-    # engine user.
+    # Must equal principal-claim-name above, so logs and engine name the same user.
     user-name-attribute: preferred_username
-  # Centralised logging (Graylog). Only consumed by logback-spring.xml, and only
-  # when the `graylog` Spring profile is active — docker-compose.yml turns that
-  # on, a bare `mvn spring-boot:run` leaves it off and logs to the console only.
+  # Read by logback-spring.xml in the `graylog` profile only (docs/logging.md).
   logging:
-    # Value of the GELF `service` field: which microservice a message came from.
     service-name: ${LOG_SERVICE_NAME:cib7}
     graylog:
-      # Docker-network address of the GELF UDP input; see docs/logging.md.
       host: ${GRAYLOG_HOST:graylog}
       port: ${GRAYLOG_GELF_UDP_PORT:12201}
-  # Outbound credentials, attached by OutboundCredentialsInterceptor only to
-  # their own destination. The defaults are documented demo values, like the
-  # other `-change-me` secrets; DefaultSecretsGuard refuses them when real
-  # secrets are required.
+  # OutboundCredentialsInterceptor sends each of these only to its own destination.
   patchbay:
-    # Sent as X-API-Key on calls to ${patchbayBaseUrl}/api/v1/integrations/;
-    # must equal Patchbay's INBOUND_API_KEY.
+    # Must equal Patchbay's INBOUND_API_KEY.
     api-key: ${PATCHBAY_API_KEY:patchbay-api-key-change-me}
   backend:
-    # Sent as X-Internal-Token on calls to ${backendBaseUrl}/api/internal/;
-    # must equal the backend's INTERNAL_TASK_TOKEN.
+    # Must equal the backend's INTERNAL_TASK_TOKEN.
     internal-token: ${INTERNAL_TASK_TOKEN:internal-task-token-change-me}
   registry:
-    # Sent as Authorization: Bearer on calls to ${registryBaseUrl}/rpc/; a
-    # registry_engine token signed with the domain registry's REGISTRY_JWT_SECRET
-    # (deploy/domain-registry-token.sh --no-expiry). The default matches the dev secret.
+    # Signed with the domain registry's REGISTRY_JWT_SECRET (deploy/domain-registry-token.sh
+    # --no-expiry); the default with its dev value.
     token: ${REGISTRY_TOKEN:eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoicmVnaXN0cnlfZW5naW5lIn0.iPPYkF1pfrZCFMY-d4s_jO3nzsLkdgsnmWgMLu5QY4g}
-  # Case events (docs/cib7.md, "Case events"): the outbox dispatcher posts them to
-  # ${backendBaseUrl}/api/internal/case-history/events, one thread, a round per
-  # interval plus one after each commit, per-case back-off up to max-backoff.
+  # docs/cib7.md, "Case events".
   case-history:
     dispatch:
       enabled: ${CASE_HISTORY_DISPATCH_ENABLED:true}
@@ -160,78 +95,46 @@ app:
       initial-backoff: PT1S
       max-backoff: PT1M
       batch-size: 100
-  # Capability links in emails (co-owner confirmation, founder signature,
-  # payment). CapabilityLinks (bean `links`) signs them with this key; the
-  # backend verifies them with the same LINK_SIGNING_SECRET. The default is a
-  # documented demo value, like the other `-change-me` secrets.
+  # Must equal the backend's LINK_SIGNING_SECRET, which verifies the links.
   links:
     secret: ${LINK_SIGNING_SECRET:link-signing-secret-change-me}
     consent-ttl: ${LINK_CONSENT_TTL:P14D}
     payment-ttl: ${LINK_PAYMENT_TTL:P30D}
 
 camunda.bpm:
-  # The starter's auto-deploy would bundle every BPMN/DMN on the classpath
-  # into ONE "SpringAutoDeployment" — a single versioning/rollback unit
-  # shared by all services. ServiceDeployments.java replaces it: one named
-  # engine deployment per classpath:/processes/<service>/ folder (from the
-  # service pack on the classpath, not from this jar), so each
-  # service versions, deploys, and rolls back independently (and the
-  # decisionRefBinding="deployment" on business rule tasks resolves each
-  # process's DMNs from its own service deployment).
+  # ServiceDeployments deploys each service on its own instead.
   auto-deployment-enabled: false
   database:
-    # Flyway creates and upgrades the ACT_* tables (V1__Baseline); the
-    # engine only checks that the schema version matches its own and refuses
-    # to start otherwise. `true` would create missing tables but never apply
-    # an upgrade script.
+    # Flyway does this. `true` would create missing tables but never apply an upgrade
+    # script.
     schema-update: false
-  # Engine authorization must be on for candidateGroups on userTasks to
-  # actually be enforced. Without this flag, the engine accepts any
-  # claim/complete regardless of who the authenticated user is.
+  # Without it anyone may claim or complete any task, whatever its candidate groups.
   authorization:
     enabled: true
   generic-properties:
     properties:
-      # Lets the engine honour HISTORIC_PROCESS_INSTANCE / HISTORIC_TASK grants
-      # in history queries, next to PROCESS_DEFINITION READ_HISTORY. Applicants
-      # have no definition-wide history grant; they read their own case through
-      # the per-instance grant InitiatorAuthorizationListener creates. With it on,
-      # the engine also adds HISTORIC_TASK grants for task assignees/candidates.
+      # Lets a grant on one case open that case's engine history
+      # (InitiatorAuthorizationListener).
       enable-historic-instance-permissions: true
-      # Explicit although it is the default: the assignee or candidate of a task
-      # gets READ + UPDATE on that one task, which covers claim, setAssignee and
-      # complete. TASK_WORK would be narrower but blocks setAssignee, which the
-      # SPA uses to record who completed a group task.
+      # The default, set explicitly: what an assignee or candidate may do on that one task.
       default-user-permission-name-for-task: UPDATE
-      # Engine history is for Cockpit only; the case history lives in the backend.
-      # An ended case's engine history is removed one day after it ends (every
-      # process and decision declares historyTimeToLive P1D), by cleanup jobs
-      # that may run at any hour.
+      # An ended case leaves the engine a day after it ends (docs/cib7.md, "Engine history
+      # retention").
       history-cleanup-strategy: removalTimeBased
       history-removal-time-strategy: end
       history-cleanup-batch-window-start-time: "00:00"
       history-cleanup-batch-window-end-time: "23:59"
-  # Bootstrap admin permissions for the dedicated admin account on first
-  # startup so the engine doesn't 403 the very first /engine-rest call. The
-  # user must exist in Keycloak (the pack's deploy/keycloak/openregistry-users-0.json — `admin` is in the
-  # /openregistry-admin group). Anyone else in /openregistry-admin also gets admin via the
-  # cibseven-keycloak identity-provider plugin (administratorGroupName),
-  # this bootstrap just covers the cold-start before the plugin is ready.
+  # The `admin` account gets its rights at startup, before the Keycloak plugin has granted
+  # them to the /openregistry-admin group.
   admin-user:
     id: admin
-  # The security starter (cibseven-bpm-spring-boot-starter-security-4) would
-  # replace the engine's identity provider with one that knows only the
-  # caller's own token. The Keycloak plugin below stays the identity
-  # provider: the engine lists users and groups (Cockpit, candidate groups)
-  # from Keycloak, and the starter's authentication filters look the
-  # caller's groups up through it.
+  # Off, because this provider knows only the caller's own token. The Keycloak plugin below
+  # can also list users and groups.
   oauth2:
     identity-provider:
       enabled: false
 
-# CIB seven Keycloak Identity Provider Plugin — registered as a
-# ProcessEnginePlugin via com/openregistry/engine/keycloak/KeycloakIdentityProvider.java.
-# Properties documented in the plugin README; see
+# Settings of keycloak/KeycloakIdentityProvider:
 # https://github.com/cibseven-community-hub/cibseven-keycloak.
 plugin.identity.keycloak:
   keycloakIssuerUrl: ${KEYCLOAK_URL:http://localhost:8180}/realms/${KEYCLOAK_REALM:openregistry}
@@ -243,16 +146,8 @@ plugin.identity.keycloak:
   administratorGroupName: openregistry-admin
   disableSSLCertificateValidation: true
 
-# CIB seven webclient (the new Tasklist/Cockpit shell shipped by
-# cibseven-webclient-core, pulled in transitively by the webapp starter).
-# SevenUserProvider.init() validates that this secret is base64-decodable and
-# at least 155 characters long, otherwise the application context fails to
-# start. We don't actually rely on JWT-based local login here — auth runs
-# through Keycloak via the security starter — but the bean is still
-# instantiated, so the secret has to be present.
-#
-# This is a DEV value, fine to commit for a POC. Override with the
-# CIBSEVEN_WEBCLIENT_AUTHENTICATION_JWTSECRET env var in any real deployment.
+# The webclient does not start without a long base64 key here, although login goes through
+# Keycloak. A dev value: set your own on a real deployment.
 cibseven.webclient.authentication.jwtSecret: ${CIBSEVEN_WEBCLIENT_AUTHENTICATION_JWTSECRET:p4TUOTKAYU00fo3ifIvjrwDDMttUAdgrWcVHpy9u/3Bt1+ZKu41MHSJgT3eAdOnL1hTZlUjkJikIG4g1BTq1jGcI7d4uOtAJ5/6wdNAHYBMnaRf2neKmbHEzIbiTPdnO9H0IIdZR/ZuMgkS1jsi/2fwGaemn}
 
 logging:
@@ -261,9 +156,8 @@ logging:
     org.springframework.security: INFO
 
 ---
-# Persistent Postgres, switched on by docker-compose
-# (SPRING_PROFILES_ACTIVE=graylog,postgres). The database and its role come
-# from deploy/postgres/init/01-databases.sh; the password from .env.
+# Switched on in deploy/docker-compose.yml; deploy/postgres/init/01-databases.sh creates the
+# database and its role.
 spring:
   config:
     activate:

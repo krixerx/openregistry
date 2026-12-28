@@ -13,9 +13,8 @@ import org.cibseven.bpm.engine.impl.util.xml.Element;
 import org.springframework.stereotype.Component;
 
 /**
- * Makes the case owner the {@code initiator} of an assisted case, before any other start listener
- * reads it: the grants, the identity prefill and every {@code ${initiator}} task then belong to the
- * person, not to the service account that started the case.
+ * Makes the owner the {@code initiator} of an assisted case, before any other start listener reads
+ * it.
  */
 @Component
 public class CaseOwnerPlugin extends AbstractProcessEnginePlugin {
@@ -30,7 +29,7 @@ public class CaseOwnerPlugin extends AbstractProcessEnginePlugin {
         }
       };
 
-  /** Inserted first, so the listener runs before those other plugins add, whatever their order. */
+  /** Inserted first, so it runs before the listeners of other plugins. */
   @Override
   public void preInit(ProcessEngineConfigurationImpl configuration) {
     List<BpmnParseListener> listeners = configuration.getCustomPreBPMNParseListeners();

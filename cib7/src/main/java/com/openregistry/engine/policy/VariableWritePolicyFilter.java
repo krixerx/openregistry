@@ -35,37 +35,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.UriUtils;
 
 /**
- * Enforces docs/security.md rule 2 on {@code /engine-rest}: a client may write only the variables
- * its form declares.
- *
- * <p>Engine authorization decides <em>whether</em> a user may complete a task or start a process;
- * it has no opinion on <em>which</em> variables come along. Without this filter an applicant
- * completing their own task could also set {@code decision}, {@code autoDecision} or any other
- * variable a gateway trusts. The filter therefore:
- *
- * <ul>
- *   <li>checks the {@code variables} of task completions ({@code complete}, {@code submit-form},
- *       {@code resolve}) against the allowlist of the task's form ref, and of process starts
- *       against the definition's start allowlist ({@link VariablePolicyRegistry});
- *   <li>then checks the values of those variables against the form's or the start's value schema
- *       when the service pack has one ({@link FormSchemaRegistry}), also when none are written (as
- *       an empty object, so {@code required} holds), answering 400 with the failed rules; drafts
- *       are not checked, because they may be incomplete;
- *   <li>lets {@code POST /task/{id}/localVariables} through under the same form allowlist, because
- *       the MCP {@code save_draft} tool stores drafts there;
- *   <li>closes every other endpoint that writes variables (instance and execution variables,
- *       messages, signals, conditions, modification, migration, restart, external tasks, CMMN) to
- *       anyone outside the administrator group.
- * </ul>
- *
- * <p>Members of the administrator group bypass the policy, and so do the calls {@link
- * BusinessAccountFilter} has already checked for the backend's service account; engine
- * authorization still applies to both.
- *
- * <p>Runs right after the CIB seven security starter's engine authentication filter ({@link
- * VariableWritePolicyConfig}), so the engine's {@link IdentityService} already carries the user and
- * groups. Task and definition lookups run as that user: a task the caller cannot see is never
- * described in the response, and a write to it is refused if it carries variables.
+ * Refuses variables and values the form or start does not allow, and closes every other endpoint
+ * that writes variables (docs/security.md rule 2, docs/cib7.md).
  */
 public class VariableWritePolicyFilter extends OncePerRequestFilter {
 
@@ -85,10 +56,7 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
   static final Pattern START_BY_ID =
       Pattern.compile("^/process-definition/([^/]+)/(start|submit-form)$");
 
-  /**
-   * Every other engine endpoint that writes variables, for any method except GET, HEAD and OPTIONS.
-   * {@code VariableWriteEndpointsTest} finds the ones missing here in the engine's REST classes.
-   */
+  /** {@code VariableWriteEndpointsTest} fails when the engine has one that is missing here. */
   static final List<Pattern> ADMIN_ONLY =
       List.of(
           Pattern.compile("^/task/[^/]+/(variables|localVariables)(/.*)?$"),
@@ -182,10 +150,10 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
       deny(response, HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
       return;
     }
-    // An empty completion is still checked, so required values cannot be skipped.
+    // An empty completion too, so required values cannot be skipped.
     if (!draft || !written.isEmpty()) {
       Optional<Task> task = task(taskId);
-      // Only a form ref names a form: a task with a bare formKey gets no allowlist.
+      // A task with a bare formKey gets no allowlist.
       String formId = task.map(Task::getCamundaFormRef).map(CamundaFormRef::getKey).orElse(null);
       String formName = formId == null ? "this task" : formId;
       String processKey = task.map(t -> definitionKey(t.getProcessDefinitionId())).orElse(null);
@@ -227,8 +195,8 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
     JsonNode values;
     try {
       JsonNode root = parse(body);
-      // Start instructions carry their own variables and can start the process anywhere but the
-      // start event; the skip flags would bypass the identity and initiator listeners.
+      // Start instructions can start anywhere and carry variables; the skip flags would bypass our
+      // listeners.
       if (isSet(root, "startInstructions")
           || isSet(root, "skipCustomListeners")
           || isSet(root, "skipIoMappings")) {
@@ -239,7 +207,7 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
                 + " administrators");
         return;
       }
-      // The engine mints the business key of a process with a case number (platform API 3.2).
+      // The case number becomes the business key.
       if (!fields(root, "businessKey").isEmpty()
           && Optional.ofNullable(processDefinitionKey)
               .flatMap(registry::forProcess)
@@ -286,16 +254,14 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
     chain.doFilter(new CachedBodyRequest(request, body), response);
   }
 
-  /** Every failed rule, joined; empty when the values pass. */
   private static Optional<String> firstViolation(Schema schema, JsonNode values) {
     List<String> violations = FormSchemaRegistry.violations(schema, values);
     return violations.isEmpty() ? Optional.empty() : Optional.of(String.join("; ", violations));
   }
 
   /**
-   * The submitted variables as one object of name to value, the shape the value schemas describe. A
-   * {@code Json} variable arrives as a JSON string and is parsed; every other type is checked as
-   * sent, so a list smuggled in as a {@code String} or {@code Object} fails its array rule.
+   * Only a {@code Json} variable is parsed, so a list sent as a {@code String} fails its array
+   * rule.
    */
   private static JsonNode values(JsonNode root) throws InvalidBody {
     ObjectNode values = JSON.createObjectNode();
@@ -324,7 +290,6 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
     return values;
   }
 
-  /** An absent allowlist (no policy, no form entry, unresolvable task) allows nothing. */
   private static Optional<String> firstNotIn(Set<String> written, Optional<Set<String>> allowed) {
     Set<String> allowlist = allowed.orElse(Set.of());
     return written.stream().filter(name -> !allowlist.contains(name)).findFirst();
@@ -337,7 +302,6 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
         && authentication.getGroupIds().contains(adminGroup);
   }
 
-  /** Looked up as the caller, so a task they cannot see stays invisible. */
   private Optional<Task> task(String taskId) {
     try {
       return Optional.ofNullable(
@@ -359,9 +323,8 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
   }
 
   /**
-   * The path below {@code /engine-rest}, decoded the way JAX-RS decodes it for matching, without
-   * the optional {@code /engine/{name}} prefix and trailing slashes. {@code null} outside the REST
-   * API.
+   * Decoded as JAX-RS decodes it, without {@code /engine/{name}} and trailing slashes; {@code null}
+   * outside the REST API.
    */
   static String enginePath(HttpServletRequest request) {
     String uri = request.getRequestURI();
@@ -404,10 +367,7 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
     }
   }
 
-  /**
-   * The values of every top-level field whose name matches ignoring case, so a lenient deserializer
-   * cannot be handed a spelling the check did not look at.
-   */
+  /** Ignores case, so a lenient deserializer cannot read a spelling that was not checked. */
   private static List<JsonNode> fields(JsonNode root, String name) {
     List<JsonNode> values = new ArrayList<>();
     Iterator<Map.Entry<String, JsonNode>> it = root.fields();
@@ -420,7 +380,6 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
     return values;
   }
 
-  /** True unless every spelling of the field is absent, false or an empty array. */
   private static boolean isSet(JsonNode root, String name) {
     for (JsonNode value : fields(root, name)) {
       boolean unset =

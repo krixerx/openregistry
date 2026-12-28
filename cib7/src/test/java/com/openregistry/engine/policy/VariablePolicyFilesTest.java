@@ -31,9 +31,8 @@ import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 /**
- * Guards the generated {@code variable-policy.json} files against the BPMN they protect and the MCP
- * manifests generated from the same spec. No Spring context: these are file checks, so a new
- * service without a policy fails here before it fails closed at runtime.
+ * Checks each {@code variable-policy.json} against its BPMN and MCP manifest, so a service without
+ * a policy fails here first.
  */
 class VariablePolicyFilesTest {
 
@@ -55,14 +54,10 @@ class VariablePolicyFilesTest {
   private static final Pattern DMN_OUTPUT =
       Pattern.compile("<(?:dmn:)?output\\s[^>]*name=\"([^\"]+)\"");
 
-  /** The pack's co-signing descriptors, beside its engine/ folder. */
   private static final Path CONSENT = RepoPaths.BACKEND.resolve("consent");
 
   /**
-   * The co-signing state the backend's service account writes for a pack: every variable a consent
-   * descriptor names except the parties list, which the applicant's form submits (docs/security.md
-   * rule 3). Core-owned state (round, party, payment) is in {@link
-   * VariablePolicyRegistry#NEVER_WRITABLE}, which the engine enforces at startup.
+   * Every variable a consent descriptor names, except the list of parties that the form submits.
    */
   private static Set<String> consentOwned() throws IOException {
     Set<String> names = new TreeSet<>();
@@ -173,7 +168,7 @@ class VariablePolicyFilesTest {
     }
   }
 
-  /** Who may take a task decides who may decide a case, so only declared reviewer groups may. */
+  /** Whoever may take the task decides the case. */
   @Tag("pack")
   @Test
   void aTaskGoesToTheApplicantOrToAReviewerGroup() throws IOException {
@@ -226,7 +221,6 @@ class VariablePolicyFilesTest {
     return null;
   }
 
-  /** The groups {@code app.business-account.reviewer-groups} declares. */
   private static Set<String> reviewerGroups() throws IOException {
     Matcher declared =
         REVIEWER_GROUPS.matcher(Files.readString(Path.of("src/main/resources/application.yaml")));
@@ -235,11 +229,8 @@ class VariablePolicyFilesTest {
   }
 
   /**
-   * Each form's policy equals what the MCP manifest offers plus what it declares as not offered
-   * (fields only the portal form writes: identity fields it resubmits, a cleared banner text, parts
-   * of the form the agent surface leaves out). A field offered but not writable makes complete_task
-   * fail with 403; a writable field the manifest neither offers nor declares is an unreviewed open
-   * write.
+   * A field offered but not writable makes complete_task fail; a writable field neither offered nor
+   * declared was never reviewed.
    */
   @Tag("pack")
   @Test
@@ -298,7 +289,7 @@ class VariablePolicyFilesTest {
     }
   }
 
-  /** The form's entry in the backend's form descriptor, or null when the service has none. */
+  /** Null when the service has no descriptor. */
   @SuppressWarnings("unchecked")
   private static Map<String, Object> descriptorForm(Path service, String form) throws IOException {
     Path file = RepoPaths.BACKEND.resolve("forms").resolve(service.getFileName() + ".yaml");

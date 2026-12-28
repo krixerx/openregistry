@@ -3,11 +3,7 @@ package com.openregistry.engine.language;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * The language a case is handled in, {@code caseLanguage}: one of the configured {@link Languages},
- * chosen once at start from the start request's {@code Accept-Language} (docs/cib7.md, "The case
- * language").
- */
+/** The language of a case, chosen once at start (docs/cib7.md, "The case language"). */
 public final class CaseLanguage {
 
   public static final String VARIABLE = "caseLanguage";
@@ -15,9 +11,8 @@ public final class CaseLanguage {
   private CaseLanguage() {}
 
   /**
-   * The first preferred language offered, matched on the primary subtag so {@code es-CO} is {@code
-   * es}; otherwise the first of {@code languages}. A missing, wildcard or malformed header gives
-   * the default.
+   * Matches the primary subtag, so {@code es-CO} is {@code es}; anything else gives the first of
+   * {@code languages}.
    */
   public static String resolve(String acceptLanguage, List<String> languages) {
     String fallback = languages.get(0);

@@ -6,6 +6,7 @@ import java.util.List;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+/** How {@code Accept-Language} chooses the language of a case. */
 class CaseLanguageTest {
 
   private static final List<String> EN_ES = List.of("en", "es");

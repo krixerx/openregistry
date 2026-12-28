@@ -15,16 +15,15 @@ import org.cibseven.bpm.engine.delegate.DelegateExecution;
 import org.junit.jupiter.api.Test;
 
 /**
- * The engine mints and the backend verifies, so the token format is a contract between two modules.
- * {@link #TEST_VECTOR} is repeated verbatim in the backend's {@code CapabilityLinkVerifierTest}; a
- * change to the format on either side breaks that side's build.
+ * The token format, which the backend verifies: its {@code CapabilityLinkVerifierTest} has the same
+ * {@link #TEST_VECTOR}.
  */
 class CapabilityLinksTest {
 
   static final String SECRET = "test-vector-secret";
   static final String PI = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
-  /** owner link for party p1, round 7, expiring 2026-01-01T00:00:00Z (1767225600). */
+  /** An owner's link for party p1, round 7, expiring 2026-01-01T00:00:00Z. */
   static final String TEST_VECTOR =
       "MGY4ZmFkNWItZDljYi00NjlmLWExNjUtNzA4Njc3Mjg5NTBlfHAxfG93bmVyfDd8MTc2NzIyNTYwMA"
           + ".h8zuf641sJqIleT8wN0KnPWRE3Srm69SxtMLQyeWd-A";
@@ -41,7 +40,7 @@ class CapabilityLinksTest {
     return execution;
   }
 
-  /** A purpose is a consent descriptor's name; payment links have their own method. */
+  /** Payment links have a method of their own. */
   @Test
   void consentRefusesPaymentAndMalformedPurposes() {
     CapabilityLinks links = links(SECRET);

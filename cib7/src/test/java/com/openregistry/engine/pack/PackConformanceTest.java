@@ -38,9 +38,8 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Engine-side checks that hold for every service, whatever it does: the rules for {@code
- * processes/}, {@code templates/} and {@code documents/} (docs/service-files.md). Checks of each
- * service's own behaviour stay in the other tests.
+ * The rules every service must keep in {@code processes/}, {@code templates/} and {@code
+ * documents/} (docs/service-files.md).
  */
 @Tag("pack")
 @SpringBootTest
@@ -53,14 +52,8 @@ class PackConformanceTest {
 
   private static final ObjectMapper JSON = new ObjectMapper();
 
-  /**
-   * Core classes a service's BPMN may name (a {@code camunda:class} or a listener {@code class}).
-   * Everything else a service does is data.
-   */
   private static final Set<String> RELEASED_CLASSES =
-      Set.of(
-          // Builds the co-signing parties on the task that collects them (docs/security.md rule 3).
-          "com.openregistry.engine.consent.ConsentPartiesListener");
+      Set.of("com.openregistry.engine.consent.ConsentPartiesListener");
 
   @MockitoBean private KeycloakIdentityProvider keycloakIdentityProvider;
 
@@ -75,11 +68,7 @@ class PackConformanceTest {
     }
   }
 
-  /**
-   * Each {@code processes/<service>/} folder is one engine deployment named after it, holding all
-   * its BPMN, DMN and form files: {@code decisionRefBinding="deployment"} and {@code
-   * formRefBinding="deployment"} need the decisions and forms beside the process.
-   */
+  /** Decisions and forms are bound by deployment, so they must be deployed with their process. */
   @Test
   void everyServiceFolderIsOneDeploymentWithAllItsFiles() throws IOException {
     RepositoryService repository = processEngine.getRepositoryService();
@@ -117,12 +106,7 @@ class PackConformanceTest {
         "the starter's single-bundle auto-deploy must be off");
   }
 
-  /**
-   * Every user task names its Camunda form by a deployment-bound {@code camunda:formRef}, never by
-   * a {@code camunda:formKey}, and the form is a {@code .form} of the same folder whose {@code id}
-   * is its file name: the engine deploys a missing or misnamed form without a word
-   * (process-artifacts P1).
-   */
+  /** The engine deploys a missing or misnamed form without an error (process-artifacts P1). */
   @Test
   void userTasksNameAFormOfTheirOwnFolder() throws Exception {
     List<String> problems = new ArrayList<>();
@@ -160,11 +144,6 @@ class PackConformanceTest {
     assertEquals(List.of(), problems);
   }
 
-  /**
-   * A pack is data: its BPMN may name only the core classes released for packs, and its scripts are
-   * FreeMarker payload templates loaded by resource. No Java delegate or expression of its own, no
-   * script task, no inline script (docs/service-files.md, what a pack cannot do).
-   */
   @Test
   void bpmnUsesOnlyReleasedCoreClassesAndTemplateScripts() throws Exception {
     DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
@@ -199,10 +178,7 @@ class PackConformanceTest {
     }
   }
 
-  /**
-   * A loop over a list is a multi-instance subprocess whose connector outputs are local to each
-   * instance, never a multi-instance service task (platform API 3.2, {@link BpmnPatterns}).
-   */
+  /** See {@link BpmnPatterns}. */
   @Test
   void loopsAreSubprocessesWithLocalOutputs() throws IOException {
     List<String> problems = new ArrayList<>();
@@ -212,10 +188,7 @@ class PackConformanceTest {
     assertEquals(List.of(), problems);
   }
 
-  /**
-   * A pack's DMN is plain FEEL (platform API 3.2, {@link DmnSafety}): no other expression language,
-   * no FEEL {@code external} function, no Java names.
-   */
+  /** See {@link DmnSafety}. */
   @Test
   void decisionsArePlainFeel() throws IOException {
     List<String> problems = new ArrayList<>();
@@ -225,7 +198,6 @@ class PackConformanceTest {
     assertEquals(List.of(), problems);
   }
 
-  /** The engine keeps an ended case's history one day ({@link HistoryTtl}). */
   @Test
   void everyProcessAndDecisionKeepsEngineHistoryOneDay() throws IOException {
     List<String> problems = new ArrayList<>();
@@ -238,10 +210,7 @@ class PackConformanceTest {
     assertEquals(List.of(), problems);
   }
 
-  /**
-   * The engine's FEEL refuses an external function (a Java method call) whatever the pack check
-   * says: a DMN that reaches the engine without the check still cannot call Java.
-   */
+  /** Holds even without the {@link DmnSafety} check. */
   @Test
   void theEngineRefusesFeelExternalFunctions() {
     String dmn =
@@ -282,12 +251,7 @@ class PackConformanceTest {
         && element.hasAttribute(attribute);
   }
 
-  /**
-   * A tiered fee is computed from a case variable, so that variable must be one the engine sets (a
-   * connector output in the fee's process), never one a client may write: otherwise an applicant
-   * could choose their own fee (docs/security.md rule 4). The fee rules live in the pack's backend
-   * part; the policies and the BPMN in its engine part.
-   */
+  /** Otherwise an applicant could choose their own fee (docs/security.md rule 4). */
   @Test
   void feeTiersOnlyReadVariablesTheEngineSets() throws Exception {
     Path payment = RepoPaths.BACKEND.resolve("payment");
@@ -328,11 +292,7 @@ class PackConformanceTest {
     }
   }
 
-  /**
-   * Every document category a payload template files under is one the pack declares in {@code
-   * backend/documents.json}, or the core's {@code generated-certificate}; otherwise the backend
-   * refuses the call and the case stops with an incident.
-   */
+  /** The backend refuses an undeclared one, and the case stops with an incident. */
   @Test
   void templatesFileOnlyDeclaredCategories() throws Exception {
     Path declaration = RepoPaths.BACKEND.resolve("documents.json");
@@ -353,7 +313,6 @@ class PackConformanceTest {
     }
   }
 
-  /** Every connector payload template compiles (FreeMarker syntax), as the engine loads it. */
   @Test
   void everyPayloadTemplateCompiles() throws IOException {
     Configuration config = new Configuration(Configuration.VERSION_2_3_29);
@@ -364,8 +323,7 @@ class PackConformanceTest {
   }
 
   /**
-   * Every document compiles in the {@code documents} bean's settings: {@code .ftlh} with HTML
-   * auto-escaping, where a leftover {@code ?html} is an error, and the shared layouts resolve.
+   * With the settings of the {@code documents} bean, where a leftover {@code ?html} is an error.
    */
   @Test
   void everyDocumentCompiles() throws IOException {

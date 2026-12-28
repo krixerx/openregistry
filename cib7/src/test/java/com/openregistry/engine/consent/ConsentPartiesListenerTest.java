@@ -21,12 +21,10 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * Consent state is server-owned (docs/security.md rule 3): whatever tokens, party ids,
- * confirmations or flags the applicant's client submits, the complete listener on the submit task
- * replaces them. Runs against the real deployed vehicle and business BPMN, and a fixture whose
- * parties live in a variable.
+ * The listener replaces whatever co-signing state a client submits (docs/security.md rule 3), on
+ * the real BPMN and on a fixture whose parties are in a variable.
  */
-// Job execution off: the case parks at the async tracking-email task, so no connector fires.
+// Without jobs the case stops before its first connector.
 @SpringBootTest(properties = "camunda.bpm.job-execution.enabled=false")
 @ActiveProfiles("test")
 class ConsentPartiesListenerTest {
@@ -81,7 +79,7 @@ class ConsentPartiesListenerTest {
     assertTrue(runtime.getVariable(pi, "consentRound") instanceof Long);
     assertEquals(false, runtime.getVariable(pi, "rejectedByFounder"));
     assertEquals(false, runtime.getVariable(pi, "sentToRegister"));
-    // The parties' ids are loaded from the record by the facts task, not written here.
+    // The facts task loads them from the record.
     assertFalse(runtime.getVariables(pi).containsKey("additionalFounders"));
   }
 

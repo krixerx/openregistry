@@ -11,18 +11,8 @@ import org.cibseven.templateengines.FreeMarkerScriptEngineFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * Runs the engine's FreeMarker scripts (the payload templates behind {@code camunda:script
- * scriptFormat="freemarker"}) with {@code ?new} and {@code ?api} refused, the settings {@code
- * DocumentRenderer} already uses for the hand-designed documents (design D17 of
- * replace-esb-with-patchbay).
- *
- * <p>The stock {@code cibseven-template-engines-freemarker} engine builds its own {@code
- * Configuration} lazily in {@code initConfiguration()} with FreeMarker's defaults, where {@code
- * ?new} instantiates any {@code TemplateModel} class, {@code ObjectConstructor} included; it offers
- * no setter or hook. So this plugin registers a factory whose engine sets that configuration in its
- * constructor, under every name the stock factory answers to. A name registered on the engine's
- * {@code ScriptEngineManager} wins over the factory found on the classpath, and {@code postInit}
- * runs before any script engine is looked up and cached.
+ * Refuses {@code ?new} and {@code ?api} in payload templates. The stock engine offers no setting
+ * for it, so this registers a script engine factory of its own (docs/cib7.md).
  */
 @Component
 public class PayloadTemplatesPlugin extends AbstractProcessEnginePlugin {
@@ -38,7 +28,7 @@ public class PayloadTemplatesPlugin extends AbstractProcessEnginePlugin {
 
   /** The FreeMarker configuration of every payload template. */
   static Configuration restrictedConfiguration() {
-    // The version the stock engine uses, so that only the two settings below change the output.
+    // The version of the stock engine, so only the next two settings differ.
     Configuration c = new Configuration(Configuration.VERSION_2_3_29);
     c.setNewBuiltinClassResolver(TemplateClassResolver.ALLOWS_NOTHING_RESOLVER);
     c.setAPIBuiltinEnabled(false);
@@ -55,7 +45,7 @@ public class PayloadTemplatesPlugin extends AbstractProcessEnginePlugin {
   static final class RestrictedFreeMarkerEngine extends FreeMarkerScriptEngine {
     RestrictedFreeMarkerEngine(RestrictedFreeMarkerFactory factory) {
       super(factory);
-      // Set before first use, so the stock initConfiguration() finds it and keeps it.
+      // The stock initConfiguration() keeps a configuration that is already set.
       this.configuration = restrictedConfiguration();
     }
   }

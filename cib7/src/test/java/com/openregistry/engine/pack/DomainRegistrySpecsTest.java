@@ -23,9 +23,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * Compares each registry's data spec ({@code data/<entity>.md}) with its generated file in the
- * domain registry ({@code domain-registry/db/migration/V1.<n>__<entity>.sql}): one file per entity,
- * the API functions its operations name, the grants their access gives, and the seed.
+ * Compares each {@code data/<entity>.md} with its generated migration in the domain registry:
+ * functions, grants and seed.
  */
 @Tag("pack")
 class DomainRegistrySpecsTest {
@@ -150,10 +149,7 @@ class DomainRegistrySpecsTest {
     }
   }
 
-  /**
-   * Function name to access class, from the spec's Operations table; a case record has the six
-   * fixed functions instead (docs/service-files.md).
-   */
+  /** A case record has six fixed functions instead of an Operations table. */
   private static Map<String, String> operations(Spec spec) {
     Map<String, String> out = new LinkedHashMap<>();
     if (isCaseRecord(spec)) {
@@ -217,7 +213,7 @@ class DomainRegistrySpecsTest {
     return out;
   }
 
-  /** The values of {@code (a, 'b', ...), (...)}, strings unquoted. */
+  /** The strings come without their quotes. */
   private static List<List<String>> tuples(String values) {
     List<List<String>> rows = new ArrayList<>();
     List<String> row = null;

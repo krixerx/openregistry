@@ -31,9 +31,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * {@link OutboundCredentialsInterceptor} picks the credential on the first request only, so a 3xx
- * from the backend, Patchbay or the domain registry must neither be followed to another host nor
- * pass as an answer.
+ * A redirect is neither followed nor taken as an answer: the credential would go along to the other
+ * host.
  */
 @SpringBootTest(
     properties = {
@@ -48,7 +47,6 @@ class OutboundRedirectTest {
   private static final String KEY = "redirect-test-key";
   private static final String REGISTRY_TOKEN = "redirect-test-registry-token";
 
-  /** Headers of every request the foreign host received, one map per request. */
   private static final List<Map<String, List<String>>> FOREIGN = new CopyOnWriteArrayList<>();
 
   private static final HttpServer foreign = start(false);
@@ -58,7 +56,7 @@ class OutboundRedirectTest {
 
   @DynamicPropertySource
   static void destinations(DynamicPropertyRegistry registry) {
-    // Backend, Patchbay and the domain registry share the redirecting server on different paths.
+    // All three share the redirecting server, on different paths.
     registry.add("BACKEND_URL", () -> base(redirecting));
     registry.add("PATCHBAY_URL", () -> base(redirecting));
     registry.add("REGISTRY_URL", () -> base(redirecting));
@@ -111,7 +109,7 @@ class OutboundRedirectTest {
       failure = e;
     }
 
-    // Checked first so a regression reports the leak rather than the missing error.
+    // First, so a regression reports the leak.
     for (Map<String, List<String>> headers : FOREIGN) {
       assertFalse(headers.containsKey(INTERNAL_TOKEN_HEADER), "foreign host got " + headers);
       assertFalse(headers.containsKey(API_KEY_HEADER), "foreign host got " + headers);
@@ -130,10 +128,7 @@ class OutboundRedirectTest {
     return "http://127.0.0.1:" + server.getAddress().getPort();
   }
 
-  /**
-   * The redirecting server answers {@code ?status=} with a {@code Location} on the foreign server;
-   * the foreign server records the headers it was sent and answers 200.
-   */
+  /** One server redirects to the other, which records the headers it gets. */
   private static HttpServer start(boolean redirects) {
     try {
       HttpServer server =

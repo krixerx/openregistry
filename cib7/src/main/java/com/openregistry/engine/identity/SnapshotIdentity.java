@@ -14,9 +14,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The person of an assisted case as the identity sources see them: name and primary email from the
- * {@code personSnapshot} the backend took from the registry at start, instead of anyone's Keycloak
- * profile. Neither the civil servant nor the person can change these fields in a form.
+ * The person of an assisted case, from the {@code personSnapshot} the backend took from the person
+ * registry.
  */
 final class SnapshotIdentity {
 
@@ -27,8 +26,8 @@ final class SnapshotIdentity {
   private SnapshotIdentity() {}
 
   /**
-   * The snapshot's person, or empty for a self-started case. A snapshot that cannot be read gives a
-   * person with empty fields, so the case never falls back to the caller's profile.
+   * Empty for a self-started case. An unreadable snapshot gives a person without fields, never the
+   * caller.
    */
   static Optional<User> of(DelegateExecution execution) {
     return of(execution, execution.getProcessInstanceId());

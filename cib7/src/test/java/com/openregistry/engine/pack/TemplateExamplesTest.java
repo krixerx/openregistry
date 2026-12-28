@@ -42,25 +42,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * Renders every connector payload template with its spec's examples (docs/service-files.md,
- * "Service examples"): what a template sends is pack data, tested with the pack.
- *
- * <p>A spec {@code service-tasks/<task>.md} with a {@code payload-template:} has one or more
- * sections whose heading starts with {@code Example} ({@code ## Example}, {@code ## Example: a
- * hostile name}). Each holds the case variables in a {@code json} code block (an object or a list
- * becomes a Spin JSON variable, as the engine stores it; {@code {"$bytes": "text"}} becomes a
- * {@code byte[]}) and optionally a table {@code | Path | Expected |}: a JSON pointer into the
- * rendered payload and a JSON literal it must equal, {@code contains "text"}, {@code matches
- * "regex"} or {@code lacks "text"} (nowhere in that value, nested values included). The core
- * supplies what the engine does: {@code execution}, {@code pdf}, {@code links}, {@code documents}
- * and {@code frontendBaseUrl}; {@code "$record"} is what {@code records.get(execution)} (and a
- * document's {@code record}) answers, and {@code "$caseOwner"} what {@code caseOwner.of(execution)}
- * answers, both as plain maps and lists.
- *
- * <p>Every example also renders with a hostile suffix (a quote, a backslash, a line break and
- * markup) appended to each string of text (not to a formatted number or a lower-case code such as
- * an id, an enum value or an email), and must still give a JSON object: the {@code ?json_string}
- * contract, for every template of every pack. A {@code lacks} expectation holds there too.
+ * Renders every payload template with the examples of its spec, then again with quotes, line breaks
+ * and markup in every text (docs/service-files.md, "Service examples").
  */
 @Tag("pack")
 class TemplateExamplesTest {
@@ -83,7 +66,7 @@ class TemplateExamplesTest {
           Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
   private static final ExampleRecord RECORD = new ExampleRecord();
 
-  /** The example's case record, as the {@code records} bean answers it. */
+  /** The example's {@code "$record"}. */
   public static final class ExampleRecord implements RecordSource {
     private volatile Map<String, Object> row = Map.of();
 
@@ -93,7 +76,7 @@ class TemplateExamplesTest {
     }
   }
 
-  /** The example's owner, as the {@code caseOwner} bean answers it. */
+  /** The example's {@code "$caseOwner"}. */
   public static final class ExampleOwner {
     private final Map<String, Object> owner;
 
@@ -183,7 +166,7 @@ class TemplateExamplesTest {
         return json;
       }
     } catch (IOException e) {
-      // reported below
+      // Reported below.
     }
     problems.add(where + ": " + template + " is no JSON object:\n" + out);
     return null;
@@ -231,13 +214,10 @@ class TemplateExamplesTest {
     }
   }
 
-  /** The variables with the hostile suffix on every string, nested ones too. */
   private static JsonNode hostile(JsonNode node) {
     if (node.isTextual()) {
-      // A number the engine may hold as formatted text ("38,000") stays a number: the value
-      // schemas keep free text out of numeric variables.
-      // A code (an id, an enum value, a user name, an email, a media type) is never free text
-      // in the engine either: the policy, the value schemas or the engine set its shape.
+      // A formatted number ("38,000") or a code is never free text: the schemas, the policy or the
+      // engine set its shape.
       return FORMATTED_NUMBER.matcher(node.textValue()).matches()
               || CODE.matcher(node.textValue()).matches()
           ? node
@@ -259,7 +239,6 @@ class TemplateExamplesTest {
     return node;
   }
 
-  /** The FreeMarker model as the engine's script engine builds it for a connector. */
   private static Map<String, Object> model(JsonNode variables) {
     Map<String, Object> m = new HashMap<>();
     Map<String, Object> record = Map.of();

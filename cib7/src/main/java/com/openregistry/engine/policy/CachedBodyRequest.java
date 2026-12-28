@@ -10,10 +10,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 
-/**
- * Replays a request body that a filter has already read, so the engine's JAX-RS resources still see
- * the exact bytes the policy check parsed.
- */
+/** Replays a body a filter has read, so the engine gets exactly the bytes that were checked. */
 final class CachedBodyRequest extends HttpServletRequestWrapper {
 
   private final byte[] body;

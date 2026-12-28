@@ -19,29 +19,13 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Component;
 
 /**
- * Limits the Spring beans that BPMN expressions and FreeMarker templates can reach to {@link
- * #RESERVED_NAMES}, and makes those beans win over process variables of the same name.
- *
- * <p>Out of the box the Spring engine resolves every bean of the application context by name, so a
- * pack's connector input could read {@code ${environment.getProperty('INTERNAL_TASK_TOKEN')}} or
- * any secret a bean holds and post it to a host of its choosing ({@code BeanExposureTest} shows it
- * did on CIB seven 2.2). Setting the engine's {@code beans} map makes the Spring expression manager
- * use that map instead of the application context, and stops the Spring configuration from adding
- * its application-context script resolver; the map here holds the reserved names only and looks
- * each bean up when it is first read.
- *
- * <p>Out of the box the engine's JUEL resolver chain asks the variable scope before the Spring
- * context, so a client that writes a variable called {@code patchbayBaseUrl} or {@code
- * backendBaseUrl} would redirect every connector of that case to a host of its choosing. This
- * plugin puts a resolver for {@link #RESERVED_NAMES} at the front of the JUEL chain, and appends a
- * matching resolver to the script bindings, where the last resolver that knows a key wins.
- *
- * <p>Add a name here whenever a new bean is referenced from BPMN or a template.
+ * Lets BPMN and templates reach only the beans in {@link #RESERVED_NAMES}, and puts these before
+ * process variables of the same name (docs/cib7.md).
  */
 @Component
 public class ReservedBeansPlugin extends AbstractProcessEnginePlugin {
 
-  /** Spring bean names that a process variable may never shadow. */
+  /** A bean used in BPMN or a template must be listed here. */
   public static final Set<String> RESERVED_NAMES =
       Set.of(
           "patchbayBaseUrl",
@@ -61,9 +45,8 @@ public class ReservedBeansPlugin extends AbstractProcessEnginePlugin {
   }
 
   /**
-   * Replaces the Spring expression manager the factory bean installed just before engine build.
-   * Functions (Spin's {@code S()}, the engine's own) are registered after {@code preInit}, so they
-   * land on this instance.
+   * Runs before the engine registers its functions, such as Spin's {@code S()}, so they land on
+   * this manager.
    */
   @Override
   public void preInit(ProcessEngineConfigurationImpl configuration) {
@@ -79,10 +62,7 @@ public class ReservedBeansPlugin extends AbstractProcessEnginePlugin {
     factories.add(new ReservedBeansResolverFactory(applicationContext));
   }
 
-  /**
-   * The reserved beans as a read-only map, looked up in the application context on read so that
-   * building the engine does not create them early.
-   */
+  /** Looks each bean up on read, so building the engine does not create it early. */
   static final class ReservedBeansMap extends AbstractMap<Object, Object> {
 
     private final ApplicationContext applicationContext;

@@ -27,12 +27,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * A deployed payload template cannot construct classes with {@code ?new} or reach the Java API of a
- * value with {@code ?api} (design D17 of replace-esb-with-patchbay). The engine's stock FreeMarker
- * script engine allows {@code ?new} on any {@code TemplateModel} class, which is the first step of
- * most FreeMarker template escapes; a pack template that tried it must fail before its connector
- * sends anything. The probes run through a real http-connector with a {@code resource=} template,
- * the way a pack's service task does, against a loopback server that records every request.
+ * A payload template using {@code ?new} or {@code ?api} fails before its connector sends anything,
+ * tested with a real http-connector.
  */
 @SpringBootTest(
     properties = {"BACKEND_URL=http://localhost:8085", "PATCHBAY_URL=http://localhost:8090"})

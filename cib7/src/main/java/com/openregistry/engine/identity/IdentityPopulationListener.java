@@ -12,13 +12,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Process-start execution listener that writes the service's identity variables (name, email), so
- * the applicant never types what is already known: from the case's {@code personSnapshot} in an
- * assisted case, otherwise from the owner's Keycloak profile. The SPA renders them read-only and
- * {@link IdentityValidationListener} checks them again on completion.
- *
- * <p>No-ops when no account owns a self-started case or its user cannot be resolved; the form then
- * falls back to manual entry.
+ * Fills the identity variables at start, from {@code personSnapshot} in an assisted case and
+ * otherwise from the owner's Keycloak account. Without either the form is filled by hand.
  */
 public class IdentityPopulationListener implements ExecutionListener {
 
@@ -57,7 +52,7 @@ public class IdentityPopulationListener implements ExecutionListener {
         userId);
   }
 
-  /** The assisted path: the case's person snapshot; false when the case has none. */
+  /** False when the case has no snapshot. */
   static boolean prefillFromSnapshot(
       DelegateExecution execution, Map<String, IdentityFieldRegistry.Source> bindings) {
     Optional<User> person = SnapshotIdentity.of(execution);

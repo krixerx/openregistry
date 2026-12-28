@@ -181,10 +181,7 @@ class HistoryCleanupTest {
         .count();
   }
 
-  /**
-   * The job executor runs too, and may take the same cleanup job: a lost lock means another run
-   * committed the cleanup, so the job is run again rather than failing.
-   */
+  /** A lost lock means the job executor has just run the same cleanup, so it is tried again. */
   private void runCleanupAt(Instant now) {
     ClockUtil.setCurrentTime(Date.from(now));
     String jobId = engine.getHistoryService().cleanUpHistoryAsync(true).getId();
@@ -193,7 +190,6 @@ class HistoryCleanupTest {
         engine.getManagementService().executeJob(jobId);
         return;
       } catch (OptimisticLockingException e) {
-        // Another run committed the cleanup; run the job once more.
       }
     }
     throw new AssertionError("history cleanup never ran without a lock conflict");

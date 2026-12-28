@@ -30,7 +30,7 @@ class VariableWriteEndpointsTest {
 
   private static final Set<String> READING = Set.of("GET", "HEAD", "OPTIONS");
 
-  /** They take variables as input to an answer and store none. */
+  /** They use variables only to compute an answer. */
   private static final List<Pattern> STORE_NOTHING =
       List.of(
           Pattern.compile("^POST /decision-definition/.+/evaluate$"),

@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
+/** Reads and checks the list of offered languages. */
 class LanguagesTest {
 
   private static List<String> fromYaml(String yaml) {

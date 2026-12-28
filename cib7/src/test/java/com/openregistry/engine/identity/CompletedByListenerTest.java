@@ -15,7 +15,7 @@ import org.cibseven.bpm.engine.identity.UserQuery;
 import org.cibseven.bpm.engine.impl.identity.Authentication;
 import org.junit.jupiter.api.Test;
 
-/** The completedBy listener writes the completing user's attributes, whatever was submitted. */
+/** The listener writes the completing user's attributes, whatever was submitted. */
 class CompletedByListenerTest {
 
   private static final Map<String, IdentityFieldRegistry.Source> BINDINGS = bindings();
@@ -30,7 +30,7 @@ class CompletedByListenerTest {
     verify(execution).setVariable("registrarId", "registrar1");
   }
 
-  /** Without a resolvable user nothing stale survives: names are cleared, a known id kept. */
+  /** Names are cleared, a known id stays. */
   @Test
   void clearsTheVariablesWithoutAResolvableUser() {
     DelegateExecution execution = mock(DelegateExecution.class);

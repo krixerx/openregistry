@@ -55,8 +55,8 @@ public final class QrSvg {
   }
 
   /**
-   * ZXing's search for the finder patterns misses about 1 in 150 correct codes when the image is
-   * perfectly straight and sharp; the same codes read at an angle, and as a pure barcode.
+   * Several ways, because ZXing misses about 1 in 150 correct codes when the image is perfectly
+   * straight.
    */
   private static String read(int[] pixels, int size, DecodeHintType hint) throws ReaderException {
     return new QRCodeReader()

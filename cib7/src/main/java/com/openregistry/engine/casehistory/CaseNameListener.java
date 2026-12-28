@@ -8,10 +8,7 @@ import org.cibseven.bpm.engine.delegate.ExecutionListener;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Process-start listener that gives every case its applicant's name in the case index, from the
- * case owner's identity, whatever the service; the name is not written to a variable.
- */
+/** Reports the owner's name for the case index when a case starts; no variable holds it. */
 class CaseNameListener implements ExecutionListener {
 
   private static final Logger LOG = LoggerFactory.getLogger(CaseNameListener.class);
@@ -29,7 +26,7 @@ class CaseNameListener implements ExecutionListener {
     this.owner = owner;
   }
 
-  /** A sub-process gets no name of its own, and a failed lookup never stops the case starting. */
+  /** A failed lookup never stops the start. */
   @Override
   public void notify(DelegateExecution execution) {
     String caseId = execution.getProcessInstanceId();

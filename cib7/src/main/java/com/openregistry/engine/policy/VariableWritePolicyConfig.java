@@ -13,14 +13,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Puts {@link BackofficeAccessFilter}, {@link BusinessAccountFilter} and then {@link
- * VariableWritePolicyFilter} on {@code /engine-rest/*} right after the CIB seven security starter's
- * engine authentication filter.
- *
- * <p>The starter validates the Bearer JWT in the Spring Security chain and then, in a servlet
- * filter at {@code DEFAULT_FILTER_ORDER + 1}, sets the caller and their groups on the engine's
- * {@link IdentityService}. The policy needs that user, so it runs one step later, and the starter's
- * filter clears the user only after the whole chain has returned.
+ * Runs the three access filters on {@code /engine-rest/*} one step after the security starter's
+ * filter, which sets the caller they check.
  */
 @Configuration
 public class VariableWritePolicyConfig {

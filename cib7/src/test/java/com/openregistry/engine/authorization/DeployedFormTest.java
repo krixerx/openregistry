@@ -26,7 +26,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * A user task's Camunda form is deployed with its process and served only to who may see the task.
+ * A user task's form is deployed with its process, and only those who may see the task can read it.
  */
 @SpringBootTest
 @ActiveProfiles("test")

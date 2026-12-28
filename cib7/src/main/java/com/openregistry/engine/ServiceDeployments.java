@@ -29,46 +29,8 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.stereotype.Component;
 
 /**
- * Deploys each service's BPMN + DMN as its OWN named engine deployment, one per {@code
- * classpath:/processes/<service>/} folder. Replaces the Spring Boot starter's auto-deploy ({@code
- * camunda.bpm.auto-deployment-enabled: false} in application.yaml), which would bundle every
- * resource into a single "SpringAutoDeployment".
- *
- * <p>Why per-service deployments:
- *
- * <ul>
- *   <li><b>Independent versioning.</b> Duplicate filtering is evaluated per deployment name —
- *       editing one service's BPMN re-versions only that service; every other service's deployment
- *       is a filtered no-op. With the single-bundle starter deploy, unrelated definitions get
- *       re-versioned (or share one drift-prone deployment row).
- *   <li><b>A service always deploys whole.</b> Filtering runs with {@code deployChangedOnly=false}:
- *       when one file of a service changed, all of its files go into the new deployment. With
- *       {@code true} a changed BPMN would be deployed alone, and its business rule tasks, bound to
- *       their DMN by deployment, would fail with "no decision definition deployed". A latest
- *       deployment that lacks one of the service's files (left behind by the earlier {@code true})
- *       is repaired by deploying the service unfiltered.
- *   <li><b>Independent lifecycle.</b> A deployment is the engine's unit of rollback/deletion
- *       (cascade). One row per service means one service can be removed or rolled back in Cockpit
- *       without touching the others — matching the spec-first premise that the analyst's service
- *       folder is the unit of change.
- *   <li><b>{@code decisionRefBinding="deployment"} and {@code formRefBinding="deployment"} work
- *       correctly.</b> Business rule tasks bind to the decision table, and user tasks to the
- *       Camunda form ({@code .form}), that shipped in the SAME deployment as the process, so an
- *       in-flight case never silently picks up a newer DMN or form. That binding requires the
- *       service-scoped grouping this class creates.
- * </ul>
- *
- * <p>The folder name (= the spec folder name under {@code docs/business/services/}) becomes the
- * deployment name. The /service-builder skill emits into these folders under {@code
- * src/main/resources/processes/}; see its SKILL.md conventions.
- *
- * <p>A folder named in {@code openregistry.hidden-services} ({@code HIDDEN_SERVICES}) is not
- * deployed, and whatever the engine holds of it is deleted with its cases, so no list anywhere can
- * show it and no start can reach it.
- *
- * <p>Runs in {@code @PostConstruct} — during context refresh, after the engine bean exists and
- * before the HTTP port opens, so {@code /engine-rest} never serves a window with missing
- * definitions. Idempotent: re-running against an unchanged classpath creates no new versions.
+ * Deploys each folder under {@code processes/} as an engine deployment of its own, before the HTTP
+ * port opens, and deletes the hidden services (docs/cib7.md, "Per-service deployments").
  */
 @Component
 public class ServiceDeployments {
@@ -95,7 +57,7 @@ public class ServiceDeployments {
   public void deployServices() throws IOException {
     PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
 
-    // service folder name -> (resource name inside the deployment -> resource)
+    // Service folder to resource name to resource.
     Map<String, Map<String, Resource>> services = new TreeMap<>();
     for (Resource resource : resolver.getResources(RESOURCE_PATTERN)) {
       String filename = resource.getFilename();
@@ -120,10 +82,8 @@ public class ServiceDeployments {
   }
 
   /**
-   * Deletes everything the engine holds of the hidden services, with their cases and history: every
-   * deployment named after a hidden folder or holding one of its process or decision keys. Refuses
-   * before deleting anything when a hidden name is no service folder or a matched deployment also
-   * holds a key of a visible service.
+   * Deletes the hidden services with their cases. Refuses before deleting anything when a name is
+   * no service folder or a deployment also holds a key of a visible service.
    */
   void removeHidden(Map<String, Map<String, Resource>> services, Set<String> hidden)
       throws IOException {
@@ -202,7 +162,6 @@ public class ServiceDeployments {
     }
   }
 
-  /** The process and decision ids declared in a service's BPMN and DMN files. */
   private static Set<String> definitionKeys(Map<String, Resource> resources) throws IOException {
     Set<String> keys = new TreeSet<>();
     for (Map.Entry<String, Resource> entry : resources.entrySet()) {
@@ -233,18 +192,13 @@ public class ServiceDeployments {
     return keys;
   }
 
-  /**
-   * Deploys one service's resources as the deployment named after it: nothing when no resource
-   * changed, all of them when one did, and all of them unfiltered when the latest deployment is
-   * missing one.
-   */
+  /** Deploys nothing when no resource changed, and always the whole service when one did. */
   Deployment deploy(String service, Map<String, Resource> resources) throws IOException {
     RepositoryService repository = processEngine.getRepositoryService();
     DeploymentBuilder builder =
         repository.createDeployment().name(service).source("service-deployments");
     if (latestDeploymentHolds(service, resources.keySet())) {
-      // Compare against the latest deployment with the same name; if any
-      // resource changed, deploy every resource of the service together.
+      // False means all files, not only the changed ones, which could not find their DMN.
       builder.enableDuplicateFiltering(false);
     } else {
       LOG.warn(
@@ -281,7 +235,6 @@ public class ServiceDeployments {
         .containsAll(resourceNames);
   }
 
-  /** The immediate parent folder of a {@code processes/<service>/<file>} classpath resource. */
   private static String parentFolder(Resource resource) throws IOException {
     String url = resource.getURL().toString();
     int fileSlash = url.lastIndexOf('/');

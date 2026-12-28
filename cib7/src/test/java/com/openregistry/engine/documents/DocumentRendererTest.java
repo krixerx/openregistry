@@ -18,6 +18,7 @@ import org.cibseven.bpm.engine.delegate.DelegateExecution;
 import org.cibseven.bpm.engine.variable.Variables;
 import org.junit.jupiter.api.Test;
 
+/** Which language, variant and brand a document is rendered with. */
 class DocumentRendererTest {
 
   private static DocumentRenderer renderer(List<String> languages) {
@@ -162,10 +163,7 @@ class DocumentRendererTest {
     return execution;
   }
 
-  /**
-   * The reference pack's invoice, rendered as before per-language documents existed. Line endings
-   * and the logo's data URI depend on the checkout, so both are normalised.
-   */
+  /** Line endings and the logo depend on the checkout, so both are normalised. */
   @Test
   void theReferenceInvoiceInEnglishIsUnchanged() throws IOException {
     Map<String, Object> record =

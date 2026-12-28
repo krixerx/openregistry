@@ -13,16 +13,12 @@ import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.NodeList;
 
 /**
- * What a pack's DMN may hold (platform API 3.2): plain FEEL only. The engine already refuses FEEL
- * external functions (the FEEL engine's default, checked by {@code PackConformanceTest}), but a
- * pack is reviewed data and the check makes the rule visible: a DMN that names another expression
- * language (JUEL or a script can call Java), a FEEL {@code external} function or a Java class or
- * reflection-like name is refused. The word {@code external} is refused anywhere in an expression,
- * a string literal included, which may need rewording.
+ * Refuses everything but plain FEEL in a DMN, because other languages can call Java. The word
+ * {@code external} is refused even inside a text.
  */
 final class DmnSafety {
 
-  /** The names of FEEL a DMN may state; omitting the attribute is the engine's FEEL default. */
+  /** Without the attribute the engine uses FEEL. */
   static final Set<String> FEEL =
       Set.of(
           "feel",
@@ -38,7 +34,6 @@ final class DmnSafety {
 
   private DmnSafety() {}
 
-  /** Every rule {@code xml} breaks, each prefixed with {@code name}; empty when it conforms. */
   static List<String> problems(String name, String xml) {
     List<String> problems = new ArrayList<>();
     NodeList all;

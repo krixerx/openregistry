@@ -32,10 +32,8 @@ import org.cibseven.spin.Spin;
 import org.junit.jupiter.api.Test;
 
 /**
- * The core's {@code documents} bean and PDF helper as the pack's templates use them: PDF documents
- * HTML-escape every value and carry the pack's brand, case variables cannot shadow the beans, and
- * document names stay in their folder. What each pack template sends is its spec's examples, run by
- * {@code TemplateExamplesTest} (a pack check).
+ * The {@code documents} bean escapes values, carries the brand, and lets no variable replace a bean
+ * or name a file outside its folder.
  */
 class FreemarkerTemplateRenderTest {
 
@@ -53,7 +51,6 @@ class FreemarkerTemplateRenderTest {
     return cfg;
   }
 
-  /** Stand-in for the DelegateExecution the connector exposes as {@code execution}. */
   static DelegateExecution fakeExecution() {
     DelegateExecution execution = mock(DelegateExecution.class);
     when(execution.getProcessInstanceId()).thenReturn(PI);
@@ -68,7 +65,6 @@ class FreemarkerTemplateRenderTest {
           Duration.ofDays(30),
           Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
 
-  /** The case record the documents read, as the {@code records} bean answers it. */
   static final RecordSource RECORDS =
       execution ->
           Map.ofEntries(
@@ -110,7 +106,7 @@ class FreemarkerTemplateRenderTest {
   static final String HOSTILE_LAST = "Ava\nldaja\t<b>";
   static final String HOSTILE_EMAIL = "an\"ts@example.com";
 
-  /** A case record whose applicant-typed values carry quotes, backslashes, newlines and markup. */
+  /** Quotes, backslashes, line breaks and markup in every typed value. */
   static final RecordSource HOSTILE_RECORDS =
       execution ->
           Map.ofEntries(
@@ -139,7 +135,6 @@ class FreemarkerTemplateRenderTest {
                   "additionalFounders",
                   List.of(Map.of("partyId", "p1", "name", HOSTILE_NAME, "email", HOSTILE_EMAIL))));
 
-  /** The engine's `documents` bean, reading documents/ and branding/ from the classpath. */
   static final DocumentRenderer DOCUMENTS = documentsReading(RECORDS);
 
   static final DocumentRenderer HOSTILE_DOCUMENTS = documentsReading(HOSTILE_RECORDS);
@@ -153,10 +148,7 @@ class FreemarkerTemplateRenderTest {
         "branding");
   }
 
-  /**
-   * Adds the `documents` bean and lets the fake execution hand the model's variables to it, as
-   * {@code execution.getVariables()} does in the engine.
-   */
+  /** The fake execution hands over the variables of the model, as the real one does. */
   private static Map<String, Object> withDocuments(
       Map<String, Object> m, DocumentRenderer documents) {
     m.put("documents", documents);
@@ -173,7 +165,6 @@ class FreemarkerTemplateRenderTest {
     }
   }
 
-  /** Variables shared by both models — ids, URLs, helper beans, PDF bytes. */
   private static Map<String, Object> baseModel() {
     Map<String, Object> m = new HashMap<>();
     m.put("execution", fakeExecution());
@@ -269,8 +260,7 @@ class FreemarkerTemplateRenderTest {
     m.put("certificateIssuedOn", "2026-12-23");
     m.put("vehicleModel", "Octa\nvia\t<b>");
     m.put("sendBackReason", "Line one,\nthen \"line two\" with a \\ backslash.");
-    // Numerics as locale-formatted Strings — the engine→FreeMarker shape
-    // the ?is_number coercion blocks defend against.
+    // Numbers formatted as text, as the engine can hand them to FreeMarker.
     m.put("price", "38,000");
     m.put("shareCapital", "2,500");
     m.put(
@@ -425,7 +415,6 @@ class FreemarkerTemplateRenderTest {
     }
   }
 
-  /** PDF documents are .ftlh: every value is HTML-escaped without a ?html in the document. */
   @Test
   void pdfDocumentsEscapeValuesForHtml() throws Exception {
     String html =
@@ -436,7 +425,6 @@ class FreemarkerTemplateRenderTest {
     assertFalse(html.contains("<b>"), "a variable's markup reached the PDF");
   }
 
-  /** Every PDF carries the pack's brand: the portal name and the logo, inlined as a data URI. */
   @Test
   void pdfDocumentsCarryTheBrand() throws Exception {
     for (String template :
@@ -451,10 +439,7 @@ class FreemarkerTemplateRenderTest {
     }
   }
 
-  /**
-   * A case variable cannot stand in for the brand or the link minting: `brand`, `links` and
-   * `execution` are set after the variables (docs/security.md rule 2).
-   */
+  /** docs/security.md rule 2. */
   @Test
   void variablesCannotShadowDocumentBeans() throws Exception {
     Map<String, Object> m = cleanModel();

@@ -25,25 +25,8 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.stereotype.Component;
 
 /**
- * Loads the service pack's form value schemas and checks submitted values against them for {@link
- * VariableWritePolicyFilter}.
- *
- * <p>The variable policy decides <em>which</em> variables a client may write; these schemas decide
- * <em>what values</em> they may hold (docs/security.md rule 2: client variables are untrusted).
- * Before them, rules such as "age 1 to 130" or "11-digit personal code" held only in the browser,
- * so a direct {@code /engine-rest} call could store any value.
- *
- * <p>Each file is a JSON Schema 2020-12 document that names its process and form in {@code
- * x-process} and {@code x-form} ({@code start} for the start variables). The service builder
- * generates them from the spec's Fields tables. Shared rules live in {@code schemas/core-v1.json}
- * in this jar and are referenced by id; remote references are never fetched. A file without the two
- * names, a duplicate, or a schema that does not compile stops the engine from starting, so a broken
- * schema cannot ship. A form without a schema keeps the name check only.
- *
- * <p>A form whose application goes to a case record has two: the full value schema (what the
- * backend's form gateway, MCP and the service examples check) and one marked {@code "x-scope":
- * "engine"} with only the fields the engine receives. The engine checks against the latter, so a
- * completion that carries the engine fields alone meets its {@code required}.
+ * Loads the services' form schemas and checks submitted values against them. A broken schema stops
+ * the engine (docs/cib7.md, "Value schemas").
  */
 @Component
 public class FormSchemaRegistry {
@@ -52,12 +35,10 @@ public class FormSchemaRegistry {
 
   private static final ObjectMapper JSON = new ObjectMapper();
 
-  /** The id form schemas use to reference the shared definitions. */
   static final String CORE_ID = "https://companylab.ai/schemas/core/v1.json";
 
   private static final String CORE_RESOURCE = "schemas/core-v1.json";
 
-  /** The {@code x-form} value of a process's start-variable schema. */
   public static final String START = "start";
 
   private record Key(String process, String form) {}
@@ -77,28 +58,21 @@ public class FormSchemaRegistry {
     this.full = loaded.full();
   }
 
-  /** The schema for a form id (a task's form ref key), if the pack has one. */
+  /** What the engine checks: for a form with a case record, only the fields the engine receives. */
   public Optional<Schema> forForm(String processDefinitionKey, String formId) {
     return Optional.ofNullable(schemas.get(new Key(processDefinitionKey, formId)));
   }
 
-  /**
-   * The whole form's schema, also where the engine checks a narrower one: what the backend's form
-   * gateway, MCP and the spec's submission examples check.
-   */
+  /** The whole form's schema, which the backend's form gateway and MCP check. */
   public Optional<Schema> fullForm(String processDefinitionKey, String formId) {
     return Optional.ofNullable(full.get(new Key(processDefinitionKey, formId)));
   }
 
-  /** The schema for a process's start variables, if the pack has one. */
   public Optional<Schema> forStart(String processDefinitionKey) {
     return forForm(processDefinitionKey, START);
   }
 
-  /**
-   * The failed rules for a set of variable values, one per message as {@code $.field: rule}; empty
-   * when they are valid.
-   */
+  /** One message per failed rule, as {@code $.field: rule}. */
   public static List<String> violations(Schema schema, JsonNode values) {
     return schema.validate(values).stream().map(Error::toString).toList();
   }
@@ -147,8 +121,7 @@ public class FormSchemaRegistry {
           throw new IllegalStateException(
               "Two form schemas for " + process + "/" + form + " (second: " + resource + ")");
         }
-        // The two names are registry metadata, not validation keywords; the validator would warn
-        // about unknown keywords.
+        // The validator would warn about these unknown keywords.
         ObjectNode rules = node.deepCopy();
         rules.remove("x-process");
         rules.remove("x-form");

@@ -21,31 +21,8 @@ import org.cibseven.bpm.engine.impl.persistence.entity.AuthorizationEntity;
 import org.cibseven.bpm.engine.impl.persistence.entity.ExecutionEntity;
 
 /**
- * Gives the person who started a case read access to that one case, and nothing else.
- *
- * <p>Applicants hold no wildcard grant on instances, tasks or history (see {@code
- * AuthorizationBootstrap}), because engine grants only ever add access: a {@code TASK:*} or {@code
- * PROCESS_DEFINITION:* READ_INSTANCE} grant would show every applicant every other applicant's
- * case. Instead, two hooks create per-resource user grants:
- *
- * <ul>
- *   <li><b>Process start</b>: the case owner ({@link CaseOwner}: the person an assisted case was
- *       started for, else the authenticated user) gets {@code PROCESS_INSTANCE:<id> READ} and
- *       {@code HISTORIC_PROCESS_INSTANCE:<id> READ}. With {@code enableHistoricInstancePermissions}
- *       on, the latter is what the engine checks for the instance's historic activities, tasks,
- *       variables and details. Clients read the backend's case history instead, so it only scopes
- *       engine history queries made with the owner's token.
- *   <li><b>User task creation</b>: every user holding a {@code PROCESS_INSTANCE} grant on the
- *       task's instance gets {@code TASK:<id> READ}, so "My processes" can tell that a case is
- *       under review. Read only: claiming and completing still need the engine's default assignee /
- *       candidate authorizations, which this never creates.
- * </ul>
- *
- * <p>No authenticated user (job executor, a system call) means no grant. A case started by a
- * service account gives that account read access to the case, which it needed to start it anyway.
- *
- * <p>Grants are written through the authorization manager with checks suspended, because the
- * applicant has no right to create authorizations and must not get one.
+ * Gives the case owner read access to that one case at its start, and to each of its user tasks
+ * when it opens (docs/cib7.md).
  */
 public class InitiatorAuthorizationListener implements ExecutionListener, TaskListener {
 
@@ -97,11 +74,7 @@ public class InitiatorAuthorizationListener implements ExecutionListener, TaskLi
         });
   }
 
-  /**
-   * Users holding a {@code PROCESS_INSTANCE} grant on the instance. The cache is searched as well
-   * as the database because the start grant is still unflushed when the first task is created in
-   * the same transaction.
-   */
+  /** Searches the cache too: at the first task the start grant is not in the database yet. */
   private static Set<String> instanceReaders(CommandContext ctx, String processInstanceId) {
     Set<String> users = new LinkedHashSet<>();
     for (AuthorizationEntity cached :
@@ -127,11 +100,7 @@ public class InitiatorAuthorizationListener implements ExecutionListener, TaskLi
     return users;
   }
 
-  /**
-   * Adds {@code permission} to the user's grant on the resource, creating the grant if needed. The
-   * table has a unique key on (type, user, resource type, resource id), so an existing row, cached
-   * or stored, is extended rather than duplicated; dirty checking flushes the change.
-   */
+  /** Extends an existing grant, because the table allows one row per user and resource. */
   private static void grant(
       CommandContext ctx,
       String userId,

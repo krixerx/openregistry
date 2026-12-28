@@ -11,13 +11,12 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The case event outbox and its per-case sequence counter, written on the engine's transaction so
- * an event commits or rolls back with the change it reports (docs/cib7.md, "Case events").
+ * The case events waiting for delivery, written in the engine's transaction so they roll back with
+ * it (docs/cib7.md, "Case events").
  */
 @Component
 public class CaseEventOutbox {
 
-  /** One pending event: its row id, its sequence number in the case and the event JSON. */
   public record Row(long id, long seq, String payload) {}
 
   private final JdbcTemplate jdbc;
@@ -36,17 +35,13 @@ public class CaseEventOutbox {
                         .contains("postgres")));
   }
 
-  /** Opens the case's sequence and writes its first event, number 1. */
   void start(String caseId, Instant occurredAt, ObjectNode facts) {
     jdbc.update(
         "insert into or_case_event_seq (process_instance_id, last_seq) values (?, 1)", caseId);
     insert(caseId, 1L, occurredAt, facts);
   }
 
-  /**
-   * Writes the case's next event. A case without an open sequence (not started since the outbox
-   * existed, or already ended) gets nothing, so a late event never restarts a sequence at 1.
-   */
+  /** Writes nothing for a case without an open sequence, so a late event never restarts it at 1. */
   boolean append(String caseId, Instant occurredAt, ObjectNode facts) {
     int updated =
         jdbc.update(
@@ -64,7 +59,6 @@ public class CaseEventOutbox {
     return true;
   }
 
-  /** Writes the case's last event and closes its sequence. */
   boolean end(String caseId, Instant occurredAt, ObjectNode facts) {
     if (!append(caseId, occurredAt, facts)) {
       return false;
@@ -88,7 +82,7 @@ public class CaseEventOutbox {
         Timestamp.from(Instant.now()));
   }
 
-  /** The cases with pending events, the one with the oldest event first. */
+  /** The case with the oldest event first. */
   List<String> pendingCases() {
     return jdbc.queryForList(
         "select process_instance_id from or_case_event_outbox"
@@ -96,10 +90,7 @@ public class CaseEventOutbox {
         String.class);
   }
 
-  /**
-   * A case's oldest pending events in sequence order. On Postgres the rows are locked for the
-   * calling transaction and rows another engine node holds are skipped.
-   */
+  /** On Postgres skips rows another engine node holds. */
   List<Row> claim(String caseId, int limit) {
     String sql =
         "select id, seq, payload from or_case_event_outbox where process_instance_id = ?"
@@ -124,7 +115,7 @@ public class CaseEventOutbox {
         "delete from or_case_event_outbox where process_instance_id = ? and seq <= ?", caseId, seq);
   }
 
-  /** Pending events and the time the oldest was written, or null when there are none. */
+  /** The time is null when nothing waits. */
   Backlog backlog() {
     return jdbc.queryForObject(
         "select count(*), min(created_at) from or_case_event_outbox",

@@ -13,10 +13,7 @@ import org.cibseven.bpm.engine.impl.persistence.entity.ProcessDefinitionEntity;
 import org.cibseven.bpm.engine.impl.util.xml.Element;
 import org.springframework.stereotype.Component;
 
-/**
- * Adds a {@link CaseNumberListener} to the start of every parsed process whose variable policy has
- * a {@code caseNumber} section. Processes without one keep a null business key, as before.
- */
+/** Adds a {@link CaseNumberListener} to every process whose policy has a {@code caseNumber}. */
 @Component
 public class CaseNumberProcessEnginePlugin extends AbstractProcessEnginePlugin {
 

@@ -8,18 +8,8 @@ import javax.sql.DataSource;
 import org.springframework.stereotype.Component;
 
 /**
- * Hands out the next case number counter value per process definition key from the engine
- * database's {@code case_number_counter} table ({@code V1__Baseline}).
- *
- * <p>Each call runs in its own short transaction on its own connection, not in the engine's: the
- * row lock on the counter is held only for the increment, so parallel starts of one process
- * serialise on the counter for a moment instead of for their whole start transaction. The price is
- * a gap when a start fails after taking its number; case numbers are unique and increasing, not
- * gapless (documented in docs/service-files.md).
- *
- * <p>Portable SQL only (an update, else an insert), so H2 in the tests and Postgres in compose run
- * the same statements. A concurrent first insert for a new key loses on the primary key and retries
- * as an update.
+ * Hands out case numbers per process, in a short transaction of its own so parallel starts do not
+ * wait for each other. A failed start leaves a gap.
  */
 @Component
 public class CaseNumberCounter {
@@ -32,7 +22,6 @@ public class CaseNumberCounter {
     this.dataSource = dataSource;
   }
 
-  /** The next value for {@code processKey}: 1 for the first case. */
   public long next(String processKey) {
     SQLException last = null;
     for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
@@ -86,7 +75,7 @@ public class CaseNumberCounter {
     }
   }
 
-  /** SQLState class 23 is an integrity constraint violation (the primary key here). */
+  /** SQLState class 23: another start inserted the first row. */
   private static boolean isDuplicateKey(SQLException e) {
     return e.getSQLState() != null && e.getSQLState().startsWith("23");
   }

@@ -5,10 +5,8 @@ import org.cibseven.bpm.engine.delegate.DelegateExecution;
 import org.cibseven.bpm.engine.delegate.ExecutionListener;
 
 /**
- * Process start listener for a process whose policy has a {@code caseNumber} section: takes the
- * next counter value, formats it and sets it as the process instance's business key and as the
- * variable {@code caseNumber} (platform API 3.2). Whatever business key the start carried is
- * replaced, so the case number is always the engine's.
+ * Sets the next case number as the business key and as {@code caseNumber}, replacing any key the
+ * start carried.
  */
 public class CaseNumberListener implements ExecutionListener {
 

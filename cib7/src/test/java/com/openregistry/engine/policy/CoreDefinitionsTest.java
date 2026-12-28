@@ -10,10 +10,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * The shared date and time rules of {@code schemas/core-v1.json} (platform API 3.2), as the engine
- * checks a completion with them: strict ISO dates and 24-hour times, the {@code OrEmpty} variants
- * also {@code ""}. The values go into documents and FEEL date arithmetic, so a value outside the
- * pattern must never reach a case.
+ * The shared date and time rules of {@code schemas/core-v1.json}. Their values go into FEEL date
+ * arithmetic, so a wrong format must never reach a case.
  */
 class CoreDefinitionsTest {
 

@@ -22,9 +22,8 @@ import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
 /**
- * The transient-output rule: a value mapped through {@code pdf.transientBytes} or {@code
- * pdf.transientName} lives only until the transaction commits, so every task that reads it must be
- * reached from its producer with no async boundary and no wait state in between.
+ * Requires every reader of a transient value to run in the same transaction as the task that made
+ * it, because the value is gone after that.
  */
 final class TransientOutputs {
 
@@ -73,11 +72,8 @@ final class TransientOutputs {
   private TransientOutputs() {}
 
   /**
-   * Every mapping that could store a certificate's token: an output that is named or reads {@code
-   * certificateToken}, or one of the issuing connector other than its number and date, whose value
-   * is not exactly {@link #TOKEN_ANSWER}; and a task's own input that reads it, which becomes a
-   * stored local variable. The token opens the certificate's public page and must reach neither the
-   * engine's tables nor its history.
+   * Every mapping that could store a certificate's token, a task's own input included. The token
+   * opens the public page, so no table may hold it.
    */
   static List<String> tokenProblems(String name, String xml) {
     List<String> problems = new ArrayList<>();
@@ -125,11 +121,7 @@ final class TransientOutputs {
     }
   }
 
-  /**
-   * Every reader of a transient output in {@code xml} that its producer does not reach in the same
-   * transaction, prefixed with {@code name}. {@code resources} resolves a task's {@code
-   * camunda:script resource}, whose template counts as part of the task.
-   */
+  /** A template that a task names in {@code resources} counts as part of the task. */
   static List<String> problems(String name, String xml, Path resources) {
     Element root;
     try {
@@ -228,10 +220,7 @@ final class TransientOutputs {
     return null;
   }
 
-  /**
-   * A node's own text without its documentation, plus the templates it names and the documents
-   * those render.
-   */
+  /** With the templates it names and the documents they render, without its documentation. */
   private static String text(Element node, Path resources) {
     StringBuilder out = new StringBuilder();
     collect(node, resources, out);
@@ -269,7 +258,6 @@ final class TransientOutputs {
     }
   }
 
-  /** A PDF document in every language it has. */
   private static void appendDocument(Path resources, String name, StringBuilder out)
       throws IOException {
     Path folder = resources.resolve("documents/pdf");

@@ -25,27 +25,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * Attaches each outbound credential only to the destination it belongs to (docs/cib7.md,
- * docs/security.md rule 9): {@code X-API-Key} to Patchbay's integration API, {@code
- * X-Internal-Token} to the backend's {@code /api/internal/}, {@code Authorization: Bearer} with the
- * engine's token to the domain registry's {@code /rpc/}, and none of them anywhere else.
- *
- * <p>Applied centrally rather than as a BPMN header so no template ever holds a secret and no pack
- * can point one at a host of its choosing. All three headers are removed from every request first,
- * so a header a BPMN connector set is replaced on the right destination and dropped on every other
- * one. Destinations are compared as parsed origins (scheme, host, effective port) and a path with
- * its dot segments removed, never as string prefixes: {@code http://backend:8085.evil/} has no
- * valid port and so no host, and {@code http://backend:8085@evil/} has the host {@code evil}.
- *
- * <p>The choice is made on the first request only, and HttpClient 5 copies a request's headers onto
- * a redirect it follows, so this plugin also gives the http-connector a client that follows no
- * redirect. Any answer of 300 or above, a redirect or a refusal, becomes a failed call instead of a
- * normal response; only a connector with the input {@value #ACCEPT_NOT_FOUND} {@code true} gets a
- * 404 back as an answer.
- *
- * <p>The Spring Boot starter registers the Connect plugin itself; this class is also an engine
- * plugin only to attach itself to the http-connector, which the Connect plugin loads in its {@code
- * preInit}, before any plugin's {@code postInit} runs.
+ * Sends each credential only to its own destination, whatever headers the BPMN set, and fails
+ * refused and redirected calls (docs/cib7.md, docs/security.md rule 9).
  */
 @Component
 public class OutboundCredentialsInterceptor extends AbstractProcessEnginePlugin
@@ -55,7 +36,6 @@ public class OutboundCredentialsInterceptor extends AbstractProcessEnginePlugin
   public static final String INTERNAL_TOKEN_HEADER = "X-Internal-Token";
   public static final String AUTHORIZATION_HEADER = "Authorization";
 
-  /** Every header that carries one of the engine's credentials. */
   public static final List<String> CREDENTIAL_HEADERS =
       List.of(API_KEY_HEADER, INTERNAL_TOKEN_HEADER, AUTHORIZATION_HEADER);
 
@@ -92,10 +72,7 @@ public class OutboundCredentialsInterceptor extends AbstractProcessEnginePlugin
     install();
   }
 
-  /**
-   * Makes this the http-connector's credentials interceptor. Connectors is one JVM-wide object, so
-   * of several engines in one JVM (tests) the last one installed holds it.
-   */
+  /** Connectors is one object per JVM, so with several engines in tests the last installed wins. */
   public void install() {
     Connector<?> http = Connectors.getConnector(Connectors.HTTP_CONNECTOR_ID);
     List<ConnectorRequestInterceptor> interceptors = new ArrayList<>(http.getRequestInterceptors());
@@ -105,7 +82,7 @@ public class OutboundCredentialsInterceptor extends AbstractProcessEnginePlugin
     useClientWithoutRedirects((AbstractHttpConnector<?, ?>) http);
   }
 
-  // On the client rather than per request, so a connector's redirectsEnabled option cannot undo it.
+  // On the client, so a connector's redirectsEnabled option cannot undo it.
   private static synchronized void useClientWithoutRedirects(AbstractHttpConnector<?, ?> http) {
     if (http.getHttpClient() == NO_REDIRECTS) {
       return;
@@ -124,8 +101,7 @@ public class OutboundCredentialsInterceptor extends AbstractProcessEnginePlugin
       credentialFor(target(request)).ifPresent(h -> request.setHeader(h.getKey(), h.getValue()));
     }
     Object response = invocation.proceed();
-    // The http-connector hands every status to the process as an ordinary answer, so a refused
-    // mail-send or an unfollowed redirect would pass silently; both fail the call instead.
+    // The http-connector would hand a refusal to the process as an ordinary answer.
     if (response instanceof ClassicHttpResponse answer
         && answer.getCode() >= 300
         && !(answer.getCode() == 404 && acceptsNotFound(invocation))) {
@@ -142,8 +118,8 @@ public class OutboundCredentialsInterceptor extends AbstractProcessEnginePlugin
   }
 
   /**
-   * The one credential header a request to {@code target} carries, or none. Every outbound client
-   * of the engine removes all {@link #CREDENTIAL_HEADERS} first and then adds only this one.
+   * The one credential a request may carry. The caller first removes all {@link
+   * #CREDENTIAL_HEADERS}.
    */
   public Optional<Map.Entry<String, String>> credentialFor(URI target) {
     URI normalized = target == null ? null : target.normalize();
@@ -159,17 +135,13 @@ public class OutboundCredentialsInterceptor extends AbstractProcessEnginePlugin
     return Optional.empty();
   }
 
-  /**
-   * A registry read whose "not found" is a flag sets the connector input {@value
-   * #ACCEPT_NOT_FOUND}.
-   */
   private static boolean acceptsNotFound(ConnectorInvocation invocation) {
     ConnectorRequest<?> request = invocation.getRequest();
     return request != null
         && "true".equals(String.valueOf((Object) request.getRequestParameter(ACCEPT_NOT_FOUND)));
   }
 
-  /** Method, origin and path only: a query can carry a personal code (person-read?key=...). */
+  /** Without the query, which can carry a personal code. */
   private static String describe(Object target) {
     if (!(target instanceof HttpRequest request)) {
       return "an outbound target";
@@ -195,7 +167,10 @@ public class OutboundCredentialsInterceptor extends AbstractProcessEnginePlugin
     }
   }
 
-  /** A configured base URL's origin plus the path prefix under it that carries the credential. */
+  /**
+   * Compared as a parsed origin and path, never as a string prefix, which {@code
+   * http://backend:8085@evil/} would pass.
+   */
   private record Destination(String scheme, String host, int port, String pathPrefix) {
 
     static Destination of(String baseUrl, String prefix) {

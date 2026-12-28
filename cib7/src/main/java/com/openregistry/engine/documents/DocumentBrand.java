@@ -12,15 +12,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
 
 /**
- * The service pack's brand as the documents see it: the portal name, the primary colour and the
- * logo as a data URI, read once from the pack's {@code branding/} folder on the classpath (the same
- * files the SPA reads at {@code /pack/branding/}). PDFs are rendered from HTML with no base URL, so
- * the logo travels inside the HTML.
- *
- * <p>Values are checked like the SPA's brand format v1 (hex colour, bare image file name), because
- * the colour lands in a {@code <style>} block where HTML escaping does not protect. A missing or
- * invalid value keeps the core default, which repeats the SPA's defaults in {@code tokens.css} and
- * {@code i18n/locales/en/brand.json}.
+ * The portal's name, colour and logo from {@code branding/}. The logo is a data URI because the
+ * PDF's HTML has no base URL; a bad value falls back to a default.
  */
 public final class DocumentBrand {
 
@@ -37,15 +30,11 @@ public final class DocumentBrand {
 
   private final String root;
 
-  /** Reads from {@code <root>/} on the classpath; {@code "branding"} in the engine. */
   DocumentBrand(String root) {
     this.root = root;
   }
 
-  /**
-   * The model under {@code brand} in a document of the given language: name, primary, logo (data
-   * URI or null). The name comes from {@code locales/<language>/brand.json}, else the English one.
-   */
+  /** The logo may be null. A language without a name of its own gets the English one. */
   Map<String, Object> model(String language) {
     String name = name(language);
     if (name == null && !"en".equals(language)) {
@@ -74,7 +63,7 @@ public final class DocumentBrand {
         log.warn("branding/brand.json logo.light is not a bare image file name; no logo");
       }
     }
-    // A HashMap, not Map.of: the logo may be null and FreeMarker reads it with `??`.
+    // Map.of refuses the null logo.
     Map<String, Object> model = new java.util.HashMap<>();
     model.put("name", name);
     model.put("primary", primary);

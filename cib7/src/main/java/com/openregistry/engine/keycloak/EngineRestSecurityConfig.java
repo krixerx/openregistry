@@ -9,13 +9,8 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Closes the {@code /engine-rest} paths that the CIB seven security starter leaves open.
- *
- * <p>The starter's Bearer-JWT chain (order 1) skips the engine's own whitelist ({@code /engine},
- * {@code /identity/verify}, {@code /identity/password-policy}, {@code /setup/*}, {@code
- * /configuration}), which a stock deployment serves without a token. Here {@code /identity/verify}
- * would check passwords against Keycloak for anyone, and no client of ours calls any of them, so
- * they are denied (docs/security.md: unmatched paths are denied).
+ * Denies the {@code /engine-rest} paths the security starter leaves open, such as {@code
+ * /identity/verify}, which would check anyone's password guesses.
  */
 @Configuration
 public class EngineRestSecurityConfig {

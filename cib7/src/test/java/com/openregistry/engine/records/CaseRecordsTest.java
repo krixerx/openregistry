@@ -20,8 +20,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * The records bean against the stub registry: it reads the calling case's own record with the
- * engine's registry token, and fails rather than render a document without its application.
+ * The bean reads the calling case's own record with the registry token, and fails when there is
+ * none.
  */
 @SpringBootTest(properties = "camunda.bpm.job-execution.enabled=false")
 @ActiveProfiles("test")

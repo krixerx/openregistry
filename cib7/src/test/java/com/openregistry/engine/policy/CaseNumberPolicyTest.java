@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
-/** The optional {@code caseNumber} policy section (platform API 3.2) and its closed shape. */
+/** The {@code caseNumber} section of a variable policy. */
 class CaseNumberPolicyTest {
 
   private static final ObjectMapper JSON = new ObjectMapper();

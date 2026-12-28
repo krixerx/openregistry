@@ -7,10 +7,7 @@ import freemarker.template.TemplateModelException;
 import java.util.Map;
 import java.util.function.Supplier;
 
-/**
- * The case record as a document sees it ({@code record.companyName}), fetched on the first field a
- * document reads, so a document that reads none makes no registry call.
- */
+/** The case record, fetched only when a document reads a field of it. */
 final class LazyRecord implements TemplateHashModel {
 
   private final Supplier<Map<String, Object>> loader;

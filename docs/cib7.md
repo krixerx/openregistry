@@ -149,8 +149,9 @@ reach the process as an answer. The error names the method, origin and path,
 never the query, which can carry a personal code; `OutboundRefusalTest`
 covers it.
 
-`secrets/DefaultSecretsGuard` refuses to start the engine while either secret
-is still its `-change-me` default and the `prod` profile or
+`secrets/DefaultSecretsGuard` refuses to start the engine while one of
+its four secrets (the three above and `BACKOFFICE_INGRESS_TOKEN`) is still its
+dev default and the `prod` profile or
 `APP_REQUIRE_REAL_SECRETS=true` is set; otherwise it logs a warning.
 
 Another engine plugin (e.g. an LDAP identity provider) is just another
@@ -1035,7 +1036,7 @@ token issued to the `openregistry-business` client (`BusinessAccountFilterTest`)
 | `plugin.identity.keycloak.*` | All Keycloak Admin REST API config — issuer URL, admin URL, client credentials, `useUsernameAsCamundaUserId`, `useGroupPathAsCamundaGroupId` |
 | `camunda.bpm.authorization.enabled: true` | Required for candidateGroups to be enforced |
 | `camunda.bpm.generic-properties.properties.enable-historic-instance-permissions: true` | History queries accept per-instance `HISTORIC_PROCESS_INSTANCE` / `HISTORIC_TASK` grants, which is how applicants read their own history |
-| `camunda.bpm.generic-properties.properties.default-user-permission-name-for-task: UPDATE` | Permission the assignee/candidates get on a task besides READ (the default, set explicitly). `TASK_WORK` is narrower but blocks the SPA's `setAssignee` before completing a group task |
+| `camunda.bpm.generic-properties.properties.default-user-permission-name-for-task: UPDATE` | Permission the assignee/candidates get on a task besides READ (the default, set explicitly) |
 | `app.patchbay.api-key` (`PATCHBAY_API_KEY`) | Value of `X-API-Key` on calls to Patchbay's `/api/v1/integrations/` |
 | `app.backend.internal-token` (`INTERNAL_TASK_TOKEN`) | Value of `X-Internal-Token` on calls to the backend's `/api/internal/` |
 | `camunda.bpm.admin-user.id: admin` | Bootstraps admin authorizations on the dedicated `admin` user (in `/openregistry-admin`) so the engine doesn't 403 the very first call. Was `homer` before — split out so the admin role is separate from the civil-servant role. |

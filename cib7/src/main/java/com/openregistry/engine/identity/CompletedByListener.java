@@ -10,16 +10,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Complete-event task listener for a policy's {@code completedBy} section (platform API 3.2): sets
- * each bound variable from the signed-in user who completes the task, for example the registrar's
- * name on a review form.
- *
- * <p>The variable is trusted because no client may write it: {@code VariablePolicyRegistry} refuses
- * a policy that lists it as writable, so {@code VariableWritePolicyFilter} answers 403 to a request
- * that sends it. This listener runs after the submitted variables are set, so it also wins over a
- * value an administrator (who bypasses the filter) sends. Without an authenticated user, or when
- * the user cannot be resolved, a name or email is set to {@code ""} rather than left at an earlier
- * round's value; the user id is set whenever it is known.
+ * Sets the variables a policy names in {@code completedBy} from the user who completes the task.
+ * Runs after the submitted values, so it wins; an unknown name or email becomes {@code ""}.
  */
 public class CompletedByListener implements TaskListener {
 
@@ -27,9 +19,6 @@ public class CompletedByListener implements TaskListener {
 
   private final Map<String, IdentityFieldRegistry.Source> bindings;
 
-  /**
-   * @param bindings variable to source for the form this listener is attached to
-   */
   public CompletedByListener(Map<String, IdentityFieldRegistry.Source> bindings) {
     this.bindings = Map.copyOf(bindings);
   }
@@ -40,7 +29,6 @@ public class CompletedByListener implements TaskListener {
     apply(delegateTask, bindings, identityService);
   }
 
-  /** Sets every bound variable on the task's process scope; separated for unit tests. */
   static void apply(
       DelegateTask task,
       Map<String, IdentityFieldRegistry.Source> bindings,

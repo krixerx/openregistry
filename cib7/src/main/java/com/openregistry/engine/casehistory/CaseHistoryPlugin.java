@@ -10,10 +10,8 @@ import org.cibseven.bpm.engine.impl.util.xml.Element;
 import org.springframework.stereotype.Component;
 
 /**
- * Adds the {@link CaseHistoryEventHandler} to the engine's custom history event handlers, next to
- * the default database handler, and a {@link CaseNameListener} to every process. The handler is
- * deliberately not a Spring bean: the starter would pick up a {@code HistoryEventHandler} bean on
- * its own.
+ * Adds the case history handler and the case name listener. The handler is no Spring bean, because
+ * the starter would register it a second time.
  */
 @Component
 public class CaseHistoryPlugin extends AbstractProcessEnginePlugin {

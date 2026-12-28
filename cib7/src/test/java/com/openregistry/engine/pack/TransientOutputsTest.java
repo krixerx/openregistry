@@ -11,7 +11,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-/** The transient-output rule over the real BPMNs, and the shapes it must refuse. */
+/** Checks {@link TransientOutputs} on the real BPMN and on shapes it must refuse. */
 @Tag("pack")
 class TransientOutputsTest {
 

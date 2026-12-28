@@ -13,16 +13,15 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * The marks a certificate carries for checking it, as {@code marks} in a document. Both are SVG
- * drawn only from numbers and a checked colour, so they are handed over as markup that {@code
- * .ftlh} does not escape.
+ * The QR code and rosette of a certificate, as SVG that {@code .ftlh} does not escape; drawn only
+ * from numbers and a checked colour.
  */
 public final class DocumentMarks {
 
   private static final Pattern HEX = Pattern.compile("^#[0-9a-fA-F]{6}$");
   private static final int QUIET_ZONE = 4;
 
-  /** The address as a QR code with its quiet zone. No failure names it: it carries the token. */
+  /** No error may name the address: it carries the token. */
   public TemplateHTMLOutputModel qr(String url) throws TemplateModelException {
     if (url == null || url.isBlank()) {
       throw new IllegalArgumentException("A QR code needs an address");
@@ -76,7 +75,6 @@ public final class DocumentMarks {
             + "\"/></svg>");
   }
 
-  /** The case's rosette as the portal draws it when approved: a sealed disc, without an icon. */
   public TemplateHTMLOutputModel rosette(String seed, String colour) throws TemplateModelException {
     if (seed == null || seed.isBlank()) {
       throw new IllegalArgumentException("A rosette needs a seed");

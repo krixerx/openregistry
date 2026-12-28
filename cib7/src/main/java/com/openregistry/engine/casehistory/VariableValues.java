@@ -11,10 +11,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 
-/**
- * Turns the stored value of a variable update event into JSON, by its serializer name. A value type
- * it does not know (Java-serialized objects, XML) is dropped, never passed on raw.
- */
+/** Turns a stored variable value into JSON, and drops types it does not know. */
 final class VariableValues {
 
   private static final Logger LOG = LoggerFactory.getLogger(VariableValues.class);
@@ -66,7 +63,7 @@ final class VariableValues {
     return value == null ? NODES.nullNode() : NODES.stringNode(value);
   }
 
-  /** Engine JSON, and bytes holding JSON (variables over ~4 kB, B11); other bytes are dropped. */
+  /** Large JSON variables are stored as bytes; other bytes are dropped. */
   private static Optional<JsonNode> parsed(
       HistoricVariableUpdateEventEntity event, JsonMapper json) {
     byte[] bytes = event.getByteValue();

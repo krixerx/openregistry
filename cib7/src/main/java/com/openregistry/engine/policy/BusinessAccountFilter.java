@@ -41,10 +41,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Limits the backend's service account to the engine calls the backend makes (docs/security.md §1):
- * a fixed list of methods and paths, and for the writes among them the variables, grants and start
- * variables it may send. A member of the business group whose token was not issued to the business
- * client is refused outright, so a person put in that group by mistake gains nothing.
+ * Limits the backend's service account to the calls the backend makes (docs/security.md §1). A
+ * member of its group with another client's token is refused.
  */
 public class BusinessAccountFilter extends OncePerRequestFilter {
 
@@ -53,18 +51,19 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
   private static final JsonMapper JSON =
       JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
 
-  /** Set on a request this filter allowed, so {@link VariableWritePolicyFilter} lets it pass. */
+  /** Tells {@link VariableWritePolicyFilter} that this request is already checked. */
   static final String CHECKED = BusinessAccountFilter.class.getName() + ".checked";
 
-  /** Sent with a message: the payment callback's facts and the reason a party rejects with. */
   private static final Set<String> MESSAGE_VARIABLES =
       Set.of("paymentReceived", "paymentReference", "paidAmount", "sendBackReason");
 
-  /** The {@code ConsentPartiesListener} fields naming variables the co-signing messages carry. */
+  /**
+   * The {@code ConsentPartiesListener} fields that name variables a co-signing message may carry.
+   */
   private static final Set<String> CONSENT_MESSAGE_FIELDS =
       Set.of("confirmationsVariable", "rejectedVariable", "sentVariable");
 
-  /** A case owner without an account; only such an owner or task is handed to an account. */
+  /** Only a case or task of such an owner may be handed to an account. */
   private static final String PERSON = "person:";
 
   private static final String CONSENT_LISTENER =
@@ -228,7 +227,6 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
     return null;
   }
 
-  /** The owner may only move from a person without an account to an account. */
   private String putRefusal(String processInstanceId, String name) {
     Optional<ProcessInstance> found = instance(processInstanceId);
     if (found.isEmpty()) {
@@ -245,8 +243,8 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
   }
 
   /**
-   * Automatic assignment: an unassigned task goes to a member of one of its reviewer candidate
-   * groups. The engine's claim refuses a task someone took in the meantime.
+   * An unassigned task goes to a member of its reviewer group. The engine's claim refuses a task
+   * taken meanwhile.
    */
   private String claimRefusal(String taskId, JsonNode root) {
     String extra = firstOther(root, Set.of("userId"));
@@ -285,7 +283,7 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
         : "a task may only be claimed for a member of its reviewer group";
   }
 
-  /** Asked without the caller's authentication, so the account needs no grant on users. */
+  /** Asked without the caller, so the account needs no grant on users. */
   private boolean isMember(String userId, String group) {
     Authentication caller = identityService.getCurrentAuthentication();
     identityService.clearAuthentication();
@@ -296,7 +294,6 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
     }
   }
 
-  /** Only a task waiting for a person without an account may be handed to an account. */
   private String assigneeRefusal(String taskId, JsonNode root) {
     String extra = firstOther(root, Set.of("userId"));
     String userId = root.path("userId").asString("");
@@ -340,7 +337,7 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
     return narrow ? null : "only a user's READ grant on one case may be created";
   }
 
-  /** The running instance; an unknown one is left to the engine, which answers 404. */
+  /** Empty when unknown: the engine then answers 404. */
   private Optional<ProcessInstance> instance(String processInstanceId) {
     try {
       return Optional.ofNullable(
@@ -353,7 +350,6 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
     }
   }
 
-  /** The case's {@code ConsentPartiesListener} fields, by field name. */
   private Map<String, String> consentVariables(ProcessInstance instance) {
     return consentVariables.computeIfAbsent(
         instance.getProcessDefinitionId(), this::consentVariablesOf);
@@ -375,7 +371,7 @@ public class BusinessAccountFilter extends OncePerRequestFilter {
     return Map.copyOf(names);
   }
 
-  /** The first field of {@code node} not spelled exactly as one in {@code allowed}. */
+  /** Compares names exactly, so another spelling is refused. */
   private static String firstOther(JsonNode node, Set<String> allowed) {
     for (String name : node.propertyNames()) {
       if (!allowed.contains(name)) {

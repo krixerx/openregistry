@@ -45,9 +45,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * The backend's service account against the real engine and filters: every call shape {@code
- * EngineClient} sends succeeds, and anything else, a variable outside its list, a wider grant, or a
- * token from another client is refused.
+ * The backend's service account may make every call {@code EngineClient} sends and nothing else,
+ * tested in the running engine.
  */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -465,7 +464,6 @@ class BusinessAccountFilterTest {
     return firstId(started.body());
   }
 
-  /** An open review task for the civil-servant group, started by an applicant. */
   @Test
   void aTaskOutsideTheReviewerGroupsIsNotClaimedEvenForAReviewer() throws Exception {
     for (String key : List.of("businessOtherGroupTest", "businessNoGroupTest")) {
@@ -497,7 +495,6 @@ class BusinessAccountFilterTest {
         .getId();
   }
 
-  /** Pays the case so it reaches its task, as the payment callback does. */
   private String paidTask(String pi) throws Exception {
     assertOk(message(pi, "\"paymentReceived\":{\"value\":true,\"type\":\"Boolean\"}"));
     HttpResponse<String> tasks =

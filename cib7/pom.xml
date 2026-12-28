@@ -23,43 +23,28 @@
     <logback-gelf.version>6.1.2</logback-gelf.version>
     <cibseven.version>3.0.0</cibseven.version>
     <zxing.version>3.6.0</zxing.version>
-    <!-- The Keycloak identity-provider extension. 2.2.x is its Spring
-         Framework 7 line; 2.1.0 is built against Spring 6.2 and fails in the
-         running engine on Spring 7 ("HttpHeaders does not implement
-         MultiValueMap"), which the tests do not show because they mock
-         Keycloak. It rides its own version property because it releases
-         separately from the engine. -->
+    <!-- 2.2 is the line for Spring Framework 7. 2.1 fails in the running engine, which
+         the tests do not show because they mock Keycloak. -->
     <cibseven.keycloak.version>2.2.1</cibseven.keycloak.version>
   </properties>
 
   <dependencies>
-    <!-- GELF appender for Logback: ships every log event to Graylog over UDP.
-         Spring Boot can *format* GELF onto the console since 3.4
-         (logging.structured.format.console=gelf) but ships no GELF transport,
-         and this is the transport. Zero transitive dependencies; needs
-         Logback >= 1.5.15, and the Boot parent manages 1.5.34. Only wired up
-         under the `graylog` Spring profile — see resources/logback-spring.xml. -->
+    <!-- Sends the logs to Graylog: Spring Boot formats GELF but cannot send it
+         (docs/logging.md). -->
     <dependency>
       <groupId>de.siegmar</groupId>
       <artifactId>logback-gelf</artifactId>
       <version>${logback-gelf.version}</version>
     </dependency>
 
-    <!-- CIB seven engine + Cockpit/Tasklist/Admin webapps, on Spring Boot 4 and
-         Spring Framework 7. The webapps
-         are served from /camunda/*, behind the security starter's login.
-         Despite the name, the webapp starter does NOT transitively register
-         the engine REST API at /engine-rest — only the JAX-RS resource
-         classes (cibseven-engine-rest-core-jakarta). The REST starter below
-         is what actually wires those resources into the Spring servlet. -->
+    <!-- The engine and its webapps. It does not mount /engine-rest; the REST starter
+         below does. -->
     <dependency>
       <groupId>org.cibseven.bpm.springboot</groupId>
       <artifactId>cibseven-bpm-spring-boot-starter-webapp</artifactId>
       <version>${cibseven.version}</version>
-      <!-- cibseven-webclient-core bundles five JDBC drivers at runtime scope,
-           at versions that carried the image's pgjdbc and mssql-jdbc CVEs. All
-           are excluded; the Postgres driver comes back below at the version
-           Spring Boot manages. -->
+      <!-- JDBC drivers the engine does not use, and a Postgres driver at another
+           version than Spring Boot's. -->
       <exclusions>
         <exclusion>
           <groupId>org.postgresql</groupId>
@@ -84,67 +69,48 @@
       </exclusions>
     </dependency>
 
-    <!-- CIB seven REST API starter. Mounts the engine REST resources at
-         /engine-rest/*. Without it the SPA's calls to /engine-rest/... get
-         a 404 once they pass the security filter. -->
     <dependency>
       <groupId>org.cibseven.bpm.springboot</groupId>
       <artifactId>cibseven-bpm-spring-boot-starter-rest</artifactId>
       <version>${cibseven.version}</version>
     </dependency>
 
-    <!-- Embedded servlet container for Spring MVC + the REST servlet. -->
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-web</artifactId>
     </dependency>
 
-    <!-- In-memory database: with no datasource configured, Spring Boot
-         auto-configures an in-memory H2 instance for the engine. -->
+    <!-- The database of the tests and of `mvn spring-boot:run`. -->
     <dependency>
       <groupId>com.h2database</groupId>
       <artifactId>h2</artifactId>
       <scope>runtime</scope>
     </dependency>
 
-    <!-- CIB seven Connect plugin: makes the engine parse and run
-         <camunda:connector> service tasks. Brings cibseven-connect-core. -->
+    <!-- Runs the service tasks' connectors. -->
     <dependency>
       <groupId>org.cibseven.bpm</groupId>
       <artifactId>cibseven-engine-plugin-connect</artifactId>
       <version>${cibseven.version}</version>
     </dependency>
 
-    <!-- Official HTTP connector (connectorId="http-connector"). Pulls in
-         httpclient5 transitively. The "Look up vehicle in registry" service
-         task in vehicle-registration.bpmn uses it to call the backend
-         microservice's vehicle registry via apiBaseUrl. -->
     <dependency>
       <groupId>org.cibseven.connect</groupId>
       <artifactId>cibseven-connect-http-client</artifactId>
       <version>${cibseven.version}</version>
     </dependency>
 
-    <!-- FreeMarker template engine for connector input parameters. Lets the
-         "Send approval email" service task assemble its JSON payload from a
-         classpath template (templates/approval-email.json.ftl) instead of
-         inlining the body in the BPMN. Discovered via JSR-223 — no Spring
-         wiring needed; the connect plugin uses scriptFormat="freemarker" to
-         look up the engine. -->
+    <!-- Renders the connector payloads in resources/templates; found on the classpath,
+         with no wiring. -->
     <dependency>
       <groupId>org.cibseven.template-engines</groupId>
       <artifactId>cibseven-template-engines-freemarker</artifactId>
       <version>${cibseven.version}</version>
     </dependency>
 
-    <!-- Spin engine plugin: registers the S() / JSON() / XML() JUEL functions
-         so the BPMN can parse the http-connector's response body inline (e.g.
-         ${S(response).prop('data').prop('price').numberValue()}). The Spin
-         starter dependencies are <optional> in the CIB seven Spring Boot
-         starter, so we pull them in explicitly. The Jackson dataformat
-         registers the JSON SPI Spin needs to auto-detect the response body —
-         without it, S(response) fails with SPIN-01004 "No matching data
-         format detected". -->
+    <!-- The S() function in the BPMN, which reads connector answers. Without the
+         Jackson data format it fails with SPIN-01004. Both are optional in the
+         starter. -->
     <dependency>
       <groupId>org.cibseven.bpm</groupId>
       <artifactId>cibseven-engine-plugin-spin</artifactId>
@@ -156,41 +122,26 @@
       <version>${cibseven.version}</version>
     </dependency>
 
-    <!-- CIB seven Keycloak Identity Provider Plugin: registers a
-         ReadOnlyIdentityProvider that queries Keycloak's Admin REST API
-         for users and groups. Engine then knows who the authenticated
-         caller is and which groups they belong to, so candidateGroups
-         on user tasks are actually enforced. From 2.2.0 it is published
-         as org.cibseven.community.keycloak; org.cibseven.bpm.extension
-         stops at 2.1.0. -->
+    <!-- Users and groups from Keycloak. Published under this group id from 2.2.0. -->
     <dependency>
       <groupId>org.cibseven.community.keycloak</groupId>
       <artifactId>cibseven-keycloak</artifactId>
       <version>${cibseven.keycloak.version}</version>
     </dependency>
 
-    <!-- CIB seven's OAuth2 integration: the /engine-rest resource server
-         (Bearer JWT, then the caller and their groups on the engine's
-         IdentityService) and the webapps' Authorization Code login. Brings
-         Spring Security with the OAuth2 resource server and client
-         starters. Its own token-based identity provider is switched off in
-         application.yaml; the Keycloak plugin above is the identity
-         provider. -->
+    <!-- Bearer tokens on /engine-rest and the login of the webapps (docs/cib7.md,
+         "Authentication and authorization"). -->
     <dependency>
       <groupId>org.cibseven.bpm.springboot</groupId>
       <artifactId>cibseven-bpm-spring-boot-starter-security</artifactId>
       <version>${cibseven.version}</version>
     </dependency>
-    <!-- Persistent database (the `postgres` profile) and Flyway, which owns
-         the ACT_* schema (com.openregistry.engine.db.V1__Baseline). Versions are
-         managed by the Spring Boot parent. -->
     <dependency>
       <groupId>org.postgresql</groupId>
       <artifactId>postgresql</artifactId>
       <scope>runtime</scope>
     </dependency>
-    <!-- Boot 4 moved Flyway's auto-configuration into its own module: with
-         flyway-core alone, nothing runs the migrations. -->
+    <!-- With flyway-core alone nothing runs the migrations. -->
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-flyway</artifactId>
@@ -199,28 +150,21 @@
       <groupId>org.flywaydb</groupId>
       <artifactId>flyway-database-postgresql</artifactId>
     </dependency>
-    <!-- Validates submitted form values against each service's
-         schemas/<form-id>.json (docs/security.md rule 2). The 2.x line is the
-         Jackson 2 one, and it is what brings Jackson 2 to the policy, consent
-         and document code; Spin moved to Jackson 3 in CIB seven 3.0. -->
+    <!-- Checks submitted form values (docs/security.md rule 2). The 2.x line uses
+         Jackson 2, as the code around it does. -->
     <dependency>
       <groupId>com.networknt</groupId>
       <artifactId>json-schema-validator</artifactId>
       <version>2.0.8</version>
     </dependency>
 
-    <!-- Encodes the QR code on certificates (DocumentMarks); the tests read
-         it back with the same library. No transitive dependencies. -->
+    <!-- The QR code on certificates (DocumentMarks). -->
     <dependency>
       <groupId>com.google.zxing</groupId>
       <artifactId>core</artifactId>
       <version>${zxing.version}</version>
     </dependency>
 
-    <!-- JUnit 5 + AssertJ + Mockito + Spring Test. The DMN tests run the
-         standalone DMN engine (cibseven-engine-dmn, already on the classpath
-         transitively via the webapp starter); the smoke test boots the full
-         Spring context with the Keycloak identity plugin mocked out. -->
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-test</artifactId>
@@ -229,10 +173,8 @@
   </dependencies>
 
   <build>
-    <!-- The parent's two resource entries (application*.yaml filtered with @..@,
-         everything else, BPMN and FreeMarker included, copied as is), plus the
-         SPA's branding, which the documents read as classpath:branding/. The
-         image's build stage copies frontend/public/branding for this path. -->
+    <!-- The parent's two entries, plus the portal's branding, which the documents read
+         as classpath:branding/. -->
     <resources>
       <resource>
         <directory>${basedir}/src/main/resources</directory>
@@ -257,10 +199,8 @@
       </resource>
     </resources>
     <plugins>
-      <!-- The build and the tests run on the JDK production runs (eclipse-temurin
-           25 in the Dockerfile, java-version 25 in CI). A newer local JDK still
-           compiles for 25 (java.version) but runs the tests on another JVM, so
-           it is refused with a clear message instead. -->
+      <!-- The JDK of the image. A newer one would compile for 25 but run the tests on
+           another JVM. -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-enforcer-plugin</artifactId>
@@ -285,10 +225,7 @@
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
       </plugin>
-      <!-- Google Java Style, enforced: `spotless:check` runs during `verify`,
-           `mvn spotless:apply` reformats. Requires the add-exports flags in
-           the repo-root .mvn/jvm.config (google-java-format reaches into
-           jdk.compiler internals on JDK 16+). -->
+      <!-- Needs the add-exports flags in .mvn/jvm.config at the repository root. -->
       <plugin>
         <groupId>com.diffplug.spotless</groupId>
         <artifactId>spotless-maven-plugin</artifactId>

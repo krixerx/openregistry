@@ -21,18 +21,14 @@ import org.cibseven.bpm.engine.identity.User;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-/** Identity fields come from the pack's variable policies, not from core code. */
+/** Reads the identity bindings from the services' variable policies. */
 class IdentityFieldRegistryTest {
 
   private static final ObjectMapper JSON = new ObjectMapper();
 
   private static final Path ENGINE = RepoPaths.ENGINE;
 
-  /**
-   * Every field a form definition marks {@code identity} is bound in its process's policy, so the
-   * engine fills it from the account at start and re-checks it on completion (docs/security.md rule
-   * 2). An unbound one would be a name the client writes as it likes.
-   */
+  /** An unbound field would be a name the client writes as it likes (docs/security.md rule 2). */
   @Tag("pack")
   @Test
   void everyIdentityFieldOfAFormIsBoundToTheAccount() throws IOException {
@@ -65,7 +61,6 @@ class IdentityFieldRegistryTest {
     assertNull(IdentityFieldRegistry.bindingsFor("someOtherProcess"));
   }
 
-  /** Only attributes the account holds can be a source; a reserved variable never can. */
   @Test
   void aPolicyWithAnUnknownSourceOrAReservedVariableIsRefused() throws Exception {
     for (String identity :
@@ -78,7 +73,6 @@ class IdentityFieldRegistryTest {
     }
   }
 
-  /** fullName joins given and family name with one space, and is either alone when one is empty. */
   @Test
   void fullNameJoinsTheAccountsNames() throws IOException {
     assertEquals(
@@ -96,11 +90,7 @@ class IdentityFieldRegistryTest {
             .get("submittedBy"));
   }
 
-  /**
-   * A completedBy variable is the engine's: a policy that also lets a client write it (on its own
-   * form, another form or the start), binds it to an unknown form or an attribute other than
-   * fullName, email or userId, or names a reserved or identity variable, is refused at load.
-   */
+  /** Also refuses an unknown form or attribute, and a reserved or identity variable. */
   @Test
   void aCompletedByVariableAClientCouldWriteIsRefused() throws Exception {
     String forms =

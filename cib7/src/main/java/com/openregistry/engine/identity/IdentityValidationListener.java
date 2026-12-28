@@ -12,17 +12,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Complete-event task listener on applicant (Part A) user tasks. The SPA renders identity fields
- * read-only, but a disabled input is still forgeable by calling {@code
- * /engine-rest/task/{id}/complete} directly. This re-derives each trusted field from the caller's
- * Keycloak profile, or for an assisted case from its person snapshot, and aborts the completion
- * with HTTP 400 ({@link BadUserRequestException}) if the submitted/effective value was tampered.
- * Civil-servant (Part B) tasks are not guarded — they are simply not wired with this listener (see
- * {@link IdentityBpmnParseListener}).
- *
- * <p>It reads the <em>effective</em> value (the value about to be committed), so it passes for both
- * the SPA (which resubmits the same read-only value) and the MCP path (which omits the field,
- * leaving the start-populated trusted value in place).
+ * Refuses a completion that changes an identity field: a read-only input can be bypassed by calling
+ * the API. Checks the value about to be saved, so leaving the field out passes.
  */
 public class IdentityValidationListener implements TaskListener {
 
@@ -48,7 +39,7 @@ public class IdentityValidationListener implements TaskListener {
         delegateTask, key, bindings, Context.getProcessEngineConfiguration().getIdentityService());
   }
 
-  /** The assisted path: the case's person snapshot; false when the case has none. */
+  /** False when the case has no snapshot. */
   static boolean checkSnapshot(
       DelegateTask delegateTask, String key, Map<String, IdentityFieldRegistry.Source> bindings) {
     Optional<User> person = SnapshotIdentity.of(delegateTask);
@@ -56,7 +47,6 @@ public class IdentityValidationListener implements TaskListener {
     return person.isPresent();
   }
 
-  /** The self-started path: the completing user's Keycloak profile; separated for unit tests. */
   static void checkCaller(
       DelegateTask delegateTask,
       String key,
@@ -64,9 +54,7 @@ public class IdentityValidationListener implements TaskListener {
       IdentityService identityService) {
     String userId = Identities.currentUserId(identityService);
     if (userId == null) {
-      // No authenticated principal on the thread — we can't establish the trusted identity, so we
-      // don't block (the engine's own authorization still gates the call). Normal applicant
-      // completions always carry a Bearer, so this is an edge case (e.g. a system-driven complete).
+      // No user to compare with. Engine authorization still guards the call.
       LOG.debug("No authenticated user completing {} task — skipping identity validation", key);
       return;
     }
