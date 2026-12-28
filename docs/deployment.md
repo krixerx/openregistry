@@ -361,7 +361,8 @@ changing it (the rules themselves are in [`security.md`](security.md)):
   and engine refuse a staff role without it ([`security.md`](security.md) §14).
   Bind `BACKOFFICE_HTTP_PORT` to an interface staff reach on the internal
   network, never a public one, and keep the back office out of Traefik's
-  public routes. `curl -H 'X-Backoffice-Ingress: x' https://<public>/api/statistics`
+  public routes, except on a demo without real data (Demo exemptions in
+  [`security.md`](security.md)). `curl -H 'X-Backoffice-Ingress: x' https://<public>/api/statistics`
   must answer `404`.
 - **Networks.** Each pair of containers that talk shares a network, and no
   other pair does (map in [`architecture.md`](architecture.md#networks)).

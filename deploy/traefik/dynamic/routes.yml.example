@@ -166,6 +166,15 @@ http:
     #   middlewares: [keycloak-headers]
     #   tls: true
 
+    # The back office, for a public demo without real data only (docs/security.md, Demo
+    # exemptions). Set PUBLIC_BACKOFFICE_URL to the same host.
+    # backoffice:
+    #   rule: "Host(`backoffice.example.com`)"
+    #   entryPoints: ["websecure"]
+    #   service: backoffice
+    #   middlewares: [security-headers]
+    #   tls: true
+
     # RustFS on its own hostname; bind RUSTFS_HTTP_PORT to 127.0.0.1. Nothing may rewrite the
     # request, because S3 signs the Host header.
     # rustfs:
@@ -192,6 +201,10 @@ http:
       loadBalancer:
         servers:
           - url: "http://mcp:8090"
+    backoffice:
+      loadBalancer:
+        servers:
+          - url: "http://backoffice:8080"
     domain-registry:
       loadBalancer:
         servers:

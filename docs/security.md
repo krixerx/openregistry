@@ -56,6 +56,13 @@ findings:
   `DefaultSecretsGuard` warns about them at startup; a real deployment sets
   `APP_REQUIRE_REAL_SECRETS=true`, which turns the warning into a refusal to
   start.
+- A public back office. The demo at companylab.ai serves the back office on a
+  host name of its own through Traefik, so visitors can try the staff side with
+  the seeded `homer` and `admin`. The ingress token then proves only which portal
+  a request came through, not an internal network: anyone who knows those
+  passwords reads and decides every case and searches and edits the person
+  registry. So the demo holds no real data. The citizen portal still refuses the
+  staff APIs. A real deployment keeps the back office internal (section 14).
 - Self-signed TLS certificates.
 - Postgres without TLS between the services and the database; it is reachable
   only on the internal `db`, `idp-db` and `persons-db` networks. The database passwords,
@@ -912,4 +919,4 @@ certificate (`BackofficeCertificateController`).
 
 What this does not give: the ingress token proves the network path only as well as the internal
 network is kept internal. Bind `BACKOFFICE_HTTP_PORT` to an internal interface, never a public
-one.
+one. The public demo is the one exception (Demo exemptions).
