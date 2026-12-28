@@ -131,11 +131,14 @@ docker compose up -d        # recreates only the affected containers
 | `TAG` | `latest` | The image tag (the deployed commit's 7-char SHA; the Deploy to VM workflow pins it). |
 | `PUBLIC_KEYCLOAK_URL` | `http://localhost:8180` | Browser-visible Keycloak URL. Stamped into every JWT — must match the address bar exactly. |
 | `PUBLIC_FRONTEND_URL` | `http://localhost:3000` | Browser-visible app URL. Embedded in confirmation-email links. |
+| `PUBLIC_BACKOFFICE_URL` | `http://localhost:3002` | The back office as staff browsers on the internal network see it: its login redirects, and a second origin the document bucket accepts uploads from. |
 | `PUBLIC_S3_URL` | `http://localhost:9000` | Browser-visible object-storage URL (presigned upload/download links). |
-| `MCP_RESOURCE_URL` | `${PUBLIC_FRONTEND_URL}/mcp` | Where AI clients reach the MCP sidecar. |
+| `MCP_RESOURCE_URL` | `http://localhost:3000/mcp` | Where AI clients reach the MCP sidecar. Does not follow `PUBLIC_FRONTEND_URL`: on a real hostname set it to `<PUBLIC_FRONTEND_URL>/mcp`. |
 | `HIDDEN_SERVICES` | empty | Comma-separated service folders this deployment does not offer, e.g. `business-registration`. At start the engine deletes them **with all their cases and history**, so no page, the mobile app or MCP shows them and a start answers 404; an unknown name, or a deployment shared with a visible service (fix it in Cockpit), stops the engine. Take a `pg_dump` of the `cib7` database before setting it. Clearing it deploys the services again, empty; the deleted cases come back only from that dump. |
 | `FRONTEND_HTTP_PORT` | `3000` | Host port (or `ip:port` binding) for the plain-HTTP front door. |
 | `MOBILE_HTTP_PORT` | `3001` | Same, for the mobile app's direct door (it is also served at `/mobile` through the front door and Traefik). |
+| `BACKOFFICE_HTTP_PORT` | `127.0.0.1:3002` | The back office's `ip:port` binding. An internal interface only, never the internet (`docs/security.md` §14). |
+| `KEYCLOAK_HTTP_PORT` / `RUSTFS_HTTP_PORT` | `8180` / `9000` | Direct doors of Keycloak and the object storage. Bind them to loopback when Traefik or another TLS terminator serves them. |
 | `KEYCLOAK_ADMIN` / `KEYCLOAK_ADMIN_PASSWORD` | `admin` / `admin` | Keycloak's master admin. Created only when Keycloak's database has none, so a later change here changes nothing in Keycloak; `keycloak-config` and `deploy.sh` log in with these values, so change the password in Keycloak and here together. |
 | `POSTGRES_PASSWORD`, `ENGINE_DB_PASSWORD`, `BACKEND_DB_PASSWORD`, `KEYCLOAK_DB_PASSWORD`, `PERSONS_DB_PASSWORD`, `PERSONS_AUTHENTICATOR_PASSWORD`, `REGISTRY_DB_PASSWORD`, `REGISTRY_AUTHENTICATOR_PASSWORD` | dev values | The Postgres superuser and the `cib7`, `backend`, `keycloak`, `persons`, `persons_authenticator`, `registry` and `registry_authenticator` (the two PostgRESTs') login roles. Each role's password is set only when the role is created; a later change also needs `ALTER ROLE` in Postgres. |
 | `KEYCLOAK_BACKEND_CLIENT_SECRET` | dev value | OAuth client secret. Written into the realm on every `up` by `keycloak-config`, so this file is its only home. |
@@ -146,6 +149,9 @@ docker compose up -d        # recreates only the affected containers
 | `MAILPIT_PROXY_COOKIE_SECRET` | dev value | Encrypts `mailpit-auth`'s session cookie. Exactly 32 characters: `openssl rand -hex 16`. |
 | `RUSTFS_ACCESS_KEY` / `RUSTFS_SECRET_KEY` | dev values | Object-storage root credentials. |
 | `INTERNAL_TASK_TOKEN` | dev value | Shared secret for the backend's `/api/internal/**` calls; the engine sends it as `X-Internal-Token` on those paths only, the backend verifies it. |
+| `BACKOFFICE_INGRESS_TOKEN` | dev value | Shared secret the back-office ingress sends as `X-Backoffice-Ingress`; the backend and engine honour a staff role only with it (`docs/security.md` §14). |
+| `LINK_SIGNING_SECRET` | dev value | Signs the capability links in emails (co-signing, payment). Rotating it invalidates every link already sent. |
+| `PAYMENT_PROVIDER_SECRET` | dev value | The key the payment provider signs its callbacks with; the backend verifies it. |
 | `APP_REQUIRE_REAL_SECRETS` | `true` | The engine refuses to start while `PATCHBAY_API_KEY`, `INTERNAL_TASK_TOKEN`, `BACKOFFICE_INGRESS_TOKEN` or `REGISTRY_TOKEN` is its dev default. `false` only for a single-machine evaluation. |
 | `PATCHBAY_API_KEY` | dev value | The key the engine and the backend send as `X-API-Key` to Patchbay's integrations; Patchbay's `INBOUND_API_KEY`. |
 | `PATCHBAY_ADMIN_USER` / `PATCHBAY_ADMIN_PASSWORD` | `admin` / dev value | Patchbay console and admin API login (HTTP Basic, no lockout). `deploy.sh` wants at least 20 characters on a public host. |
@@ -157,11 +163,13 @@ docker compose up -d        # recreates only the affected containers
 | `PERSON_REGISTRY_PORT` | `127.0.0.1:9910` | The person registry API's `ip:port` binding, for administrators over an SSH tunnel with a one-hour token from `./person-registry-token.sh`. Keep it on loopback. |
 | `REGISTRY_JWT_SECRET` | dev value | Signs every token the domain registry (PostgREST) accepts; at least 32 characters. Rotating it invalidates every token. |
 | `REGISTRY_TOKEN` | dev token | The token the engine sends to the domain registry's `/rpc/`: `./domain-registry-token.sh --no-expiry`, minted from `REGISTRY_JWT_SECRET`, so mint it again after rotating that. |
+| `REGISTRY_BACKEND_TOKEN` | dev token | The same for the backend, in its own role: `./domain-registry-token.sh --role backend --no-expiry`. |
 | `REGISTRY_PORT` | `127.0.0.1:9911` | The domain registry API's `ip:port` binding, for administrators over an SSH tunnel with a one-hour token from `./domain-registry-token.sh`. Keep it on loopback. |
 | `GRAYLOG_PASSWORD_SECRET` | dev value | Encrypts secrets Graylog stores in MongoDB. At least 16 characters; must NOT change once there is data. |
 | `GRAYLOG_ROOT_PASSWORD` | `admin` | Graylog web UI password for `admin`, in plaintext. Used by the `graylog-init` sidecar, which calls the REST API. |
 | `GRAYLOG_ROOT_PASSWORD_SHA2` | sha256 of `admin` | The same password as a SHA-256 hash, which is the only form Graylog itself takes. |
 | `GRAYLOG_HTTP_EXTERNAL_URI` | `http://127.0.0.1:9900/` | What the browser types once the SSH tunnel is up. Change it if you tunnel to a different local port. |
+| `GRAYLOG_TIMEZONE` | `UTC` | The time zone of the `admin` user in Graylog's web UI. |
 | `GRAYLOG_IMAGE` | `graylog/graylog:7.2.3-1` | Pin a different Graylog line without editing the compose file. |
 
 > **Rule of thumb:** `.env` is the only place the three
@@ -251,8 +259,8 @@ FRONTEND_HTTP_PORT=127.0.0.1:3000
 
 ### 3. Write the routing file
 
-Traefik routes via a file-provider config (container labels are not used —
-Traefik's Docker provider cannot talk to Docker Engine ≥ 29):
+Traefik reads its routes from files only, so it needs no access to the Docker
+socket:
 
 ```bash
 cp traefik/dynamic/routes.yml.example traefik/dynamic/routes.yml

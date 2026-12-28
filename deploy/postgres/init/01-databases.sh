@@ -1,30 +1,9 @@
 #!/bin/sh
-# Creates one database and one login role per service (cib7, backend,
-# keycloak, persons, registry), so no service can read another's tables (docs/security.md:
-# internal services share only what they must). Each role owns its database;
-# Flyway (cib7, backend, person-registry-migrate, domain-registry-migrate) or
-# Keycloak itself creates the tables in it. The person registry has two more
-# roles: PostgREST logs in as persons_authenticator, which can do nothing but
-# switch to persons_api, the role its tokens name and the only one allowed to
-# call the registry's API. The domain registry has four: its PostgREST logs in
-# as registry_authenticator, which can only switch to registry_anon (a request
-# without a token: the public lists), registry_engine (the engine's token) or
-# registry_backend (the backend's token: case records' drafts and submits).
-#
-# Runs twice over, and is safe to: once when the postgres container
-# initialises an empty data volume (docker-entrypoint-initdb.d, over the
-# local socket), and on every `docker compose up` from the one-shot
-# postgres-setup service (over TCP, PGHOST and PGPASSWORD set there), which is
-# how a volume created before a database was added gets it. Every statement is
-# create-if-missing. CREATE DATABASE cannot run inside a DO block, so psql's
-# \gexec runs each generated statement on its own.
-#
-# Passwords come from the container environment (docker-compose.yml, fed by
-# .env). They are passed to psql as variables and quoted by psql itself
-# (:'name', %L), so a password cannot break out of the SQL string.
-#
-# An existing role's password is never changed here. To change one, use
-# ALTER ROLE ... PASSWORD in psql and the matching variable in .env together.
+# Creates each service's database and login role if missing: on the first start of a volume,
+# and on every `up` from postgres-setup. It never changes an existing password.
+
+# CREATE DATABASE cannot run in a DO block, so \gexec runs the generated statements. psql
+# quotes the passwords itself, so none can break out of the SQL.
 set -eu
 
 psql -v ON_ERROR_STOP=1 --username "${POSTGRES_USER:-postgres}" --dbname postgres \

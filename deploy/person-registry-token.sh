@@ -1,15 +1,7 @@
 #!/bin/sh
-# Mints a token for the person registry (PostgREST) in the role persons_api, signed with
-# PERSON_REGISTRY_JWT_SECRET (HS256). Needs openssl.
-#
-#   ./person-registry-token.sh               valid for one hour: an administrator's token for
-#                                            the SSH tunnel to 127.0.0.1:9910
-#   ./person-registry-token.sh --no-expiry   for PERSON_REGISTRY_TOKEN in .env (Patchbay)
-#
-# The secret comes from the environment, else from the .env next to this script. Rotating it
-# means a new secret and a new PERSON_REGISTRY_TOKEN together, then `docker compose up -d`.
-# openssl gets the secret as an argument, so run this on a host where other users cannot list
-# your processes.
+# Mints a token for the person registry, signed with PERSON_REGISTRY_JWT_SECRET from the
+# environment or .env (README.md). openssl gets the secret as an argument, so run it where
+# other users cannot list your processes.
 set -eu
 
 expiry=3600

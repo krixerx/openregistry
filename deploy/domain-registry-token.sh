@@ -1,17 +1,7 @@
 #!/bin/sh
-# Mints a token for the domain registry (PostgREST) in the role registry_engine, or with
-# --role backend in registry_backend, signed with REGISTRY_JWT_SECRET (HS256). Needs openssl.
-#
-#   ./domain-registry-token.sh                              valid for one hour: an administrator's
-#                                                           token for the SSH tunnel to 127.0.0.1:9911
-#   ./domain-registry-token.sh --no-expiry                  for REGISTRY_TOKEN in .env (the engine)
-#   ./domain-registry-token.sh --role backend --no-expiry   for REGISTRY_BACKEND_TOKEN (the backend)
-#
-# The secret comes from the environment, else from the .env next to this script. Rotating it
-# means a new secret and new REGISTRY_TOKEN and REGISTRY_BACKEND_TOKEN together, then
-# `docker compose up -d`.
-# openssl gets the secret as an argument, so run this on a host where other users cannot list
-# your processes.
+# Mints a token for the domain registry, signed with REGISTRY_JWT_SECRET from the environment
+# or .env (README.md). openssl gets the secret as an argument, so run it where other users
+# cannot list your processes.
 set -eu
 
 usage="usage: domain-registry-token.sh [--role engine|backend] [--no-expiry]"

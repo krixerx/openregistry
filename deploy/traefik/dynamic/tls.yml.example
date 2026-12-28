@@ -1,31 +1,16 @@
-# Traefik dynamic TLS configuration (used by the `tls` compose profile).
-#
-#   cp tls.yml.example tls.yml
-#
-# then drop your certificate + private key into ../certs/ and update the
-# filenames below. Traefik's file provider hot-reloads this directory —
-# rotating a cert is just replacing the files, no container restart.
-#
-# File permissions on the host:
-#   traefik/certs/*.crt   0644
-#   traefik/certs/*.key   0600  (private — readable only by root, the uid
-#                                the container runs as)
-#
-# Multiple host certs: add another entry to certificates:. Traefik picks
-# by SNI; if the client's ServerName matches any SAN on a loaded cert,
-# that cert is served. No router-level cert binding needed.
+# For your own certificate: copy to tls.yml and name your files in ../certs/ (README.md).
+# Traefik reloads on change and picks the certificate by the requested host name.
 
 tls:
   certificates:
     - certFile: /certs/app.example.com.crt
       keyFile: /certs/app.example.com.key
-    # Example second cert (uncomment + edit):
+    # A second certificate:
     # - certFile: /certs/kc.example.com.crt
     #   keyFile: /certs/kc.example.com.key
 
   options:
-    # Applied to every TLS connection that does not name a specific
-    # options block: TLS 1.2 floor, modern cipher list, strict SNI.
+    # For every connection that names no other options.
     default:
       minVersion: VersionTLS12
       sniStrict: true

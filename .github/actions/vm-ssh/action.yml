@@ -47,36 +47,23 @@ runs:
         fi
         mkdir -p ~/.ssh && chmod 700 ~/.ssh
         printf '%s' "$VM_SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_deploy
-        # OpenSSH wants the trailing newline; a secret pasted without one parses
-        # as a truncated key. $(...) eats trailing newlines, so a non-empty
-        # result means the file does not end in one.
+        # OpenSSH needs the trailing newline. $(...) eats newlines, so a result means none.
         if [ -n "$(tail -c1 ~/.ssh/id_deploy)" ]; then echo >> ~/.ssh/id_deploy; fi
-        # A UTF-8 BOM in front of the first line is invisible in every editor
-        # and turns "-----BEGIN ..." into a line OpenSSH does not recognise.
-        # A secret that went through Notepad or an Office clipboard carries one.
+        # A UTF-8 BOM, which Notepad adds, hides the BEGIN line from OpenSSH.
         sed -i '1s/^\xEF\xBB\xBF//' ~/.ssh/id_deploy
         chmod 600 ~/.ssh/id_deploy
 
-        # `ssh-keygen -y` derives the public half FROM a private key, so it is
-        # the only cheap test that means "usable here". `-l` would not do:
-        # it happily fingerprints a .pub file, so pasting the public half by
-        # mistake would pass this step and fail later as a bare
-        # "Permission denied" with nothing pointing at the cause.
+        # -y needs the private half; -l would also accept a .pub file.
         usable() { ssh-keygen -y -P "" -f "$1" >/dev/null 2>&1; }
 
-        # Three shapes are accepted, tried in order, because all three are what
-        # a hand-pasted secret actually arrives as.
         if ! usable ~/.ssh/id_deploy; then
-          # 2. The key with something around it: a blank first line, a shell
-          #    prompt the copy caught, an editor's trailing newlines. Keep only
-          #    the PEM block and drop whatever bracketed it.
+          # The key with extra lines around it: keep only the PEM block.
           if sed -n '/-----BEGIN .*PRIVATE KEY-----/,/-----END .*PRIVATE KEY-----/p' \
                ~/.ssh/id_deploy > ~/.ssh/id_deploy.pem 2>/dev/null \
              && [ -s ~/.ssh/id_deploy.pem ] && chmod 600 ~/.ssh/id_deploy.pem \
              && usable ~/.ssh/id_deploy.pem; then
             mv ~/.ssh/id_deploy.pem ~/.ssh/id_deploy
             echo "note: the secret had extra lines around the key; kept the key itself"
-          # 3. One base64 line, which is the shape that survives any terminal.
           elif base64 -d < ~/.ssh/id_deploy > ~/.ssh/id_deploy.dec 2>/dev/null \
              && chmod 600 ~/.ssh/id_deploy.dec && usable ~/.ssh/id_deploy.dec; then
             mv ~/.ssh/id_deploy.dec ~/.ssh/id_deploy
@@ -90,10 +77,6 @@ runs:
           echo "FATAL: VM_SSH_PRIVATE_KEY is not a usable private key."
           echo "Shape of what arrived (no key material is printed):"
           echo "  bytes=$(wc -c < ~/.ssh/id_deploy) lines=$(wc -l < ~/.ssh/id_deploy)"
-          # WHERE the marker is matters more than whether it is on line 1: found
-          # but displaced means the paste is fine and something bracketed it,
-          # which the extraction above would already have salvaged, so at this
-          # point its absence anywhere is the real signal.
           BLINE=$(grep -n -- '-----BEGIN .*PRIVATE KEY-----' ~/.ssh/id_deploy | head -1 | cut -d: -f1 || true)
           if [ -n "$BLINE" ]; then
             echo "  BEGIN marker: on line $BLINE"
@@ -105,8 +88,6 @@ runs:
           else
             echo "  END marker: not present on ANY line"
           fi
-          # The three wrong-file mistakes, all of which look like "a key" to the
-          # eye and none of which works here.
           if ssh-keygen -y -P "" -f ~/.ssh/id_deploy 2>&1 | grep -qi passphrase; then
             echo
             echo "This key is passphrase-protected, and nothing in CI can type one."
@@ -124,11 +105,7 @@ runs:
           else
             echo
             echo "Neither marker anywhere means this is not an OpenSSH private key at all."
-            # With no BEGIN marker this file is not an OpenSSH private key, so
-            # its first characters are a format header, not key material — and
-            # they are the only thing that says WHICH format arrived. The line
-            # lengths alone identify most of them (a ppk is short-short-long, a
-            # .pub is one long line, a PEM body is a column of 70s).
+            # Without a BEGIN marker these characters are a format header, not key material.
             echo "  line lengths: $(awk '{printf "%d ", length($0)} END {print ""}' ~/.ssh/id_deploy)"
             echo "  first 24 characters: $(head -n1 ~/.ssh/id_deploy | cut -c1-24)"
             echo
@@ -139,21 +116,15 @@ runs:
           fi
           exit 1
         fi
-        # Printed so it can be matched against `ssh-keygen -lf ~/.ssh/authorized_keys`
-        # on the VM when a login is refused: same fingerprint means the key is
-        # right and the problem is elsewhere.
+        # To compare with `ssh-keygen -lf ~/.ssh/authorized_keys` on the VM.
         echo "key OK, fingerprint: $(ssh-keygen -l -f ~/.ssh/id_deploy)"
 
-        # known_hosts gets the same CR treatment: one stray \r voids the whole
-        # pin, and that would only surface after the deploy had begun.
+        # One stray CR voids the whole pin.
         STRICT=yes
         if [ -n "$VM_KNOWN_HOSTS" ]; then
           printf '%s\n' "$VM_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
         else
-          # No trust-on-first-use. The scan is printed so the secret can be
-          # filled, but only after comparing the fingerprints with the VM's own
-          # (ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub): this runner
-          # cannot tell the real host from whoever answered on port 22.
+          # No trust on first use: this runner cannot tell the real host from whoever answered.
           echo "FATAL: VM_KNOWN_HOSTS is empty, so the host key cannot be pinned."
           SCAN=$(ssh-keyscan -T 10 "$VM_HOST" 2>/dev/null | grep -v '^#' || true)
           echo "--- ssh-keyscan $VM_HOST: VERIFY against the VM, then paste into VM_KNOWN_HOSTS ---"
@@ -169,10 +140,7 @@ runs:
         fi
         chmod 644 ~/.ssh/known_hosts
 
-        # A pin written for another name is no pin at all, and ssh reports that
-        # only when it connects, as "No ED25519 host key is known for <host>" --
-        # which reads like a missing secret rather than a mismatched one. Asserted
-        # here instead, naming both sides. The host patterns are public.
+        # ssh would report a pin for another name only as a missing key, at the first connect.
         if [ "$STRICT" = yes ] \
            && ! ssh-keygen -F "$VM_HOST" -f ~/.ssh/known_hosts >/dev/null 2>&1; then
           echo "FATAL: VM_KNOWN_HOSTS has no entry matching '$VM_HOST'."
