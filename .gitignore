@@ -47,3 +47,9 @@ deploy/pg-*.dump.part
 deploy/rustfs-backup-*.tgz
 deploy/rustfs-backup-*.tgz.part
 deploy/keycloak-devfile-*/
+
+# deploy/backup.sh: its credentials, its work folder and its marks.
+deploy/backup.env
+deploy/backup-work-*/
+deploy/.last-backup
+deploy/.backup.lock

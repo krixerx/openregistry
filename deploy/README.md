@@ -10,6 +10,8 @@ you need is in this `deploy/` folder:
 deploy/
 ├── docker-compose.yml                 the whole stack, pull-only
 ├── deploy.sh                          one-command upgrade + smoke test
+├── backup.sh                          encrypted off-host backup + restore check
+├── backup.env.example                 where backup.sh sends the backups
 ├── .env.example                       configuration template
 ├── keycloak/openregistry-realm.json       realm: roles, groups, OAuth clients
 ├── keycloak/openregistry-users-0.json     the realm's users
@@ -143,6 +145,7 @@ docker compose up -d        # recreates only the affected containers
 | `POSTGRES_PASSWORD`, `ENGINE_DB_PASSWORD`, `BACKEND_DB_PASSWORD`, `KEYCLOAK_DB_PASSWORD`, `PERSONS_DB_PASSWORD`, `PERSONS_AUTHENTICATOR_PASSWORD`, `REGISTRY_DB_PASSWORD`, `REGISTRY_AUTHENTICATOR_PASSWORD` | dev values | The Postgres superuser and the `cib7`, `backend`, `keycloak`, `persons`, `persons_authenticator`, `registry` and `registry_authenticator` (the two PostgRESTs') login roles. Each role's password is set only when the role is created; a later change also needs `ALTER ROLE` in Postgres. |
 | `KEYCLOAK_BACKEND_CLIENT_SECRET` | dev value | OAuth client secret. Written into the realm on every `up` by `keycloak-config`, so this file is its only home. |
 | `KEYCLOAK_WEBAPPS_CLIENT_SECRET` | dev value | Same, for the Cockpit/Tasklist SSO client. |
+| `WEBCLIENT_JWT_SECRET` | dev value | Signs the session of the engine's own web client, which has no public route. Longer than the others, or the engine does not start: `openssl rand -hex 64`. |
 | `KEYCLOAK_BUSINESS_CLIENT_SECRET` | dev value | Same, for the backend's service account. |
 | `KEYCLOAK_MAILPIT_CLIENT_SECRET` | dev value | Same, for the `openregistry-mailpit` client that `mailpit-auth` logs users in with (tls profile). |
 | `KEYCLOAK_SMTP_HOST`, `_PORT`, `_STARTTLS`, `_SSL`, `_AUTH`, `_USER`, `_PASSWORD`, `_FROM`, `_FROM_NAME` | Mailpit (`mailpit`, `1025`, no TLS, no login) | Where Keycloak sends account mail (password reset). Mailpit's inbox needs a login on a TLS host, so a locked-out user cannot read a reset there: set a relay. Gmail: `smtp.gmail.com`, `587`, `STARTTLS=true`, `AUTH=true`, the address as `USER` and `FROM`, an app password. Applied by `keycloak-config` on the next `up -d`. |
@@ -152,7 +155,7 @@ docker compose up -d        # recreates only the affected containers
 | `BACKOFFICE_INGRESS_TOKEN` | dev value | Shared secret the back-office ingress sends as `X-Backoffice-Ingress`; the backend and engine honour a staff role only with it (`docs/security.md` §14). |
 | `LINK_SIGNING_SECRET` | dev value | Signs the capability links in emails (co-signing, payment). Rotating it invalidates every link already sent. |
 | `PAYMENT_PROVIDER_SECRET` | dev value | The key the payment provider signs its callbacks with; the backend verifies it. |
-| `APP_REQUIRE_REAL_SECRETS` | `true` | The engine refuses to start while `PATCHBAY_API_KEY`, `INTERNAL_TASK_TOKEN`, `BACKOFFICE_INGRESS_TOKEN` or `REGISTRY_TOKEN` is its dev default. `false` only for a single-machine evaluation. |
+| `APP_REQUIRE_REAL_SECRETS` | `true` | The engine refuses to start while one of its secrets is its dev default (`deploy.sh --check` names them). `false` only for a single-machine evaluation. |
 | `PATCHBAY_API_KEY` | dev value | The key the engine and the backend send as `X-API-Key` to Patchbay's integrations; Patchbay's `INBOUND_API_KEY`. |
 | `PATCHBAY_ADMIN_USER` / `PATCHBAY_ADMIN_PASSWORD` | `admin` / dev value | Patchbay console and admin API login (HTTP Basic, no lockout). `deploy.sh` wants at least 20 characters on a public host. |
 | `PATCHBAY_CALL_LOG` | `off` | `on` keeps the last payloads per integration in memory for the console's Calls view: names, addresses, capability links, whole PDFs. Only while debugging. |
@@ -491,8 +494,8 @@ console](#patchbay-console)); or, when `PUBLIC_FRONTEND_URL` is not
 localhost, a secret or password from `docker-compose.yml` that is unset in
 `.env`, still its committed default or still a `CHANGE_ME` placeholder, a `PATCHBAY_ADMIN_PASSWORD` under
 20 characters, or `APP_REQUIRE_REAL_SECRETS=false`; on a local run,
-`PATCHBAY_API_KEY` or `INTERNAL_TASK_TOKEN` unset while the engine would
-refuse its defaults. Fix the `FAIL` lines and
+a secret unset while the engine would refuse its default. It also warns, without
+stopping, when there is no recent off-host backup. Fix the `FAIL` lines and
 re-run. A deploy also refuses to start while a Keycloak container exists
 but is stopped (it names the `docker start` command), and when it cannot log
 in to the running Keycloak with `KEYCLOAK_ADMIN` / `KEYCLOAK_ADMIN_PASSWORD`
@@ -585,10 +588,11 @@ Restoring is in *Back up and restore the databases* in
 This stack demonstrates the architecture; it is **not hardened for
 production traffic**. The big ones an administrator must know:
 
-- **One database, backed up on the same host.** The engine, the backend
+- **One database, backed up on the same host by default.** The engine, the backend
   and Keycloak share one Postgres container with no replication, and the
-  backups `deploy.sh` takes stay on the host. Keycloak runs in `start-dev`
-  mode and anyone can register without email verification.
+  backups `deploy.sh` takes stay on the host. Set up `backup.sh` to send them
+  elsewhere (*Off-host backups* in `docs/deployment.md`).
+- **Anyone can register** without email verification.
 - **Process mail goes to Mailpit only.** The processes talk Mailpit's HTTP API,
   not standard SMTP — pointing them at a real mail server requires
   changes to the process definitions, not just configuration. Keycloak's
@@ -596,9 +600,9 @@ production traffic**. The big ones an administrator must know:
 - **Demo users ship enabled** (`bart`/`bart`, `homer`/`homer`,
   `admin`/`admin` in two places). Remove or change them before exposing
   the stack.
-- **All secrets fall back to dev defaults silently.** Forgetting a value
-  in `.env` does not fail the startup — it falls back to a publicly
-  known default. Double-check `.env` on anything internet-reachable.
+- **Secrets have dev defaults.** The engine and the backend refuse to start on
+  theirs, and `deploy.sh` refuses all of them on a public host. A plain
+  `docker compose up` does not check the rest, so run `./deploy.sh --check`.
 
 A longer engineering-oriented gap list lives in the repository at
 [`docs/deployment.md`](https://github.com/krixerx/openregistry/blob/main/docs/deployment.md).

@@ -181,7 +181,10 @@ host_checks() {
         [Ff][Aa][Ll][Ss][Ee]) ;;
         *) local v
            # The registry tokens' dev defaults have no change-me in them.
-           for v in PATCHBAY_API_KEY INTERNAL_TASK_TOKEN BACKOFFICE_INGRESS_TOKEN REGISTRY_TOKEN REGISTRY_BACKEND_TOKEN; do
+           for v in PATCHBAY_API_KEY INTERNAL_TASK_TOKEN BACKOFFICE_INGRESS_TOKEN REGISTRY_TOKEN REGISTRY_BACKEND_TOKEN \
+                    LINK_SIGNING_SECRET ENGINE_DB_PASSWORD WEBCLIENT_JWT_SECRET \
+                    KEYCLOAK_BACKEND_CLIENT_SECRET KEYCLOAK_WEBAPPS_CLIENT_SECRET \
+                    KEYCLOAK_BUSINESS_CLIENT_SECRET BACKEND_DB_PASSWORD RUSTFS_SECRET_KEY PAYMENT_PROVIDER_SECRET; do
              case "$(env_get "$v")" in
                ""|*change-me*|"$(grep -oE "\\\$\\{$v:-[^}]*\\}" docker-compose.yml | head -n 1 | sed 's/^[^-]*-//; s/}$//')")
                  echo "FAIL  $v is unset or its dev default, and the engine or backend refuses that; set it in .env,"
@@ -246,6 +249,18 @@ host_checks() {
       echo "FAIL  APP_REQUIRE_REAL_SECRETS=false is for a local evaluation only; remove it from .env"
       bad=1 ;;
   esac
+  # Only a warning: a demo may do without, and a deploy must not wait for a backup server.
+  local last
+  if [ ! -f "$HOST_DIR/backup.env" ]; then
+    echo "WARN  no backup.env: backups stay on this host only (docs/deployment.md)"
+  else
+    last=$(cat "$HOST_DIR/.last-backup" 2>/dev/null || echo 0)
+    if [ $(($(date +%s) - last)) -gt 93600 ]; then
+      echo "WARN  no off-host backup in the last 26 hours; run ./backup.sh run and check its schedule"
+    else
+      echo "ok    off-host backup"
+    fi
+  fi
   return "$bad"
 }
 

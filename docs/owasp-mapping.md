@@ -27,5 +27,5 @@ tab (**codeql** > **Run workflow**), and its findings appear under
 **Security** > **Code scanning**.
 
 **Demo exemptions:** the seeded users and passwords, dev-default secrets,
-self-signed TLS, Keycloak `start-dev` and Postgres without TLS are accepted for the
+self-signed TLS and Postgres without TLS are accepted for the
 demo and listed in `docs/security.md`. Replace them before real use.

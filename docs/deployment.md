@@ -81,6 +81,54 @@ dump taken before it and run the older image (the previous commit) together.
 Uploaded files live in RustFS, not in Postgres; back up its volume at the
 same time.
 
+**Off-host backups.** The dumps `deploy.sh` takes stay on the host and are lost
+with it. `backup.sh` sends all five databases, the documents and the host's own
+settings (`.env`, `patchbay-pack.env`, `routes.yml`, `tls.yml`) to a
+[restic](https://restic.net) repository, encrypted before they leave. It is off
+until you give it a destination:
+
+```bash
+cp backup.env.example backup.env && chmod 600 backup.env   # then fill it in
+./backup.sh run       # the first run creates the repository
+./backup.sh verify    # restores the latest backup into a throwaway Postgres
+```
+
+Keep `RESTIC_PASSWORD` somewhere other than this host: without it no backup
+opens. Schedule both in the deploying user's crontab, for example:
+
+```
+15 2 * * * /opt/openregistry/deploy/backup.sh run >> /opt/openregistry/backup.log 2>&1
+15 4 * * 0 /opt/openregistry/deploy/backup.sh verify >> /opt/openregistry/backup.log 2>&1
+```
+
+It keeps 7 daily, 5 weekly and 12 monthly backups. `deploy.sh` warns when
+`backup.env` is missing or the last backup is over 26 hours old; nothing else
+raises an alarm, so read the log or let cron mail you. The credentials in
+`backup.env` can delete backups, because old ones are pruned; if the storage
+supports object lock or versioning, turn it on so a break-in on this host cannot
+erase them.
+
+To restore after losing the host, install the kit and `backup.env` on the new
+one and fetch the latest backup:
+
+```bash
+./backup.sh fetch /root/restore     # an empty folder, as root to keep file owners
+cd /root/restore/backup             # databases/  documents/  host/
+```
+
+Put the files of `host/` back in the kit first (the `.yml` files belong in
+`traefik/dynamic/`), because the databases and links depend on the secrets in
+`.env`. Start the stack once with `docker compose up -d`, which creates the
+databases and the volumes. Then restore the dumps of `databases/` as above, and the documents while
+RustFS is stopped:
+
+```bash
+docker compose stop rustfs
+docker run --rm -v <project>_rustfs-data:/data -v "$PWD/documents":/from:ro alpine:3.24 \
+  sh -c 'find /data -mindepth 1 -delete && cp -a /from/. /data/'
+docker compose start rustfs
+```
+
 **Change the Keycloak admin password in Keycloak and in `.env` together.**
 `KEYCLOAK_ADMIN` / `KEYCLOAK_ADMIN_PASSWORD` create the master realm's
 admin only when Keycloak's database has none, so changing them in `.env`
@@ -381,10 +429,11 @@ you have to make before exposing the stack to real users.
 
 | Gap | What's actually there | What production needs |
 |---|---|---|
-| **Databases** | One Postgres 17 container on a named volume holds the engine's, the backend's, Keycloak's, the person registry's and the domain registry's databases, with no replication and no TLS between the services and the database (it is reachable only on the internal `db`, `idp-db` and `persons-db` networks). Backups are `pg_dump` files on the same host: taken by `deploy.sh` before every deploy. | A managed Postgres or a replicated pair with scheduled, tested, off-host backups; TLS to the database once it leaves the host. |
-| **Keycloak mode and registration** | `start-dev` on Postgres: accounts persist, but there is no build step, hostname checks are relaxed and Keycloak serves plain HTTP. Anyone can register, with no email verification. Password-reset mail goes through the `KEYCLOAK_SMTP_*` relay (a personal Gmail account on the VM). | `start --optimized` with HTTPS and strict hostname settings; email verification or another check on registration; a transactional mail provider on the organisation's own domain. |
+| **Databases** | One Postgres 17 container on a named volume holds the engine's, the backend's, Keycloak's, the person registry's and the domain registry's databases, with no replication and no TLS between the services and the database (it is reachable only on the internal `db`, `idp-db`, `persons-db` and `registry-db` networks). `backup.sh` sends encrypted backups off the host, but only once `backup.env` and a schedule exist; a crash loses what came after the last one. | Set up `backup.sh` ([Day-2 operations](#day-2-operations)). If losing up to a day of cases is not acceptable, a managed Postgres or a replicated pair, with TLS to the database once it leaves the host. |
+| **Accounts and registration** | Anyone can register, with no email verification, and personal codes are set by an administrator. Password-reset mail goes through the `KEYCLOAK_SMTP_*` relay (a personal Gmail account on the VM). | An eID identity provider; email verification or another check on registration; a transactional mail provider on the organisation's own domain. |
+| **Keycloak's TLS** | Keycloak runs in production mode on Postgres, one node, and speaks plain HTTP behind the TLS ingress. | Nothing more on one host. Across hosts, TLS to Keycloak too, and `KC_CACHE` back to its clustered default for more than one node. |
 | **Mailpit as mail backend** | The email service tasks call Patchbay's `mail-send` integration, which delivers to Mailpit's JSON endpoint, so no mail reaches a real mailbox. | Point the `mail-send` package in `patchbay/packages/` at your mail provider's API, or have Mailpit relay to a real mail server. The BPMN and templates stay as they are. |
-| **Webapps client secrets in YAML defaults** | `application.yaml` has `${KEYCLOAK_*_CLIENT_SECRET:openregistry-*-secret}` defaults that match the dev realm export. Forgetting to set the env var falls back to the dev secret silently. | Remove the defaults, fail-fast on missing env vars, manage secrets via Docker secrets or your platform's secret store. |
+| **Secrets in `.env`** | `application.yaml` and the compose file carry dev defaults. The engine and the backend refuse to start on them in the deploy kit, and `deploy.sh` refuses a public deployment with any of them. The real values sit in a plain `.env` on the host. | A secret store, if your organisation requires one. |
 | **Bart/Homer demo users** | Seeded by the users file (`keycloak/openregistry-users-0.json`) with username-equals-password. | Remove or disable them before going live. |
 | **Curated vehicle registry** | The "Look up vehicle in registry" service task calls the domain registry, which serves the ten-vehicle seed (`/rpc/lookup_vehicles`, and the public list at `/registry/vehicles`, from `data/vehicles.md`) — a stand-in for the real Liiklusregister. | Move the lookup behind a Patchbay integration to the real registry API, with retry / circuit-breaker handling. |
 | **Mock payment provider** | Fees are paid through `MockPaymentProvider` (`backend/.../payment/mockprovider`), a demo bank that signs its callback with `PAYMENT_PROVIDER_SECRET`. The merchant side already verifies a signed callback for the server-computed amount. | Replace only the `mockprovider` package with a client for a real provider (implementing `PaymentProvider`) and point the provider's webhook at `POST /api/public/payments/callback` with its own signing secret. |

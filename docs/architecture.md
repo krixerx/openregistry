@@ -438,8 +438,8 @@ publishes on every interface.
 The application services are listed below, plus the
 `dev`-profile `mailpit-ui` sidecar and the four-container Graylog group:
 
-- **keycloak** — `quay.io/keycloak/keycloak:26.1.5` in `start-dev --import-realm`
-  mode, with its state in the `keycloak` database on the shared Postgres
+- **keycloak** — the official Keycloak image in production mode
+  (`start --import-realm`, one node), with its state in the `keycloak` database on the shared Postgres
   (`KC_DB=postgres`, network `idp-db`), so a recreate changes no account.
   Sends account mail (password reset) to the server the `KEYCLOAK_SMTP_*`
   variables name: Mailpit over `idp-mail` when they are unset, a real relay

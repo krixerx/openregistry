@@ -38,6 +38,7 @@ to skip. **INFO** is advice. `/review` uses these levels.
 | D15 | BLOCKER P2 | A test or build that starts reading a path outside its module adds that path to its leg in `.github/ci/paths.json` in the same change | `docs/ci-cd.md`, "CI path filters" |
 | D16 | BLOCKER P2 | A realm client whose token calls the Admin REST API has the `kc-admin-api` client scope | [D16](#d16) |
 | D17 | BLOCKER P2 | A container that publishes a port has at least one network that is not `internal`; its database sits on a network of its own | [D17](#d17) |
+| D18 | BLOCKER P2 | A folder a running container mounts is emptied and refilled, never deleted and created again | [D18](#d18) |
 
 ## Details
 
@@ -223,3 +224,11 @@ while its database network `persons-db` is; the domain registry likewise keeps `
 ingress) not internal and `registry` (the engine) and `registry-db` internal. Give a new service's
 database its own internal network, as `idp-db`, `persons-db` and `registry-db` do, rather than joining `db`: a service on `db` could otherwise reach every
 other service there.
+
+### D18
+
+**BLOCKER P2.** A folder a running container mounts is emptied and refilled, never deleted.
+
+A bind mount holds the folder itself, not its path. The deploy workflow ran `rm -rf branding` and created
+it again; Keycloak, whose settings had not changed, was not recreated and saw an empty folder, so the login
+page lost its branding on a green deploy with nothing logged. Use `find <folder> -mindepth 1 -delete`.

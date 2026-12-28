@@ -256,9 +256,10 @@ jobs:
           git ls-files -z -- deploy | sed -z 's,^deploy/,,' | (cd deploy && xargs -0 cp --parents -t "$STAGE")
           cp -r frontend/public/branding "$STAGE/branding"
           echo "shipping $(find "$STAGE" -type f | wc -l) files to $VM_HOST:$DEPLOY_DIR"
-          # Created here, because Docker would make acme/ root-owned. The branding is replaced
-          # whole, so a dropped file does not linger.
-          ssh vm "mkdir -p '$DEPLOY_DIR/traefik/acme' && rm -rf '$DEPLOY_DIR/branding'"
+          # Created here, because Docker would make acme/ root-owned. The branding is emptied,
+          # so a dropped file does not linger, but the folder stays: Keycloak has it mounted
+          # and would keep seeing the deleted one.
+          ssh vm "mkdir -p '$DEPLOY_DIR/traefik/acme' '$DEPLOY_DIR/branding' && find '$DEPLOY_DIR/branding' -mindepth 1 -delete"
           # Without it a tar that dies mid-stream goes unnoticed.
           set -o pipefail
           # Or GNU tar as root would keep the runner's uid.

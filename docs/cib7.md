@@ -150,8 +150,9 @@ never the query, which can carry a personal code; `OutboundRefusalTest`
 covers it.
 
 `secrets/DefaultSecretsGuard` refuses to start the engine while one of
-its four secrets (the three above and `BACKOFFICE_INGRESS_TOKEN`) is still its
-dev default and the `prod` profile or
+its secrets (the three above, `BACKOFFICE_INGRESS_TOKEN`, `LINK_SIGNING_SECRET`,
+`WEBCLIENT_JWT_SECRET`, `ENGINE_DB_PASSWORD` and its two Keycloak client secrets)
+is still its dev default and the `prod` profile or
 `APP_REQUIRE_REAL_SECRETS=true` is set; otherwise it logs a warning.
 
 Another engine plugin (e.g. an LDAP identity provider) is just another

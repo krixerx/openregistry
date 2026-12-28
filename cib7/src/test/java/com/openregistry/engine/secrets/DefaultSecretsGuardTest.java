@@ -20,7 +20,13 @@ class DefaultSecretsGuardTest {
         .withProperty("app.patchbay.api-key", "a-real-generated-api-key")
         .withProperty("app.backend.internal-token", "a-real-generated-internal-token")
         .withProperty("app.registry.token", "a.real.token")
-        .withProperty("app.backoffice.ingress-token", "a-real-ingress-token");
+        .withProperty("app.backoffice.ingress-token", "a-real-ingress-token")
+        .withProperty("app.links.secret", "a-real-link-secret")
+        .withProperty("plugin.identity.keycloak.clientSecret", "a-real-client-secret")
+        .withProperty(
+            "spring.security.oauth2.client.registration.keycloak.client-secret",
+            "another-real-client-secret")
+        .withProperty("cibseven.webclient.authentication.jwtSecret", "a-real-key");
   }
 
   @ParameterizedTest
@@ -28,7 +34,12 @@ class DefaultSecretsGuardTest {
     "app.patchbay.api-key, patchbay-api-key-change-me",
     "app.backend.internal-token, internal-task-token-change-me",
     "app.registry.token, " + DefaultSecretsGuard.REGISTRY_DEV_TOKEN,
-    "app.backoffice.ingress-token, backoffice-ingress-token-change-me"
+    "app.backoffice.ingress-token, backoffice-ingress-token-change-me",
+    "app.links.secret, link-signing-secret-change-me",
+    "plugin.identity.keycloak.clientSecret, openregistry-backend-secret",
+    "spring.security.oauth2.client.registration.keycloak.client-secret, openregistry-webapps-secret",
+    "cibseven.webclient.authentication.jwtSecret, " + DefaultSecretsGuard.WEBCLIENT_DEV_KEY,
+    "spring.datasource.password, cib7-db-change-me"
   })
   void devDefaultIsRefusedWhenRealSecretsAreRequired(String property, String devDefault) {
     MockEnvironment env =
@@ -83,5 +94,16 @@ class DefaultSecretsGuardTest {
     assertTrue(yaml.contains("${PATCHBAY_API_KEY:patchbay-api-key-change-me}"));
     assertTrue(yaml.contains("${INTERNAL_TASK_TOKEN:internal-task-token-change-me}"));
     assertTrue(yaml.contains("${REGISTRY_TOKEN:" + DefaultSecretsGuard.REGISTRY_DEV_TOKEN + "}"));
+    assertTrue(yaml.contains(":" + DefaultSecretsGuard.WEBCLIENT_DEV_KEY + "}"));
+    assertTrue(yaml.contains("${LINK_SIGNING_SECRET:link-signing-secret-change-me}"));
+    assertTrue(yaml.contains("${KEYCLOAK_BACKEND_CLIENT_SECRET:openregistry-backend-secret}"));
+    assertTrue(yaml.contains("${KEYCLOAK_WEBAPPS_CLIENT_SECRET:openregistry-webapps-secret}"));
+  }
+
+  @Test
+  void theDatabaseDefaultIsTheOneTheDeployKitShips() throws Exception {
+    String compose =
+        java.nio.file.Files.readString(java.nio.file.Path.of("../deploy/docker-compose.yml"));
+    assertTrue(compose.contains("${ENGINE_DB_PASSWORD:-cib7-db-change-me}"));
   }
 }

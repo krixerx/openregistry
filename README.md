@@ -1,8 +1,8 @@
 # OpenRegistry
 
-**Open-source platform for e-government registration services: BPMN workflows,
-a citizen portal, a back office, and an MCP server so AI agents can use the
-same services.**
+**An open-source, AI-native platform for government services. Describe a service
+in plain language, generate the working service, and let people use it on the
+web, on their phone or through their own AI agent.**
 
 Built on [CIB seven](https://cibseven.org), the open-source fork of
 **Camunda 7**, with Spring Boot, React, Keycloak and Postgres.
@@ -14,18 +14,33 @@ Built on [CIB seven](https://cibseven.org), the open-source fork of
 
 [![The OpenRegistry portal, listing the services a visitor can start](docs/images/portal.png)](https://companylab.ai)
 
+## What makes it different
+
+- **The specification is the service.** An analyst describes a service in
+  markdown. The BPMN process, DMN decisions, forms and AI tool descriptions are
+  generated from that text, so the document and the running service don't drift
+  apart.
+- **AI agents are ordinary users.** Claude, Cursor and other MCP clients can
+  start and follow cases for a signed-in person, with that person's own
+  permissions. There is no shared AI account, so every action is traceable to
+  someone.
+- **One platform, many services.** The portal, back office, form handling and
+  payments contain no code for a particular service. A new service adds files,
+  not a new application.
+- **You run it yourself.** It is Apache-2.0 licensed and installs from
+  pre-built images on your own server, so the data stays with you.
+
 ## What you get
 
-- **Services defined in markdown.** An analyst writes the specification; the
-  BPMN process, DMN decisions, forms and AI tool descriptions are generated from it.
 - **A citizen portal and a back office** (React), plus a Flutter mobile app.
   Every human task is drawn from the form deployed with its process.
 - **The parts registration needs:** document uploads, co-signing by email link,
   state fee payments, PDF certificates, email notifications and registries.
-- **An MCP server.** Claude, Cursor and other MCP clients can start and follow
-  cases for a signed-in user, with that user's own permissions.
+- **An MCP server** with sixteen tools for AI agents.
 - **Security rules backed by tests.** Keycloak single sign-on, least-privilege
   access to cases, and [controls mapped to the OWASP Top 10](docs/owasp-mapping.md).
+- **Operations included.** One-command deploys with smoke tests, central logs,
+  and encrypted off-host backups with a restore check.
 
 ## Try the live demo
 
@@ -133,9 +148,12 @@ Keycloak signs users in throughout. The engine has no public route.
 
 ## Status
 
-OpenRegistry is a proof of concept. The demo passwords, development secrets and
-mock bank must be replaced before real use, and no external penetration test has
-been done. See [production gaps](docs/deployment.md#production-gaps).
+OpenRegistry is a platform at the proof-of-concept stage: two example services
+run on it end to end, but it has not served real users. Before real use you must
+connect a payment provider, a mail server and an eID login, remove the demo
+accounts, and replace the example registries with the real ones. No external
+penetration test has been done. See
+[production gaps](docs/deployment.md#production-gaps).
 
 This public repository starts from a single commit; the earlier history is in a
 private one.

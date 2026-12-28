@@ -76,6 +76,8 @@
     "deploy/traefik/",
     "deploy/README.md",
     "deploy/deploy.sh",
+    "deploy/backup.sh",
+    "deploy/backup.env.example",
     "deploy/.env.example",
     "deploy/graylog/",
     "e2e/",

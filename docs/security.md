@@ -35,7 +35,7 @@ findings:
   `homer`/`homer`, `bart`/`bart`), the Keycloak bootstrap admin, open
   self-registration without email verification (`verifyEmail` is off, so an
   account's email address is not proven; a password reset goes to whatever
-  address the account holds), and Keycloak's `start-dev` mode. The realm is persistent (the
+  address the account holds). The realm is persistent (the
   `keycloak` database), so self-registered accounts accumulate until an
   administrator removes them. Brute-force protection is on.
 - An account's personal code (`personalCode` in the realm's user profile,
@@ -833,6 +833,9 @@ caller's grant on the task.
   `keycloak-devfile-*/` copy hold every account's password hash, and the
   `openregistry_persons` dumps every person's personal code and contacts. `deploy.sh`
   writes them readable by the deploying user only, and they stay on the host.
+- `deploy/backup.sh` is the only thing that takes them off it, with the
+  documents and `.env`, encrypted by restic with the password in `backup.env`.
+  The container that uploads joins no network of the stack.
 - Secrets are compared in constant time and never logged.
 
 ## 13. Every security rule has a test

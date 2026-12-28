@@ -99,7 +99,7 @@ the rule and the file:
 `openspec/`, `.claude/`, the top-level `README.md`, `CLAUDE.md`, `AGENTS.md`,
 `CONTRIBUTING.md`, `TODOS.md`, `.gitignore`, `docker-compose.yml`,
 `docker-compose.dev.yml`, `deploy/traefik/`, `deploy/README.md`, `deploy/deploy.sh` (only `deploy.yml`
-runs it), `deploy/.env.example`, `deploy/graylog/`, and `e2e/`,
+runs it), `deploy/backup.sh`, `deploy/backup.env.example`, `deploy/.env.example`, `deploy/graylog/`, and `e2e/`,
 `mobile/`, `pdf-renderer/`, `patchbay/` and `scripts/` outside the folders a
 filter names. A change to only these runs `changes` and `ci-ok`. `mobile/`,
 `pdf-renderer/` and `scripts/` have no quality job; their images are still
@@ -164,8 +164,9 @@ What the run does:
    built fails the run in ten seconds instead of half-way through.
 4. **Ships the bundle and the branding**: every git-tracked file under
    `deploy/` at that commit, plus `frontend/public/branding` as the host's
-   `branding/`, as a tar over SSH. The branding is
-   replaced whole. Because the kit's list is `git ls-files`, a new tracked
+   `branding/`, as a tar over SSH. The branding's
+   files are replaced whole, but the folder itself stays, because the running
+   Keycloak has it mounted. Because the kit's list is `git ls-files`, a new tracked
    file ships without anyone remembering to add it here, and every per-host
    file is gitignored, so it cannot be clobbered by construction.
 5. **Pins `IMAGE_PREFIX` and `TAG`** in the host's
