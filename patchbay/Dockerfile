@@ -13,6 +13,13 @@ RUN mkdir /import \
  && ls /import/*.zip
 
 FROM krixerx/patchbay:0.1.0
-# The upstream image already runs as uid 10001.
+# PACKAGES_REFRESH changes daily, so a cached layer cannot hide new Ubuntu fixes.
+ARG PACKAGES_REFRESH
+USER root
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
+# The upstream image's own user, uid 10001.
+USER mapper
 COPY --from=packages /import/ /import/
 ENV MAPPER_IMPORT_DIR=/import
