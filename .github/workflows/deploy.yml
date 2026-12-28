@@ -3,6 +3,11 @@
 name: Deploy to VM
 
 on:
+  # Its own run, not a job of the build: a failed deploy must not mark the build red.
+  workflow_run:
+    workflows: ["Build and push Docker images"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       ref:
