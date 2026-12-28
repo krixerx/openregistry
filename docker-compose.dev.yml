@@ -76,7 +76,7 @@ services:
 
   keycloak:
     restart: !reset null
-    networks: !override [app, idp-db, idp-mail]
+    networks: !override [app, idp-mcp, idp-db, idp-mail]
     environment:
       KC_PROXY_HEADERS: !reset null
     volumes:

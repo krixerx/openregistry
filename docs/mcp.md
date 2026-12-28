@@ -9,15 +9,16 @@ This module is the **standalone Model Context Protocol (MCP) microservice**
 that exposes the CIB seven deployment as an AI-callable surface. Claude
 Desktop (or any MCP-capable client) connects to `/mcp`, completes an
 OAuth2 PKCE-loopback flow against Keycloak, and drives the deployment
-through **sixteen MCP tools**: twelve process tools wrapping `/engine-rest`
-and the backend, plus four onboarding tools (a "get started" overview,
+through **sixteen MCP tools**: twelve process tools wrapping the
+backend's `/api`, plus four onboarding tools (a "get started" overview,
 sign-up URL lookup, password-reset URL lookup, and an email-invitation flow
 that creates an invite-pending Keycloak user without ever handling a
 password). Every request needs the user's own token, the handshake
 included ([authentication at connect time](#authentication-at-connect-time)).
 The sidecar is a **Bearer-proxy** in
-front of `/engine-rest` — it forwards the caller's token unchanged on
-every process call. It verifies the JWT (signature against Keycloak's
+front of the backend's `/api` — it forwards the caller's token unchanged on
+every process call, and the backend passes the same token on to the engine,
+which the sidecar itself cannot reach. It verifies the JWT (signature against Keycloak's
 JWKS, expiry, issuer and the `openregistry-rest-api` audience) at the door so a
 stale or foreign token surfaces as a clean HTTP 401 and triggers the MCP
 client's re-auth, but it never holds refresh tokens server-side and never
@@ -64,14 +65,14 @@ meets them is in [Security controls](#security-controls).
 ## Architecture choice — why a sidecar, not an engine plugin
 
 The MCP server lives **outside** the engine in its own Node container,
-calling `/engine-rest` like any other HTTP client. There's a separate
+calling the backend's `/api` like any other client. There's a separate
 [`krixerx/cibseven-mcp-plugin`](https://github.com/krixerx/cibseven-mcp-plugin)
 that embeds an MCP server inside the engine JVM — a legitimate
 alternative, useful when:
 
 - The deployment can't add containers (embedded shipping, restricted
   hosting).
-- The MCP server needs in-engine APIs that aren't on `/engine-rest`
+- The MCP server needs in-engine APIs that the backend does not serve
   (`RuntimeService.signalEventReceived`, `ManagementService.executeJob`,
   raw history tables).
 - Operational MCP tools (incident retry, job rescheduling, log access)
@@ -87,9 +88,9 @@ This POC chose the sidecar pattern because:
    along, and vice versa.
 4. **Mirrors `pdf-renderer/`.** The "JSON-in/JSON-out sidecar" pattern is
    already established in this repo for the same reasons.
-5. **Cleaner JWT story.** Bearer forwarding to `/engine-rest` reuses the
-   engine's existing Bearer-JWT validation (CIB seven's security starter) —
-   no in-engine identity-binding magic required.
+5. **Cleaner JWT story.** Bearer forwarding reuses the token validation the
+   backend and the engine already have — no in-engine identity-binding magic
+   required.
 
 The architectural decisions are captured in the [office-hours design
 doc](adding-a-service.md) and the eng-review report
@@ -124,7 +125,8 @@ mcp/
     │   ├── guards.ts           # Host/Origin (DNS rebinding) guard, per-IP and per-user rate limits
     │   └── fixedWindow.ts      # in-process counter behind the invitation quota
     ├── engine/
-    │   ├── client.ts           # Bearer-forward fetch wrapper; { ok, status, code, message, retryable, data }
+    │   ├── client.ts           # Bearer-forward fetch wrapper for the backend; { ok, status, code, message, retryable, data }
+    │   ├── taskAccess.ts       # why the backend refused a submit, in words an agent can pass on
     │   └── variables.ts        # plain JSON → Camunda { value, type } envelope, schema-driven
     ├── keycloak/
     │   └── admin.ts            # openregistry-backend service-account token + admin REST wrapper (used by send_account_invitation)
@@ -142,7 +144,7 @@ service or update one, run `/service-builder` and rebuild the image.
 All return `{ ok: true, data }` on success or `{ ok: false, status, code,
 message, retryable }` on failure. Schema-validation failures surface as
 `{ code: 'INVALID_VARIABLES', issues: [...] }` (Ajv issues array) without
-hitting `/engine-rest`. A missing or stale token is caught at the `/mcp`
+calling the backend. A missing or stale token is caught at the `/mcp`
 door and returns HTTP 401 + `WWW-Authenticate: Bearer error="invalid_token"`
 (see [Authentication at connect time](#authentication-at-connect-time)). Engine 5xx
 surfaces as `{ retryable: true }`. Tools that return applicant-written
@@ -150,16 +152,16 @@ values (`search_cases`, `get_my_profile`, `query_user_history`) put them
 under `untrustedData` behind a fixed `untrustedDataNote`; see
 [Security controls](#security-controls).
 
-**Process tools** (forward the caller's Bearer to `/engine-rest` or the backend):
+**Process tools** (forward the caller's Bearer to the backend):
 
-| Tool | Engine endpoint | Purpose |
+| Tool | Backend endpoint | Purpose |
 |---|---|---|
-| `list_services` | `GET /engine-rest/process-definition?latestVersion=true` | Deployed definitions decorated with `mcpCallable` flag from the manifest registry. |
-| `describe_service(key)` | (no engine call — reads in-memory manifest) | Returns the JSON Schema for `start_process` variables + the LLM training markdown. |
-| `start_process(key, variables?, language?)` | `POST /api/forms/processes/<k>/start` (backend, caller's Bearer), then `GET /engine-rest/task?processInstanceId=` | Ajv-validates → maps to Camunda `{value, type}` → the backend's form gateway, which starts the case with the caller's Bearer. `variables` may be left out: a service whose application lives in a case record takes none, and the answer carries the first task's id as `firstTaskId`. The optional `language` (two lowercase letters, the language the user writes in) goes as `Accept-Language`; the engine matches it against `openregistry.languages` to set the case language. Any other shape is refused with `INVALID_ARGUMENT`. Without it the call carries Node's default `Accept-Language: *`, which gives the default language. |
-| `list_my_tasks` | `GET /task?assignee=<me>` + `GET /task?candidateUser=<me>&unassigned=true` (merged, deduped) | Returns tasks the user can act on; `action: 'complete' \| 'claim_then_complete'`. |
-| `get_form_schema(taskId)` | `GET /task/<id>` then look up by its `camundaFormRef.key` | Returns the per-task JSON Schema + audience + description. |
-| `complete_task(taskId, variables)` | (claim if unassigned and the caller is a candidate) + `POST /api/forms/tasks/<id>` (backend) | Ajv-validates against per-task schema → the backend's form gateway, which writes the record fields to the case record and completes the task with the caller's Bearer and the engine fields. A retry of a task already submitted answers `alreadySubmitted: true`; the next task can take a few seconds to appear, because the engine loads the facts asynchronously. The backend's own refusal codes (`not_writable`, `identity_mismatch`, `registry_unavailable`, ...) come back as the tool's `code`. Asks `GET /task/count?taskId=&candidateUser=<me>&includeAssignedTasks=true` unless the caller is the assignee, the backend's own rule (`engine/taskAccess.ts`): a candidate may submit a task assigned to someone else (an applicant task of an assisted case, for a civil servant), an unassigned task is claimed first, a task assigned to someone else whose candidates do not include the caller returns `TASK_ASSIGNED_TO_OTHER`, a non-candidate gets `NOT_A_CANDIDATE`, and a claim the engine refuses returns `CLAIM_FAILED` with the engine status, all without submitting. The tool description tells the agent to show the values (and for review tasks the approve / reject / send-back decision) to the human and get explicit confirmation first. |
+| `list_services` | `GET /api/public/services` | The active services decorated with `mcpCallable` flag from the manifest registry. |
+| `describe_service(key)` | (no call — reads in-memory manifest) | Returns the JSON Schema for `start_process` variables + the LLM training markdown. |
+| `start_process(key, variables?, language?)` | `POST /api/forms/processes/<k>/start` (backend, caller's Bearer), then `GET /api/tasks?processInstanceId=` | Ajv-validates → maps to Camunda `{value, type}` → the backend's form gateway, which starts the case with the caller's Bearer. `variables` may be left out: a service whose application lives in a case record takes none, and the answer carries the first task's id as `firstTaskId`. The optional `language` (two lowercase letters, the language the user writes in) goes as `Accept-Language`; the engine matches it against `openregistry.languages` to set the case language. Any other shape is refused with `INVALID_ARGUMENT`. Without it the call carries Node's default `Accept-Language: *`, which gives the default language. |
+| `list_my_tasks` | `GET /api/tasks?workable=true` | Returns tasks the user can act on; `action: 'complete' \| 'claim_then_complete'`. |
+| `get_form_schema(taskId)` | `GET /api/tasks/<id>` then look up by its `camundaFormRef.key` | Returns the per-task JSON Schema + audience + description. |
+| `complete_task(taskId, variables)` | `GET /api/tasks/<id>`, then `POST /api/forms/tasks/<id>` | Ajv-validates against per-task schema → the backend's form gateway, which writes the record fields to the case record and completes the task with the caller's Bearer and the engine fields. A retry of a task already submitted answers `alreadySubmitted: true`; the next task can take a few seconds to appear, because the engine loads the facts asynchronously. The backend's own refusal codes (`not_writable`, `identity_mismatch`, `registry_unavailable`, ...) come back as the tool's `code`. The backend decides who may submit: the assignee or a candidate, also of a task assigned to someone else (an applicant task of an assisted case, for a civil servant); it claims an unassigned task first. Its 404 to anyone else comes back as `TASK_ASSIGNED_TO_OTHER` or, for an unassigned task, `NOT_A_CANDIDATE` (`engine/taskAccess.ts`). The tool description tells the agent to show the values (and for review tasks the approve / reject / send-back decision) to the human and get explicit confirmation first. |
 | `save_draft(taskId, variables)` | `PUT /api/forms/tasks/<id>/draft` (backend) | Writes a partial, type-checked draft (record fields to the case record's draft, other fields as task-local variables) and returns a `portalUrl` where the SPA form opens prefilled. Nothing is submitted; the draft never enters process scope. |
 | `upload_document(category, filename, contentType, base64)` | `POST /api/documents/stage` (backend) | Stages a PDF / JPEG / PNG (≤ 10 MB) and returns `{ pendingKey, filename, contentType }`, which the agent passes verbatim as the task's `requiredDocuments[i].writeTo` variable. |
 | `list_my_processes(processInstanceId?)` | `GET /api/cases?page=0&size=200` (backend); with an id, `GET /api/cases/<id>/history`, kept only when the caller started it | The caller's cases from the backend's case history, newest first (at most 200; `total` gives the full count), with case number, service name from the manifest and state `running` / `completed` / `cancelled`. Reads no engine history, so ended cases stay listed after the engine's history cleanup. |
@@ -246,10 +248,10 @@ challenges, verifies JWTs at the door, then forwards them.
    Keycloak's JWKS (signature, expiry, issuer, audience). On failure it
    returns HTTP 401 + WWW-Authenticate, which the client treats as a
    refresh or re-auth signal.
-9. On verification success the sidecar forwards the same token to
-   /engine-rest. The engine's security starter validates issuer + audience +
-   signature again and binds the user into IdentityService; engine enforces
-   per-user authorization.
+9. On verification success the sidecar forwards the same token to the
+   backend, which validates it again and calls /engine-rest with it. The
+   engine's security starter validates it once more and binds the user into
+   IdentityService; the engine enforces per-user authorization.
 ```
 
 **Session length.** Access tokens live 5 minutes and the client refreshes
@@ -535,8 +537,7 @@ misleading `200` of `index.html`.
 | `KEYCLOAK_REALM` | `mcp/src/auth/verify.ts`, `mcp/src/keycloak/admin.ts` | `openregistry` | Realm name. |
 | `KEYCLOAK_ADMIN_CLIENT_ID` | `mcp/src/keycloak/admin.ts` | `openregistry-backend` | Service-account client used by `send_account_invitation` (client_credentials grant). |
 | `KEYCLOAK_ADMIN_CLIENT_SECRET` | `mcp/src/keycloak/admin.ts` | `openregistry-backend-secret` | Secret for the above. Realm export ships this; rotate in any real deployment. |
-| `ENGINE_URL` | `mcp/src/engine/client.ts` | `http://cib7:8080` | Internal `/engine-rest` base URL (docker-network alias). |
-| `BUSINESS_URL` | `mcp/src/engine/client.ts` | `http://backend:8085` | Internal base URL of the business microservice. `upload_document` stages files via its `/api/documents/stage` endpoint (Bearer-proxied, same as engine calls). |
+| `BUSINESS_URL` | `mcp/src/engine/client.ts` | `http://backend:8085` | Internal base URL of the backend, the only API the process tools call. |
 | `SERVICES_SPEC_DIR` | `mcp/src/services/manifest.ts` | `/app/services-spec` | Where the manifest loader looks for `*/build/mcp-service.json`. |
 | `HIDDEN_SERVICES` | `mcp/src/services/manifest.ts` | empty | Comma-separated service folders this deployment does not offer, the same value as the engine's ([docs/cib7.md](cib7.md#hidden-services-hidden_services)). Their manifests are not loaded, so `list_services`, `describe_service`, the discovery documents, `llms.txt` and the instructions leave them out. A name with no folder is logged as an error. |
 | `ENGINE_PROCESSES_DIR` | `mcp/src/services/manifest.ts` | `/app/engine-processes` (outside the image `cib7/src/main/resources/processes`) | The engine's `processes/`, whose `<service>/schemas/*.json` hold the value rules. |
@@ -552,7 +553,7 @@ misleading `200` of `index.html`.
 Configured per-service in `deploy/docker-compose.yml` under the `mcp` service.
 Internal-vs-browser URL split follows the same pattern as the
 [`cib7` service](architecture.md#deployment-topology): Claude Desktop sees
-the `localhost` URLs through nginx; the sidecar reaches the engine on the
+the `localhost` URLs through nginx; the sidecar reaches the backend on the
 docker-network alias.
 
 ## Run, build, package
@@ -579,7 +580,6 @@ For local dev without Docker:
 cd mcp
 npm install
 PORT=8102 \
-  ENGINE_URL=http://localhost:8100 \
   BUSINESS_URL=http://localhost:8101 \
   KEYCLOAK_ISSUER_URL=http://localhost:8180/realms/openregistry \
   MCP_RESOURCE_URL=http://localhost:3000/mcp \
@@ -632,10 +632,8 @@ Every control has a negative test under `mcp/src/`.
   repeats the rule. Test: `untrusted.test.ts`.
 - **Human confirmation before `complete_task`.** Its description and
   `SERVER_INSTRUCTIONS` tell the agent to show the values, and for a review
-  task the decision, to the human and wait for an explicit yes. Engine
-  authorization, not the agent, still decides what the call may do; the
-  sidecar only claims a task after the engine confirms the caller is a
-  candidate, and surfaces a refused claim as `CLAIM_FAILED`.
+  task the decision, to the human and wait for an explicit yes. The
+  backend and the engine, not the agent, still decide what the call may do.
 - **Invitation quota.** See [Who may invite](#user-registration-and-onboarding).
   Test: `auth/inviterRole.test.ts`.
 
@@ -668,14 +666,14 @@ Every control has a negative test under `mcp/src/`.
   [Authentication at connect time](#authentication-at-connect-time)). The engine checks the same
   things again on every forwarded call; the sidecar cannot rely on that
   alone because `send_account_invitation` never reaches the engine.
-  `auth/identity.ts` reads `preferred_username` for query construction
-  (`assignee=<me>`, `startedBy=<me>`) — parse only, signature already
+  `auth/identity.ts` reads `preferred_username` to compare with a task's
+  assignee and a case's starter — parse only, signature already
   verified.
 - **New tools that return user-written text use `withUntrustedData`.**
   Anything an applicant or portal user typed (names, reasons, summaries,
   variable values) goes under `untrustedData`; server guidance stays in
   the trusted fields.
-- **Adding a new MCP tool that doesn't wrap `/engine-rest`** (e.g., a
+- **Adding a new MCP tool that doesn't wrap the backend** (e.g., a
   tool that calls `pdf-renderer` directly, or a future
   `document-signer` microservice) is fine — add a new `mcp/src/<area>/client.ts`
   wrapper alongside `engine/client.ts` and register the tool in

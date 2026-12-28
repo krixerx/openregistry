@@ -102,7 +102,7 @@ front of it.
                           └──▶ RustFS (S3)   ◀── browser presigned PUT/GET
 
                        mcp sidecar ◀── Claude Desktop / Cursor / Codex
-                       (Bearer-proxy → /engine-rest, forms and documents → backend /api)
+                       (Bearer-proxy → backend /api, the caller's own token)
 
   cib7 · backend · mcp · pdf-renderer ──GELF 12201──▶ graylog
                                                      (loopback-only UI,
@@ -190,7 +190,7 @@ The runtime pieces:
   `get_my_profile`, `query_user_history`) plus four onboarding tools
   (`get_started`, `get_signup_url`, `get_password_reset_url`, `send_account_invitation`)
   for onboarding and password reset without ever asking the LLM to handle
-  credentials. The sidecar is a **Bearer-proxy** in front of `/engine-rest`
+  credentials. The sidecar is a **Bearer-proxy** in front of the backend's `/api`
   — it forwards the caller's token unchanged on every process call. It
   verifies the JWT signature against Keycloak's JWKS at the door so stale
   tokens surface as HTTP 401 (the signal mcp-remote needs to re-run OAuth);
@@ -384,7 +384,7 @@ does no harm, because the page reads the state over REST each time a stream open
 
 | Environment | SPA origin | Engine + backend | Keycloak | How `/engine-rest` reaches the engine |
 |---|---|---|---|---|
-| Docker (`docker compose up`) | `http://localhost:3000` (the frontend nginx, container port 8080; with `--profile traefik` also Traefik on `http://localhost:3003`); back office `http://127.0.0.1:3002` | network-internal (nginx, or Traefik, routes `/api` to `backend:8085`, except `/api/internal/**` and the staff APIs, which answer 404; `/engine-rest` and `/camunda` answer 404) | `http://localhost:8180` (exposed) | only from the backend and MCP over `app`; every ingress answers `/engine-rest` with 404 |
+| Docker (`docker compose up`) | `http://localhost:3000` (the frontend nginx, container port 8080; with `--profile traefik` also Traefik on `http://localhost:3003`); back office `http://127.0.0.1:3002` | network-internal (nginx, or Traefik, routes `/api` to `backend:8085`, except `/api/internal/**` and the staff APIs, which answer 404; `/engine-rest` and `/camunda` answer 404) | `http://localhost:8180` (exposed) | only from the backend over `app`; every ingress answers `/engine-rest` with 404 |
 | Local dev | `http://localhost:5173` (Vite) | `http://localhost:8100` (`mvn spring-boot:run`) | `http://localhost:8180` (run Keycloak separately or via `docker compose up keycloak`) | only from the backend, at `http://localhost:8100`; Vite proxies `/api` to the backend |
 
 The SPA **always uses same-origin paths**: `/api/...`. That removes CORS from all engine and backend traffic: no
@@ -561,11 +561,11 @@ The application services are listed below, plus the
   TypeScript + Express + `@modelcontextprotocol/sdk` + `jose`. Internal
   only on port 8090; exposed publicly via nginx at `/mcp` and the
   OAuth resource metadata at `/.well-known/oauth-protected-resource`.
-  Depends on `keycloak` (healthy) and `cib7` (started). Env-driven
+  Depends on `keycloak` (healthy) and `backend` (started). Env-driven
   (`MCP_RESOURCE_URL`, `MCP_APPLICANT_PORTAL_URL`, `MCP_MAILPIT_URL`,
   `KEYCLOAK_ISSUER_URL`, `KEYCLOAK_INTERNAL_URL`, `KEYCLOAK_REALM`,
   `KEYCLOAK_ADMIN_CLIENT_ID`, `KEYCLOAK_ADMIN_CLIENT_SECRET`,
-  `ENGINE_URL`, `SERVICES_SPEC_DIR`) so the same image works in dev and
+  `BUSINESS_URL`, `SERVICES_SPEC_DIR`) so the same image works in dev and
   CI without
   rebuilds.
 - **graylog / opensearch / graylog-mongodb / graylog-init** — the centralised
@@ -593,8 +593,9 @@ networks have explicit names (`openregistry-<name>`), so
 
 | Network | Members | Carries |
 |---|---|---|
-| `edge` | traefik, frontend, backoffice, mobile, backend, mcp | ingress (Traefik or the frontend/mobile/back-office nginx) to the services it routes |
-| `app` | cib7, backend, mcp, keycloak, keycloak-config | backend → cib7, mcp → cib7 / backend, all three → `keycloak:8080` (JWKS, tokens, admin API); keycloak-config → Keycloak's admin API |
+| `edge` | traefik, frontend, backoffice, mobile, backend, mcp | ingress (Traefik or the frontend/mobile/back-office nginx) to the services it routes; mcp → backend |
+| `app` | cib7, backend, keycloak, keycloak-config | backend ↔ cib7, both → `keycloak:8080` (JWKS, tokens, admin API); keycloak-config → Keycloak's admin API |
+| `idp-mcp` (internal) | mcp, keycloak | the sidecar's JWKS and admin API calls; no route off the host |
 | `db` (internal) | postgres, cib7, backend, postgres-setup | the engine's and the backend's databases; postgres-setup creating missing ones |
 | `idp-db` (internal) | postgres, keycloak | Keycloak's database; no route off the host |
 | `persons-db` (internal) | postgres, person-registry, person-registry-migrate | the person registry's database; no route off the host, and nothing on `db` reaches PostgREST |
@@ -626,12 +627,12 @@ backend, whose `/api/internal/` needs a token Patchbay does not hold
 (`docs/security.md` rule 9).
 Two consequences to keep in mind:
 adding a call between two services means putting both on a common network
-here, and the sixteen or so bridge networks take a visible share of Docker's
+here, and the two dozen or so bridge networks take a visible share of Docker's
 default address pool (`could not find an available, non-overlapping IPv4
 address pool` means prune unused networks or widen `default-address-pools`).
 
-Keycloak stays reachable by its compose name on `app` for every service that
-validates tokens. No container needs the public issuer URL: the `iss` claim is
+Keycloak stays reachable by its compose name for every service that validates
+tokens, on `app` or, for MCP, on `idp-mcp`. No container needs the public issuer URL: the `iss` claim is
 a string compare against `KEYCLOAK_ISSUER_URL` (see the issuer-URL split
 below).
 

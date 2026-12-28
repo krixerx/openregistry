@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { businessRequest, engineRequest } from './client';
+import { businessRequest } from './client';
 
-describe('engineRequest Accept-Language', () => {
+describe('businessRequest Accept-Language', () => {
   const fetchMock = vi.fn();
 
   beforeEach(() => {
@@ -20,7 +20,7 @@ describe('engineRequest Accept-Language', () => {
   }
 
   it('sends the given language as Accept-Language', async () => {
-    const result = await engineRequest('/engine-rest/process-definition/key/x/start', {
+    const result = await businessRequest('/api/forms/processes/x/start', {
       bearer: 'Bearer t',
       method: 'POST',
       body: { variables: {} },
@@ -32,7 +32,7 @@ describe('engineRequest Accept-Language', () => {
   });
 
   it('sets no Accept-Language without a language', async () => {
-    const result = await engineRequest('/engine-rest/process-definition/key/x/start', {
+    const result = await businessRequest('/api/forms/processes/x/start', {
       bearer: 'Bearer t',
       method: 'POST',
       body: { variables: {} },

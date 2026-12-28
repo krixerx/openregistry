@@ -87,8 +87,9 @@ public class TasksController {
   @Operation(
       summary = "List the caller's open tasks",
       description =
-          "The open user tasks the caller may work on, optionally of one case. "
-              + "An id that is not well formed lists nothing.")
+          "The open user tasks the caller may see, optionally of one case. The owner of a case also"
+              + " sees its review task; workable=true leaves such tasks out. An id that is not well"
+              + " formed lists nothing.")
   @ApiResponse(
       responseCode = "502",
       description = "The engine could not be reached (engine_failed).")
@@ -99,13 +100,26 @@ public class TasksController {
   public List<Task> tasks(
       @Parameter(description = "Only the tasks of this case (process instance id).")
           @RequestParam(required = false)
-          String processInstanceId) {
+          String processInstanceId,
+      @Parameter(
+              description =
+                  "Only the tasks assigned to the caller, and the unassigned ones they are a"
+                      + " candidate for.")
+          @RequestParam(defaultValue = "false")
+          boolean workable) {
     if (processInstanceId != null && !ID.matcher(processInstanceId).matches()) {
       return List.of();
     }
+    Iterable<JsonNode> found =
+        workable
+            ? engine.workableTasks(bearer(), caseAccess.callerUsername())
+            : engine.tasks(bearer(), processInstanceId);
     List<Task> tasks = new ArrayList<>();
-    for (JsonNode task : engine.tasks(bearer(), processInstanceId)) {
-      tasks.add(Task.of(task));
+    for (JsonNode node : found) {
+      Task task = Task.of(node);
+      if (processInstanceId == null || processInstanceId.equals(task.processInstanceId())) {
+        tasks.add(task);
+      }
     }
     return tasks;
   }

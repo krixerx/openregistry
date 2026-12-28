@@ -93,6 +93,34 @@ class TasksControllerTest {
   }
 
   @Test
+  void workableTasksAreAskedForTheCallerAndNobodyElse() throws Exception {
+    when(engine.workableTasks(anyString(), eq("bart"))).thenReturn(List.of(task("t-1")));
+
+    mvc.perform(get("/api/tasks").param("workable", "true").param("assignee", "homer").with(bart()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].id").value("t-1"));
+
+    verify(engine, never()).tasks(anyString(), isNull());
+  }
+
+  @Test
+  void workableTasksOfOneCaseLeaveOutTheOtherCases() throws Exception {
+    ObjectNode other = task("t-2");
+    other.put("processInstanceId", "pi-2");
+    when(engine.workableTasks(anyString(), eq("bart"))).thenReturn(List.of(task("t-1"), other));
+
+    mvc.perform(
+            get("/api/tasks")
+                .param("workable", "true")
+                .param("processInstanceId", "pi-2")
+                .with(bart()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].id").value("t-2"));
+  }
+
+  @Test
   void aMalformedCaseIdListsNothingAndAsksTheEngineNothing() throws Exception {
     mvc.perform(get("/api/tasks").param("processInstanceId", "../x").with(bart()))
         .andExpect(status().isOk())

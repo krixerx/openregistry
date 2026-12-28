@@ -16,7 +16,7 @@ to skip. **INFO** is advice. `/review` uses these levels.
 
 | ID | Severity | Rule |
 |---|---|---|
-| MCP1 | BLOCKER P1 | Forward the caller's own Bearer to `/engine-rest`. There is no AI service account for engine calls; the one exception is `send_account_invitation`, which uses `openregistry-backend` for the Keycloak admin API and is documented in `docs/mcp.md` |
+| MCP1 | BLOCKER P1 | Forward the caller's own Bearer to the backend's `/api`, never to the engine, which the sidecar cannot reach: a new need gets a backend endpoint. There is no AI service account for these calls; the one exception is `send_account_invitation`, which uses `openregistry-backend` for the Keycloak admin API and is documented in `docs/mcp.md` |
 | MCP2 | BLOCKER P1 | A JWT is fully verified at the door (`auth/verify.ts`); nothing reaches a tool without one, because some tools never reach the engine |
 | MCP3 | BLOCKER P1 | Never ask for or accept a password; identity flows go through URLs and Keycloak |
 | MCP4 | BLOCKER P1 | Anything a user typed goes under `untrustedData` with `withUntrustedData`; server guidance stays in trusted fields |

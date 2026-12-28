@@ -402,8 +402,9 @@ claims it for the caller with the caller's Bearer, so the history names who
 acted; a refused claim does not stop the submit, the completion decides.
 
 The engine has no public route (rule 8), so the backend serves what the SPA
-reads from it, in the JWT class and with the caller's own Bearer: the
-caller's open tasks (`GET /api/tasks`, optionally of one case), one task
+and MCP read from it, in the JWT class and with the caller's own Bearer: the
+caller's open tasks (`GET /api/tasks`, optionally of one case, or with
+`workable=true` only those the caller may work on), one task
 (`GET /api/tasks/{id}`), a task's deployed form (`GET /api/tasks/{id}/form`)
 and a service's flow (`GET /api/services/{key}/model`). The engine's grants
 decide what each answers; a task or service the engine refuses (403) or does
@@ -685,8 +686,8 @@ caller's grant on the task.
 - The engine has no route at any ingress. The citizen, mobile and
   back-office nginx answer `/engine-rest` and `/camunda` with 404, Traefik has
   no router for them (its frontend catch-all answers 404), and the engine is
-  on no network an ingress shares. Only the backend and MCP call it, on `app`
-  (`e2e/tests/engine-not-public.spec.ts`, the smoke checks in
+  on no network an ingress shares. Only the backend calls it, on `app`
+  (`EngineNetworkTest`, `e2e/tests/engine-not-public.spec.ts`, the smoke checks in
   `deploy/deploy.sh`).
 - The citizen portal's ingresses (frontend and mobile nginx, Traefik) do not
   route the staff APIs (`/api/backoffice`, `/api/review`, `/api/admin`,
@@ -784,7 +785,8 @@ caller's grant on the task.
 ## 10. MCP and LLM agents
 
 - The MCP sidecar validates the token's signature, issuer and audience before
-  forwarding it.
+  forwarding it to the backend's `/api`, the only API it calls. It shares no
+  network with the engine (`EngineNetworkTest`).
 - Every `/mcp` request needs a valid token, the handshake included
   (`mcp/src/auth/requireBearer.ts`). A request without one gets HTTP 401
   before any tool runs, so a new tool or method can never answer anonymously.
@@ -873,6 +875,7 @@ The tests that hold the outbound boundary and the trust in the service files:
 | 7 | `DocumentMarksTest` | a rosette colour that is not `#rrggbb`; a case variable replacing `marks` in a document |
 | 14 | `CaseSearchControllerWebTest` | a civil servant at the citizen portal finds only their own cases |
 | 5, 6 | `TasksControllerTest`, `ServiceModelControllerTest` | the task and flow reads without a token, another person's task or form (404, as an unknown one), a malformed id or key, which never reaches the engine |
+| 8 | `EngineNetworkTest` | a container on `edge`, MCP included, that shares a network with the engine; only the backend may |
 | 8 | `ServiceModelTest` | a BPMN with a DOCTYPE; expressions, connectors and candidate groups in the flow model |
 | 8 | `e2e/tests/engine-not-public.spec.ts`, `deploy/deploy.sh` | `/engine-rest` and `/camunda` at the public ingress, also with doubled or encoded slashes; neither the engine nor the SPA shell answers |
 | 5, 8 | `OpenApiDocsTest`, `e2e/tests/api-docs.spec.ts` | a staff, internal or mock-provider path in the published description; an operation outside `/api/public/**` without the Keycloak requirement; a CSP violation while Swagger UI signs in and calls the API |

@@ -3,7 +3,11 @@ package com.openregistry.backend.forms;
 import com.openregistry.backend.security.BackofficeAccessFilter;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -93,6 +97,30 @@ public class CallerEngine {
             bearer,
             "/task?processInstanceId={pi}&sortBy=created&sortOrder=desc",
             processInstanceId);
+  }
+
+  /**
+   * The tasks assigned to the user, then the unassigned ones they are a candidate for; the engine
+   * cannot ask for both at once.
+   */
+  public List<JsonNode> workableTasks(String bearer, String username) {
+    JsonNode assigned =
+        get(bearer, "/task?assignee={user}&sortBy=created&sortOrder=desc", username);
+    JsonNode offered =
+        get(
+            bearer,
+            "/task?candidateUser={user}&unassigned=true&sortBy=created&sortOrder=desc",
+            username);
+    List<JsonNode> tasks = new ArrayList<>();
+    Set<String> seen = new HashSet<>();
+    for (JsonNode answer : List.of(assigned, offered)) {
+      for (JsonNode task : answer) {
+        if (seen.add(task.path("id").asString(""))) {
+          tasks.add(task);
+        }
+      }
+    }
+    return tasks;
   }
 
   public JsonNode deployedForm(String bearer, String taskId) {

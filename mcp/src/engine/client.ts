@@ -1,7 +1,5 @@
-// Calls the engine and the backend with the caller's own token, and turns every answer into one
-// shape. Never renews a token: that is up to the client.
-
-const ENGINE_URL = process.env.ENGINE_URL ?? 'http://cib7:8080';
+// Calls the backend with the caller's own token, and turns every answer into one shape. Never
+// renews a token: that is up to the client.
 
 const BUSINESS_URL = process.env.BUSINESS_URL ?? 'http://backend:8085';
 
@@ -25,23 +23,7 @@ export interface EngineRequestOptions {
   acceptLanguage?: string;
 }
 
-/** As engineRequest, for the `/api` of the backend. */
 export async function businessRequest<T = unknown>(
-  path: string,
-  opts: EngineRequestOptions,
-): Promise<EngineEnvelope<T>> {
-  return requestAgainst(BUSINESS_URL, path, opts);
-}
-
-export async function engineRequest<T = unknown>(
-  path: string,
-  opts: EngineRequestOptions,
-): Promise<EngineEnvelope<T>> {
-  return requestAgainst(ENGINE_URL, path, opts);
-}
-
-async function requestAgainst<T = unknown>(
-  baseUrl: string,
   path: string,
   opts: EngineRequestOptions,
 ): Promise<EngineEnvelope<T>> {
@@ -56,7 +38,7 @@ async function requestAgainst<T = unknown>(
     };
   }
 
-  const url = new URL(path, baseUrl);
+  const url = new URL(path, BUSINESS_URL);
   if (opts.query) {
     for (const [k, v] of Object.entries(opts.query)) {
       if (v !== undefined) url.searchParams.set(k, v);
@@ -86,7 +68,7 @@ async function requestAgainst<T = unknown>(
       ok: false,
       status: 0,
       code: 'unreachable',
-      message: `Service unreachable at ${baseUrl}: ${(e as Error).message}`,
+      message: `Service unreachable at ${BUSINESS_URL}: ${(e as Error).message}`,
       retryable: true,
     };
   }
@@ -98,7 +80,7 @@ async function requestAgainst<T = unknown>(
       status: 401,
       code: 'engine_unauthorized',
       message:
-        'Engine rejected the Bearer token. Claude Desktop should re-authenticate against Keycloak.',
+        'The backend rejected the Bearer token. Claude Desktop should re-authenticate against Keycloak.',
       retryable: false,
     };
   }
@@ -110,7 +92,7 @@ async function requestAgainst<T = unknown>(
       code: refusal?.code ?? 'forbidden',
       message:
         refusal?.message ??
-        'Engine denied access to this resource for the authenticated user. Check group memberships and BPMN candidateGroups.',
+        'The backend denied access to this resource for the authenticated user.',
       retryable: false,
     };
   }
@@ -120,7 +102,7 @@ async function requestAgainst<T = unknown>(
       ok: false,
       status: res.status,
       code: refusal?.code ?? 'engine_error',
-      message: refusal?.message ?? `Engine returned ${res.status} ${res.statusText}`,
+      message: refusal?.message ?? `The backend returned ${res.status} ${res.statusText}`,
       retryable: true,
     };
   }
@@ -130,7 +112,7 @@ async function requestAgainst<T = unknown>(
       ok: false,
       status: res.status,
       code: 'engine_4xx',
-      message: body || `Engine returned ${res.status} ${res.statusText}`,
+      message: body || `The backend returned ${res.status} ${res.statusText}`,
       retryable: false,
     };
   }
@@ -148,6 +130,6 @@ async function backendRefusal(res: Response): Promise<{ code: string; message: s
   return null;
 }
 
-export function engineBaseUrl(): string {
-  return ENGINE_URL;
+export function businessBaseUrl(): string {
+  return BUSINESS_URL;
 }

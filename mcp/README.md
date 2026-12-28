@@ -12,7 +12,7 @@ realm artifacts, env vars, conventions). This README is the quick-start.
 
 ## Sixteen tools
 
-Twelve tools wrap `/engine-rest` and the backend with per-service variable
+Twelve tools wrap the backend's `/api` with per-service variable
 schemas and training markdown:
 
 `list_services`, `describe_service`, `start_process`, `list_my_tasks`,
@@ -209,7 +209,7 @@ startup banner. Details in [`../docs/logging.md`](../docs/logging.md).
 | mcp-remote bridge: `SyntaxError: Expected property name or '}' in JSON`                          | Windows shell stripped quotes from the inline JSON. Make sure Claude Desktop is invoking `openregistry-bridge.mjs` via `node`, not piping through `cmd /c npx ...`.                                                                                                                                                    |
 | OAuth callback says `invalid_scope: Invalid scopes: openid profile email`                        | mcp-remote requested scopes the realm doesn't define. The MCP service advertises only `openid` — rebuild it (`docker compose up -d --build mcp`) and clear `~/.mcp-auth/` so the bridge re-reads discovery.                                                                                                            |
 | `Authorization successful` in browser but the bridge errors with "Error POSTing to endpoint"     | Stale state from before the per-request transport refactor. Restart the MCP container (`docker compose restart mcp`) and retry.                                                                                                                                                                                        |
-| `list_services` returns `code: 'engine_unauthorized'`                                            | The Bearer doesn't carry `aud=openregistry-rest-api`. The audience mapper lives on the `openregistry-rest-api-audience` client scope; confirm it's a default scope on `openregistry-mcp` (admin UI → Clients → openregistry-mcp → Client scopes → Default).                                                            |
+| `list_my_tasks` returns `code: 'engine_unauthorized'`                                            | The Bearer doesn't carry `aud=openregistry-rest-api`. The audience mapper lives on the `openregistry-rest-api-audience` client scope; confirm it's a default scope on `openregistry-mcp` (admin UI → Clients → openregistry-mcp → Client scopes → Default).                                                            |
 | `start_process` returns `code: 'forbidden'`                                                      | The user's group doesn't grant CREATE_INSTANCE on the definition. `AuthorizationBootstrap.java` grants `ProcessDefinition:*` to the `applicant` group; self-registered users land in `/applicant` via `defaultGroups`.                                                                                                 |
 | `describe_service` returns `code: 'unknown_service'`                                             | The manifest didn't make it into the container. `docker exec openregistry-mcp ls /app/services-spec/<service>/build/` should show `mcp-service.json` + `mcp-training.md`. If empty, the build context or `.dockerignore` is misconfigured — see `Dockerfile`.                                                          |
 | `list_my_tasks` returns empty even though Cockpit shows tasks                                    | The user is neither assigned nor a candidate for the open tasks. Check the BPMN's `camunda:assignee` / `candidateGroups` and the user's Keycloak group membership.                                                                                                                                                     |
@@ -228,7 +228,7 @@ startup banner. Details in [`../docs/logging.md`](../docs/logging.md).
 - `src/auth/requireBearer.ts` — the `/mcp` door: 401 + `WWW-Authenticate` for every request without a valid token, so the client signs in at connect time.
 - `src/auth/verify.ts` — JOSE `jwtVerify` against Keycloak JWKS (signature, expiry, issuer, audience).
 - `src/auth/identity.ts` — parse-only `preferred_username` extraction for query construction (assignee / startedBy).
-- `src/engine/client.ts` — Bearer-forward `/engine-rest` fetch wrapper. `{ ok, status, code, message, retryable, data }` envelope. Stateless A2.
+- `src/engine/client.ts` — Bearer-forward fetch wrapper for the backend's `/api`. `{ ok, status, code, message, retryable, data }` envelope. Stateless A2.
 - `src/engine/variables.ts` — Plain JSON → Camunda `{ value, type }` envelope, schema-driven.
 - `src/keycloak/admin.ts` — `openregistry-backend` service-account token (client_credentials, 5-min in-process cache) + admin REST wrapper. Used by `send_account_invitation`.
 - `src/services/manifest.ts` — Walks `/app/services-spec`, compiles each offered form's engine schema (from `/app/engine-processes`, core definitions inlined), indexes by `formId`.

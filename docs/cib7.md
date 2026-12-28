@@ -1146,7 +1146,7 @@ CIB seven webapps (Cockpit / Tasklist / Admin) on
 `http://localhost:8100/camunda` when run standalone (`mvn spring-boot:run`
 or the bare jar). Under `docker compose up` the engine publishes no port and
 no ingress routes it: `/engine-rest` and `/camunda` answer 404 on the
-citizen, mobile and back-office ingresses. Only the backend and MCP call it,
+citizen, mobile and back-office ingresses. Only the backend calls it,
 over the `app` network; the webapps are reachable only on a standalone run. `server.forward-headers-strategy: framework` honors
 X-Forwarded-* so the OAuth2 redirect URI the engine generates uses the
 host the request came through. The webapp starter

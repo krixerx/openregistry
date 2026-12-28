@@ -41,6 +41,22 @@ class CallerEngineTest {
           ex.close();
         });
     server.createContext(
+        "/engine-rest/task",
+        ex -> {
+          String query = ex.getRequestURI().getQuery();
+          queries.add(query);
+          bearers.add(ex.getRequestHeaders().getFirst("Authorization"));
+          byte[] body =
+              (query.startsWith("assignee=")
+                      ? "[{\"id\":\"t-1\"}]"
+                      : "[{\"id\":\"t-1\"},{\"id\":\"t-2\"}]")
+                  .getBytes(StandardCharsets.UTF_8);
+          ex.getResponseHeaders().add("Content-Type", "application/json");
+          ex.sendResponseHeaders(200, body.length);
+          ex.getResponseBody().write(body);
+          ex.close();
+        });
+    server.createContext(
         "/engine-rest/task/task-1/complete",
         ex -> {
           byte[] body =
@@ -93,6 +109,19 @@ class CallerEngineTest {
     }
 
     assertThat(ingress).containsExactly("test-ingress-token", "null");
+  }
+
+  @Test
+  void workableTasksAreTheAssignedAndTheOfferedOnesOnceEach() {
+    assertThat(engine().workableTasks("caller-token", "homer"))
+        .extracting(task -> task.path("id").asString())
+        .containsExactly("t-1", "t-2");
+
+    assertThat(queries)
+        .containsExactly(
+            "assignee=homer&sortBy=created&sortOrder=desc",
+            "candidateUser=homer&unassigned=true&sortBy=created&sortOrder=desc");
+    assertThat(bearers).containsOnly("Bearer caller-token");
   }
 
   @Test

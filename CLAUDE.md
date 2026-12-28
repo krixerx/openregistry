@@ -105,8 +105,8 @@ browser ──OIDC PKCE──▶ Keycloak (:8180, realm openregistry)
    └─ /mcp             → mcp/ (stateless Bearer-proxy MCP sidecar, 16 tools)
 
 cib7/ (Spring Boot 4 + CIB seven 3.0 engine, Postgres) has no public route: /engine-rest and
-/camunda answer 404 at every ingress, the back office's included. Only the backend and MCP
-(network `app`) reach it.
+/camunda answer 404 at every ingress, the back office's included. Only the backend
+(network `app`) reaches it.
 
 cib7 engine ─┬─ X-API-Key ──▶ patchbay/ (Patchbay: mail-send, pdf-render)
              │                  ├─▶ mailpit  (notification emails)
@@ -168,7 +168,7 @@ Module responsibilities are strict and worth preserving:
   and its GELF input is unpublished; Patchbay's console is on `127.0.0.1:8103`
   the same way. The field contract is `service`, `level` + `level_name`, and
   `user_id` where a Keycloak user is attributable.
-- **`mcp/` forwards the caller's own Bearer** to `/engine-rest` on the internal network. There is no AI
+- **`mcp/` forwards the caller's own Bearer** to the backend's `/api` and shares no network with the engine. There is no AI
   service account, so everything an agent does is attributable to a real
   Keycloak user. Its per-service schemas come from the generated
   `docs/business/services/*/build/mcp-service.json` and the aggregated
