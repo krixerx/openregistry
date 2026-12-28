@@ -41,7 +41,7 @@ deploy/traefik/certs/*.key
 # Let's Encrypt state (acme.json holds the ACME account private key)
 deploy/traefik/acme/
 
-# Backups by deploy.sh; they hold the password hash of every account.
+# Backups by deploy.sh; they hold password hashes and people's documents.
 deploy/pg-*.dump
 deploy/pg-*.dump.part
 deploy/rustfs-backup-*.tgz

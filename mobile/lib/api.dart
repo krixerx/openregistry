@@ -75,7 +75,6 @@ class Application {
   final ProcessInstance instance;
   final String serviceName;
 
-  /// A case with a certificate counts as approved.
   final bool hasCertificate;
 
   ApplicationStatus get status {

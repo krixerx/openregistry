@@ -1162,6 +1162,9 @@ Rules (`DecisionExamplesTest`, `PackConformanceTest` / `DmnSafety`):
 - **Examples are deterministic.** The spec's `## Expression` block must
   equal the DMN text; each example row is evaluated with the DMN engine.
   An expression with `now()` gets inputs far in the past or future.
+- **Comments only for a reason the rule cannot show**, in one or two lines
+  (`.claude/rules/code-comments.md`). The policy, its inputs and its output are
+  in the spec, so the file does not repeat them.
 
 ---
 

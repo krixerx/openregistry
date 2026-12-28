@@ -1,6 +1,6 @@
-<#-- Keycloak's own base template.ftl plus the blocks marked "openregistry-", which add the
-     portal's banner, brand bar and branding. With a new Keycloak version, compare it with the
-     new base file and put the blocks in again. -->
+<#-- Keycloak's base template.ftl with the blocks marked "openregistry-" and, unmarked, our title,
+     favicon, fonts, locale redirect and language menu. With a new Keycloak version, compare it
+     with the new base file and put all of these in again. -->
 <#import "footer.ftl" as loginFooter>
 <#-- openregistry-pack-brand: the branding, mounted at resources/pack and read at every render.
      The checks are those of frontend/src/pack/brand.ts; a wrong or missing file keeps the

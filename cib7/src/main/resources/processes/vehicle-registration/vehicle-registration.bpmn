@@ -51,8 +51,8 @@
     <bpmn:userTask id="Task_SubmitDetails" name="Submit owner &amp; vehicle details"
                    camunda:formRef="owner-vehicle" camunda:formRefBinding="deployment"
                    camunda:assignee="${initiator}">
-      <!-- The parties are in the case record, so this only starts a new round, which ends the
-           links of the earlier one (docs/security.md rule 3). -->
+      <!-- The parties are in the case record, so this only resets the signatures and starts a
+           new round, which ends the earlier links (docs/security.md rule 3). -->
       <bpmn:extensionElements>
         <camunda:taskListener class="com.openregistry.engine.consent.ConsentPartiesListener" event="complete">
           <camunda:field name="partiesVariable" stringValue="additionalOwners" />

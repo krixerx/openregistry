@@ -1,5 +1,5 @@
-# The Keycloak image before the upgrade: one patch release behind the pinned one, so the next
-# `up -d` also migrates the schema.
+# The Keycloak image before the upgrade: an earlier patch release than the pinned one, so the
+# next `up -d` replaces the image.
 services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2-3

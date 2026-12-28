@@ -52,8 +52,8 @@
     <bpmn:userTask id="Task_SubmitBusinessDetails" name="Submit OÜ founding details"
                    camunda:formRef="business-details" camunda:formRefBinding="deployment"
                    camunda:assignee="${initiator}">
-      <!-- The parties are in the case record, so this only starts a new round, which ends the
-           links of the earlier one (docs/security.md rule 3). -->
+      <!-- The parties are in the case record, so this only resets the signatures and starts a
+           new round, which ends the earlier links (docs/security.md rule 3). -->
       <bpmn:extensionElements>
         <camunda:taskListener class="com.openregistry.engine.consent.ConsentPartiesListener" event="complete">
           <camunda:field name="partiesVariable" stringValue="additionalFounders" />
@@ -538,7 +538,6 @@
     <bpmn:sequenceFlow id="Flow_IssueCertificate_Generate"
                        sourceRef="Task_IssueCertificate" targetRef="Task_GenerateBcardPdf" />
 
-    <!-- The B-card extract is the certificate of this service. -->
     <bpmn:serviceTask id="Task_GenerateBcardPdf" name="Generate B-card extract">
       <bpmn:extensionElements>
         <camunda:connector>

@@ -155,7 +155,6 @@ textarea,
   place-items: center;
 }
 
-/* As high as the default mark; a wide logo is limited. */
 .openregistry-brand-logo img {
   display: block;
   height: 38px;
@@ -277,7 +276,6 @@ input.pf-c-form-control:focus {
   margin-top: 14px;
 }
 
-/* PatternFly gives the group a white background that would show at the corners. */
 .pf-c-input-group {
   background: transparent !important;
 }

@@ -8,7 +8,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-/// As in the tokens.css and the texts of the portal.
+/// The light colour and the texts are the portal's defaults; the portal has no
+/// dark scheme.
 const _corePrimaryLight = Color(0xFF16294A);
 const _corePrimaryDark = Color(0xFF6AA5FF);
 const _coreName = 'OpenRegistry';
@@ -141,7 +142,8 @@ class Pack {
     return null;
   }
 
-  /// Null when anything in brand.json is wrong.
+  /// Null without a valid logo. The favicon is not checked, because the app does
+  /// not use it.
   @visibleForTesting
   static Map<String, String?>? logoOf(Map<String, dynamic>? b) {
     if (b == null || b['version'] != 1) return null;
