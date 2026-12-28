@@ -1,12 +1,12 @@
 /**
- * Who may submit a task through the backend's form gateway: its assignee, or a candidate of it
- * whether it is assigned or not. The same rule the gateway enforces, so a refusal names its cause.
+ * Who may submit a task: its assignee or a candidate, as in the backend. Checked here too, so a
+ * refusal names its reason.
  */
 
 export type TaskAccess =
   'submit' | 'claim_then_submit' | 'TASK_ASSIGNED_TO_OTHER' | 'NOT_A_CANDIDATE';
 
-/** The engine query that counts the caller among the task's candidates, assigned or not. */
+/** Also finds a task that is already assigned. */
 export function candidateQuery(taskId: string, username: string): Record<string, string> {
   return { taskId, candidateUser: username, includeAssignedTasks: 'true' };
 }

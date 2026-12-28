@@ -1,13 +1,5 @@
-// Authentication at the /mcp door: every request needs the user's own token,
-// including the handshake.
-//
-// Claude (claude.ai, Desktop, mobile) and mcp-remote run the OAuth flow only
-// when the server refuses the connection itself. A server that accepts a
-// tokenless `initialize` is taken to need no sign-in, and a later 401 on a
-// tool call only marks the connector as disconnected: no login window opens,
-// and the model is left telling the user to reconnect by hand. Refusing every
-// tokenless request makes the client open the Keycloak login when the user
-// adds or connects the connector, so tools always run signed in.
+// Every request needs a token, the handshake too: a client opens the login only when the server
+// refuses the connection itself (docs/mcp.md).
 
 import type { NextFunction, Request, Response } from 'express';
 import type { JWTPayload } from 'jose';
@@ -15,10 +7,8 @@ import type { JWTPayload } from 'jose';
 import type { verifyBearer } from './verify.js';
 
 /**
- * Express middleware for /mcp. A missing or invalid token gets HTTP 401 with a
- * WWW-Authenticate challenge pointing at the protected resource metadata, sent
- * before the MCP SDK runs so the client sees a transport-level refusal. An
- * expired token gets the same answer, which makes the client refresh it.
+ * Answers 401 with the address of the resource metadata. An expired token gets the same answer,
+ * which makes the client renew it.
  */
 export function requireBearer(
   verify: typeof verifyBearer,

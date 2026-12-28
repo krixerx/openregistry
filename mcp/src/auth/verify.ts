@@ -1,17 +1,6 @@
-// Bearer token verification at the MCP door.
-//
-// The sidecar forwards the caller's own Bearer to /engine-rest and the
-// backend, both of which validate it again. It verifies here as well for two
-// reasons: MCP clients (mcp-remote in particular) need a clean 401 to trigger
-// their re-auth flow, and send_account_invitation runs against the Keycloak
-// admin API with a service account, so nothing downstream would check the
-// caller for that tool.
-//
-// Checked: signature against Keycloak's JWKS (covers realm rebuild and key
-// rotation), expiry, issuer, and audience. The audience must contain the same
-// value the engine and backend require (KEYCLOAK_REST_AUDIENCE, default
-// openregistry-rest-api), so a token Keycloak minted for some other client of the
-// realm is refused here instead of being proxied. A token without `aud` fails.
+// Checks the signature, expiry, issuer and audience of a token. The engine and the backend check it
+// again, but clients need the 401 here, and nothing else checks the caller of
+// send_account_invitation.
 
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
 
@@ -22,17 +11,15 @@ const KEYCLOAK_REALM = process.env.KEYCLOAK_REALM ?? 'openregistry';
 const KEYCLOAK_ISSUER_URL =
   process.env.KEYCLOAK_ISSUER_URL ?? 'http://localhost:8180/realms/openregistry';
 
-// JWKS fetched from the docker-internal URL so the sidecar does not have
-// to traverse the host network. `jose` caches keys in-process and refreshes
-// on key-rotation (kid miss) automatically.
+// Read over the internal network. `jose` keeps the keys and reads them again when Keycloak changes
+// them.
 const jwks = createRemoteJWKSet(
   new URL(`${KEYCLOAK_INTERNAL_URL}/realms/${KEYCLOAK_REALM}/protocol/openid-connect/certs`),
 );
 
 export async function verifyBearer(authHeader: string | undefined): Promise<{
   ok: boolean;
-  /** Verified claims — only present when ok. Lets non-engine-proxied tools
-   *  (send_account_invitation) make their own authorization decisions. */
+  /** Only when `ok`; for tools that decide themselves who may use them. */
   payload?: JWTPayload;
   reason?:
     | 'missing'

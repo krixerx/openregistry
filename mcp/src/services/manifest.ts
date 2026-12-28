@@ -1,18 +1,5 @@
-// Service manifest registry.
-//
-// At startup we walk SERVICES_SPEC_DIR (docs/business/services/,
-// copied into the image), find every */build/mcp-service.json +
-// */build/mcp-training.md pair, and index them by the manifest's `key` field
-// (which must match the BPMN process definition key — that's the integration
-// contract).
-//
-// A manifest (format version 2, docs/service-files.md) holds no value rules of
-// its own. It names, per form, the fields an agent is offered and what each
-// one means; the rules are the engine's own form schemas, read from
-// ENGINE_PROCESSES_DIR (<service>/schemas/<form-id>.json, the same files the
-// engine checks a completed task against) with the core's shared definitions
-// (CORE_SCHEMA_FILE) inlined. So start_process and complete_task refuse what
-// the engine would refuse, and the two cannot drift apart.
+// Loads the manifests of the services (docs/service-files.md). They say which fields an agent sees;
+// the rules are the engine's own form schemas, so both refuse the same.
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -28,23 +15,22 @@ const ENGINE_PROCESSES_DIR =
 const CORE_SCHEMA_FILE =
   process.env.CORE_SCHEMA_FILE ?? join(REPO_ROOT, 'cib7/src/main/resources/schemas/core-v1.json');
 
-/** The manifest format this sidecar reads. */
 export const MANIFEST_VERSION = 2;
 
 export interface RequiredDocumentDescriptor {
-  /** Document category — must match an applicant category in the pack's documents.json. */
+  /** An applicant category of the backend's `documents.json`. */
   category: string;
-  /** The task-variable name where the LLM passes the upload_document response. */
+  /** The variable that takes the answer of upload_document. */
   writeTo: string;
-  /** Whitelisted MIME types. */
+  /** MIME types. */
   accept?: string[];
-  /** Max decoded byte size. */
+  /** Of the decoded file. */
   maxBytes?: number;
-  /** Human-readable explanation surfaced to the LLM via get_form_schema. */
+  /** For the agent, through get_form_schema. */
   description?: string;
 }
 
-/** A field an agent is offered, by name, with what it means. */
+/** Field name to its meaning. */
 export type FieldDescriptions = Record<string, string>;
 
 interface ManifestTaskFile {
@@ -55,9 +41,8 @@ interface ManifestTaskFile {
   requiredDocuments?: RequiredDocumentDescriptor[];
   fields: FieldDescriptions;
   /**
-   * Fields the form's variable policy allows that an agent is deliberately not offered (identity
-   * fields the engine fills, what only the portal form writes). The sidecar refuses them like any
-   * other unoffered field; the list is there so the pack check can hold policy and manifest equal.
+   * Allowed in the form but not for agents, and refused here. Listed so that a test can compare the
+   * manifest with the policy.
    */
   notOffered?: string[];
 }
@@ -79,13 +64,13 @@ export interface UserTaskDescriptor {
   name?: string;
   audience?: string;
   description?: string;
-  /** The engine's form schema, cut to the offered fields and described for the LLM. */
+  /** With only the offered fields, each described. */
   schema: Record<string, unknown>;
-  /** Documents that must be uploaded (via upload_document) before complete_task. */
+  /** To upload before complete_task. */
   requiredDocuments?: RequiredDocumentDescriptor[];
 }
 
-/** A manifest as the tools show it: the file, with each form's schema filled in. */
+/** The file, with the schema of each form. */
 export interface ServiceManifest {
   key: string;
   name: string;
@@ -125,12 +110,7 @@ let initialized = false;
 const isObject = (v: unknown): v is Schema =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/**
- * Replaces every reference to the core's shared definitions with the
- * definition itself, so the schema is complete on its own: an LLM cannot
- * resolve a `$ref` URL, and the type of each field must be readable for the
- * engine variable types (toCamundaVariables).
- */
+/** An agent cannot follow a `$ref`, and toCamundaVariables needs the type of each field. */
 export function inlineCoreRefs(node: unknown, core: Schema): unknown {
   const coreId = String(core['$id'] ?? '');
   const defs = (core['$defs'] ?? {}) as Schema;
@@ -159,7 +139,7 @@ export function inlineCoreRefs(node: unknown, core: Schema): unknown {
   return walk(node);
 }
 
-/** Every field a form schema can accept: its properties and those its conditions add. */
+/** Also those its conditions add. */
 function acceptedFields(schema: Schema): Set<string> {
   const names = new Set(Object.keys((schema.properties ?? {}) as Schema));
   for (const rule of (schema.allOf ?? []) as Schema[]) {
@@ -171,7 +151,7 @@ function acceptedFields(schema: Schema): Set<string> {
   return names;
 }
 
-/** The engine's form schemas by `<x-process>/<x-form>`, core definitions inlined. */
+/** By `<x-process>/<x-form>`. */
 function loadFormSchemas(): Map<string, Schema> {
   const core = JSON.parse(readFileSync(CORE_SCHEMA_FILE, 'utf8')) as Schema;
   const out = new Map<string, Schema>();
@@ -185,7 +165,7 @@ function loadFormSchemas(): Map<string, Schema> {
     }
     for (const file of files) {
       const raw = JSON.parse(readFileSync(join(dir, file), 'utf8')) as Schema;
-      // The engine's own subset of a record-backed form; agents fill in the full form.
+      // Only what the engine gets of a form with a case record; agents fill in all of it.
       if (raw['x-scope'] === 'engine') continue;
       out.set(
         `${String(raw['x-process'])}/${String(raw['x-form'])}`,
@@ -207,10 +187,7 @@ function fieldDescriptions(value: unknown, where: string): FieldDescriptions {
   return value as FieldDescriptions;
 }
 
-/**
- * One form, compiled: the engine's schema validates, and the LLM sees that
- * schema with only the offered fields, each carrying its description.
- */
+/** Checks with the whole schema; the agent sees only the offered fields. */
 function compileForm(
   engine: Schema | undefined,
   fields: FieldDescriptions,
@@ -364,10 +341,7 @@ export function loadManifests(): Map<string, CompiledManifest> {
   return registry;
 }
 
-/**
- * The service folders this deployment does not offer (HIDDEN_SERVICES, the
- * engine's setting): the engine deletes them, so the catalog leaves them out.
- */
+/** HIDDEN_SERVICES, as in the engine, which removes them. */
 function hiddenServices(): Set<string> {
   return new Set(
     (process.env.HIDDEN_SERVICES ?? '')
@@ -387,10 +361,7 @@ export function listManifests(): CompiledManifest[] {
   return Array.from(registry.values());
 }
 
-/**
- * Look up which service owns a given form id: the key of a user task's
- * `camunda:formRef`, unique across services.
- */
+/** The id is the `camunda:formRef` of a task, unique across services. */
 export function findServiceByFormId(
   formId: string,
 ): { serviceKey: string; task: CompiledUserTask } | undefined {
@@ -416,11 +387,7 @@ function toIssues(
   }));
 }
 
-/**
- * The engine schema's verdict plus one of our own: a field the manifest does
- * not offer is refused, even where the engine would take it (the SPA may
- * write fields an agent is not meant to).
- */
+/** Also refuses a field the manifest does not offer, even if the engine would take it. */
 function check(form: CompiledForm, variables: unknown, partial: boolean): ValidationFailure[] {
   const issues: ValidationFailure[] = [];
   if (!form.validate(variables)) {
@@ -438,10 +405,7 @@ function check(form: CompiledForm, variables: unknown, partial: boolean): Valida
       }
     }
   }
-  // Partial mode (drafts): the payload may be incomplete, so drop
-  // missing-required complaints (and the conditional rule that reports them)
-  // but keep everything else — wrong types and unknown fields must fail even
-  // in a draft, or the SPA form would choke on them later.
+  // A draft may lack values, so only those errors are dropped.
   return partial ? issues.filter((i) => i.keyword !== 'required' && i.keyword !== 'if') : issues;
 }
 

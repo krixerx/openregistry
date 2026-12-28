@@ -1,23 +1,11 @@
-// Service-account-backed Keycloak admin REST helpers.
-//
-// The MCP sidecar's user-facing tools forward the caller's Bearer to
-// /engine-rest (stateless Bearer-proxy, decision A2). Inviting a new
-// user is different: the caller is asking the system to create someone
-// ELSE's account, so we use the openregistry-backend service-account client
-// (client_credentials grant) for the call instead of the user's token.
-//
-// Keycloak admin REST exposes `manage-users` to that client via the
-// `realm-management` clientRole grant in deploy/keycloak/openregistry-realm.json.
-//
-// Tokens are cached in-process until expiry minus a 5s safety margin.
+// Calls the admin API of Keycloak as `openregistry-backend`, because an invitation creates the
+// account of someone else.
 
 const KEYCLOAK_INTERNAL_URL = process.env.KEYCLOAK_INTERNAL_URL ?? 'http://keycloak:8080';
 const KEYCLOAK_REALM = process.env.KEYCLOAK_REALM ?? 'openregistry';
 const CLIENT_ID = process.env.KEYCLOAK_ADMIN_CLIENT_ID ?? 'openregistry-backend';
-// Deliberately no code-side fallback: a baked-in privileged credential would
-// silently mask a missing env var in a real deployment. docker-compose
-// supplies the dev value; a bare `npm run dev` must export it explicitly.
-// Resolved lazily so the other (engine-proxied) tools work without it.
+// No default, or a missing setting would go unnoticed. Read on use, so the other tools work without
+// it.
 const CLIENT_SECRET = process.env.KEYCLOAK_ADMIN_CLIENT_SECRET;
 
 function requireClientSecret(): string {
@@ -74,7 +62,7 @@ export interface AdminEnvelope<T> {
   code?: string;
   message?: string;
   data?: T;
-  /** Keycloak's `Location: .../users/{uuid}` header on POST /users. */
+  /** From the `Location` header of a new user. */
   locationId?: string;
 }
 

@@ -1,6 +1,5 @@
 /**
- * Reads the caller's cases from the backend's case history (`/api/cases`) with the
- * caller's own Bearer, and derives the autofill values the profile tools return.
+ * Reads the caller's cases from the backend, and from them the values the profile tools suggest.
  */
 import { businessRequest, type EngineEnvelope } from '../engine/client.js';
 
@@ -36,7 +35,7 @@ export interface RecentValue {
 
 type Failure = Omit<EngineEnvelope, 'data'> & { ok: false };
 
-/** The newest cases whose data is read; each one costs a backend call. */
+/** Each case read costs a call to the backend. */
 export const MAX_CASES_READ = 20;
 export const MAX_VALUE_LENGTH = 300;
 export const MAX_VARIABLES = 50;
@@ -48,7 +47,7 @@ const EXCLUDED_NAMES = new Set([
   'personSnapshot',
 ]);
 
-/** The caller's cases, newest first, at most `size` of them (the backend caps it at 200). */
+/** Newest first; the backend gives at most 200. */
 export async function listMyCases(
   bearer: string,
   size = 200,
@@ -61,7 +60,7 @@ export async function listMyCases(
   return { ok: true, total: result.data?.total ?? 0, items: result.data?.items ?? [] };
 }
 
-/** One case's history; `null` when the backend answers 404, which also covers another user's case. */
+/** Null on 404, also for a case of someone else. */
 export async function getCaseHistory(
   bearer: string,
   processInstanceId: string,
@@ -76,9 +75,8 @@ export async function getCaseHistory(
 }
 
 /**
- * The most recent value per name across the caller's newest cases. With `variableName` it
- * looks for that one name and stops at the first case holding it; without, it keeps scalar
- * values only and stops once it has MAX_VARIABLES names.
+ * The newest value of each name. With `variableName` only of that one; without it only simple
+ * values, at most MAX_VARIABLES.
  */
 export async function collectRecentValues(
   bearer: string,

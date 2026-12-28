@@ -1,8 +1,5 @@
-// Variable type mapping: plain JSON values → Camunda's { value, type }
-// envelope used by /engine-rest start_process and complete_task. The schema
-// (when available) is authoritative because the BPMN/DMN expect specific
-// engine types (Integer vs Double, Json vs String) that aren't always
-// recoverable from runtime values alone.
+// Turns plain values into typed engine variables. The schema decides the type, because the value
+// alone does not show an Integer from a Double, for example.
 
 export interface JsonSchema {
   type?: string;
@@ -35,7 +32,6 @@ function encodeVariable(value: unknown, propSchema?: JsonSchema): CamundaVariabl
   if (t === 'array' || t === 'object') {
     return { value: JSON.stringify(value), type: 'Json' };
   }
-  // No schema hint — fall back to runtime detection.
   if (typeof value === 'string') return { value, type: 'String' };
   if (typeof value === 'boolean') return { value, type: 'Boolean' };
   if (typeof value === 'number') {
@@ -48,10 +44,8 @@ function encodeVariable(value: unknown, propSchema?: JsonSchema): CamundaVariabl
 }
 
 /**
- * Fills every list field the caller left out with an empty list, as the
- * portal form does: a gateway such as `additionalOwners.elements().isEmpty()`
- * throws on a variable that was never set, so "no co-owners" must arrive as
- * `[]`, not as nothing. Used on completion only; a draft keeps what was sent.
+ * Sends a list the caller left out as an empty one, as the portal does, because a gateway fails on
+ * a variable that was never set. Not for drafts.
  */
 export function withEmptyLists(
   variables: Record<string, unknown>,

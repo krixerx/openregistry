@@ -1,11 +1,5 @@
-// MCP sidecar: drives the deployment's e-government services for an AI agent.
-//
-// The service stays a stateless Bearer-proxy (decision A2): every tool that
-// touches user data forwards the caller's own token to /engine-rest or the
-// backend. Every request needs that token, the handshake included (see
-// auth/requireBearer.ts), so the client signs the user in when connecting.
-// Variable shapes come from the manifests /service-builder generates in the
-// service pack's docs/business/services/.
+// The MCP sidecar: an AI agent uses the services through it with the user's own token
+// (docs/mcp.md).
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import express from 'express';
@@ -54,25 +48,19 @@ import {
 
 const PORT = Number(process.env.PORT ?? 8102);
 const RESOURCE_URL = process.env.MCP_RESOURCE_URL ?? 'http://localhost:3000/mcp';
-// Public site origin, derived from the MCP endpoint by dropping the `/mcp`
-// suffix (e.g. https://companylab.ai/mcp -> https://companylab.ai). Used to
-// build absolute links in the agent-discovery surfaces below.
+// The address of the site, for the links in the discovery texts.
 const SITE_BASE_URL = RESOURCE_URL.replace(/\/mcp\/?$/, '');
-// The name a user sees on the connector in their client's settings.
+// The name of the connector in the client.
 const SITE_HOST = new URL(SITE_BASE_URL).host;
 const KEYCLOAK_ISSUER =
   process.env.KEYCLOAK_ISSUER_URL ?? 'http://localhost:8180/realms/openregistry';
 const APPLICANT_PORTAL_URL = process.env.MCP_APPLICANT_PORTAL_URL ?? 'http://localhost:3000';
 const MAILPIT_URL = process.env.MCP_MAILPIT_URL ?? 'http://localhost:9901';
 
-// Sign-up goes through the SPA, not straight to Keycloak's registration
-// endpoint: openregistry-frontend requires PKCE, and only keycloak-js in the SPA can
-// hold the verifier. `/?auth=register` makes the SPA start registration and
-// land the new user back on the portal, signed in.
+// Through the portal, because only it can hold the PKCE verifier of its client.
 const REGISTRATION_URL = `${APPLICANT_PORTAL_URL}/?auth=register`;
 
-// Keycloak's standalone "forgot password" page. It needs no authorization
-// request, so it works without PKCE; the reset email goes to the realm's SMTP.
+// Works without PKCE, unlike a login link.
 const PASSWORD_RESET_URL =
   `${KEYCLOAK_ISSUER}/login-actions/reset-credentials` + `?client_id=openregistry-frontend`;
 
@@ -146,7 +134,7 @@ const SERVER_INSTRUCTIONS = [
 
 interface RequestContext {
   bearer: string;
-  /** Claims verified by requireBearer, for tools that authorize locally. */
+  /** For tools that decide themselves who may use them. */
   claims?: JWTPayload;
 }
 const requestStorage = new AsyncLocalStorage<RequestContext>();
@@ -163,10 +151,7 @@ function currentClaims(): JWTPayload | undefined {
   return requestStorage.getStore()?.claims;
 }
 
-// Every log line emitted while a tool call is in flight gets the caller's
-// Keycloak username attached as the GELF `user_id` field. The logger cannot read
-// requestStorage itself without importing this module, so the dependency is
-// inverted here instead.
+// Adds the user to every log line of a call.
 setUserIdResolver(() => currentUsername() || undefined);
 
 // -------------------------------------------------------------------------
@@ -206,7 +191,7 @@ interface EngineTask {
 // -------------------------------------------------------------------------
 
 interface ToolResult {
-  // Index signature keeps this assignable to the MCP SDK's ServerResult union.
+  // The SDK's result type needs it.
   [key: string]: unknown;
   content: { type: 'text'; text: string }[];
   isError?: boolean;
@@ -245,7 +230,7 @@ function formIdOf(task?: EngineTask): string | undefined {
 // Tool handlers
 // -------------------------------------------------------------------------
 
-/** The catalog as the manifests describe it; needs no token. */
+/** Needs no token. */
 function manifestServices() {
   return listManifests().map(({ manifest }) => ({
     key: manifest.key,
@@ -348,8 +333,7 @@ async function handleStartProcess(args: unknown): Promise<ToolResult> {
   const entry = getManifest(a.key)!;
   const camundaVars = toCamundaVariables(validated.data, entry.manifest.variables as JsonSchema);
 
-  // The backend's form gateway starts the case with the caller's own Bearer; a
-  // service whose application lives in the domain registry takes no start fields.
+  // A service with a case record takes no start fields.
   const result = await businessRequest<StartProcessResponse>(
     `/api/forms/processes/${encodeURIComponent(a.key)}/start`,
     {
@@ -396,12 +380,8 @@ async function handleListMyTasks(): Promise<ToolResult> {
     );
   }
 
-  // Two queries because /engine-rest/task doesn't combine cleanly with OR:
-  //   (a) tasks already assigned to me            → I just complete them
-  //   (b) unassigned tasks I'm a candidate for    → I claim then complete
-  // The engine resolves candidate group membership through IdentityService,
-  // so candidateUser=<me> covers both direct candidate-user grants AND
-  // candidate-group membership (civil-servant for Homer, applicant for Bart).
+  // Two queries, because the engine cannot ask for both at once. `candidateUser` also covers the
+  // groups of the user.
   const [assigned, candidate] = await Promise.all([
     engineRequest<EngineTask[]>('/engine-rest/task', {
       bearer: currentBearer(),
@@ -515,7 +495,6 @@ async function handleUploadDocument(args: unknown): Promise<ToolResult> {
     );
   }
 
-  // /api/documents moved from the engine into the backend business service.
   const result = await businessRequest<{
     pendingKey: string;
     filename: string;
@@ -553,10 +532,7 @@ interface CaseSearchHit {
 async function handleSearchCases(args: unknown): Promise<ToolResult> {
   const a = (args ?? {}) as { query?: string; service?: string; status?: string };
 
-  // The backend searches its case history records, scoped in the query to the
-  // caller's own cases (reviewers: every case), and writes a prose summary of
-  // each hit. Retrieval is keyword-ranked, not semantic: the LLM reading the
-  // returned summaries is the semantic layer.
+  // The backend finds only what the caller may see, by keyword.
   const result = await businessRequest<{
     query: string | null;
     count: number;
@@ -571,8 +547,7 @@ async function handleSearchCases(args: unknown): Promise<ToolResult> {
   });
   if (!result.ok) return engineErrorResult(result);
 
-  // Card summaries quote applicant input (company names, rejection reasons),
-  // so the whole result list goes under untrustedData.
+  // The summaries quote what applicants wrote.
   return textResult(
     withUntrustedData(
       {
@@ -620,8 +595,7 @@ async function handleGetMyProfile(): Promise<ToolResult> {
   const profile = await collectRecentValues(currentBearer());
   if (!profile.ok) return engineErrorResult(profile);
 
-  // Self-registered names and earlier form input are user-written; frame them
-  // as data even though they belong to the caller.
+  // People wrote these values themselves, so they are untrusted too.
   return textResult(
     withUntrustedData(
       {
@@ -690,10 +664,7 @@ async function handleCompleteTask(args: unknown): Promise<ToolResult> {
     );
   }
 
-  // Cross-check required documents against the variables, ahead of any
-  // engine call. The schema may already require the `writeTo` field, but
-  // returning a document-shaped error here gives the LLM an explicit
-  // pointer at upload_document instead of a generic schema failure.
+  // Names the tool that uploads documents, which a schema error would not.
   const docs = validated.task.descriptor.requiredDocuments ?? [];
   const missingDocs = docs.filter((d) => {
     const v = (validated.data as Record<string, unknown>)[d.writeTo];
@@ -720,11 +691,8 @@ async function handleCompleteTask(args: unknown): Promise<ToolResult> {
     validated.task.descriptor.schema as JsonSchema,
   );
 
-  // The backend's rule: the assignee, or a candidate of the task whether it is
-  // assigned or not (an assisted case's applicant task is assigned to the owner
-  // and has the civil-servant group). An unassigned task is claimed first, only
-  // after the engine confirms the caller is a candidate, so a refusal reaches
-  // the agent as a clear code instead of being swallowed.
+  // The rule of the backend. A free task is claimed first, but only by a candidate, so a refusal
+  // gets a clear reason.
   const me = currentUsername();
   if (!me) {
     return textResult(
@@ -794,8 +762,6 @@ async function handleCompleteTask(args: unknown): Promise<ToolResult> {
     }
   }
 
-  // The backend's form gateway stores what belongs to the case record in the
-  // domain registry first and then completes the task with the rest.
   const completeResult = await businessRequest<{ status?: string }>(
     `/api/forms/tasks/${encodeURIComponent(a.taskId)}`,
     {
@@ -856,9 +822,7 @@ async function handleSaveDraft(args: unknown): Promise<ToolResult> {
     );
   }
 
-  // Drafts are allowed to be incomplete (partial: true skips missing-required
-  // errors) but not wrong: type mismatches and unknown fields still fail so
-  // the portal form never receives values it cannot render.
+  // A draft may be incomplete but not wrong, or the form could not show it.
   const validated = validateTaskVariables(formId, a.variables, { partial: true });
   if (!validated.ok) {
     return textResult(
@@ -877,9 +841,7 @@ async function handleSaveDraft(args: unknown): Promise<ToolResult> {
     validated.task.descriptor.schema as JsonSchema,
   );
 
-  // The backend keeps a draft out of the process scope: record fields go to the
-  // case record's draft, anything else to task-local variables, so an unreviewed
-  // half-draft cannot drive gateways, DMN inputs, or listeners.
+  // The backend keeps a draft apart, so it cannot steer the process.
   const saveResult = await businessRequest<unknown>(
     `/api/forms/tasks/${encodeURIComponent(a.taskId)}/draft`,
     {
@@ -994,10 +956,7 @@ async function handleQueryUserHistory(args: unknown): Promise<ToolResult> {
   );
 }
 
-/**
- * Where a conversation starts: who is signed in and what to do next. Reads
- * the claims requireBearer left, so it never calls out.
- */
+/** Who is signed in and what to do next, from the token alone. */
 function handleGetStarted(): ToolResult {
   const claims = currentClaims() as (JWTPayload & { name?: string }) | undefined;
   const services = manifestServices().map(({ key, name, description }) => ({
@@ -1037,11 +996,7 @@ function handleGetSignupUrl(): ToolResult {
   });
 }
 
-/**
- * Authorization gate for the one tool that is NOT engine-proxied. The actual
- * audience + realm-role predicate lives in auth/inviterRole.ts (unit-tested);
- * this wrapper turns a denial into the LLM-facing ToolResult.
- */
+/** Turns a refusal of auth/inviterRole.ts into an answer for the agent. */
 function requireInviterRole(): ToolResult | null {
   const claims = currentClaims();
   if (hasInviterAccess(claims)) return null;
@@ -1066,8 +1021,7 @@ async function handleSendAccountInvitation(args: unknown): Promise<ToolResult> {
   const denied = requireInviterRole();
   if (denied) return denied;
 
-  // Counted before argument validation: the quota limits attempts, so a
-  // stream of malformed calls cannot probe Keycloak for existing users either.
+  // Counts wrong calls too, so they cannot be used to look for existing users.
   const quota = invitationQuota(currentClaims());
   if (!quota.ok) {
     log.warn('send_account_invitation rate limited', { tool: 'send_account_invitation' });
@@ -1126,9 +1080,7 @@ async function handleSendAccountInvitation(args: unknown): Promise<ToolResult> {
     );
   }
 
-  // Step 1: create the user. requiredActions force the magic-link flow on
-  // first sign-in (password setup + email verification). No password is ever
-  // posted from this service.
+  // The user sets a password and confirms the email by the link; no password passes through here.
   const create = await adminRequest('/users', {
     method: 'POST',
     body: {
@@ -1173,9 +1125,7 @@ async function handleSendAccountInvitation(args: unknown): Promise<ToolResult> {
     );
   }
 
-  // Step 2: send the magic-link email that walks the user through password
-  // setup + email verification, then redirects them to the SPA. The body is
-  // the list of required actions to execute via the link.
+  // Sends the link, which ends at the portal.
   const send = await adminRequest(`/users/${userId}/execute-actions-email`, {
     method: 'PUT',
     query: {
@@ -1241,11 +1191,8 @@ function handleGetPasswordResetUrl(): ToolResult {
 
 loadManifests();
 
-// Stateless mode: build a fresh Server + Transport per HTTP request.
-// Sharing a single Server across requests breaks the MCP lifecycle — the
-// SDK tracks the current request inside the Server instance, so two
-// concurrent (or even back-to-back) requests racing on one Server cause
-// the second one's transport.handleRequest to 500.
+// A new server per request, because the SDK keeps the current request in it and parallel ones would
+// mix.
 function createMcpServer(): Server {
   const mcp = new Server(
     { name: 'openregistry-mcp', version: '0.1.0' },
@@ -1485,8 +1432,7 @@ function createMcpServer(): Server {
   }));
 
   async function dispatchTool(name: string, args: unknown): Promise<ToolResult> {
-    // requireBearer already answers 401 without a token; this keeps a routing
-    // mistake from ever running a tool without one.
+    // Only a routing mistake could get here without a token.
     if (!currentBearer()) {
       return textResult(
         { ok: false, code: 'SIGN_IN_REQUIRED', message: 'This tool needs the user to sign in.' },
@@ -1532,9 +1478,7 @@ function createMcpServer(): Server {
   }
 
   mcp.setRequestHandler(CallToolRequestSchema, async (req) => {
-    // One line per tool call, carrying the caller's user_id via the resolver
-    // above. This is what makes Graylog useful for the MCP surface: "who asked
-    // the assistant to do what, and did it work".
+    // Shows in Graylog who asked for what, and whether it worked.
     const tool = req.params.name;
     log.info(`tool call ${tool}`, { tool });
     try {
@@ -1555,10 +1499,7 @@ function createMcpServer(): Server {
 // -------------------------------------------------------------------------
 
 const app = express();
-// The sidecar sits behind nginx or Traefik on the compose network, so the
-// client address arrives in X-Forwarded-For. Trusting only private-range hops
-// (override with MCP_TRUST_PROXY, Express syntax) keeps a caller on the
-// public internet from choosing its own rate-limit key.
+// Trusts only private addresses as proxies, so a caller cannot choose its own rate limit key.
 app.set('trust proxy', process.env.MCP_TRUST_PROXY ?? 'loopback, linklocal, uniquelocal');
 
 function positiveIntEnv(name: string, fallback: number): number {
@@ -1570,8 +1511,7 @@ const mcpHostGuard = hostAndOriginGuard(ALLOWED_HOSTS);
 const mcpIpLimiter = perIpLimiter(positiveIntEnv('MCP_RATE_LIMIT_PER_IP_PER_MINUTE', 300));
 const mcpUserLimiter = perUserLimiter(positiveIntEnv('MCP_RATE_LIMIT_PER_USER_PER_MINUTE', 120));
 
-// Served at the root and at the path-suffixed form RFC 9728 § 3.1 derives
-// from a resource URL with a path, which Claude tries first.
+// Also under the path of the resource (RFC 9728 § 3.1), which Claude tries first.
 app.get(
   ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'],
   (_req, res) => {
@@ -1579,24 +1519,15 @@ app.get(
       resource: RESOURCE_URL,
       authorization_servers: [KEYCLOAK_ISSUER],
       bearer_methods_supported: ['header'],
-      // Only advertise `openid` — the OIDC marker scope that every IDP must
-      // accept. The claims this deployment actually needs (preferred_username,
-      // realm_access.roles, aud=openregistry-rest-api) are wired via default client
-      // scopes (openregistry-claims + openregistry-rest-api-audience) on the openregistry-mcp client,
-      // so the access token carries them whether or not the MCP client asks.
-      // Advertising `profile`/`email` here would make mcp-remote request them
-      // and Keycloak would reject the auth with invalid_scope — those built-in
-      // scopes do not exist in this realm (we replaced them with openregistry-claims).
+      // A client asks for every scope listed here, and this realm refuses `profile` and `email`.
+      // The claims come without asking.
       scopes_supported: ['openid'],
     });
   },
 );
 
-// Agent-discovery surfaces. These let an AI agent that simply lands on the
-// site (or probes the well-known prefix) realise MCP is supported without
-// prior knowledge of the endpoint. They are served from the MCP service so
-// they always reflect the live manifest registry. The frontend nginx /
-// Traefik route these specific paths here instead of the SPA fallback.
+// For agents that find the site without knowing of the endpoint. The ingress sends these paths
+// here.
 function discoveryServices(): Array<{
   key: string;
   name: string;
@@ -1611,7 +1542,6 @@ function discoveryServices(): Array<{
   }));
 }
 
-/** The services' names from the pack's manifests, for the discovery texts. */
 function serviceNames(): string {
   return (
     listManifests()
@@ -1620,9 +1550,7 @@ function serviceNames(): string {
   );
 }
 
-// Top-level MCP discovery document. Not (yet) an IETF-registered well-known
-// URI, but the de-facto path agents probe; kept self-describing — endpoint,
-// transport, OAuth pointer, a paste-ready client config, and the catalog.
+// Not a registered address, but the one agents try.
 app.get('/.well-known/mcp.json', (_req, res) => {
   res.json({
     name: 'OpenRegistry (CIB seven POC)',
@@ -1638,7 +1566,6 @@ app.get('/.well-known/mcp.json', (_req, res) => {
         authorization_servers: [KEYCLOAK_ISSUER],
       },
     },
-    // Ready-to-paste mcp-remote / Claude Desktop client config.
     mcpServers: {
       openregistry: {
         command: 'npx',
@@ -1654,9 +1581,7 @@ app.get('/.well-known/mcp/services.json', (_req, res) => {
   res.json({ version: 1, services: discoveryServices() });
 });
 
-// llms.txt — the plain-text/markdown convention (llmstxt.org) for telling an
-// LLM what a site is and how to use it. Highest-signal because an agent can
-// read it without an MCP handshake.
+// See llmstxt.org; an agent can read it without a handshake.
 app.get('/llms.txt', (_req, res) => {
   const lines = [
     '# OpenRegistry (CIB seven POC)',
@@ -1703,11 +1628,8 @@ app.get('/health', (_req, res) => {
 
 const metadataUrl = RESOURCE_URL.replace('/mcp', '/.well-known/oauth-protected-resource');
 
-// Order matters: Host/Origin first (cheapest, and a rebinding page must not
-// even reach token verification), then the per-IP limit that shields JWT
-// verification from floods, then the token (required for every request, see
-// auth/requireBearer.ts), then the per-user limit keyed on the verified subject,
-// then the body, which may hold a whole document.
+// The order matters: cheap checks first, the token before the user's limit, and the body, which may
+// be large, last.
 app.all(
   '/mcp',
   mcpHostGuard,

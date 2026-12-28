@@ -1,11 +1,5 @@
-// JWT identity decoding for query construction (assignee=<me>, startedBy=<me>).
-//
-// We do NOT verify the signature here. The engine validates the token on
-// every forwarded /engine-rest call (issuer + audience + signature). Decoding
-// the payload locally to fish out `preferred_username` is purely so the MCP
-// service can construct the right query parameters before forwarding. If the
-// token is tampered, the engine rejects the call — defense lives at the
-// engine, simplicity lives here.
+// Reads the username from the token for query parameters. The signature is checked in verify.ts and
+// again by the engine.
 
 interface JwtPayload {
   preferred_username?: string;

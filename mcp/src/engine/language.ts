@@ -11,8 +11,8 @@ export interface InvalidLanguage {
 export type LanguageCheck = { ok: true; language?: string } | { ok: false; error: InvalidLanguage };
 
 /**
- * Checks only the shape of the agent's `language`; the engine matches it against the pack's
- * languages and falls back to the pack default.
+ * Checks only its form. The engine compares it with the languages it has and else takes the
+ * default.
  */
 export function checkLanguageArgument(value: unknown): LanguageCheck {
   if (value === undefined) return { ok: true };

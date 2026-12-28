@@ -1,7 +1,4 @@
-// Guards the wire contract of the GELF payload. The fields asserted here are
-// what Graylog searches and dashboards are built on, and getting one of them
-// wrong fails silently — Graylog accepts the datagram and the field is simply
-// missing, so only a test catches it.
+// Graylog drops a wrong field without an error, so only a test shows it.
 
 import { describe, expect, it } from 'vitest';
 import { buildGelfMessage } from './gelf.js';
@@ -13,8 +10,7 @@ describe('buildGelfMessage', () => {
     expect(message.version).toBe('1.1');
     expect(message.short_message).toBe('started');
     expect(typeof message.host).toBe('string');
-    // Seconds, not milliseconds: a ms value lands in the year 57000 and Graylog
-    // silently files the message under a nonsense timestamp.
+    // In seconds; a value in milliseconds would land in the year 57000.
     expect(message.timestamp).toBeLessThan(Date.now());
   });
 

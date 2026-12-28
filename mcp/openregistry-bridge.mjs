@@ -1,22 +1,6 @@
-// Launcher that bridges Claude Desktop's stdio MCP transport to the openregistry
-// HTTP MCP server. Spawned as `node openregistry-bridge.mjs` from
-// claude_desktop_config.json on Windows.
-//
-// We reach into mcp-remote's CLI entry by overriding process.argv before
-// importing it. This bypasses BOTH cmd.exe and PowerShell — Windows shells
-// strip the inner double quotes inside the inline JSON value of
-// --static-oauth-client-info, so launching mcp-remote through any shell ends
-// in "SyntaxError: Expected property name" inside its argv parser. Building
-// the JSON in JS and handing it to import() avoids the shell layer entirely.
-//
-// Why not let mcp-remote do OAuth 2.0 Dynamic Client Registration? Keycloak's
-// default Trusted Hosts policy rejects anonymous DCR. We pre-register
-// openregistry-mcp in the realm export and tell mcp-remote to use that client_id.
-
-// Claude Desktop, claude.ai and Claude Code can now add the server by URL as a
-// connector (docs/mcp.md); this bridge is only for a local stack the cloud
-// cannot reach. OPENREGISTRY_MCP_URL points it elsewhere, and mcp-remote is found in
-// the global npm root, so no path in this file is specific to one machine.
+// Starts mcp-remote for Claude Desktop with a local stack (docs/mcp.md, "Connecting Claude"). It
+// sets process.argv itself, because a Windows shell would strip the quotes of the JSON argument.
+// OPENREGISTRY_MCP_URL points it elsewhere. mcp-remote comes from the global npm folder.
 
 import { execSync } from 'node:child_process';
 import { existsSync } from 'node:fs';

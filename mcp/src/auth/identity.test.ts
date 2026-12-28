@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { decodeBearerUsername } from './identity';
 
-/** Builds an unsigned JWT-shaped string: base64url(header).base64url(payload).sig */
+/** Unsigned, only shaped like a JWT. */
 function fakeJwt(payload: Record<string, unknown>): string {
   const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url');
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url');

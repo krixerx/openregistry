@@ -20,7 +20,7 @@ function summary(id: string, serviceKey: string) {
   };
 }
 
-/** Answers only the backend; any engine call fails, as if its history tables were empty. */
+/** Any call to the engine fails. */
 function backendOnly(histories: Record<string, Record<string, unknown>>, newestFirst: string[]) {
   return vi.fn(async (input: string) => {
     const url = new URL(input);

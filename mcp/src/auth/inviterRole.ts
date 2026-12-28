@@ -1,37 +1,21 @@
-// Authorization predicate and quota for send_account_invitation, the one tool
-// that is NOT engine-proxied. Every other tool forwards the caller's Bearer to
-// /engine-rest, where the engine re-validates it; the invitation tool runs
-// against the Keycloak admin API with the openregistry-backend service account, so
-// nothing downstream checks the caller. Require both the openregistry-rest-api
-// audience (only this POC's user-facing clients add it via the
-// openregistry-rest-api-audience scope) and a known realm role — a bare
-// client-credentials token from some other realm client has neither.
-//
-// Applicants stay on the list on purpose: invite-by-email is the onboarding
-// path SERVER_INSTRUCTIONS steers agents to ("add Lisa to the system"), and an
-// invited user only ever lands in the /applicant group, so an applicant cannot
-// mint anything they could not get by self-registering. What an applicant CAN
-// do is make Keycloak send email to arbitrary addresses, so every inviter is
-// held to a per-user quota plus a global ceiling (see invitationQuota below).
+// Who may use send_account_invitation, and how often. It runs with a service account, so nothing
+// behind it checks the caller (docs/mcp.md, "Who may invite").
 
 import type { JWTPayload } from 'jose';
 
 import { FixedWindowCounter } from '../http/fixedWindow.js';
 import { REQUIRED_AUDIENCE } from './audience.js';
 
-/** Realm roles allowed to invite new users. */
 export const INVITER_ROLES = ['applicant', 'civil-servant', 'openregistry-admin'];
 
-/** The audience the access token must carry to use the invitation tool. */
 export const INVITER_AUDIENCE = REQUIRED_AUDIENCE;
 
-/** Normalises the JWT `aud` claim (string | string[] | absent) to a list. */
+/** `aud` may be a string, a list or missing. */
 export function audiencesOf(claims: JWTPayload | undefined): string[] {
   const aud = claims?.aud;
   return Array.isArray(aud) ? aud : aud ? [aud] : [];
 }
 
-/** Realm roles carried by the token, or [] when realm_access is absent. */
 export function realmRolesOf(claims: JWTPayload | undefined): string[] {
   const realmAccess = claims?.realm_access as { roles?: string[] } | undefined;
   return realmAccess?.roles ?? [];
@@ -52,9 +36,7 @@ function positiveInt(raw: string | undefined, fallback: number): number {
 }
 
 /**
- * Builds the invitation quota: `perUser` invitations per hour for one Keycloak
- * subject and `global` per hour across everyone, so a batch of fresh
- * self-registered accounts cannot turn the realm into a mail relay either.
+ * Per hour, for one user and for all together, so many new accounts cannot send mass mail either.
  */
 export function createInvitationQuota(
   perUser: number,
@@ -70,7 +52,7 @@ export function createInvitationQuota(
   };
 }
 
-/** Process-wide quota used by the tool; tune via MCP_INVITES_PER_USER_PER_HOUR / MCP_INVITES_PER_HOUR. */
+/** Set by MCP_INVITES_PER_USER_PER_HOUR and MCP_INVITES_PER_HOUR. */
 export const invitationQuota = createInvitationQuota(
   positiveInt(process.env.MCP_INVITES_PER_USER_PER_HOUR, 5),
   positiveInt(process.env.MCP_INVITES_PER_HOUR, 50),

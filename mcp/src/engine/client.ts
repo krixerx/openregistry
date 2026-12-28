@@ -1,20 +1,8 @@
-// Bearer-proxy fetch wrapper around /engine-rest.
-//
-// Decision A2 from the eng-review: the MCP service is a stateless proxy. It
-// never validates JWTs locally and never refreshes tokens server-side. It
-// receives Claude Desktop's Bearer on every tool call, forwards it verbatim
-// to the engine, and maps the engine's HTTP response to the standard tool
-// envelope so the upstream tool handler can return it without conditionals.
-//
-// On 401 the engine rejected the token. We surface that as a non-retryable
-// envelope; Claude Desktop is responsible for refreshing via its own OAuth
-// machinery on the next call. No refresh logic here — that is the load-
-// bearing simplicity of Model A.
+// Calls the engine and the backend with the caller's own token, and turns every answer into one
+// shape. Never renews a token: that is up to the client.
 
 const ENGINE_URL = process.env.ENGINE_URL ?? 'http://cib7:8080';
 
-// The business microservice that owns /api/** (documents, public
-// confirmations, payments). Split out of the engine — see backend/.
 const BUSINESS_URL = process.env.BUSINESS_URL ?? 'http://backend:8085';
 
 export interface EngineEnvelope<T = unknown> {
@@ -27,22 +15,17 @@ export interface EngineEnvelope<T = unknown> {
 }
 
 export interface EngineRequestOptions {
-  /** The user's Authorization header, including the "Bearer " prefix. */
+  /** With the "Bearer " prefix. */
   bearer: string;
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
-  /** Query params appended to the URL. */
   query?: Record<string, string | undefined>;
-  /** Body for non-GET methods. Will be JSON-encoded. */
+  /** Sent as JSON. */
   body?: unknown;
-  /** Sent as Accept-Language; the caller has already checked its shape. */
+  /** Sent as Accept-Language; its form is already checked. */
   acceptLanguage?: string;
 }
 
-/**
- * Same Bearer-proxy contract as engineRequest, but against the business
- * microservice (BUSINESS_URL) instead of /engine-rest. Used by tools that
- * hit /api/** endpoints, e.g. upload_document → /api/documents/stage.
- */
+/** As engineRequest, for the `/api` of the backend. */
 export async function businessRequest<T = unknown>(
   path: string,
   opts: EngineRequestOptions,
@@ -108,9 +91,7 @@ async function requestAgainst<T = unknown>(
     };
   }
 
-  // Map engine HTTP responses to the standard envelope. Per the eng-review
-  // tool error contract, 401 / 403 / 5xx each get explicit codes; 4xx other
-  // than 401/403 surface the body text so the LLM can explain to the user.
+  // Other 4xx answers keep their text, so the agent can explain them.
   if (res.status === 401) {
     return {
       ok: false,
@@ -158,7 +139,7 @@ async function requestAgainst<T = unknown>(
   return { ok: true, status: res.status, data: data ?? (undefined as unknown as T) };
 }
 
-/** The backend's own `{code, message}` refusal, so a 403 or 503 from it keeps its reason. */
+/** Keeps the reason the backend gives in `{code, message}`. */
 async function backendRefusal(res: Response): Promise<{ code: string; message: string } | null> {
   const body = (await res.json().catch(() => null)) as { code?: unknown; message?: unknown } | null;
   if (body && typeof body.code === 'string' && typeof body.message === 'string') {

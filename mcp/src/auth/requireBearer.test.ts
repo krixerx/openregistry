@@ -15,7 +15,7 @@ afterEach(() => {
 
 const METADATA = 'https://example.org/.well-known/oauth-protected-resource/mcp';
 
-/** Accepts exactly "Bearer good"; no header is missing, anything else expired. */
+/** Accepts only "Bearer good". */
 const fakeVerify: typeof verifyBearer = async (header) => {
   if (header === undefined) return { ok: false, reason: 'missing' };
   return header === 'Bearer good'

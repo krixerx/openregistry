@@ -1,13 +1,4 @@
-// HTTP-level guards in front of the /mcp endpoint: DNS-rebinding protection
-// (Host and Origin) and request rate limits.
-//
-// DNS rebinding: the SDK's own option for this (allowedHosts /
-// enableDnsRebindingProtection on StreamableHTTPServerTransport) is deprecated
-// in SDK 1.29 in favour of external middleware, and compares the raw Host
-// header including the port. We use the SDK's hostHeaderValidation middleware,
-// which compares hostnames only, so the same list works whether the request
-// arrives through nginx (Host: localhost:3000), Traefik (the public host) or
-// the compose healthcheck (127.0.0.1:8090).
+// Guards in front of /mcp: the Host and Origin check against DNS rebinding, and the rate limits.
 
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { hostHeaderValidation } from '@modelcontextprotocol/sdk/server/middleware/hostHeaderValidation.js';
@@ -15,10 +6,8 @@ import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import type { JWTPayload } from 'jose';
 
 /**
- * Hostnames /mcp answers to. MCP_ALLOWED_HOSTS (comma-separated hostnames, no
- * ports) replaces the default, which is the hostname of MCP_RESOURCE_URL plus
- * the loopback names, i.e. exactly the hosts the published resource URL and
- * the local healthcheck use.
+ * MCP_ALLOWED_HOSTS, names without ports, replaces the default: the host of MCP_RESOURCE_URL and
+ * the loopback names.
  */
 export function allowedHostsFromEnv(env: NodeJS.ProcessEnv = process.env): string[] {
   const explicit = (env.MCP_ALLOWED_HOSTS ?? '')
@@ -30,7 +19,7 @@ export function allowedHostsFromEnv(env: NodeJS.ProcessEnv = process.env): strin
   try {
     hosts.add(new URL(env.MCP_RESOURCE_URL ?? 'http://localhost:3000/mcp').hostname.toLowerCase());
   } catch {
-    // A malformed resource URL already breaks the OAuth metadata; keep loopback only.
+    // Only the loopback names then.
   }
   return [...hosts];
 }
@@ -40,10 +29,8 @@ function forbidden(res: Response, message: string): void {
 }
 
 /**
- * Rejects requests whose Host, or Origin when a browser sends one, is not in
- * `allowed`. Native MCP clients (mcp-remote, Claude Desktop) send no Origin;
- * a page that rebinds its own domain to this server always does, and its
- * Origin is the attacker's hostname.
+ * Only browsers send an Origin, and a page that rebinds its domain sends its own. Compares names
+ * without ports, since the port differs per ingress.
  */
 export function hostAndOriginGuard(allowed: string[]): RequestHandler {
   const hostCheck = hostHeaderValidation(allowed);
@@ -72,9 +59,8 @@ function tooMany(_req: Request, res: Response): void {
 }
 
 /**
- * Coarse per-client-IP limit applied BEFORE token verification, so a flood of
- * junk Bearers cannot keep the JWKS verifier busy. Relies on Express's
- * `trust proxy` setting to see the client address behind nginx / Traefik.
+ * Goes before the token check, so junk tokens cannot keep it busy. Needs `trust proxy` to see the
+ * address of the client.
  */
 export function perIpLimiter(limitPerMinute: number): RequestHandler {
   return rateLimit({
@@ -87,12 +73,7 @@ export function perIpLimiter(limitPerMinute: number): RequestHandler {
   });
 }
 
-/**
- * Per-user limit applied AFTER token verification, keyed by the verified `sub`
- * claim that requireBearer leaves in `res.locals.claims`. Keying on the user
- * rather than the IP is what holds behind a proxy, where every request can
- * share one address.
- */
+/** Goes after the token check. Behind a proxy many users can share one address. */
 export function perUserLimiter(limitPerMinute: number): RequestHandler {
   return rateLimit({
     windowMs: 60_000,

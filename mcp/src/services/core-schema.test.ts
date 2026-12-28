@@ -1,8 +1,4 @@
-// The core's shared definitions (cib7/src/main/resources/schemas/core-v1.json)
-// as the sidecar uses them: inlined into a form schema and compiled with the
-// same Ajv dialect as the manifest loader. The date and time rules (platform
-// API 3.2) must refuse here what the engine refuses, so an agent's call fails
-// before it reaches the engine.
+// What the engine refuses by core-v1.json must be refused here too, before the call.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

@@ -1,7 +1,4 @@
-// Tests for the manifest registry. SERVICES_SPEC_DIR, ENGINE_PROCESSES_DIR and
-// CORE_SCHEMA_FILE are read into module-level consts at import time, so the
-// fixture directories must exist and the env vars must be stubbed BEFORE the
-// module is (dynamically) imported.
+// manifest.ts reads its settings on import, so the files and variables must exist before.
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,8 +9,7 @@ type ManifestModule = typeof import('./manifest');
 
 const CORE_ID = 'https://example.test/schemas/core/v1.json';
 
-// The core's shared definitions, as cib7/src/main/resources/schemas/core-v1.json
-// holds them: form schemas refer to them by URL, the loader inlines them.
+// As in cib7/src/main/resources/schemas/core-v1.json.
 const CORE_SCHEMA = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
   $id: CORE_ID,
@@ -23,8 +19,7 @@ const CORE_SCHEMA = {
   },
 };
 
-// The engine's form schemas, as the service-builder writes them into the
-// pack's engine/processes/<service>/schemas/.
+// As in processes/<service>/schemas/.
 const ENGINE_SCHEMAS: Record<string, unknown> = {
   'start.json': {
     'x-process': 'toyRegistration',
@@ -35,7 +30,7 @@ const ENGINE_SCHEMAS: Record<string, unknown> = {
       age: { type: 'integer', minimum: 0, maximum: 130 },
     },
   },
-  // Sorts after toy-details.json, so only an explicit skip keeps the full schema in force.
+  // Sorts last, so only skipping it keeps the full schema.
   'toy-details.zz.engine.json': {
     'x-process': 'toyRegistration',
     'x-form': 'toy-details',
@@ -58,8 +53,7 @@ const ENGINE_SCHEMAS: Record<string, unknown> = {
   },
 };
 
-// Mirrors the real manifest shape in a pack's docs/business/services/*/build/mcp-service.json:
-// texts and the offered fields only; the rules come from the engine schemas.
+// As a generated mcp-service.json: texts and offered fields, no rules.
 const VALID_MANIFEST = {
   version: 2,
   key: 'toyRegistration',
@@ -86,8 +80,7 @@ const VALID_MANIFEST = {
   ],
 };
 
-// Each of these must be refused at load (logged + skipped) without
-// poisoning the registry.
+// Each must be logged and skipped, without harm to the others.
 const BROKEN_MANIFESTS: Record<string, unknown> = {
   'no-key': { version: 2, name: 'Broken', description: 'No key field.' },
   'old-version': { ...VALID_MANIFEST, version: 1, key: 'oldToy' },
@@ -135,15 +128,14 @@ beforeAll(async () => {
 
   writeService('toy-registration', VALID_MANIFEST, '# Toy Registration training');
   for (const [dir, broken] of Object.entries(BROKEN_MANIFESTS)) writeService(dir, broken);
-  // A service dir without a build/mcp-service.json must be silently skipped.
+  // A folder without a manifest is skipped.
   mkdirSync(join(specDir, 'empty-service'), { recursive: true });
 
   vi.stubEnv('SERVICES_SPEC_DIR', specDir);
   vi.stubEnv('ENGINE_PROCESSES_DIR', engineDir);
   vi.stubEnv('CORE_SCHEMA_FILE', join(engineDir, 'core-v1.json'));
   vi.resetModules();
-  // The broken fixtures are expected to log loader errors — keep the test
-  // output clean.
+  // The loader logs the broken ones.
   vi.spyOn(console, 'error').mockImplementation(() => {});
   manifest = await import('./manifest');
   manifest.loadManifests();

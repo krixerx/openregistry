@@ -1,11 +1,11 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 
-/** A 10 MB document as base64, with room for the call around it. */
+/** A 10 MB document in base64, and the call around it. */
 const MAX_BODY = '15mb';
 
 const parse = express.json({ limit: MAX_BODY });
 
-/** Reads the JSON body; mount it after the token check, so only signed-in callers send large ones. */
+/** Goes after the token check, so only a signed-in caller can send a large body. */
 export function readBody(req: Request, res: Response, next: NextFunction): void {
   parse(req, res, (err?: unknown) => {
     if (!err) {

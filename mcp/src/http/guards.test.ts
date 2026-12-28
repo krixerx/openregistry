@@ -12,7 +12,7 @@ afterEach(() => {
   server = undefined;
 });
 
-/** Serves POST /mcp behind the given middleware and returns its base URL. */
+/** Returns the base URL. */
 async function serve(...middleware: RequestHandler[]): Promise<string> {
   const app = express();
   app.post('/mcp', ...middleware, (_req, res) => {
@@ -23,7 +23,7 @@ async function serve(...middleware: RequestHandler[]): Promise<string> {
   return `http://127.0.0.1:${(server!.address() as AddressInfo).port}/mcp`;
 }
 
-/** Stand-in for requireBearer: trusts an x-test-sub header as the verified subject. */
+/** Takes the x-test-sub header as the user. */
 const fakeAuth: RequestHandler = (req, res, next) => {
   res.locals.claims = { sub: req.header('x-test-sub') };
   next();

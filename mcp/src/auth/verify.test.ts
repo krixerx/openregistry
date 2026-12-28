@@ -1,9 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-// verify.ts builds its JWKS resolver at import time via createRemoteJWKSet,
-// which would hit the network. Swap ONLY that factory for one that resolves
-// our locally generated test key — jwtVerify itself stays real, so the tests
-// exercise jose's actual signature / expiry / issuer validation paths.
+// Only the key set is replaced, which would come from the network. The checks of jose are the real
+// ones.
 const keyHolder = vi.hoisted(() => ({ publicKey: undefined as unknown }));
 
 vi.mock('jose', async (importOriginal) => {
@@ -21,7 +19,7 @@ import { generateKeyPair, SignJWT, type JWTPayload, type KeyLike } from 'jose';
 
 import { verifyBearer } from './verify';
 
-/** Must match verify.ts's KEYCLOAK_ISSUER_URL fallback (env unset in tests). */
+/** The default in verify.ts. */
 const ISSUER = 'http://localhost:8180/realms/openregistry';
 
 let privateKey: KeyLike;
@@ -31,20 +29,19 @@ beforeAll(async () => {
   const realm = await generateKeyPair('RS256');
   privateKey = realm.privateKey;
   keyHolder.publicKey = realm.publicKey;
-  // A second key pair Keycloak has never published — simulates a token from
-  // a rebuilt realm (the dev-box scenario this verification exists for).
+  // A key Keycloak never published, as after a rebuilt realm.
   const stranger = await generateKeyPair('RS256');
   strangerKey = stranger.privateKey;
 });
 
-/** Must match verify.ts's REQUIRED_AUDIENCE fallback (env unset in tests). */
+/** The default in audience.ts. */
 const AUDIENCE = 'openregistry-rest-api';
 
 interface SignOptions {
   issuer?: string | null;
-  /** Defaults to the required audience; null omits the claim. */
+  /** The required one by default; null leaves the claim out. */
   audience?: string | string[] | null;
-  /** Epoch seconds; defaults to 5 minutes from now. */
+  /** In epoch seconds; five minutes from now by default. */
   exp?: number;
   key?: KeyLike;
 }

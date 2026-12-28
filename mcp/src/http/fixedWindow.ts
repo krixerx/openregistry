@@ -1,8 +1,6 @@
 /**
- * In-process fixed-window counter for limits that apply to one tool call
- * rather than to an HTTP route (express-rate-limit covers the routes). Kept in
- * memory on purpose: the sidecar runs as a single replica and holds no other
- * state, so a restart resetting the counters is acceptable for a demo stack.
+ * Counts calls per key in a fixed window of time. In memory, because there is one sidecar and a
+ * restart may reset the counts.
  */
 export class FixedWindowCounter {
   private readonly windows = new Map<string, { count: number; resetAt: number }>();
@@ -13,7 +11,7 @@ export class FixedWindowCounter {
     private readonly now: () => number = Date.now,
   ) {}
 
-  /** Counts one hit for `key`; refuses without counting once the limit is reached. */
+  /** A refused call does not count. */
   tryConsume(key: string): { ok: true } | { ok: false; retryAfterSeconds: number } {
     const t = this.now();
     if (this.windows.size > 10_000) {

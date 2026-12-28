@@ -1,7 +1,5 @@
-// The MCP manifests in docs/business/services load against the engine's form schemas
-// and the core's shared definitions. A manifest the loader refuses only logs
-// at runtime and drops the service from the agent's view, so this is where a
-// drift between a manifest and its forms shows up.
+// A manifest that does not fit its forms is only logged at runtime, and its service disappears for
+// agents.
 
 import { join, resolve } from 'node:path';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
