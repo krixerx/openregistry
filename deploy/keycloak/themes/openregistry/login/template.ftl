@@ -1,26 +1,10 @@
-<#--
-  CIB seven login layout — a verbatim copy of the stock keycloak/base
-  login/template.ftl with additions that mirror the SPA shell
-  (frontend/src/App.tsx, components/OfficialBanner.tsx): the service pack's
-  brand (openregistry-pack-brand), the official-portal banner at the
-  top of <body>, and the `#kc-header` brand bar. Everything else is
-  byte-for-byte the base macro so the FreeMarker contract (nested
-  "header"/"form"/"info"/... sections, locale dropdown, alerts, footer) keeps
-  working across inherited pages.
-
-  If you bump the Keycloak image, re-diff against the new base template.ftl and
-  re-apply the blocks marked "openregistry-".
--->
+<#-- Keycloak's own base template.ftl plus the blocks marked "openregistry-", which add the
+     portal's banner, brand bar and branding. With a new Keycloak version, compare it with the
+     new base file and put the blocks in again. -->
 <#import "footer.ftl" as loginFooter>
-<#--
-  openregistry-pack-brand: the service pack's branding, as the SPA reads it
-  (frontend/src/pack/brand.ts): compose mounts the pack's branding/ folder at
-  login/resources/pack. Read as JSON at render time, so a rebrand needs no
-  theme change. Every value is checked like the SPA does it (hex colours,
-  family names, bare image file names, listed token names); anything else, or a
-  missing file, keeps the core default. Texts are escaped by the template's
-  HTML output format.
--->
+<#-- openregistry-pack-brand: the branding, mounted at resources/pack and read at every render.
+     The checks are those of frontend/src/pack/brand.ts; a wrong or missing file keeps the
+     defaults. -->
 <#function packJson path>
     <#attempt>
         <#local raw><#include "resources/pack/" + path parse=false></#local>
@@ -30,8 +14,7 @@
     </#attempt>
 </#function>
 <#assign packTokens = packJson("tokens.json")>
-<#-- Like the SPA's parseTokens: one value or key outside brand format v1 refuses the whole file,
-     so the login pages never look half rebranded next to the portal. -->
+<#-- One wrong value refuses the whole file, so the page never looks half rebranded. -->
 <#function tokensValid t>
     <#if !t?has_content><#return true></#if>
     <#if (t.version!0) != 1><#return false></#if>
@@ -55,11 +38,9 @@
 <#assign packBrand = packJson("brand.json")>
 <#assign packTexts = packJson("locales/" + lang + "/brand.json")>
 <#if !packTexts?has_content><#assign packTexts = packJson("locales/en/brand.json")></#if>
-<#-- openregistry-pack-locales: the menu lists the realm's locales for which the pack ships
-     locales/<lang>/brand.json, and no others (the realm lists every core language). Keycloak
-     still picks a realm locale the pack does not offer from ui_locales, Accept-Language or a
-     stale KEYCLOAK_LOCALE cookie, so that page sends the browser to the English entry of the
-     menu (always offered: a pack declares en). An empty pack mount offers every realm locale. -->
+<#-- openregistry-pack-locales: the menu offers the realm's locales that have a brand.json.
+     Keycloak can still choose another one from ui_locales, Accept-Language or an old cookie;
+     that page goes on to English. Without any branding every locale is offered. -->
 <#assign offeredLocales = []>
 <#if realm.internationalizationEnabled>
     <#list locale.supported as l>
@@ -123,7 +104,7 @@
     <#else>
     <link rel="icon" href="${url.resourcesPath}/img/favicon.ico" />
     </#if>
-    <#-- Same Google Fonts the SPA loads (frontend/index.html). -->
+    <#-- The fonts of frontend/index.html. -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;600;700&family=Source+Sans+3:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -137,7 +118,7 @@
             <link href="${url.resourcesPath}/${style}" rel="stylesheet" />
         </#list>
     </#if>
-    <#-- openregistry-pack-brand: the pack's colour and font tokens over css/openregistry.css. -->
+    <#-- openregistry-pack-brand: the brand's colours and fonts, over css/openregistry.css. -->
     <#assign lightVars = brandVars("light")>
     <#assign fontVars = "">
     <#list ["display", "body"] as font>
@@ -147,8 +128,7 @@
         </#if>
     </#list>
     <#if lightVars?has_content || fontVars?has_content>
-    <#-- no_esc: inside <style> HTML escaping would break the CSS. Safe because every
-         value passed a strict pattern above (hex, letters/digits/spaces, listed names). -->
+    <#-- HTML escaping would break the CSS, and every value has passed a strict pattern above. -->
     <style>:root { ${lightVars?no_esc}${fontVars?no_esc} }</style>
     </#if>
     <#if properties.scripts?has_content>
@@ -188,7 +168,7 @@
 </head>
 
 <body class="${properties.kcBodyClass!}">
-<#-- openregistry-banner: official-portal strip + demo tag, as OfficialBanner.tsx. -->
+<#-- openregistry-banner: as in OfficialBanner.tsx. -->
 <div class="openregistry-official">
     <div class="openregistry-official-row">
         <svg class="openregistry-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -204,7 +184,7 @@
     </div>
 </div>
 <div class="${properties.kcLoginClass!}">
-    <#-- openregistry-brand: brand bar with the pack's logo (or the core Landmark mark), as the SPA header. -->
+    <#-- openregistry-brand: the brand bar, with the default mark when there is no logo. -->
     <div id="kc-header" class="${properties.kcHeaderClass!}">
         <div id="kc-header-wrapper" class="${properties.kcHeaderWrapperClass!}">
             <#if brandLogo?has_content>

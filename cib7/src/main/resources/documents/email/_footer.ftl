@@ -1,5 +1,3 @@
-<#--
-  Signature line under every email body: the portal's name and address.
--->
+<#-- The last line of every email. -->
 --
 ${brand.name} · ${frontendBaseUrl}

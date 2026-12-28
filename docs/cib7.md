@@ -265,6 +265,39 @@ the paper and the page draw the same shape. The certificate's token reaches a
 document as a transient variable (`pdf.transientName`), read in the transaction
 that issued it and never stored (`TransientTokenDocumentTest`).
 
+**The PDF layout.** `documents/_brand.ftlh` holds the page skeleton, the house
+style and the brand bar. A document imports it and wraps its body:
+
+```ftl
+<#import "/_brand.ftlh" as b>
+<@b.page title="Vehicle Registration Certificate" accent="#003c7a"> … </@b.page>
+```
+
+`accent` is the colour of the issuing authority, by default the brand's primary
+colour. `issuedThrough` is the text before the portal name in the brand bar; a
+`_<lang>` variant passes it translated. The body may use the classes `border`,
+`header` (with `rule`), `org`, `meta`, `code`, `lead`, `party-list`, `muted`,
+`amount-due`, `stamp`, `ref` and `footer`.
+
+A certificate ends with the block that lets anyone check it. Its texts have no
+defaults, so a variant cannot print those of another language by mistake:
+
+```ftl
+<@b.verification token=certificateToken number=certificateNumber
+  issuedOn=certificateIssuedOn seed=execution.processInstanceId colour="#16294a"
+  heading="Check this certificate"
+  instruction="Scan the code, then compare the details on the page with this paper."
+  addressLabel="The page opens at" numberLabel="Certificate number"
+  issuedOnLabel="Issued on" />
+```
+
+`seed` is the case number, or the process instance id when there is none, and
+`colour` is the colour of the service's category. No text may call the rosette
+proof. A document in two languages names the second one with `also="es"` on
+`page`, passes `alsoIssuedThrough`, prints `<@b.also "…" />` after each text
+(`inline=true` within a line) and gives `verification` its five texts as the
+hash `also`.
+
 ### `AuthorizationBootstrap.java`
 
 Runs once after `ApplicationReadyEvent` and is the only place group-level

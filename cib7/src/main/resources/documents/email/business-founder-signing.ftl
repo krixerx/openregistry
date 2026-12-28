@@ -1,8 +1,3 @@
-<#--
-  Email body: business-founder-signing. Plain text; the payload template templates/founder-signing-email.json.ftl
-  puts it into the Mailpit JSON. Sees the case variables, the case record as `record`, execution,
-  frontendBaseUrl, links and brand (DocumentRenderer).
--->
 <#assign partyId = founder.prop("partyId").stringValue()>
 <#assign founderName = "">
 <#list (record.additionalFounders)![] as p><#if (p.partyId!"") == partyId><#assign founderName = p.name!""></#if></#list>

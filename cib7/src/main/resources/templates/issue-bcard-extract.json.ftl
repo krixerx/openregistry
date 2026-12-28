@@ -1,9 +1,5 @@
-<#--
-  issue_certificate payload (domain registry) for Task_IssueCertificate in
-  business-registration.bpmn: the registration code and the company it is for.
-  The subject is shown to anyone who holds the extract, so it is the company's
-  name only, without its founders or board.
--->
+<#-- issue_certificate payload for Task_IssueCertificate (business-registration.bpmn). Anyone
+     with the extract sees the subject, so it is the company's name only. -->
 <#assign record = records.get(execution)>
 {
   "case_id": "${execution.processInstanceId?json_string}",

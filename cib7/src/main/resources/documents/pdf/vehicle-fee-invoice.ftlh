@@ -1,25 +1,13 @@
-<#--
-  PDF document: vehicle-fee-invoice, rendered to PDF by pdf-renderer through the payload
-  template templates/approval-pdf.json.ftl. Layout and house style come from
-  /_brand.ftlh; values are HTML-escaped automatically (.ftlh).
--->
 <#import "/_brand.ftlh" as b>
 <#assign fullName = (record.firstName!"") + " " + (record.lastName!"")>
-<#-- `price` is written by Task_GetPrice via a JUEL output mapping. It
-     should be a Double, but cases driven by the legacy restful-api.dev
-     stub or a locale-formatting quirk in the engine's variable
-     serializer have been observed arriving as a String like "38,000".
-     Defend against both shapes: number → use as-is; string → strip
-     thousands separators (comma, space, NBSP) and currency symbols
-     before parsing. -->
+<#-- Also accepts a price that comes as text, like "38,000". -->
 <#assign rawPrice = (price!0)>
 <#if rawPrice?is_number>
   <#assign vehicleValue = rawPrice>
 <#else>
   <#assign vehicleValue = rawPrice?replace(",", "")?replace(" ", "")?replace(" ", "")?replace("$", "")?replace("€", "")?number>
 </#if>
-<#-- The state fee as the backend quoted it (Task_QuoteFee, from the pack's
-     backend/payment/vehicle-registration.yaml): the amount the checkout charges. -->
+<#-- The fee of Task_QuoteFee, which is what the checkout charges. -->
 <#assign fee = stateFee>
 <#assign reference = execution.processInstanceId>
 <@b.page title="State fee invoice" accent="#003c7a">

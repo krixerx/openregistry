@@ -1,10 +1,5 @@
-<#--
-  update_business_applications payload (domain registry) for Task_RecordApplicant in
-  business-registration.bpmn: writes the case owner's name and email into the case
-  record right after the start. caseOwner.of(execution) answers them from Keycloak, or
-  from personSnapshot in an assisted case; one it does not know is sent as JSON null.
-  The record's key is the process instance id; the engine adds its registry token.
--->
+<#-- update_business_applications payload for Task_RecordApplicant
+     (business-registration.bpmn). What `caseOwner` does not know is sent as null. -->
 <#assign o = caseOwner.of(execution)>
 {
   "case_id": "${execution.processInstanceId?json_string}",

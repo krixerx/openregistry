@@ -1,7 +1,3 @@
-<#--
-  Email body: business-certificate-ready, Spanish variant of business-certificate-ready.ftl. Plain text; the payload
-  template templates/business-certificate-ready-email.json.ftl puts it into the mail-send JSON.
--->
 Hola, ${record.applicantFirstName!""} ${record.applicantLastName!""}:
 
 Su empresa quedó inscrita en el Registro Mercantil y el extracto de la

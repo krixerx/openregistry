@@ -1,13 +1,7 @@
-<#--
-  PDF document: vehicle-certificate, rendered to PDF by pdf-renderer through the payload
-  template templates/certificate-pdf.json.ftl. Layout and house style come from
-  /_brand.ftlh; values are HTML-escaped automatically (.ftlh).
--->
 <#import "/_brand.ftlh" as b>
 <#assign fullName = (record.firstName!"") + " " + (record.lastName!"")>
 <#assign hasCoOwners = ((record.additionalOwners)![])?size gt 0>
-<#-- Same defensive coercion as vehicle-fee-invoice.ftlh — see the
-     comment there for the rationale. -->
+<#-- Also accepts a price that comes as text, like "38,000". -->
 <#assign rawPrice = (price!0)>
 <#if rawPrice?is_number>
   <#assign vehicleValue = rawPrice>

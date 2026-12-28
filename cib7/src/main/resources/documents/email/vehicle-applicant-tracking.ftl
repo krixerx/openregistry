@@ -1,8 +1,3 @@
-<#--
-  Email body: vehicle-applicant-tracking. Plain text; the payload template templates/applicant-tracking-email.json.ftl
-  puts it into the Mailpit JSON. Sees the case variables, the case record as `record`, execution,
-  frontendBaseUrl, links and brand (DocumentRenderer).
--->
 <#assign fullName = (record.firstName!"") + " " + (record.lastName!"")>
 <#assign confirmUrl = frontendBaseUrl + "/consent/owner/" + links.consent(execution, "owner", "applicant")>
 <#assign extraCount = ((record.additionalOwners)![])?size>

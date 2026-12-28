@@ -1222,8 +1222,13 @@ A payload follows the neutral model of its integration (docs/service-files.md,
   or `${pdf.transientBytes(...)}` for a PDF of case data (§ 5, "Transient
   PDF outputs").
 
+The template starts with one comment of one to three lines, the same in the spec
+and in the file: which payload it is, for which task of which BPMN file, and
+only what the template cannot show, such as why there is no attachment
+(`.claude/rules/code-comments.md`).
+
 ```ftl
-<#-- mail-send payload for <task>; the body is documents/email/<name>.ftl -->
+<#-- mail-send payload for <task> (<service>.bpmn). -->
 <#assign fullName = (firstName!"") + " " + (lastName!"")>
 {
   "from": { "email": "process@openregistry.local", "name": "<issuer> POC" },

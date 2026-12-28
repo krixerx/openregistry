@@ -1,8 +1,3 @@
-<#--
-  Email body: vehicle-owner-signing. Plain text; the payload template templates/owner-confirmation-email.json.ftl
-  puts it into the Mailpit JSON. Sees the case variables, the case record as `record`, execution,
-  frontendBaseUrl, links and brand (DocumentRenderer).
--->
 <#assign partyId = owner.prop("partyId").stringValue()>
 <#assign ownerName = "">
 <#list (record.additionalOwners)![] as p><#if (p.partyId!"") == partyId><#assign ownerName = p.name!""></#if></#list>

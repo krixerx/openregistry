@@ -1,8 +1,3 @@
-<#--
-  Email body: business-founder-tracking. Plain text; the payload template templates/founder-tracking-email.json.ftl
-  puts it into the Mailpit JSON. Sees the case variables, the case record as `record`, execution,
-  frontendBaseUrl, links and brand (DocumentRenderer).
--->
 <#assign fullName = (record.applicantFirstName!"") + " " + (record.applicantLastName!"")>
 <#assign signUrl = frontendBaseUrl + "/consent/founder/" + links.consent(execution, "founder", "applicant")>
 <#assign extraCount = additionalFounders.elements()?size>

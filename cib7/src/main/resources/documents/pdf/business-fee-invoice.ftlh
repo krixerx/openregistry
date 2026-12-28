@@ -1,14 +1,8 @@
-<#--
-  PDF document: business-fee-invoice, rendered to PDF by pdf-renderer through the payload
-  template templates/business-fee-invoice-pdf.json.ftl. Layout and house style come from
-  /_brand.ftlh; values are HTML-escaped automatically (.ftlh).
--->
 <#import "/_brand.ftlh" as b>
 <#assign fullName = (record.applicantFirstName!"") + " " + (record.applicantLastName!"")>
 <#assign reference = execution.processInstanceId>
 <#assign regCode = "1" + reference?replace("-", "")?substring(0, 7)>
-<#-- The state fee as the backend quoted it (Task_QuoteFee, from the pack's
-     backend/payment/business-registration.yaml): the amount the checkout charges. -->
+<#-- The fee of Task_QuoteFee, which is what the checkout charges. -->
 <#assign fee = stateFee>
 <#assign capitalNumber = record.shareCapital!0>
 <@b.page title="State fee invoice" accent="#0b6e4f">

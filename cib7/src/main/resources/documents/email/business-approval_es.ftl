@@ -1,7 +1,3 @@
-<#--
-  Email body: business-approval, Spanish variant of business-approval.ftl. Plain text; the payload
-  template templates/business-approval-email.json.ftl puts it into the Mailpit JSON.
--->
 <#assign caseRef = execution.processInstanceId>
 <#assign regCode = "1" + caseRef?replace("-", "")?substring(0, 7)>
 <#assign fullName = (record.applicantFirstName!"") + " " + (record.applicantLastName!"")>

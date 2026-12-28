@@ -1,7 +1,3 @@
-<#--
-  Email body: vehicle-certificate-ready, Spanish variant of vehicle-certificate-ready.ftl. Plain text; the payload
-  template templates/vehicle-certificate-ready-email.json.ftl puts it into the mail-send JSON.
--->
 Hola, ${record.firstName!""}:
 
 Su vehículo quedó registrado en Transpordiamet y el certificado de

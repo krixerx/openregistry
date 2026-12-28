@@ -27,24 +27,9 @@ payload-template: applicant-tracking-email.json.ftl
 **Documents:** `documents/email/vehicle-applicant-tracking.ftl` (body) and `documents/email/vehicle-applicant-tracking-subject.ftl` (subject), hand-designed and owned by the pack, not generated. The template only wraps them.
 
 ```ftl
-<#--
-  mail-send payload (Patchbay integration, v1) for the "Send owner tracking email"
-  service task in vehicle-registration.bpmn.
-
-  Sent once at the start of the co-owner signing phase. The owner is
-  pre-confirmed by the form submission, so the link mainly
-  exists so the owner sees the same page as every other co-owner and
-  can click "Send to Transport Authority" once the round of signatures
-  completes.
-
-  The owner's name and email come from the case record (records.get);
-  reserved beans frontendBaseUrl and links are in scope. The token is minted by
-  links.consent(execution, "owner", "applicant") and never stored (docs/security.md
-  rule 3).
-
-  The body is the pack document documents/email/vehicle-applicant-tracking.ftl;
-  the subject is documents/email/vehicle-applicant-tracking-subject.ftl.
--->
+<#-- mail-send payload for "Send owner tracking email" (vehicle-registration.bpmn). The owner
+     has signed with the form already, and gets the link to see who else has, and to send the
+     case on. -->
 <#assign record = records.get(execution)>
 <#assign fullName = (record.firstName!"") + " " + (record.lastName!"")>
 {

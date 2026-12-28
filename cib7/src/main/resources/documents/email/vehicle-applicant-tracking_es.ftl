@@ -1,8 +1,3 @@
-<#--
-  Email body: vehicle-applicant-tracking, Spanish variant of vehicle-applicant-tracking.ftl. Plain
-  text; the payload template templates/applicant-tracking-email.json.ftl puts it into the Mailpit
-  JSON.
--->
 <#assign fullName = (record.firstName!"") + " " + (record.lastName!"")>
 <#assign confirmUrl = frontendBaseUrl + "/consent/owner/" + links.consent(execution, "owner", "applicant")>
 <#assign extraCount = ((record.additionalOwners)![])?size>

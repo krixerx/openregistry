@@ -1,7 +1,3 @@
-<#--
-  Email body: business-founder-signing, Spanish variant of business-founder-signing.ftl. Plain
-  text; the payload template templates/founder-signing-email.json.ftl puts it into the Mailpit JSON.
--->
 <#assign partyId = founder.prop("partyId").stringValue()>
 <#assign founderName = "">
 <#list (record.additionalFounders)![] as p><#if (p.partyId!"") == partyId><#assign founderName = p.name!""></#if></#list>

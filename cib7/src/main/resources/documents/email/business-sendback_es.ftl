@@ -1,7 +1,3 @@
-<#--
-  Email body: business-sendback, Spanish variant of business-sendback.ftl. Plain text; the payload
-  template templates/business-sendback-email.json.ftl puts it into the Mailpit JSON.
--->
 <#assign toEmail = ((record.applicantEmail!"")?contains("@"))?then(record.applicantEmail, (initiator!"applicant") + "@openregistry.local")>
 Hola, ${(record.applicantFirstName!"")} ${(record.applicantLastName!"")}:
 

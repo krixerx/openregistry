@@ -1,8 +1,5 @@
-<#--
-  Email body: vehicle-certificate-ready. Plain text; the payload template templates/vehicle-certificate-ready-email.json.ftl
-  puts it into the mail-send JSON. It holds no certificate, no link that opens one and no deep link:
-  the reader signs in and opens My files (the page's label in the portal).
--->
+<#-- No certificate and no link to one, because a mailbox is not a protected place. "My files"
+     is the name of the page in the portal. -->
 Hi ${record.firstName!""},
 
 Your vehicle is registered with Transpordiamet, and the vehicle

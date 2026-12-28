@@ -25,12 +25,8 @@ payload-template: issue-vehicle-certificate.json.ftl
 ```
 
 ```ftl
-<#--
-  issue_certificate payload (domain registry) for Task_IssueCertificate in
-  vehicle-registration.bpmn: the certificate's number and the vehicle it is
-  for. The subject is shown to anyone who holds the certificate, so it is the
-  vehicle only and names no owner.
--->
+<#-- issue_certificate payload for Task_IssueCertificate (vehicle-registration.bpmn). Anyone
+     with the certificate sees the subject, so it names no owner. -->
 {
   "case_id": "${execution.processInstanceId?json_string}",
   "row": {

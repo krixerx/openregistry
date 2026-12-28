@@ -25,11 +25,8 @@ payload-template: record-vehicle-outcome.json.ftl
 ```
 
 ```ftl
-<#--
-  update_vehicle_applications payload (domain registry) for Task_RecordOutcome in
-  vehicle-registration.bpmn: marks the application approved before the end event,
-  so the outcome outlives the engine's history.
--->
+<#-- update_vehicle_applications payload for Task_RecordOutcome (vehicle-registration.bpmn).
+     The outcome must outlive the engine's history. -->
 {
   "case_id": "${execution.processInstanceId?json_string}",
   "row": {

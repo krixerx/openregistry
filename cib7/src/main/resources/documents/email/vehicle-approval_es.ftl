@@ -1,11 +1,6 @@
-<#--
-  Email body: vehicle-approval, Spanish variant of vehicle-approval.ftl. Plain text; the payload
-  template templates/approval-email.json.ftl puts it into the Mailpit JSON.
--->
 <#assign fullName = (record.firstName!"") + " " + (record.lastName!"")>
 <#assign payUrl = frontendBaseUrl + "/pay/" + links.payment(execution)>
-<#-- price can surface as a locale-formatted String ("38,000") on some
-     engine→FreeMarker paths — same defensive coercion as approval-pdf. -->
+<#-- Also accepts a price that comes as text, like "38,000". -->
 <#assign rawPrice = (price!0)>
 <#if rawPrice?is_number>
   <#assign vehicleValue = rawPrice>

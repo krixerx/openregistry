@@ -1,19 +1,5 @@
-<#--
-  mail-send payload (Patchbay integration, v1) for the "Send state fee invoice email"
-  service task in vehicle-registration.bpmn. Sent when the owner has an email
-  address (the fact applicantHasEmail); attaches the state fee invoice PDF.
-
-  The owner's name and email come from the case record (records.get), never from
-  variables. approvalPdfBytes and approvalPdfFilename are transient outputs of
-  Task_GeneratePdf, readable only in this same transaction.
-
-  The pay link carries a payment capability token minted by
-  links.payment(execution) (docs/security.md rules 3 and 4), not the
-  process instance id.
-
-  The body is the pack document documents/email/vehicle-approval.ftl;
-  the subject is documents/email/vehicle-approval-subject.ftl.
--->
+<#-- mail-send payload for "Send state fee invoice email" (vehicle-registration.bpmn). The PDF
+     is transient, so it can be read only in the transaction that made it. -->
 <#assign record = records.get(execution)>
 <#assign fullName = (record.firstName!"") + " " + (record.lastName!"")>
 {

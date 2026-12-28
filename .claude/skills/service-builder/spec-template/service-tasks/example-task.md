@@ -87,7 +87,7 @@ Required template rules:
   `"subject": "${documents.text("<name>-subject", execution)?json_string}"`.
 
 ```ftl
-<#-- describe the variables in scope -->
+<#-- <integration> payload for <task> (<service>.bpmn). -->
 {
   "field": "${(varName!"")?json_string}"
 }

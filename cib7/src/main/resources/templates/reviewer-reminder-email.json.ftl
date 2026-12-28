@@ -1,10 +1,4 @@
-<#--
-  mail-send payload (Patchbay integration, v1) for Task_SendReminderEmail in
-  vehicle-registration.bpmn: the reminder to the Transport Authority while a
-  case waits for review. The body is the pack document
-  documents/email/vehicle-reviewer-reminder.ftl; the subject is
-  documents/email/vehicle-reviewer-reminder-subject.ftl.
--->
+<#-- mail-send payload for Task_SendReminderEmail (vehicle-registration.bpmn). -->
 {
   "from": { "email": "process@openregistry.local", "name": "Transpordiamet" },
   "to": [ { "email": "civil-servant@openregistry.local", "name": "Transport Authority officer" } ],

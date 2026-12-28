@@ -25,11 +25,8 @@ payload-template: record-fee.json.ftl
 ```
 
 ```ftl
-<#--
-  update_business_applications payload (domain registry) for Task_RecordFee in
-  business-registration.bpmn: stores the fee Task_QuoteFee quoted, with the fee
-  rule's version, so a later change to the fee does not rewrite this case.
--->
+<#-- update_business_applications payload for Task_RecordFee (business-registration.bpmn).
+     With the fee rule's version, so a later rule does not change this case. -->
 {
   "case_id": "${execution.processInstanceId?json_string}",
   "row": {

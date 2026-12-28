@@ -27,15 +27,8 @@ payload-template: business-fee-invoice-pdf.json.ftl
 **Document:** `documents/pdf/business-fee-invoice.ftlh`, hand-designed and owned by the pack, not generated. The template only wraps it.
 
 ```ftl
-<#--
-  pdf-render payload (Patchbay integration, v1) for the state fee invoice task in business-registration.bpmn: the OÜ state fee invoice.
-
-  The document itself (layout, values, fee rules) is the pack's
-  documents/pdf/business-fee-invoice.ftlh, rendered by the engine's `documents` bean on
-  the shared documents/_brand.ftlh layout with the case record as `record`; this
-  template only wraps it in JSON (?json_string) with a file name, whose company
-  name it reads from the case record.
--->
+<#-- pdf-render payload for Task_GenerateFeeInvoicePdf (business-registration.bpmn); the
+     document is documents/pdf/business-fee-invoice.ftlh. -->
 <#assign record = records.get(execution)>
 {
   "html": "${documents.html("business-fee-invoice", execution)?json_string}",

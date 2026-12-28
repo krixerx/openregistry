@@ -1,7 +1,3 @@
-<#--
-  Email body: vehicle-owner-signing, Spanish variant of vehicle-owner-signing.ftl. Plain text; the
-  payload template templates/owner-confirmation-email.json.ftl puts it into the Mailpit JSON.
--->
 <#assign partyId = owner.prop("partyId").stringValue()>
 <#assign ownerName = "">
 <#list (record.additionalOwners)![] as p><#if (p.partyId!"") == partyId><#assign ownerName = p.name!""></#if></#list>

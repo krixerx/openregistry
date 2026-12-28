@@ -1,8 +1,3 @@
-<#--
-  Email body: business-approval. Plain text; the payload template templates/business-approval-email.json.ftl
-  puts it into the Mailpit JSON. Sees the case variables, the case record as `record`, execution,
-  frontendBaseUrl, links and brand (DocumentRenderer).
--->
 <#assign caseRef = execution.processInstanceId>
 <#assign regCode = "1" + caseRef?replace("-", "")?substring(0, 7)>
 <#assign fullName = (record.applicantFirstName!"") + " " + (record.applicantLastName!"")>

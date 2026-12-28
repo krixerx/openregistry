@@ -1,7 +1,3 @@
-<#--
-  Email body: business-founder-tracking, Spanish variant of business-founder-tracking.ftl. Plain
-  text; the payload template templates/founder-tracking-email.json.ftl puts it into the Mailpit JSON.
--->
 <#assign fullName = (record.applicantFirstName!"") + " " + (record.applicantLastName!"")>
 <#assign signUrl = frontendBaseUrl + "/consent/founder/" + links.consent(execution, "founder", "applicant")>
 <#assign extraCount = additionalFounders.elements()?size>

@@ -27,24 +27,9 @@ payload-template: founder-tracking-email.json.ftl
 **Documents:** `documents/email/business-founder-tracking.ftl` (body) and `documents/email/business-founder-tracking-subject.ftl` (subject), hand-designed and owned by the pack, not generated. The template only wraps them.
 
 ```ftl
-<#--
-  mail-send payload (Patchbay integration, v1) for the "Send applicant tracking email"
-  service task in business-registration.bpmn.
-
-  Sent once at the start of the co-founder signing phase. The applicant is
-  pre-confirmed by the form submission, so the link mainly
-  exists so the applicant sees the same page as every other co-founder
-  and can click "Submit to register" once the round of signatures
-  completes.
-
-  The applicant's name and email come from the case record (records.get);
-  reserved beans frontendBaseUrl and links are in scope. The token is minted by
-  links.consent(execution, "founder", "applicant") and never stored (docs/security.md
-  rule 3).
-
-  The body is the pack document documents/email/business-founder-tracking.ftl;
-  the subject is documents/email/business-founder-tracking-subject.ftl.
--->
+<#-- mail-send payload for "Send applicant tracking email" (business-registration.bpmn). The
+     applicant has signed with the form already, and gets the link to see who else has, and to
+     send the case on. -->
 <#assign record = records.get(execution)>
 <#assign fullName = (record.applicantFirstName!"") + " " + (record.applicantLastName!"")>
 {

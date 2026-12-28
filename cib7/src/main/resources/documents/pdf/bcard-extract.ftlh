@@ -1,8 +1,3 @@
-<#--
-  PDF document: bcard-extract, rendered to PDF by pdf-renderer through the payload
-  template templates/bcard-pdf.json.ftl. Layout and house style come from
-  /_brand.ftlh; values are HTML-escaped automatically (.ftlh).
--->
 <#import "/_brand.ftlh" as b>
 <#assign fullName = (record.applicantFirstName!"") + " " + (record.applicantLastName!"")>
 <#assign reference = execution.processInstanceId>

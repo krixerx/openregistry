@@ -1,37 +1,6 @@
-<#--
-  Shared layout for every PDF document of this pack: the page skeleton, the
-  house style and the brand bar (the pack's logo and portal name from
-  branding/, as `brand`). A document imports it and wraps its body:
-
-    <#import "/_brand.ftlh" as b>
-    <@b.page title="Vehicle Registration Certificate" accent="#003c7a"> … </@b.page>
-
-  `accent` is the issuing authority's colour; it defaults to the brand's
-  primary colour. `issuedThrough` is the brand bar's words before the portal
-  name, which a document's `_<lang>` variant passes translated. `lang` and
-  `dir` come from `caseLanguage`, the language the document is rendered in.
-  Classes a document may use: border, header (rule), org, meta, code, lead,
-  party-list, muted, amount-due, stamp, ref, footer.
-  `verification` is the block a certificate ends with, so that anyone can check
-  it: QR code, portal address, number, issue date and rosette. Its texts have no
-  defaults, so a variant cannot print another language's by omission:
-
-    <@b.verification token=certificateToken number=certificateNumber
-      issuedOn=certificateIssuedOn seed=execution.processInstanceId colour="#16294a"
-      heading="Check this certificate"
-      instruction="Scan the code, then compare the details on the page with this paper."
-      addressLabel="The page opens at" numberLabel="Certificate number"
-      issuedOnLabel="Issued on" />
-
-  A document in two languages names the second one in `page also="es"`, with
-  `alsoIssuedThrough`, prints <@b.also "…" /> after each text (`inline=true`
-  within a line) and passes `verification` its five texts as the hash `also`.
-
-  `seed` is the case number, or the process instance id when there is none;
-  `colour` is the service category's colour. No text may call the rosette proof.
-  Rendered by the engine's `documents` bean (DocumentRenderer); values are
-  HTML-escaped automatically.
--->
+<#-- The layout of every PDF document (docs/cib7.md, "The PDF layout"). The texts of
+     `verification` have no defaults, so a variant cannot print those of another language by
+     mistake. -->
 <#macro also text inline=false><#if inline> <span class="also-inline" lang="${alsoLang}">/ ${text}</span><#else><span class="also" lang="${alsoLang}">${text}</span></#if></#macro>
 <#macro page title accent=brand.primary issuedThrough="Issued through" also="" alsoIssuedThrough="">
 <#if also?has_content><#assign alsoLang = also></#if>

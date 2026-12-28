@@ -1,8 +1,3 @@
-<#--
-  Email body: business-sendback. Plain text; the payload template templates/business-sendback-email.json.ftl
-  puts it into the Mailpit JSON. Sees the case variables, the case record as `record`, execution,
-  frontendBaseUrl, links and brand (DocumentRenderer).
--->
 <#assign toEmail = ((record.applicantEmail!"")?contains("@"))?then(record.applicantEmail, (initiator!"applicant") + "@openregistry.local")>
 Tere ${(record.applicantFirstName!"")} ${(record.applicantLastName!"")},
 
