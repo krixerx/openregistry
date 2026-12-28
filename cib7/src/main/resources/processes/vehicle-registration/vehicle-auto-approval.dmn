@@ -8,33 +8,6 @@
              name="Vehicle registration auto-approval"
              namespace="http://camunda.org/schema/1.0/dmn"
              exporter="openregistry" exporterVersion="0.5.0">
-  <!--
-    Decides whether the vehicleRegistration process can skip the Transport
-    Authority review or has to go through it. Hit policy FIRST: rules
-    evaluated in order; the first match wins. Engine returns a single
-    output via singleEntry mapping into the autoDecision variable.
-
-    Inputs:
-      ownerAdult       (boolean) — owner's age is at least 18, a fact
-                                   Task_LoadApplicationFacts reads from the case record
-      price            (double)  — vehicle value in EUR, written by Task_GetPrice
-      vehicleAgeYears  (integer) — derived from the registry's year field by
-                                   Task_GetPrice (currentYear - vehicle.year)
-
-    Output:
-      autoDecision (string) — "approve" auto-completes the process,
-                              "review"  routes to the Transport Authority task
-
-    Policy summary (matches Transpordiamet framing):
-
-      Underage owner       → review  (Transport Authority validates ID flow)
-      Luxury (≥ €50k)      → review  (high-value always reviewed)
-      Cheap and old        → approve (adult + value < €5k + ≥ 10 years old)
-      Everything else      → review  (default — safe side)
-
-    historyTimeToLive is required by CIB seven 2.1 (enforceTTL is on by default).
-    P1D mirrors the BPMN's process-level TTL so history rows expire together.
-  -->
   <decision id="vehicle-auto-approval" name="Vehicle registration auto-approval" camunda:historyTimeToLive="P1D">
     <decisionTable id="DecisionTable_AutoApproval" hitPolicy="FIRST">
       <input id="Input_OwnerAdult" label="Owner adult" camunda:inputVariable="ownerAdult">
@@ -54,7 +27,6 @@
       </input>
       <output id="Output_Decision" label="Decision" name="autoDecision" typeRef="string" />
 
-      <!-- Underage owners cannot be sole registered owners; always reviewed. -->
       <rule id="Rule_UnderageOwner">
         <inputEntry id="Rule_UnderageOwner_Age"><text>false</text></inputEntry>
         <inputEntry id="Rule_UnderageOwner_Price"><text>-</text></inputEntry>
@@ -62,7 +34,6 @@
         <outputEntry id="Rule_UnderageOwner_Out"><text>"review"</text></outputEntry>
       </rule>
 
-      <!-- Luxury vehicles (≥ €50k) always go to Transport Authority review. -->
       <rule id="Rule_LuxuryVehicle">
         <inputEntry id="Rule_LuxuryVehicle_Age"><text>-</text></inputEntry>
         <inputEntry id="Rule_LuxuryVehicle_Price"><text>&gt;= 50000</text></inputEntry>
@@ -70,9 +41,6 @@
         <outputEntry id="Rule_LuxuryVehicle_Out"><text>"review"</text></outputEntry>
       </rule>
 
-      <!-- Adult owner registering a low-value (< €5k), older-than-10-year
-           vehicle auto-approves. Captures the routine "cheap second car"
-           use case where extra Transport Authority scrutiny adds no signal. -->
       <rule id="Rule_LowValueAdultOwner">
         <inputEntry id="Rule_LowValueAdultOwner_Age"><text>true</text></inputEntry>
         <inputEntry id="Rule_LowValueAdultOwner_Price"><text>&lt; 5000</text></inputEntry>
@@ -80,7 +48,7 @@
         <outputEntry id="Rule_LowValueAdultOwner_Out"><text>"approve"</text></outputEntry>
       </rule>
 
-      <!-- Default safe-side: anything else (mid-value, newer, etc.) gets reviewed. -->
+      <!-- Without it a case that fits no rule would get an empty result. -->
       <rule id="Rule_DefaultReview">
         <inputEntry id="Rule_DefaultReview_Age"><text>-</text></inputEntry>
         <inputEntry id="Rule_DefaultReview_Price"><text>-</text></inputEntry>

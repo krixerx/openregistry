@@ -8,40 +8,6 @@
              name="OÜ registration auto-approval"
              namespace="http://camunda.org/schema/1.0/dmn"
              exporter="openregistry" exporterVersion="0.6.0">
-  <!--
-    Decides whether the businessRegistration process can skip the Business
-    Register review or has to go through it. Hit policy FIRST: rules
-    evaluated in order; the first match wins. Engine returns a single
-    output via singleEntry mapping into the autoDecision variable.
-
-    Inputs:
-      applicantAdult     (boolean) — founder's age is at least 18, a fact
-                                     Task_LoadApplicationFacts reads from
-                                     the case record
-      shareCapital       (double)  — share capital in EUR, a fact of the
-                                     same task
-      applicantResidency (string)  — "citizen" / "e-resident" / "foreign",
-                                     a fact of the same task ("citizen"
-                                     when the applicant gave none)
-
-    Output:
-      autoDecision  (string)  — "approve" auto-completes the process,
-                                "review"  routes to the Business Register task
-
-    Policy summary (matches Äriregister framing):
-
-      DEMO MODE                        → review (Rule_DemoAlwaysReview matches
-                                         every case; delete it to restore
-                                         auto-approval)
-      Below minimum capital            → review (statutory €2500 floor)
-      Underage founder                 → review (no corporate-signing capacity)
-      Foreign founder                  → review (always — KYB depth varies)
-      Citizen / e-resident adult       → approve (capital ≥ €2500)
-      Everything else                  → review (default — safe side)
-
-    historyTimeToLive is required by CIB seven 2.1 (enforceTTL on by default).
-    P1D mirrors the BPMN's process-level TTL so history rows expire together.
-  -->
   <decision id="business-auto-approval" name="OÜ registration auto-approval"
             camunda:historyTimeToLive="P1D">
     <decisionTable id="DecisionTable_BusinessAutoApproval" hitPolicy="FIRST">
@@ -62,9 +28,8 @@
       </input>
       <output id="Output_Decision" label="Decision" name="autoDecision" typeRef="string" />
 
-      <!-- Demo mode: every case goes to civil-servant review so the PartB step
-           shows in every demo. FIRST hit policy means the rules below never
-           fire while this one is here; delete it to restore auto-approval. -->
+      <!-- For the demo, so every case shows the review. It hides the rules below; delete it to
+           use them. -->
       <rule id="Rule_DemoAlwaysReview">
         <inputEntry id="Rule_DemoAlwaysReview_Age"><text>-</text></inputEntry>
         <inputEntry id="Rule_DemoAlwaysReview_Capital"><text>-</text></inputEntry>
@@ -72,7 +37,6 @@
         <outputEntry id="Rule_DemoAlwaysReview_Out"><text>"review"</text></outputEntry>
       </rule>
 
-      <!-- Share capital below the statutory €2500 floor always needs human review. -->
       <rule id="Rule_BelowMinimumCapital">
         <inputEntry id="Rule_BelowMinimumCapital_Age"><text>-</text></inputEntry>
         <inputEntry id="Rule_BelowMinimumCapital_Capital"><text>&lt; 2500</text></inputEntry>
@@ -80,7 +44,6 @@
         <outputEntry id="Rule_BelowMinimumCapital_Out"><text>"review"</text></outputEntry>
       </rule>
 
-      <!-- Underage founders lack corporate-signing capacity; always reviewed. -->
       <rule id="Rule_UnderageFounder">
         <inputEntry id="Rule_UnderageFounder_Age"><text>false</text></inputEntry>
         <inputEntry id="Rule_UnderageFounder_Capital"><text>-</text></inputEntry>
@@ -88,8 +51,7 @@
         <outputEntry id="Rule_UnderageFounder_Out"><text>"review"</text></outputEntry>
       </rule>
 
-      <!-- Foreign founders are always reviewed — KYB depth and statutory
-           representation rules differ from Estonian residents. -->
+      <!-- Their representation rules differ from those of residents, so a person checks them. -->
       <rule id="Rule_ForeignFounder">
         <inputEntry id="Rule_ForeignFounder_Age"><text>-</text></inputEntry>
         <inputEntry id="Rule_ForeignFounder_Capital"><text>-</text></inputEntry>
@@ -97,9 +59,6 @@
         <outputEntry id="Rule_ForeignFounder_Out"><text>"review"</text></outputEntry>
       </rule>
 
-      <!-- Estonian citizen or e-resident, adult, sufficient share capital
-           — the routine auto-approve path. FEEL list syntax: comma-
-           separated values mean "matches any". -->
       <rule id="Rule_CitizenOrEResidentAdult">
         <inputEntry id="Rule_CitizenOrEResidentAdult_Age"><text>true</text></inputEntry>
         <inputEntry id="Rule_CitizenOrEResidentAdult_Capital"><text>&gt;= 2500</text></inputEntry>
@@ -107,10 +66,7 @@
         <outputEntry id="Rule_CitizenOrEResidentAdult_Out"><text>"approve"</text></outputEntry>
       </rule>
 
-      <!-- Default safe-side: anything else (unexpected or missing residency
-           value, an unknown age, etc.) gets reviewed. Without this catch-all, hit policy
-           FIRST yields an EMPTY result for unmatched inputs instead of a
-           decision. -->
+      <!-- Without it a case that fits no rule would get an empty result. -->
       <rule id="Rule_DefaultReview">
         <inputEntry id="Rule_DefaultReview_Age"><text>-</text></inputEntry>
         <inputEntry id="Rule_DefaultReview_Capital"><text>-</text></inputEntry>

@@ -8,54 +8,7 @@
                   id="Definitions_PersonRegistration"
                   targetNamespace="http://bpmn.io/schema/bpmn"
                   exporter="openregistry" exporterVersion="0.4.0">
-  <!--
-    Vehicle Registration process.
 
-      start (initiator = owner who started the case)
-        -> (Record the owner)              service task  (owner's name and email into the
-                                                           case record; synchronous)
-        -> [Submit owner & vehicle details] user task    (applicant, PartA; the backend
-                                                           writes the application into the
-                                                           case record, the completion
-                                                           carries only pendingIdDocument
-                                                           and sendBackReason)
-        -> (Load application facts)        service task  (async; routing facts from the record)
-        -> <New ID document?>              -> (Attach owner ID document) when one was uploaded
-        -> <Co-owner signatures needed?>
-             no co-owner party ids -> (Look up vehicle in registry)
-             else -> (Send owner tracking email)
-                  -> [Co-owner signatures] parallel multi-instance over the party ids:
-                       (Send co-owner signing email) -> [Wait for owner confirmation]
-                  -> <Anyone rejected?> rejected -> (Send "sent back" email) -> Submit
-                                        else     -> [Wait for owner to submit]
-        -> (Look up vehicle in registry) -> {Auto-approval policy} -> <Auto-approve?>
-             review -> [Transport Authority review] (reminder timer) -> <Decision?>
-                          sent back -> (Send "sent back" email) -> Submit
-        -> <Has applicant email?>
-             yes -> (Quote state fee) -> (Record the fee) -> (Generate state fee invoice)
-                    -> (Store fee invoice) -> (Send state fee invoice email)
-                    -> [Wait for state fee payment]
-        -> (Issue the certificate) -> (Generate certificate) -> (Store certificate)
-                    one transaction: the certificate link's token is transient
-        -> (Record the outcome) -> <Has applicant email?>
-             yes -> (Send certificate email) -> end
-             no  -> end
-
-    The application (age, VIN, co-owners, the owner's name and email, fee and
-    outcome) lives in the case record vehicle-applications, keyed by the
-    process instance id; templates and documents read it through the records
-    bean. The engine holds only the facts of Task_LoadApplicationFacts
-    (ownerAdult, objectId, applicantHasEmail, additionalOwners as party ids),
-    the consent state, the lookup results, the decisions and the fee quote.
-    The generated PDFs and the certificate's token are transient and never
-    reach the database.
-  -->
-
-  <!--
-    Message definitions used by the receiveTasks in the owner-confirmation block.
-    the backend ConsentController (purpose owner) correlates these from Spring via
-    runtimeService.createMessageCorrelation(...).
-  -->
   <bpmn:message id="Message_OwnerConfirmation" name="OwnerConfirmation" />
   <bpmn:message id="Message_SendToProcess" name="SendToProcess" />
   <bpmn:message id="Message_PaymentReceived" name="PaymentReceived" />
@@ -67,11 +20,8 @@
 
     <bpmn:sequenceFlow id="Flow_Start_RecordOwner" sourceRef="StartEvent_1" targetRef="Task_RecordOwner" />
 
-    <!--
-      Writes the owner's name and email into the case record from the caseOwner bean
-      (Keycloak, or personSnapshot in an assisted case). Synchronous: a registry
-      outage fails the start, so no case exists without its owner.
-    -->
+    <!-- No asyncBefore: when the registry is down, the start fails and no case exists without
+         its owner. -->
     <bpmn:serviceTask id="Task_RecordOwner" name="Record the owner">
       <bpmn:extensionElements>
         <camunda:connector>
@@ -98,20 +48,11 @@
 
     <bpmn:sequenceFlow id="Flow_RecordOwner_Submit" sourceRef="Task_RecordOwner" targetRef="Task_SubmitDetails" />
 
-    <!--
-      Applicant task (PartA). Assigned to the initiator so the applicant who
-      started the case is the only person who can complete this step — both on
-      the initial submit and when the civil servant sends the case back.
-    -->
     <bpmn:userTask id="Task_SubmitDetails" name="Submit owner &amp; vehicle details"
                    camunda:formRef="owner-vehicle" camunda:formRefBinding="deployment"
                    camunda:assignee="${initiator}">
-      <!--
-        Server-side consent state (docs/security.md rule 3): the parties and
-        their ids live in the case record (partiesFromRecord), so the listener
-        only resets the confirmations map and the reject/sent flags and starts a
-        new consentRound so earlier confirmation links stop verifying.
-      -->
+      <!-- The parties are in the case record, so this only starts a new round, which ends the
+           links of the earlier one (docs/security.md rule 3). -->
       <bpmn:extensionElements>
         <camunda:taskListener class="com.openregistry.engine.consent.ConsentPartiesListener" event="complete">
           <camunda:field name="partiesVariable" stringValue="additionalOwners" />
@@ -129,12 +70,8 @@
     <bpmn:sequenceFlow id="Flow_Submit_LoadFacts"
                        sourceRef="Task_SubmitDetails" targetRef="Task_LoadApplicationFacts" />
 
-    <!--
-      Reads the routing facts of the submitted application from the case record.
-      The completion carries no application data, so the facts and the record
-      cannot disagree. Asynchronous: a registry outage is a retry, then an
-      incident, with the application already stored.
-    -->
+    <!-- Asynchronous, so the application is already stored when the registry is down. The facts
+         come from the record, because the completion carries no application data. -->
     <bpmn:serviceTask id="Task_LoadApplicationFacts" name="Load application facts"
                       camunda:asyncBefore="true">
       <bpmn:extensionElements>
@@ -167,19 +104,8 @@
     <bpmn:sequenceFlow id="Flow_LoadFacts_HasPendingUpload"
                        sourceRef="Task_LoadApplicationFacts" targetRef="Gateway_HasPendingUpload" />
 
-    <!--
-      The applicant form may submit a pendingIdDocument variable (Spin Json
-      with pendingKey/filename/contentType) when a fresh ID document has just
-      been uploaded into the pending/ prefix of RustFS. On the first submit
-      this variable is always present; on a resubmit after a sendback the
-      applicant may have kept the existing attachment, in which case the
-      form omits the variable so we skip the migration entirely.
-
-      The condition uses execution.hasVariable() to defend against the
-      JUEL PropertyNotFoundException that a bare reference would throw
-      when the variable is missing — same defensive pattern as
-      Gateway_SendApprovalEmail below.
-    -->
+    <!-- A plain reference would fail when the form sent no such variable, hence hasVariable in
+         the condition. -->
     <bpmn:exclusiveGateway id="Gateway_HasPendingUpload" name="New ID document?"
                            default="Flow_HasPendingUpload_Skip">
       <bpmn:incoming>Flow_LoadFacts_HasPendingUpload</bpmn:incoming>
@@ -195,15 +121,6 @@
     <bpmn:sequenceFlow id="Flow_HasPendingUpload_Skip" name="no"
                        sourceRef="Gateway_HasPendingUpload" targetRef="Gateway_NeedsConfirmation" />
 
-    <!--
-      Migrates the just-uploaded object from pending/{userId}/... to
-      process/{piId}/... and creates a Camunda Attachment on the process
-      instance with type=applicant-id-document. Internal-only endpoint —
-      DocumentsApiSecurityConfig matches the X-Internal-Token header
-      instead of a JWT. The BPMN never sets that header: the engine's
-      OutboundCredentialsInterceptor adds it on the backend's /api/internal/
-      paths only.
-    -->
     <bpmn:serviceTask id="Task_AttachIdDocument" name="Attach owner ID document"
                       camunda:asyncBefore="true">
       <bpmn:extensionElements>
@@ -221,10 +138,6 @@
               <camunda:script scriptFormat="freemarker" resource="templates/move-pending.json.ftl" />
             </camunda:inputParameter>
             <camunda:outputParameter name="idDocumentAttachmentId">${S(response).prop('attachmentId').stringValue()}</camunda:outputParameter>
-            <!-- pendingIdDocument is reset to null by the applicant form on
-                 every submit (see PersonalDetailsForm.tsx) — no need to
-                 clear it here. Gateway_HasPendingUpload re-reads the
-                 latest value on the next iteration of a resubmit. -->
           </camunda:inputOutput>
         </camunda:connector>
       </bpmn:extensionElements>
@@ -235,14 +148,6 @@
     <bpmn:sequenceFlow id="Flow_AttachIdDocument_NeedsConfirmation"
                        sourceRef="Task_AttachIdDocument" targetRef="Gateway_NeedsConfirmation" />
 
-    <!--
-      Routes the case past the whole owner-confirmation block when there are
-      no additional owners. The applicant alone is treated as already
-      confirmed (the form submission is their signature).
-
-      additionalOwners is the fact Task_LoadApplicationFacts read from the
-      record: always a list of party ids, empty for a sole owner.
-    -->
     <bpmn:exclusiveGateway id="Gateway_NeedsConfirmation" name="Co-owner signatures needed?"
                            default="Flow_NeedsConfirmation_TrackingEmail">
       <bpmn:incoming>Flow_HasPendingUpload_Skip</bpmn:incoming>
@@ -259,12 +164,6 @@
     <bpmn:sequenceFlow id="Flow_NeedsConfirmation_TrackingEmail" name="has co-owners"
                        sourceRef="Gateway_NeedsConfirmation" targetRef="Task_SendApplicantTrackingEmail" />
 
-    <!--
-      Emails the applicant their own tracking link. Same UI as every other
-      owner — the applicant is pre-confirmed at submit time, so opening
-      the link shows status + the "Send to process" button when all owners
-      have signed.
-    -->
     <bpmn:serviceTask id="Task_SendApplicantTrackingEmail" name="Send owner tracking email"
                       camunda:asyncBefore="true">
       <bpmn:extensionElements>
@@ -292,19 +191,7 @@
                        sourceRef="Task_SendApplicantTrackingEmail"
                        targetRef="SubProcess_OwnerConfirmations" />
 
-    <!--
-      Parallel multi-instance subprocess. One instance per element of
-      additionalOwners (a Spin Json list). Each instance gets its own
-      element variable `owner` (a SpinJsonNode) plus a local `partyId`
-      set from owner.partyId via inputOutput — the receiveTask correlation
-      keys off that local variable so the public confirmation endpoint
-      reaches exactly the waiting execution.
-
-      completionCondition fires as soon as ANY instance writes
-      rejectedByOwner=true at process scope, which cancels the remaining
-      waiters and routes the case back to the applicant via the existing
-      send-back email.
-    -->
+    <!-- One rejection is enough: completionCondition then cancels the other waits. -->
     <bpmn:subProcess id="SubProcess_OwnerConfirmations" name="Co-owner signatures">
       <bpmn:incoming>Flow_TrackingEmail_OwnerSubprocess</bpmn:incoming>
       <bpmn:outgoing>Flow_OwnerSubprocess_AllConfirmed</bpmn:outgoing>
@@ -349,13 +236,8 @@
                          sourceRef="Task_SendOwnerConfirmEmail"
                          targetRef="ReceiveTask_OwnerConfirmation" />
 
-      <!--
-        Park until the owner clicks Approve/Reject in their confirmation page.
-        The inputOutput mapping promotes owner.partyId to a flat local variable
-        so the controller's localCorrelationKeys {partyId} (taken from the
-        verified link token, never from the request body) find this exact
-        execution.
-      -->
+      <!-- The local partyId is the correlation key: the backend finds the wait of one party by
+           it. -->
       <bpmn:receiveTask id="ReceiveTask_OwnerConfirmation" name="Wait for co-owner signature"
                         messageRef="Message_OwnerConfirmation">
         <bpmn:extensionElements>
@@ -380,13 +262,6 @@
                        sourceRef="SubProcess_OwnerConfirmations"
                        targetRef="Gateway_AllConfirmed" />
 
-    <!--
-      After the multi-instance subprocess exits: either everyone approved
-      (default path -> wait for send-to-process), or someone rejected (loop
-      back via the existing send-back email). The controller writes
-      sendBackReason on reject so the existing email template renders
-      cleanly without a separate "owner-reject" task.
-    -->
     <bpmn:exclusiveGateway id="Gateway_AllConfirmed" name="Anyone rejected?"
                            default="Flow_AllConfirmed_WaitSendToProcess">
       <bpmn:incoming>Flow_OwnerSubprocess_AllConfirmed</bpmn:incoming>
@@ -402,12 +277,7 @@
     <bpmn:sequenceFlow id="Flow_AllConfirmed_WaitSendToProcess" name="all confirmed"
                        sourceRef="Gateway_AllConfirmed" targetRef="Task_WaitSendToProcess" />
 
-    <!--
-      Final synchronisation gate. The process parks here until any owner
-      clicks "Send to process" in their public confirmation page. The
-      controller correlates the SendToProcess message by processInstanceId,
-      so only one instance is waiting and no correlation key is needed.
-    -->
+    <!-- Any party may end this wait from the signing page. -->
     <bpmn:receiveTask id="Task_WaitSendToProcess" name="Wait for owner to submit"
                       messageRef="Message_SendToProcess">
       <bpmn:incoming>Flow_AllConfirmed_WaitSendToProcess</bpmn:incoming>
@@ -433,13 +303,8 @@
             <camunda:inputParameter name="payload">
               <camunda:script scriptFormat="freemarker" resource="templates/look-up-vehicle.json.ftl" />
             </camunda:inputParameter>
-            <!--
-              'response' is the JSON body of the domain registry's lookup_vehicles
-              (docs/business/services/vehicle-registration/data/vehicles.md):
-              {vin, make, model, year, value, fuelType, ageYears}. The engine fails
-              any answer of 300 or above, so a VIN the registry lacks (404) is an
-              incident; price has no default either. The other fields keep one.
-            -->
+            <!-- `price` has no default on purpose: a wrong answer must become an incident, not a
+                 price. -->
             <camunda:outputParameter name="price">${S(response).prop('value').numberValue()}</camunda:outputParameter>
             <camunda:outputParameter name="vehicleMake">${!S(response).hasProp('make') ? '' : S(response).prop('make').stringValue()}</camunda:outputParameter>
             <camunda:outputParameter name="vehicleModel">${!S(response).hasProp('model') ? '' : S(response).prop('model').stringValue()}</camunda:outputParameter>
@@ -456,11 +321,6 @@
 
     <bpmn:sequenceFlow id="Flow_GetPrice_AutoDecide" sourceRef="Task_GetPrice" targetRef="Task_AutoDecide" />
 
-    <!--
-      DMN business rule task: the vehicle-auto-approval decision (hit policy
-      FIRST), its single-entry output mapped into autoDecision. Inputs: the fact
-      ownerAdult (Boolean) and the lookup's price and vehicleAgeYears.
-    -->
     <bpmn:businessRuleTask id="Task_AutoDecide" name="Auto-approval policy"
                            camunda:decisionRef="vehicle-auto-approval"
                            camunda:decisionRefBinding="deployment"
@@ -472,10 +332,6 @@
 
     <bpmn:sequenceFlow id="Flow_AutoDecide_Gateway" sourceRef="Task_AutoDecide" targetRef="Gateway_AutoApproval" />
 
-    <!--
-      Branches on the DMN output. "approve" skips the human review and ends
-      the case as approved; anything else routes to the civil servant.
-    -->
     <bpmn:exclusiveGateway id="Gateway_AutoApproval" name="Auto-approve?" default="Flow_AutoApproval_Review">
       <bpmn:incoming>Flow_AutoDecide_Gateway</bpmn:incoming>
       <bpmn:outgoing>Flow_AutoApproval_Approved</bpmn:outgoing>
@@ -490,17 +346,6 @@
     <bpmn:sequenceFlow id="Flow_AutoApproval_Review" name="needs review"
                        sourceRef="Gateway_AutoApproval" targetRef="Task_Review" />
 
-    <!--
-      Civil-servant task (PartB). Visible to everyone in the civil-servant
-      group via candidateGroups. (The cibseven-keycloak plugin maps the
-      Keycloak group path "/civil-servant" to the engine group id without
-      the leading slash, so candidateGroups must match the engine view.)
-
-      A non-interrupting timer boundary event fires every PT2M while the
-      task is open and triggers a reminder email through Mailpit. "Non-
-      interrupting" (cancelActivity="false") means the user task stays open
-      and can fire again — handy for repeated nudges.
-    -->
     <bpmn:userTask id="Task_Review" name="Transport Authority review"
                    camunda:formRef="vehicle-review" camunda:formRefBinding="deployment"
                    camunda:candidateGroups="civil-servant">
@@ -512,8 +357,7 @@
                         attachedToRef="Task_Review" cancelActivity="false">
       <bpmn:outgoing>Flow_Reminder_Send</bpmn:outgoing>
       <bpmn:timerEventDefinition>
-        <!-- ISO-8601 cycle. PT2M is a demo value — switch to PT1D / PT8H in
-             production. The job executor must be running for this to fire. -->
+        <!-- Two minutes is for the demo; in real use a day is closer. -->
         <bpmn:timeCycle xsi:type="bpmn:tFormalExpression">R/PT2M</bpmn:timeCycle>
       </bpmn:timerEventDefinition>
     </bpmn:boundaryEvent>
@@ -521,10 +365,6 @@
     <bpmn:sequenceFlow id="Flow_Reminder_Send"
                        sourceRef="BoundaryEvent_ReviewReminder" targetRef="Task_SendReminderEmail" />
 
-    <!--
-      Reminder email to the Transport Authority, through the mail-send integration.
-      Spec: docs/business/services/vehicle-registration/service-tasks/send-reviewer-reminder-email.md
-    -->
     <bpmn:serviceTask id="Task_SendReminderEmail" name="Send reviewer reminder email"
                       camunda:asyncBefore="true">
       <bpmn:extensionElements>
@@ -567,11 +407,6 @@
       <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${decision == "approve"}</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
 
-    <!--
-      Joins both approval paths (auto and manual). With an owner email (the
-      fact applicantHasEmail, read from the case record) the owner is invoiced
-      and pays; without one the case goes straight to the certificate.
-    -->
     <bpmn:exclusiveGateway id="Gateway_SendApprovalEmail" name="Has applicant email?" default="Flow_NoEmail_Approved">
       <bpmn:incoming>Flow_AutoApproval_Approved</bpmn:incoming>
       <bpmn:incoming>Flow_Approved</bpmn:incoming>
@@ -584,11 +419,7 @@
       <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${applicantHasEmail}</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
 
-    <!--
-      Asks the backend for the case's state fee (the pack's backend/payment rule),
-      so the invoice prints exactly what the checkout will charge.
-      Spec: docs/business/services/vehicle-registration/service-tasks/quote-state-fee.md
-    -->
+    <!-- Asked from the backend, so the invoice and the checkout have the same amount. -->
     <bpmn:serviceTask id="Task_QuoteFee" name="Quote state fee"
                       camunda:asyncBefore="true">
       <bpmn:extensionElements>
@@ -615,10 +446,7 @@
     <bpmn:sequenceFlow id="Flow_QuoteFee_RecordFee"
                        sourceRef="Task_QuoteFee" targetRef="Task_RecordFee" />
 
-    <!--
-      Stores the quoted fee, its currency and the fee rule's version in the case
-      record, so a later change to the fee does not rewrite this case.
-    -->
+    <!-- With the fee rule's version, so a later change of the rule does not change this case. -->
     <bpmn:serviceTask id="Task_RecordFee" name="Record the fee" camunda:asyncBefore="true">
       <bpmn:extensionElements>
         <camunda:connector>
@@ -646,12 +474,8 @@
     <bpmn:sequenceFlow id="Flow_RecordFee_Invoice"
                        sourceRef="Task_RecordFee" targetRef="Task_GeneratePdf" />
 
-    <!--
-      Renders the state fee invoice through the pdf-render integration. Both
-      outputs are transient: the invoice carries the owner's data, so it lives
-      only in this transaction, through Task_StoreApprovalPdf and
-      Task_SendApprovalEmail, which therefore have no async boundary.
-    -->
+    <!-- The invoice is transient, because it holds personal data. The steps up to
+         Task_SendApprovalEmail must therefore not be asynchronous. -->
     <bpmn:serviceTask id="Task_GeneratePdf" name="Generate state fee invoice"
                       camunda:asyncBefore="true">
       <bpmn:extensionElements>
@@ -680,11 +504,6 @@
     <bpmn:sequenceFlow id="Flow_GeneratePdf_StoreApprovalPdf"
                        sourceRef="Task_GeneratePdf" targetRef="Task_StoreApprovalPdf" />
 
-    <!--
-      Posts the invoice to the backend's internal server-upload endpoint, which
-      stores it in RustFS with category generated-approval-pdf. Synchronous: it
-      reads the transient invoice of Task_GeneratePdf.
-    -->
     <bpmn:serviceTask id="Task_StoreApprovalPdf" name="Store fee invoice">
       <bpmn:extensionElements>
         <camunda:connector>
@@ -714,13 +533,6 @@
     <bpmn:sequenceFlow id="Flow_NoEmail_Approved"
                        sourceRef="Gateway_SendApprovalEmail" targetRef="Gateway_BeforeCertificate" />
 
-    <!--
-      Converging join — every approved case (auto-approved + reviewed-with-
-      email + reviewed-no-email) funnels through here to the certificate
-      generation tasks. The exclusive gateway is fine even though it has
-      two incoming sequence flows: only one fires per case (BPMN treats
-      this as a merge, not a synchronisation).
-    -->
     <bpmn:exclusiveGateway id="Gateway_BeforeCertificate" name="(merge)">
       <bpmn:incoming>Flow_NoEmail_Approved</bpmn:incoming>
       <bpmn:incoming>Flow_Payment_Certificate</bpmn:incoming>
@@ -730,12 +542,9 @@
     <bpmn:sequenceFlow id="Flow_BeforeCertificate_Issue"
                        sourceRef="Gateway_BeforeCertificate" targetRef="Task_IssueCertificate" />
 
-    <!--
-      Records the certificate in the certificate register. Asynchronous, and the
-      last boundary: rendering and storing run in this transaction, because the
-      token of the certificate's public link is transient. A retry starts here
-      and the register answers with the same token.
-    -->
+    <!-- The last asynchronous step before the certificate is stored: the link's token is
+         transient, so rendering and storing must run in this transaction. A retry gets the same
+         token. -->
     <bpmn:serviceTask id="Task_IssueCertificate" name="Issue the certificate"
                       camunda:asyncBefore="true">
       <bpmn:extensionElements>
@@ -766,12 +575,6 @@
     <bpmn:sequenceFlow id="Flow_IssueCertificate_Generate"
                        sourceRef="Task_IssueCertificate" targetRef="Task_GenerateCertificatePdf" />
 
-    <!--
-      Renders the vehicle registration certificate for every approved case.
-      Runs in the transaction of Task_IssueCertificate, whose transient token it
-      prints. Both outputs are transient and live only up to
-      Task_StoreCertificatePdf in the same transaction.
-    -->
     <bpmn:serviceTask id="Task_GenerateCertificatePdf" name="Generate vehicle registration certificate">
       <bpmn:extensionElements>
         <camunda:connector>
@@ -825,11 +628,7 @@
     <bpmn:sequenceFlow id="Flow_StoreCertificate_RecordOutcome"
                        sourceRef="Task_StoreCertificatePdf" targetRef="Task_RecordOutcome" />
 
-    <!--
-      Marks the application approved in the case record before the end event,
-      so the outcome outlives the engine's history. Asynchronous: a registry
-      outage retries this step alone, and the certificate is not stored twice.
-    -->
+    <!-- Asynchronous, so a retry does not store the certificate again. -->
     <bpmn:serviceTask id="Task_RecordOutcome" name="Record the outcome" camunda:asyncBefore="true">
       <bpmn:extensionElements>
         <camunda:connector>
@@ -857,11 +656,6 @@
     <bpmn:sequenceFlow id="Flow_RecordOutcome_CertificateEmail"
                        sourceRef="Task_RecordOutcome" targetRef="Gateway_CertificateEmail" />
 
-    <!--
-      Tells the owner that the certificate is ready, when the case record
-      holds an email address (the fact applicantHasEmail); otherwise the case
-      ends here.
-    -->
     <bpmn:exclusiveGateway id="Gateway_CertificateEmail" name="Has applicant email?" default="Flow_NoCertificateEmail">
       <bpmn:incoming>Flow_RecordOutcome_CertificateEmail</bpmn:incoming>
       <bpmn:outgoing>Flow_CertificateEmail_Send</bpmn:outgoing>
@@ -876,10 +670,7 @@
     <bpmn:sequenceFlow id="Flow_NoCertificateEmail"
                        sourceRef="Gateway_CertificateEmail" targetRef="EndEvent_Approved" />
 
-    <!--
-      Asynchronous: the certificate is stored and the outcome recorded before
-      the mail goes out, so a mail outage retries this step alone.
-    -->
+    <!-- Asynchronous, so a retry sends only the mail again. -->
     <bpmn:serviceTask id="Task_SendCertificateEmail" name="Send certificate email"
                       camunda:asyncBefore="true">
       <bpmn:extensionElements>
@@ -906,11 +697,6 @@
     <bpmn:sequenceFlow id="Flow_SendCertificateEmail_End"
                        sourceRef="Task_SendCertificateEmail" targetRef="EndEvent_Approved" />
 
-    <!--
-      Mails the owner the state fee invoice with the pay link. Synchronous: it
-      attaches the transient invoice of Task_GeneratePdf, so a failed mail
-      retries from Task_GeneratePdf and the backend keeps one invoice per case.
-    -->
     <bpmn:serviceTask id="Task_SendApprovalEmail" name="Send state fee invoice email">
       <bpmn:extensionElements>
         <camunda:connector>
@@ -936,15 +722,8 @@
     <bpmn:sequenceFlow id="Flow_ApprovalEmail_WaitPayment"
                        sourceRef="Task_SendApprovalEmail" targetRef="Task_WaitForPayment" />
 
-    <!--
-      Park until the payment provider's signed callback reports the state
-      fee as paid (docs/security.md rule 4). The applicant pays from the
-      public /pay/{token} page; the backend's payment callback verifies the
-      provider signature and amount, then correlates PaymentReceived by
-      processInstanceId, so only this one waiter is unblocked. Once
-      payment lands the case advances to the certificate generation;
-      cases without an owner email skip this branch entirely.
-    -->
+    <!-- Only the signed callback of the payment provider ends this wait (docs/security.md rule
+         4). -->
     <bpmn:receiveTask id="Task_WaitForPayment" name="Wait for state fee payment"
                       messageRef="Message_PaymentReceived">
       <bpmn:incoming>Flow_ApprovalEmail_WaitPayment</bpmn:incoming>
@@ -954,10 +733,7 @@
     <bpmn:sequenceFlow id="Flow_Payment_Certificate"
                        sourceRef="Task_WaitForPayment" targetRef="Gateway_BeforeCertificate" />
 
-    <!--
-      Default branch: any non-approve decision (i.e. "sendback") emails the
-      applicant the reason and loops the case back to the applicant.
-    -->
+    <!-- The default, so an unknown decision never approves. -->
     <bpmn:sequenceFlow id="Flow_SendBack" name="sent back"
                        sourceRef="Gateway_Decision" targetRef="Task_SendBackEmail" />
 
@@ -995,23 +771,6 @@
 
   </bpmn:process>
 
-  <!--
-    BPMNDI: hand-authored layout, organised into clear horizontal bands so
-    nothing overlaps. Vertical zones:
-
-      y =  80          auto-approve skip arc (over the top)
-      y = 160 - 240    main row: Start -> Submit -> Gateway_NeedsConfirmation ->
-                       GetPrice -> AutoDecide -> AutoApproval -> Review ->
-                       Decision -> SendApprovalEmail gateway -> GeneratePdf ->
-                       SendApprovalEmail -> EndEvent_Approved
-      y = 340 - 398    review-reminder branch (drops out of Task_Review)
-      y = 460 - 620    owner-confirmation block (under Gateway_NeedsConfirmation,
-                       loops back up to Task_GetPrice via the route at y = 430)
-      y = 680 - 760    send-back loop (Task_SendBackEmail), shared by the
-                       civil-servant send-back AND the owner-reject paths
-
-    Re-open in a BPMN modeler to clean up further. Coordinates are points.
-  -->
   <bpmndi:BPMNDiagram id="BPMNDiagram_vehicleRegistration">
     <bpmndi:BPMNPlane id="BPMNPlane_vehicleRegistration" bpmnElement="vehicleRegistration">
       <bpmndi:BPMNShape id="StartEvent_1_di" bpmnElement="StartEvent_1">

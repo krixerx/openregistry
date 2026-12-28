@@ -716,7 +716,7 @@ short-circuit on the first one.
 | Unique kebab-case ids | Every form id, service-task id, decision id, gateway id, sequence-flow id is `^[a-z][a-z0-9-]*$` and globally unique within the service spec. An `id=<BpmnId>` key on a Flow line overrides only the emitted BPMN id, and those must be unique too. |
 | Variable consistency | Every process variable mentioned in any spec file matches a row in the README's variables table (same casing, same type). Misspellings between `firstName` and `firstname` are caught here. |
 | Roles are slash-less | `candidateGroups` and group references use the engine view (`applicant`, not `/applicant`) — see [project memory: cibseven-keycloak strips group-path slash](../../../docs/cib7.md#bpmn-files). |
-| Large variables are `byte[]` | Anything declared with type `byte[]` in the README must carry a comment "stored bytes to spill to ACT_GE_BYTEARRAY" in BPMN output; anything > 4 kB **must** be declared `byte[]`. |
+| Large variables are `byte[]` | Anything over about 4 kB **must** be declared `byte[]` in the README, so the engine stores it as bytes. |
 | DMN TTL | Every emitted `.dmn` carries `camunda:historyTimeToLive` (engine refuses deployment without it). |
 | BPMN TTL | The `<bpmn:process>` element carries `camunda:historyTimeToLive="P1D"`, and every DMN decision the same value. The engine keeps an ended case's history one day; the case history lives in the backend. The pack checks refuse any other value. |
 | Form id ↔ form ref | Each user task in the README flow has a matching `forms/<id>.md`, the BPMN emits `camunda:formRef="<id>" camunda:formRefBinding="deployment"` (never `camunda:formKey`), and `<id>.form` sits in the same service folder. |
@@ -1634,6 +1634,11 @@ The generated files carry no "do not edit" header beyond the registry
 comment, because round-tripping through a BPMN modeller is allowed for the
 BPMN's BPMNDI layout block. Treat BPMNDI as best-effort; the modeller will
 overwrite it on re-save and that's fine.
+
+A BPMN file does not describe its own flow in comments: the README and its
+diagram do. An element gets a comment of one or two lines only for a reason the
+XML cannot show, such as why a step is or must not be asynchronous
+(`.claude/rules/code-comments.md`).
 
 ---
 

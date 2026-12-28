@@ -8,125 +8,7 @@
                   id="Definitions_BusinessRegistration"
                   targetNamespace="http://bpmn.io/schema/bpmn"
                   exporter="openregistry" exporterVersion="0.6.0">
-  <!--
-    Estonian OÜ Registration process.
 
-      start (initiator = starting applicant founder)
-        -> (Record the applicant)        service task      (owner's name and email into
-                                                              the case record; synchronous)
-        -> [Submit OÜ founding details]  user task         (applicant — PartA)
-                                            the backend writes the application into
-                                            the case record; the completion carries
-                                            only pendingAoaDocument and sendBackReason
-        -> (Load application facts)      service task      (async; the routing facts
-                                                              from the case record)
-        -> <New Articles of Association?> exclusive gateway
-             yes -> [Attach Articles of Association] service task
-                       (moves pending object into process scope; creates
-                        Camunda Attachment with category=
-                        founder-articles-of-association)
-             no  -> skip to next gateway (resubmit kept existing file)
-        -> <Co-founder signatures needed?> exclusive gateway
-             no co-founder party ids  -> [Auto-approval policy]  (skip whole signing block)
-             else                     -> (Send applicant tracking email)
-        -> (Send applicant tracking email) service task    (Mailpit; applicant's own
-                                                              /consent/founder/{token} link)
-        -> [Co-founder signatures]        subprocess        (parallel multi-instance
-                                                              over additionalFounders)
-              per instance:
-                  (Send co-founder signing email) service task
-                  -> [Wait for co-founder signature] receiveTask    (msg "FounderSignature"
-                                                                      correlated on local
-                                                                      partyId)
-              completionCondition: ${rejectedByFounder == true}  (any reject short-circuits)
-        -> <Anyone rejected?>             exclusive gateway
-             rejectedByFounder == true -> (Send sent-back email) -> Submit (loop)
-             else                      -> [Wait for submit-to-register] receiveTask
-                                            (msg "SubmitToRegister")
-        -> {Auto-approval policy}        business rule task  (DMN)
-        -> <Auto-approve?>               exclusive gateway
-             autoDecision == approve -> <Has applicant email?>
-             else                    -> [Business Register review]  (civil-servant — PartB)
-        -> <Decision?>                   exclusive gateway
-             decision == approve -> <Has applicant email?>
-             else                -> (Send sent-back email) -> Submit (loop)
-        -> <Has applicant email?>        exclusive gateway   (merges both approved paths)
-             applicantHasEmail    -> (Quote state fee) -> (Record the fee)
-                                      -> (Generate state fee invoice)
-                                      -> (Store fee invoice)
-                                      -> (Send approval email)
-                                      -> [Wait for state fee payment] -> (merge)
-             else (default)       -> (merge)
-        -> (merge)                       (Gateway_BeforeBcard — joins email + no-email paths)
-        -> (Issue the certificate)       service task        (async; entry in the
-                                                              certificate register)
-        -> (Generate B-card extract)     service task        (pdf-renderer; same
-                                                              transaction)
-        -> (Store B-card extract)        service task        (server-upload; same
-                                                              transaction)
-        -> (Record the outcome)          service task        (async; outcome=approved
-                                                              into the case record)
-        -> <Has applicant email?>        exclusive gateway
-             applicantHasEmail    -> (Send certificate email) -> end
-             else (default)       -> end
-        -> end (OÜ entered in Business Register)
-
-    The application (company, board, share capital, the applicant's age,
-    residency, co-founders, name and email) is the case record
-    business-applications in the domain registry, keyed by the process
-    instance id; no variable holds it. Templates read it with
-    records.get(execution), documents as `record`.
-
-    Process variables (system-owned unless noted):
-      initiator           - login of the user that started the instance.
-      caseRecordId        - the case record's key as the registry answered it;
-                            read by every record task so a failed call is an
-                            incident.
-      shareCapital, applicantAdult, applicantResidency, applicantHasEmail,
-      additionalFounders  - facts written by Task_LoadApplicationFacts from the
-                            case record. additionalFounders is [{partyId}] only
-                            and drives the multi-instance subprocess.
-      consentRound, founderSignatures, rejectedByFounder, sentToRegister
-                          - reset by ConsentPartiesListener (partiesFromRecord:
-                            the parties list itself comes from the record) and
-                            updated by the backend ConsentController (purpose
-                            founder) and the SubmitToRegister correlation.
-                            Signing links are never stored: the `links` bean
-                            (CapabilityLinks) signs them into the emails, see
-                            docs/security.md rule 3.
-      autoDecision        - written by the DMN ("approve" / "review").
-      decision            - written by the review user task ("approve" / "sendback").
-      sendBackReason      - written by the review user task on sendback and by
-                            the backend ConsentController on reject; cleared by
-                            the founder form.
-      pendingAoaDocument  - written by the founder form (client): Spin Json
-                            {pendingKey, filename, contentType} of a fresh
-                            upload, or null when the earlier one is kept.
-      aoaDocumentAttachmentId   - written by Task_AttachAoaDocument.
-      stateFee, stateFeeCurrency, stateFeeVersion - written by Task_QuoteFee.
-      feeInvoicePdfBytes, feeInvoicePdfFilename   - transient outputs of
-                            Task_GenerateFeeInvoicePdf, read by the store task
-                            and the approval email in the same transaction and
-                            never written to the database.
-      feeInvoicePdfAttachmentId - written by Task_StoreFeeInvoicePdf.
-      certificateToken    - transient output of Task_IssueCertificate, read by
-                            the B-card document in the same transaction.
-      certificateNumber, certificateIssuedOn - written by Task_IssueCertificate
-                            from the certificate register's answer.
-      bcardPdfBytes, bcardPdfFilename - transient outputs of
-                            Task_GenerateBcardPdf, read by Task_StoreBcardPdf in
-                            the same transaction.
-      bcardPdfAttachmentId      - written by Task_StoreBcardPdf.
-
-    Generated from docs/business/services/business-registration/ by the
-    service-builder skill.
-  -->
-
-  <!--
-    Message definitions used by the receiveTasks in the founder-signing block.
-    the backend ConsentController (purpose founder) correlates these from Spring via
-    runtimeService.createMessageCorrelation(...).
-  -->
   <bpmn:message id="Message_FounderSignature" name="FounderSignature" />
   <bpmn:message id="Message_SubmitToRegister" name="SubmitToRegister" />
   <bpmn:message id="Message_PaymentReceived" name="PaymentReceived" />
@@ -138,11 +20,8 @@
       <bpmn:outgoing>Flow_Start</bpmn:outgoing>
     </bpmn:startEvent>
 
-    <!--
-      Writes the owner's name and email into the case record from the caseOwner bean
-      (Keycloak, or personSnapshot in an assisted case). Synchronous: a registry
-      outage fails the start, so no case exists without its applicant.
-    -->
+    <!-- No asyncBefore: when the registry is down, the start fails and no case exists without
+         its owner. -->
     <bpmn:serviceTask id="Task_RecordApplicant" name="Record the applicant">
       <bpmn:extensionElements>
         <camunda:connector>
@@ -173,12 +52,8 @@
     <bpmn:userTask id="Task_SubmitBusinessDetails" name="Submit OÜ founding details"
                    camunda:formRef="business-details" camunda:formRefBinding="deployment"
                    camunda:assignee="${initiator}">
-      <!--
-        Server-side consent state (docs/security.md rule 3): the parties and
-        their ids live in the case record (partiesFromRecord), so the listener
-        only resets the signatures map and the reject/sent flags and starts a
-        new consentRound so earlier signing links stop verifying.
-      -->
+      <!-- The parties are in the case record, so this only starts a new round, which ends the
+           links of the earlier one (docs/security.md rule 3). -->
       <bpmn:extensionElements>
         <camunda:taskListener class="com.openregistry.engine.consent.ConsentPartiesListener" event="complete">
           <camunda:field name="partiesVariable" stringValue="additionalFounders" />
@@ -196,12 +71,8 @@
     <bpmn:sequenceFlow id="Flow_Submit_LoadFacts"
                        sourceRef="Task_SubmitBusinessDetails" targetRef="Task_LoadApplicationFacts" />
 
-    <!--
-      Reads the routing facts of the submitted application from the case record.
-      The completion carries no application data, so the facts and the record
-      cannot disagree. Asynchronous: a registry outage is a retry, then an
-      incident, with the application already stored.
-    -->
+    <!-- Asynchronous, so the application is already stored when the registry is down. The facts
+         come from the record, because the completion carries no application data. -->
     <bpmn:serviceTask id="Task_LoadApplicationFacts" name="Load application facts"
                       camunda:asyncBefore="true">
       <bpmn:extensionElements>
@@ -235,20 +106,8 @@
     <bpmn:sequenceFlow id="Flow_LoadFacts_HasPendingAoa"
                        sourceRef="Task_LoadApplicationFacts" targetRef="Gateway_HasPendingAoa" />
 
-    <!--
-      The founder form may submit a pendingAoaDocument variable (Spin Json
-      with pendingKey/filename/contentType) when a fresh Articles of
-      Association has just been uploaded into the pending/ prefix of RustFS.
-      On the first submit this variable is always present; on a resubmit
-      after a sendback the applicant may have kept the existing attachment,
-      in which case the form omits the variable so we skip the migration
-      entirely.
-
-      The condition uses execution.hasVariable() to defend against the
-      JUEL PropertyNotFoundException that a bare reference would throw
-      when the variable is missing — same defensive pattern as vehicle-registration's
-      Gateway_HasPendingUpload.
-    -->
+    <!-- A plain reference would fail when the form sent no such variable, hence hasVariable in
+         the condition. -->
     <bpmn:exclusiveGateway id="Gateway_HasPendingAoa" name="New Articles of Association?"
                            default="Flow_HasPendingAoa_Skip">
       <bpmn:incoming>Flow_LoadFacts_HasPendingAoa</bpmn:incoming>
@@ -264,15 +123,6 @@
     <bpmn:sequenceFlow id="Flow_HasPendingAoa_Skip" name="no"
                        sourceRef="Gateway_HasPendingAoa" targetRef="Gateway_NeedsSignatures" />
 
-    <!--
-      Migrates the just-uploaded object from pending/{userId}/... to
-      process/{piId}/... and creates a Camunda Attachment on the process
-      instance with type=founder-articles-of-association. Internal-only
-      endpoint — DocumentsApiSecurityConfig matches the X-Internal-Token
-      header instead of a JWT. The BPMN never sets that header: the
-      engine's OutboundCredentialsInterceptor adds it on the backend's
-      /api/internal/ paths only.
-    -->
     <bpmn:serviceTask id="Task_AttachAoaDocument" name="Attach Articles of Association"
                       camunda:asyncBefore="true">
       <bpmn:extensionElements>
@@ -290,10 +140,6 @@
               <camunda:script scriptFormat="freemarker" resource="templates/move-pending-aoa.json.ftl" />
             </camunda:inputParameter>
             <camunda:outputParameter name="aoaDocumentAttachmentId">${S(response).prop('attachmentId').stringValue()}</camunda:outputParameter>
-            <!-- pendingAoaDocument is reset to null by the founder form on
-                 every submit (see forms/business-details.md) — no need to
-                 clear it here. Gateway_HasPendingAoa re-reads the latest
-                 value on the next iteration of a resubmit. -->
           </camunda:inputOutput>
         </camunda:connector>
       </bpmn:extensionElements>
@@ -304,14 +150,8 @@
     <bpmn:sequenceFlow id="Flow_AttachAoa_NeedsSignatures"
                        sourceRef="Task_AttachAoaDocument" targetRef="Gateway_NeedsSignatures" />
 
-    <!--
-      Routes the case past the whole signing block when there are no
-      additional founders. The applicant alone is treated as already
-      confirmed (the form submission is their signature).
-
-      Default branch goes through the signing path so any malformed
-      additionalFounders variable fails loudly rather than silently skipping.
-    -->
+    <!-- Signing is the default, so a broken list of founders fails instead of skipping the
+         signatures. -->
     <bpmn:exclusiveGateway id="Gateway_NeedsSignatures"
                            name="Co-founder signatures needed?"
                            default="Flow_NeedsSignatures_TrackingEmail">
@@ -321,11 +161,6 @@
       <bpmn:outgoing>Flow_NeedsSignatures_TrackingEmail</bpmn:outgoing>
     </bpmn:exclusiveGateway>
 
-    <!--
-      "sole founder" branch. additionalFounders is the fact of
-      Task_LoadApplicationFacts, always a list of party ids (empty when the
-      record lists no co-founder), so it needs no guard.
-    -->
     <bpmn:sequenceFlow id="Flow_NeedsSignatures_AutoDecide" name="sole founder"
                        sourceRef="Gateway_NeedsSignatures" targetRef="Task_AutoDecide">
       <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${additionalFounders.elements().isEmpty()}</bpmn:conditionExpression>
@@ -335,12 +170,6 @@
                        sourceRef="Gateway_NeedsSignatures"
                        targetRef="Task_SendApplicantTrackingEmail" />
 
-    <!--
-      Emails the applicant their own tracking link. Same UI as every other
-      co-founder — the applicant is pre-confirmed at submit time, so
-      opening the link shows status + the "Submit to register" button once
-      all co-founders have signed.
-    -->
     <bpmn:serviceTask id="Task_SendApplicantTrackingEmail"
                       name="Send applicant tracking email"
                       camunda:asyncBefore="true">
@@ -369,19 +198,7 @@
                        sourceRef="Task_SendApplicantTrackingEmail"
                        targetRef="SubProcess_FounderSignatures" />
 
-    <!--
-      Parallel multi-instance subprocess. One instance per element of
-      additionalFounders (the fact: a Spin Json list of {partyId}). Each instance gets its own
-      element variable `founder` (a SpinJsonNode) plus a local `partyId`
-      set from founder.partyId via inputOutput — the receiveTask correlation
-      keys off that local variable so the public signing endpoint reaches
-      exactly the waiting execution.
-
-      completionCondition fires as soon as ANY instance writes
-      rejectedByFounder=true at process scope, which cancels the remaining
-      waiters and routes the case back to the applicant via the existing
-      send-back email.
-    -->
+    <!-- One rejection is enough: completionCondition then cancels the other waits. -->
     <bpmn:subProcess id="SubProcess_FounderSignatures" name="Co-founder signatures">
       <bpmn:incoming>Flow_TrackingEmail_FounderSubprocess</bpmn:incoming>
       <bpmn:outgoing>Flow_FounderSubprocess_AllSigned</bpmn:outgoing>
@@ -427,13 +244,8 @@
                          sourceRef="Task_SendFounderSigningEmail"
                          targetRef="ReceiveTask_FounderSignature" />
 
-      <!--
-        Park until the co-founder clicks Approve/Reject in their signing page.
-        The inputOutput mapping promotes founder.partyId to a flat local
-        variable so the controller's localCorrelationKeys {partyId} (taken from
-        the verified link token, never from the request body) find this exact
-        execution.
-      -->
+      <!-- The local partyId is the correlation key: the backend finds the wait of one party by
+           it. -->
       <bpmn:receiveTask id="ReceiveTask_FounderSignature"
                         name="Wait for co-founder signature"
                         messageRef="Message_FounderSignature">
@@ -459,13 +271,6 @@
                        sourceRef="SubProcess_FounderSignatures"
                        targetRef="Gateway_AllSigned" />
 
-    <!--
-      After the multi-instance subprocess exits: either everyone signed
-      (default path -> wait for submit-to-register), or someone rejected
-      (loop back via the existing send-back email). The controller writes
-      sendBackReason on reject so the existing email template renders
-      cleanly without a separate "founder-reject" task.
-    -->
     <bpmn:exclusiveGateway id="Gateway_AllSigned" name="Anyone rejected?"
                            default="Flow_AllSigned_WaitSubmitToRegister">
       <bpmn:incoming>Flow_FounderSubprocess_AllSigned</bpmn:incoming>
@@ -481,12 +286,7 @@
     <bpmn:sequenceFlow id="Flow_AllSigned_WaitSubmitToRegister" name="all signed"
                        sourceRef="Gateway_AllSigned" targetRef="Task_WaitSubmitToRegister" />
 
-    <!--
-      Final synchronisation gate. The process parks here until any founder
-      clicks "Submit to register" in their public signing page. The
-      controller correlates the SubmitToRegister message by processInstanceId,
-      so only one instance is waiting and no correlation key is needed.
-    -->
+    <!-- Any party may end this wait from the signing page. -->
     <bpmn:receiveTask id="Task_WaitSubmitToRegister" name="Wait for submit-to-register"
                       messageRef="Message_SubmitToRegister">
       <bpmn:incoming>Flow_AllSigned_WaitSubmitToRegister</bpmn:incoming>
@@ -528,13 +328,6 @@
       <bpmn:outgoing>Flow_SentBack</bpmn:outgoing>
     </bpmn:exclusiveGateway>
 
-    <!--
-      Joins both approval paths (auto and manual) and decides whether to
-      generate + email the state fee invoice. The applicant's email is in
-      the case record; the fact applicantHasEmail says whether it is an
-      address. Without one the default branch falls through to the B-card
-      generation without sending an email.
-    -->
     <bpmn:exclusiveGateway id="Gateway_SendApprovalEmail"
                            name="Has applicant email?"
                            default="Flow_NoEmail_BeforeBcard">
@@ -554,11 +347,7 @@
                        sourceRef="Gateway_SendApprovalEmail"
                        targetRef="Gateway_BeforeBcard" />
 
-    <!--
-      Asks the backend for the case's state fee (the pack's backend/payment rule),
-      so the invoice prints exactly what the checkout will charge.
-      Spec: docs/business/services/business-registration/service-tasks/quote-business-state-fee.md
-    -->
+    <!-- Asked from the backend, so the invoice and the checkout have the same amount. -->
     <bpmn:serviceTask id="Task_QuoteFee" name="Quote state fee"
                       camunda:asyncBefore="true">
       <bpmn:extensionElements>
@@ -585,10 +374,7 @@
     <bpmn:sequenceFlow id="Flow_QuoteFee_RecordFee"
                        sourceRef="Task_QuoteFee" targetRef="Task_RecordFee" />
 
-    <!--
-      Stores the quoted fee, its currency and the fee rule's version in the case
-      record, so a later change to the fee does not rewrite this case.
-    -->
+    <!-- With the fee rule's version, so a later change of the rule does not change this case. -->
     <bpmn:serviceTask id="Task_RecordFee" name="Record the fee"
                       camunda:asyncBefore="true">
       <bpmn:extensionElements>
@@ -617,12 +403,8 @@
     <bpmn:sequenceFlow id="Flow_RecordFee_Invoice"
                        sourceRef="Task_RecordFee" targetRef="Task_GenerateFeeInvoicePdf" />
 
-    <!--
-      Generates the state fee invoice PDF via the pdf-renderer sidecar. The
-      bytes and the file name are transient: Task_StoreFeeInvoicePdf and
-      Task_SendApprovalEmail read them in this same transaction (neither is
-      asynchronous), and they are never written to the database.
-    -->
+    <!-- The invoice is transient, because it holds personal data. The steps up to
+         Task_SendApprovalEmail must therefore not be asynchronous. -->
     <bpmn:serviceTask id="Task_GenerateFeeInvoicePdf" name="Generate state fee invoice"
                       camunda:asyncBefore="true">
       <bpmn:extensionElements>
@@ -703,15 +485,8 @@
     <bpmn:sequenceFlow id="Flow_SendEmail_WaitPayment"
                        sourceRef="Task_SendApprovalEmail" targetRef="Task_WaitForPayment" />
 
-    <!--
-      Park until the payment provider's signed callback reports the state
-      fee as paid (docs/security.md rule 4). The applicant pays from the
-      public /pay/{token} page; the backend's payment callback verifies the
-      provider signature and amount, then correlates PaymentReceived by
-      processInstanceId, so only this one waiter is unblocked. Cases
-      without an applicantEmail skip this branch entirely (no invoice
-      was generated to pay).
-    -->
+    <!-- Only the signed callback of the payment provider ends this wait (docs/security.md rule
+         4). -->
     <bpmn:receiveTask id="Task_WaitForPayment" name="Wait for state fee payment"
                       messageRef="Message_PaymentReceived">
       <bpmn:incoming>Flow_SendEmail_WaitPayment</bpmn:incoming>
@@ -721,13 +496,6 @@
     <bpmn:sequenceFlow id="Flow_Payment_BeforeBcard"
                        sourceRef="Task_WaitForPayment" targetRef="Gateway_BeforeBcard" />
 
-    <!--
-      Converging join — every approved case (auto-approved + reviewed-with-
-      email + reviewed-no-email) funnels through here to the B-card
-      generation. The exclusive gateway is fine even though it has two
-      incoming sequence flows: only one fires per case (BPMN treats this
-      as a merge, not a synchronisation).
-    -->
     <bpmn:exclusiveGateway id="Gateway_BeforeBcard" name="(merge)">
       <bpmn:incoming>Flow_NoEmail_BeforeBcard</bpmn:incoming>
       <bpmn:incoming>Flow_Payment_BeforeBcard</bpmn:incoming>
@@ -737,12 +505,9 @@
     <bpmn:sequenceFlow id="Flow_BeforeBcard_Issue"
                        sourceRef="Gateway_BeforeBcard" targetRef="Task_IssueCertificate" />
 
-    <!--
-      Records the certificate in the certificate register. Asynchronous, and the
-      last boundary: rendering and storing run in this transaction, because the
-      token of the certificate's public link is transient. A retry starts here
-      and the register answers with the same token.
-    -->
+    <!-- The last asynchronous step before the certificate is stored: the link's token is
+         transient, so rendering and storing must run in this transaction. A retry gets the same
+         token. -->
     <bpmn:serviceTask id="Task_IssueCertificate" name="Issue the certificate"
                       camunda:asyncBefore="true">
       <bpmn:extensionElements>
@@ -773,15 +538,7 @@
     <bpmn:sequenceFlow id="Flow_IssueCertificate_Generate"
                        sourceRef="Task_IssueCertificate" targetRef="Task_GenerateBcardPdf" />
 
-    <!--
-      Generates the B-card extract via the same pdf-renderer sidecar used
-      by Task_GenerateFeeInvoicePdf. Runs for every approved case — both
-      auto-approved and Business Register approved — because the B-card
-      is the canonical record-of-registration the applicant + reviewer
-      can download from the Documents card. The bytes and the file name
-      are transient, read by Task_StoreBcardPdf in this same transaction,
-      which Task_IssueCertificate starts: the document prints its token.
-    -->
+    <!-- The B-card extract is the certificate of this service. -->
     <bpmn:serviceTask id="Task_GenerateBcardPdf" name="Generate B-card extract">
       <bpmn:extensionElements>
         <camunda:connector>
@@ -835,11 +592,7 @@
     <bpmn:sequenceFlow id="Flow_StoreBcard_RecordOutcome"
                        sourceRef="Task_StoreBcardPdf" targetRef="Task_RecordOutcome" />
 
-    <!--
-      Marks the application approved in the case record, so the outcome outlives
-      the engine's history. Asynchronous, so a registry outage does not store
-      the B-card a second time.
-    -->
+    <!-- Asynchronous, so a retry does not store the certificate again. -->
     <bpmn:serviceTask id="Task_RecordOutcome" name="Record the outcome"
                       camunda:asyncBefore="true">
       <bpmn:extensionElements>
@@ -868,11 +621,6 @@
     <bpmn:sequenceFlow id="Flow_RecordOutcome_CertificateEmail"
                        sourceRef="Task_RecordOutcome" targetRef="Gateway_CertificateEmail" />
 
-    <!--
-      Tells the applicant that the certificate is ready, when the case record
-      holds an email address (the fact applicantHasEmail); otherwise the case
-      ends here.
-    -->
     <bpmn:exclusiveGateway id="Gateway_CertificateEmail" name="Has applicant email?" default="Flow_NoCertificateEmail">
       <bpmn:incoming>Flow_RecordOutcome_CertificateEmail</bpmn:incoming>
       <bpmn:outgoing>Flow_CertificateEmail_Send</bpmn:outgoing>
@@ -887,10 +635,7 @@
     <bpmn:sequenceFlow id="Flow_NoCertificateEmail"
                        sourceRef="Gateway_CertificateEmail" targetRef="EndEvent_Approved" />
 
-    <!--
-      Asynchronous: the certificate is stored and the outcome recorded before
-      the mail goes out, so a mail outage retries this step alone.
-    -->
+    <!-- Asynchronous, so a retry sends only the mail again. -->
     <bpmn:serviceTask id="Task_SendCertificateEmail" name="Send certificate email"
                       camunda:asyncBefore="true">
       <bpmn:extensionElements>
@@ -917,12 +662,7 @@
     <bpmn:sequenceFlow id="Flow_SendCertificateEmail_End"
                        sourceRef="Task_SendCertificateEmail" targetRef="EndEvent_Approved" />
 
-    <!--
-      Shared send-back email — fires from BOTH the civil-servant Decision
-      gateway AND from any co-founder reject. The controller writes
-      sendBackReason on reject so the existing template renders cleanly
-      regardless of the source.
-    -->
+    <!-- Used by the reviewer's send-back and by a co-founder's rejection. -->
     <bpmn:serviceTask id="Task_SendBackEmail" name="Send sent-back email"
                       camunda:asyncBefore="true">
       <bpmn:extensionElements>
@@ -974,19 +714,6 @@
                        sourceRef="Task_SendBackEmail" targetRef="Task_SubmitBusinessDetails" />
   </bpmn:process>
 
-  <!--
-    BPMNDI: hand-authored layout, organised into horizontal bands so the new
-    signing block doesn't overlap the existing main row.
-
-      y =  80          auto-approve skip arc (over the top)
-      y = 160 - 240    main row: Start -> Submit -> Gateway_NeedsSignatures ->
-                       AutoDecide -> Gateway_AutoApproval -> Review ->
-                       Gateway_Decision -> ApprovalEmail -> End
-      y = 380 - 540    signing block (tracking email -> subprocess ->
-                       Gateway_AllSigned -> Task_WaitSubmitToRegister)
-      y = 640 - 720    send-back loop (shared between civil-servant send-back
-                       AND co-founder reject)
-  -->
   <bpmndi:BPMNDiagram id="BPMNDiagram_businessRegistration">
     <bpmndi:BPMNPlane id="BPMNPlane_businessRegistration" bpmnElement="businessRegistration">
       <bpmndi:BPMNShape id="StartEvent_1_di" bpmnElement="StartEvent_1">
