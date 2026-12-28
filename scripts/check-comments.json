@@ -1,13 +1,4 @@
 {
   "allowed": {},
-  "toShorten": [
-    "e2e/playwright.config.ts",
-    "mobile/lib/api.dart",
-    "mobile/lib/applications.dart",
-    "mobile/lib/auth/auth_config.dart",
-    "mobile/lib/auth/auth_service.dart",
-    "mobile/lib/config.dart",
-    "mobile/lib/pack.dart",
-    "mobile/lib/wallet.dart"
-  ]
+  "toShorten": []
 }

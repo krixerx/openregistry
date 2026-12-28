@@ -8,11 +8,7 @@ import 'api.dart';
 import 'auth/auth_service.dart';
 import 'documents.dart';
 
-/// One certificate the applicant has saved to their in-app wallet. Holds the
-/// durable fields a verifier needs — the wallet renders entirely from these,
-/// no network call — so a saved card keeps working offline. Designed to map
-/// cleanly onto a real Apple/Google wallet pass later (the QR payload is the
-/// pass's barcode message).
+/// A saved certificate with all it needs to be shown, so it also works offline.
 class WalletItem {
   WalletItem({
     required this.certId,
@@ -21,15 +17,13 @@ class WalletItem {
     required this.issuedAt,
   });
 
-  /// The certificate attachment id — also the wallet's unique key.
+  /// The id of the document.
   final String certId;
   final String caseId;
   final String serviceName;
   final DateTime issuedAt;
 
-  /// The scannable payload (RFP FR 2.6). Durable identifiers, NOT the 60s
-  /// presigned download URL. Single source of truth for both the detail card
-  /// and the wallet card, so they always render the same code.
+  /// Identifiers that last, not the download URL, which works for a minute.
   String get qrPayload => [
         'OpenRegistry certificate',
         'ref:$certId',
@@ -63,10 +57,8 @@ class WalletItem {
       );
 }
 
-/// The applicant's wallet, persisted in `localStorage` and namespaced per user
-/// (the browser is shared, so homer's wallet must not leak into bart's). A
-/// [ChangeNotifier] so the certificate card's toggle and the Wallet tab both
-/// stay in sync.
+/// The saved certificates, in `localStorage` for each user, since people may
+/// share a browser.
 class WalletStore extends ChangeNotifier {
   String? _userId;
   List<WalletItem> _items = [];
@@ -75,7 +67,7 @@ class WalletStore extends ChangeNotifier {
 
   String _storageKey(String userId) => 'openregistry_wallet_$userId';
 
-  /// Loads the given user's saved cards. Call once we know who is signed in.
+  /// Call it once the user is known.
   void load(String userId) {
     _userId = userId;
     _items = _read(userId);
@@ -120,9 +112,7 @@ class WalletStore extends ChangeNotifier {
   }
 }
 
-/// The Wallet tab: the saved certificates as scannable QR cards. Renders from
-/// the local store, so it works without a round-trip; downloads still mint a
-/// fresh presigned URL on demand.
+/// The Wallet tab. Works without the network, except for downloads.
 class WalletScreen extends StatelessWidget {
   const WalletScreen({super.key, required this.store, required this.auth});
 
@@ -208,10 +198,8 @@ class _WalletEmpty extends StatelessWidget {
   }
 }
 
-/// The wallet-style certificate card: title, service, the verification QR on a
-/// white quiet-zone backing, the issue date, and a caller-supplied action row.
-/// Shared by the application detail view and the Wallet tab so a card looks the
-/// same wherever it appears.
+/// A certificate as a card with its QR code, the same in the details and in the
+/// wallet.
 class CertificateCard extends StatelessWidget {
   const CertificateCard({super.key, required this.item, this.actions = const []});
 

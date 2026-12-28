@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// The app reads cases from the backend, never the engine's history API.
+/// Cases come from the backend, never from the engine's history.
 void main() {
   test('no source under lib/ mentions /history/', () {
     final offenders = Directory('lib')

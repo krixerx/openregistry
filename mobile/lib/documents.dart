@@ -5,9 +5,7 @@ import 'package:http/http.dart' as http;
 import 'config.dart';
 import 'pack.dart';
 
-/// A document attached to a process instance, from the backend `/api/documents`
-/// API. Mirrors the SPA's `DocumentEntry` (frontend/src/api/documentsApi.ts) —
-/// only the fields the mobile detail/wallet needs.
+/// A document of a case, with only what the app needs.
 class DocumentEntry {
   DocumentEntry({
     required this.id,
@@ -19,22 +17,18 @@ class DocumentEntry {
 
   final String id;
 
-  /// e.g. `generated-certificate`, `generated-approval-pdf`,
-  /// `applicant-id-document`. `generated-*` are system-produced PDFs.
+  /// For example `generated-certificate`; a user uploads no `generated-` one.
   final String category;
   final String filename;
   final String contentType;
   final DateTime? createdAt;
 
-  /// The "certificate of approval" — the document the wallet is built around.
+  /// What the wallet holds.
   bool get isCertificate => category == 'generated-certificate';
 
-  /// Engine-produced PDFs vs applicant uploads (prefix matches the SPA's
-  /// DocumentsCard split).
+  /// Made by the system, not uploaded.
   bool get isGenerated => category.startsWith('generated-');
 
-  /// UI label for the category: the service pack's (its catalog texts), the
-  /// core's for `generated-certificate`, else the code (`pack.dart`).
   String get label => Pack.current.documentLabel(category);
 
   factory DocumentEntry.fromJson(Map<String, dynamic> json) => DocumentEntry(
@@ -48,9 +42,7 @@ class DocumentEntry {
       );
 }
 
-/// Client for the backend `/api/documents` endpoints. Same-origin on web
-/// (Traefik / the mobile nginx proxies `/api` to the backend). All calls are
-/// bearer-authed; the backend gates each case by ownership.
+/// Client for `/api/documents`. The backend checks who may see a case.
 class DocumentsClient {
   DocumentsClient({http.Client? client, this.tokenProvider})
       : _client = client ?? http.Client();
@@ -65,13 +57,12 @@ class DocumentsClient {
     return headers;
   }
 
-  /// Documents on one process instance, in the order the engine produced them.
+  /// In the order they were made.
   Future<List<DocumentEntry>> listAttachments(String processInstanceId) async {
     final uri = engineBase.replace(
       path: '/api/documents/${Uri.encodeComponent(processInstanceId)}',
     );
-    // `no-store` — the backend GET sends no Cache-Control, and a freshly
-    // generated certificate must not be hidden behind a stale cached list.
+    // A new certificate must not hide behind a cached list.
     final res = await _client.get(
       uri,
       headers: {...await _headers(), 'Cache-Control': 'no-store'},
@@ -85,7 +76,7 @@ class DocumentsClient {
         .toList();
   }
 
-  /// Mints a short-lived (≈60s) presigned GET URL to download an attachment.
+  /// Works for about a minute.
   Future<String> getDownloadUrl(String attachmentId) async {
     final uri = engineBase.replace(
       path: '/api/documents/attachments/${Uri.encodeComponent(attachmentId)}'

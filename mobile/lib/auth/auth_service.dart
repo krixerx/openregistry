@@ -8,19 +8,8 @@ import 'package:web/web.dart' as web;
 
 import 'auth_config.dart';
 
-/// OpenID Connect Authorization Code + PKCE flow for the Flutter **web** app,
-/// against the `openregistry-mobile` public Keycloak client. Mirrors what keycloak-js
-/// does for the React SPA, implemented directly to avoid a heavy dependency:
-///
-///  - [login] redirects the browser to Keycloak with a PKCE challenge.
-///  - [init] (called once at startup) completes the redirect — it swaps the
-///    returned `code` for tokens — or restores a session from a saved refresh
-///    token.
-///  - [token] hands callers a valid access token, refreshing if it is about
-///    to expire. Wire this into the API clients as the bearer source.
-///
-/// Tokens live in `sessionStorage` so a page reload keeps the session, and are
-/// cleared on [logout].
+/// Signs in with OpenID Connect and PKCE as the `openregistry-mobile` client.
+/// The tokens are in `sessionStorage`, so a reload keeps the session.
 class AuthService extends ChangeNotifier {
   AuthService({http.Client? client}) : _client = client ?? http.Client();
 
@@ -38,25 +27,20 @@ class AuthService extends ChangeNotifier {
 
   bool get isAuthenticated => _accessToken != null;
 
-  /// Display name for the UI — the token's `name` if set, else the login name.
+  /// The token's `name`, else the login name.
   String? get username => _username;
 
-  /// The Keycloak login name (`preferred_username`, falling back to `sub`).
-  /// This — not [username] — is what the engine records as a process
-  /// instance's initiator, so it is the value to query `startedBy` with.
+  /// The login name, else `sub`. The engine knows the starter of a case by it.
   String? get userId => _userId;
 
-  /// The app's own URL used as the OIDC redirect target — current origin +
-  /// path, query/fragment stripped. With the app served under `/mobile/` this
-  /// is e.g. `http://localhost:3001/mobile/` — covered by the client's
-  /// `…/*` redirect URI in the realm export.
+  /// The address of the app without query and fragment, for example
+  /// `http://localhost:3001/mobile/`.
   String get _redirectUri {
     final loc = web.window.location;
     return '${loc.origin}${loc.pathname}';
   }
 
-  /// Completes a pending login redirect, or restores a saved session. Safe to
-  /// call once on startup regardless of which case applies.
+  /// Finishes a login that has just returned, or restores a saved session.
   Future<void> init() async {
     final params = Uri.parse(web.window.location.href).queryParameters;
     if (params['code'] != null && params['state'] != null) {
@@ -85,10 +69,8 @@ class AuthService extends ChangeNotifier {
       queryParameters: {
         'client_id': AuthConfig.clientId,
         'response_type': 'code',
-        // Just 'openid' — the openregistry-mobile client (like openregistry-frontend) only has
-        // the openregistry-claims scope assigned, not the built-in 'profile' scope, so
-        // requesting 'profile' yields invalid_scope. preferred_username still
-        // rides along in the access token.
+        // The client has no 'profile' scope, and Keycloak refuses to be asked
+        // for it.
         'scope': 'openid',
         'redirect_uri': _redirectUri,
         'state': state,
@@ -113,8 +95,7 @@ class AuthService extends ChangeNotifier {
     web.window.location.href = url.toString();
   }
 
-  /// A valid access token, refreshed if it expires within 30s. Null when not
-  /// signed in. Use as the bearer source for API clients.
+  /// Renewed when it ends within 30 seconds; null when signed out.
   Future<String?> token() async {
     if (_accessToken == null) return null;
     final exp = _expiresAt;
@@ -129,8 +110,6 @@ class AuthService extends ChangeNotifier {
     }
     return _accessToken;
   }
-
-  // --- internals ----------------------------------------------------------
 
   Future<void> _completeLogin(String code, String state) async {
     final expectedState = web.window.sessionStorage.getItem(_kState);
@@ -197,8 +176,8 @@ class AuthService extends ChangeNotifier {
         .replaceState(null, '', '${loc.origin}${loc.pathname}');
   }
 
-  /// Decodes the (unverified) access-token payload. Used only to read display
-  /// claims — the token is verified server-side on every API call.
+  /// Not verified, so only for showing; the server checks the token on every
+  /// call.
   static Map<String, dynamic>? _claimsFromJwt(String? jwt) {
     if (jwt == null) return null;
     final parts = jwt.split('.');

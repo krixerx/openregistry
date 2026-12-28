@@ -1,7 +1,5 @@
--- A registry written exactly as the service-builder skill (step 9b) generates one for a spec
--- with every operation: entity `test-books`, key `code`, list and lookup internal, upsert and
--- increment of `lastNumber`. No service declares writes yet, so this fixture is what proves
--- their SQL; run-tests.sh applies it as the owner after the migrations.
+-- A registry as the service-builder skill (step 9b) writes one, with every operation: list and
+-- lookup internal, upsert, and increment of `lastNumber`.
 
 CREATE TABLE data.test_books (
   code        varchar(20)  NOT NULL,

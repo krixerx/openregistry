@@ -25,7 +25,7 @@ async function signedIn(browser: Browser, user: string) {
   return { ctx, page };
 }
 
-/** Starts an assisted vehicle case; answers the task page's URL and the case reference the worklist shows. */
+/** Returns the address of the task and the reference the worklist shows. */
 async function startVehicleCase(page: Page, code: string): Promise<{ url: string; caseRef: string }> {
   await page.goto('/start');
   await page.getByLabel('Service').selectOption('vehicleRegistration');
@@ -62,8 +62,7 @@ async function submitOwnerForm(page: Page, button: 'Confirm' | 'Resubmit') {
   expect(response.status()).toBeLessThan(300);
 }
 
-// The worklist finds the case by its reference: a vehicle application, its owner's name
-// included, lives in the case record and not in the case list's data.
+// By reference, because the name of the owner is in the case record, not in the list.
 async function sendBack(page: Page, caseRef: string, reason: string): Promise<void> {
   const sendBackButton = page.getByRole('button', { name: 'Send back…' });
   await expect(async () => {
@@ -83,7 +82,7 @@ async function sendBack(page: Page, caseRef: string, reason: string): Promise<vo
 }
 
 test.describe('Assisted case start', () => {
-  // The page fixture is homer's, in the back office; Bart signs in at the citizen portal.
+  // `page` is homer in the back office; bart signs in at the citizen portal.
   test.use({ actionTimeout: 20_000, baseURL: backofficeURL() });
   test.beforeEach(async ({ page }) => {
     test.skip(
@@ -192,7 +191,7 @@ test.describe('Assisted case start', () => {
     await test.step("the case is under Bart's My cases and he submits the first form", async () => {
       await bp.goto('/my-processes');
       await expect(bp.getByRole('heading', { name: 'My cases' })).toBeVisible();
-      // The applicant task keeps its id when it moves to Bart's account, so this is the new case.
+      // The task keeps its id when it moves to bart, so this is the new case.
       const card = bp.locator(`a.mp-action[href="${taskPath}"]`);
       await expect(card).toBeVisible({ timeout: 30_000 });
       await card.click();

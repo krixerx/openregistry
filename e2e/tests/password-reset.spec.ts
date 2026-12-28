@@ -40,7 +40,7 @@ async function register(page: Page, username: string, password: string) {
   await page.context().clearCookies();
 }
 
-/** Submits "Forgot password" for the given username or email and returns the confirmation shown. */
+/** Returns the confirmation shown. */
 async function requestReset(page: Page, usernameOrEmail: string) {
   await openLoginPage(page);
   await page.locator('a[href*="login-actions/reset-credentials"]').click();

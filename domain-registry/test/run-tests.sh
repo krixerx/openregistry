@@ -1,10 +1,7 @@
 #!/bin/sh
-# Migrates a throwaway Postgres with the domain-registry image, applies the write fixture, runs
-# registry_test.sql, then starts PostgREST as compose does and checks what it answers over HTTP:
-# the anonymous role reads public lists only, and nothing else (no lookup, no write, no private
-# schema, no OpenAPI document). Last, the frontend's nginx.conf in front of it: every refusal at
-# /registry/ is the same fixed 404. Needs Docker and openssl; nothing is mounted.
-#   domain-registry/test/run-tests.sh
+# Checks the domain registry in a throwaway Postgres: registry_test.sql, then what PostgREST
+# answers over HTTP, then the /registry/ paths of the frontend's nginx.conf. Needs Docker and
+# openssl.
 set -eu
 
 module=$(cd "$(dirname "$0")/.." && pwd)

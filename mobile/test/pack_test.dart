@@ -1,7 +1,7 @@
 import 'package:openregistry_applicant/pack.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// The app applies the SPA's brand format v1 rules (frontend/src/pack/brand.ts).
+/// The same rules as in frontend/src/pack/brand.ts.
 void main() {
   Map<String, dynamic> tokens() => {
         'version': 1,

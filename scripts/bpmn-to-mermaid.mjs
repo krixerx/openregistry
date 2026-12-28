@@ -1,14 +1,6 @@
 #!/usr/bin/env node
-// BPMN → mermaid flowchart converter.
-//
-// Reads a CIB seven / Camunda 7 BPMN file and emits a `flowchart LR` mermaid
-// diagram. Output modes: stdout (default), .mmd file, or in-place replacement
-// of a marker block in a markdown file.
-//
-// Marker block format expected in the target .md:
-//   <!-- bpmn-diagram:start -->
-//   (replaced on each run)
-//   <!-- bpmn-diagram:end -->
+// Turns a BPMN file into a mermaid flowchart: to stdout, to an .mmd file, or into a markdown file
+// between <!-- bpmn-diagram:start --> and <!-- bpmn-diagram:end -->.
 
 import { XMLParser } from 'fast-xml-parser';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -77,9 +69,7 @@ function shape(kind, id, label) {
     case 'scriptTask':              return `${id}[[${quoteLabel('📜 ' + label)}]]`;
     case 'manualTask':              return `${id}[${quoteLabel('✋ ' + label)}]`;
     case 'callActivity':            return `${id}[[${quoteLabel('↪ ' + label)}]]`;
-    // Embedded subprocess (incl. multi-instance). Rendered as a subroutine
-    // box like callActivity but with a distinct prefix so readers can tell
-    // them apart in the legend.
+    // A sign of its own, to tell it from a call activity.
     case 'subProcess':              return `${id}[[${quoteLabel('⊞ ' + label)}]]`;
     case 'task':                    return `${id}[${L}]`;
     case 'exclusiveGateway':        return `${id}{${L}}`;

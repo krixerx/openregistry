@@ -3,9 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- MCP discovery for AI agents parsing this page: this site exposes an
-         MCP server. See /.well-known/mcp.json and /llms.txt for endpoint,
-         OAuth metadata, and the registration service catalog. -->
+    <!-- For AI agents that read this page; /llms.txt and /.well-known/mcp.json tell more. -->
     <meta name="mcp-server" content="/mcp" />
     <link rel="mcp-server" href="/mcp" />
     <link rel="mcp-manifest" href="/.well-known/mcp.json" type="application/json" />
@@ -19,8 +17,7 @@
   </head>
   <body>
     <div id="root"></div>
-    <!-- Runtime config, overwritten by the Docker entrypoint. Must load
-         before the app bundle so keycloak.ts sees window.__ENV__. -->
+    <!-- Must load before the app, which reads window.__ENV__. -->
     <script src="/env.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -1,12 +1,6 @@
-/// The service branding and texts for the app, read once at startup.
-///
-/// The app holds no copy of them. Its nginx serves the SPA's `branding/` under
-/// `/mobile/branding/` and its catalog texts under `/mobile/content/locales/`
-/// (mobile/Dockerfile),
-/// three. The rules are the SPA's brand format v1 (frontend/src/pack/brand.ts):
-/// hex colours, listed tokens, bare image file names; one value outside them
-/// refuses that file whole and the core default stays. A missing or unreadable
-/// pack never stops the app.
+/// The brand and the texts of the services, read at the start from the files
+/// nginx serves under `/mobile/`. The rules are those of
+/// frontend/src/pack/brand.ts: one wrong value refuses its file.
 library;
 
 import 'dart:convert';
@@ -14,14 +8,13 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-/// The core defaults: the SPA's tokens.css and i18n texts.
+/// As in the tokens.css and the texts of the portal.
 const _corePrimaryLight = Color(0xFF16294A);
 const _corePrimaryDark = Color(0xFF6AA5FF);
 const _coreName = 'OpenRegistry';
 const _coreSub = 'Public services portal';
 
-/// The core's own document category and its label; every other category is
-/// the pack's (`backend/documents.json`, labels in its catalog texts).
+/// Labels of all others come from the catalog.
 const _coreDocumentLabels = {'generated-certificate': 'Certificate of approval'};
 
 const _brandColorTokens = {
@@ -43,16 +36,15 @@ class Pack {
     required this.documentLabels,
   });
 
-  /// Portal name and subtitle (`branding/locales/en/brand.json`).
+  /// From `branding/locales/en/brand.json`.
   final String name;
   final String sub;
 
-  /// The brand's primary colour per scheme (`branding/tokens.json`), the
-  /// seed of the app's Material colour scheme.
+  /// From `branding/tokens.json`.
   final Color primaryLight;
   final Color primaryDark;
 
-  /// Logo image URLs, or null for the core icon.
+  /// Null for the default icon.
   final Uri? logoLight;
   final Uri? logoDark;
 
@@ -68,13 +60,12 @@ class Pack {
     documentLabels: _coreDocumentLabels,
   );
 
-  /// The label of a document category: the pack's, the core's, else the code.
+  /// The category itself when it has no label.
   String documentLabel(String category) => documentLabels[category] ?? category;
 
-  /// Reads the branding and catalog texts under `/mobile/`; never throws.
+  /// Never throws.
   static Future<Pack> load() async {
-    // Absolute: the web build's base href is /mobile/ (mobile/Dockerfile), whatever
-    // the current route. A native build has no such origin and keeps the core look.
+    // Absolute, because it must not depend on the current page.
     final base = Uri.base.resolve('/mobile/');
     final tokens = tokensOf(await _json(base.resolve('branding/tokens.json')));
     final brand = logoOf(await _json(base.resolve('branding/brand.json')));
@@ -117,7 +108,7 @@ class Pack {
     }
   }
 
-  /// tokens.json if it is brand format v1 throughout, else null (all core).
+  /// Null when anything in tokens.json is wrong.
   @visibleForTesting
   static Map<String, dynamic>? tokensOf(Map<String, dynamic>? t) {
     if (t == null) return null;
@@ -150,7 +141,7 @@ class Pack {
     return null;
   }
 
-  /// brand.json's logo file names if valid brand format v1, else null.
+  /// Null when anything in brand.json is wrong.
   @visibleForTesting
   static Map<String, String?>? logoOf(Map<String, dynamic>? b) {
     if (b == null || b['version'] != 1) return null;
@@ -164,7 +155,7 @@ class Pack {
     return {'light': light, 'dark': file(logo['dark'])};
   }
 
-  /// The pack the app runs with; set once in main() before the first frame.
+  /// Set once in main().
   static Pack current = core;
 
   static Color? _color(Object? hex) =>

@@ -5,10 +5,7 @@ import 'application_detail.dart';
 import 'auth/auth_service.dart';
 import 'wallet.dart';
 
-/// "My applications" — the applicant's process instances, with a coarse status
-/// per row. This is the mobile counterpart of the SPA's `MyProcessesPage`; the
-/// next step turns each row into a detail view surfacing the generated
-/// certificate (with a QR code) ready to drop into the in-app wallet.
+/// "My applications": the cases of the applicant, each opening its details.
 class MyApplicationsScreen extends StatefulWidget {
   const MyApplicationsScreen({
     super.key,
@@ -39,7 +36,7 @@ class MyApplicationsScreenState extends State<MyApplicationsScreen> {
     return _client.listMyApplications();
   }
 
-  /// Public so the shell's pull-to-refresh / AppBar refresh can trigger it.
+  /// For the reload button of the shell.
   void reload() => setState(() => _apps = _load());
 
   @override
@@ -158,8 +155,7 @@ class _EmptyView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Wrapped in a scroll view so RefreshIndicator-style pull still works and
-    // the column can center on tall screens.
+    // A scroll view, so pulling to refresh also works on an empty list.
     return LayoutBuilder(
       builder: (context, constraints) => RefreshIndicator(
         onRefresh: () async => onRefresh(),
@@ -235,7 +231,7 @@ const _months = [
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ];
 
-/// Compact `19 Jun 2026` date — local time, no intl dependency.
+/// For example `19 Jun 2026`, in local time.
 String _formatDate(DateTime dt) {
   final d = dt.toLocal();
   return '${d.day} ${_months[d.month - 1]} ${d.year}';

@@ -26,7 +26,6 @@ test('applicant sees the correct navigation after login', async ({ page }) => {
 
   const nav = page.getByRole('navigation', { name: 'Main' }).first();
 
-  // Applicant nav: Services, My cases, My files (no Incidents).
   await expect(nav.getByRole('link', { name: /Services/i })).toBeVisible();
   await expect(nav.getByRole('link', { name: /My cases/i })).toBeVisible();
   await expect(nav.getByRole('link', { name: /My files/i })).toBeVisible();

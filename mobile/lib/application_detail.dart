@@ -6,9 +6,8 @@ import 'auth/auth_service.dart';
 import 'documents.dart';
 import 'wallet.dart';
 
-/// Detail for one application: its documents, and — when the case has produced
-/// a `generated-certificate` — that certificate shown as a scannable QR card
-/// (RFP FR 2.6) with a download and an "Add to wallet" toggle.
+/// One case: its documents and, when it has one, the certificate with a QR code
+/// to download or keep in the wallet.
 class ApplicationDetailScreen extends StatefulWidget {
   const ApplicationDetailScreen({
     super.key,
@@ -129,7 +128,7 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
   }
 }
 
-/// Add/remove this certificate to the wallet, reflecting current store state.
+/// Puts the certificate into the wallet or takes it out.
 class _WalletToggle extends StatelessWidget {
   const _WalletToggle({required this.store, required this.item});
 

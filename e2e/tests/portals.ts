@@ -1,6 +1,6 @@
 /**
- * The two portals' addresses. The back office is internal, so it has its own URL: E2E_BACKOFFICE_URL,
- * or for a local citizen portal the same host on port 3002, where docker compose publishes it.
+ * The back office has its own address, E2E_BACKOFFICE_URL; for a local portal it is port 3002 of
+ * the same host.
  */
 const citizen = process.env.E2E_BASE_URL ?? 'https://companylab.ai';
 

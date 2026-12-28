@@ -8,16 +8,13 @@ import 'wallet.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // The service pack's name, colours, logo and labels, before the first frame
-  // so the app never shows the core look first. Never throws.
+  // Before the first frame, so the default look never shows. Never throws.
   Pack.current = await Pack.load();
   final auth = AuthService();
-  // Completes a returning login redirect or restores a saved session before
-  // the first frame, so we don't briefly flash the login screen.
+  // Before the first frame, so the login page does not flash.
   await auth.init();
   final wallet = WalletStore();
-  // Login is a full-page redirect, so by here the session is settled: load the
-  // signed-in user's saved cards before the first frame.
+  // After a login the page has loaded again, so the user is known here.
   if (auth.userId != null) wallet.load(auth.userId!);
   runApp(ApplicantApp(auth: auth, wallet: wallet));
 }
@@ -34,8 +31,8 @@ class ApplicantApp extends StatelessWidget {
     return MaterialApp(
       title: pack.name,
       debugShowCheckedModeBanner: false,
-      // Seeded from the pack's primary colour per scheme, and following the
-      // system's light or dark setting, as the SPA does.
+      // The brand's colour. Unlike the portal, the app follows the light or
+      // dark setting of the device.
       theme: ThemeData(colorSchemeSeed: pack.primaryLight, useMaterial3: true),
       darkTheme: ThemeData(
         colorSchemeSeed: pack.primaryDark,
@@ -43,7 +40,6 @@ class ApplicantApp extends StatelessWidget {
         useMaterial3: true,
       ),
       themeMode: ThemeMode.system,
-      // Rebuild the gate whenever auth state changes (login/logout/refresh).
       home: ListenableBuilder(
         listenable: auth,
         builder: (context, _) => auth.isAuthenticated
@@ -98,9 +94,8 @@ class LoginScreen extends StatelessWidget {
   }
 }
 
-/// Authenticated home: a bottom-nav shell over the applicant's **Applications**
-/// and their **Wallet**. Applications is live now; the wallet (certificate QR
-/// cards collected from approved applications) lands in a later step.
+/// The app after signing in: the applications and the wallet, with the
+/// navigation below.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.auth, required this.wallet});
 
@@ -174,8 +169,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-/// The pack's logo for the current brightness, or the core icon when the pack
-/// has none or it fails to load.
+/// The logo for the current brightness, or the default icon without one.
 class BrandLogo extends StatelessWidget {
   const BrandLogo({super.key, required this.size});
 

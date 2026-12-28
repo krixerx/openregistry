@@ -173,7 +173,7 @@ test.describe('Spanish portal', () => {
       await logIn(homer, 'homer');
       const row = homer.getByRole('button', { name: new RegExp(`CASE-${caseId.slice(0, 8)}`) });
       const approve = homer.getByRole('button', { name: 'Aceptar' });
-      // The case is listed once submitted; its review task opens after the auto-approval step.
+      // The review task opens a moment after the submission.
       await expect(async () => {
         await homer.reload();
         await row.click({ timeout: 5_000 });
@@ -205,7 +205,7 @@ test.describe('Spanish portal', () => {
 
     await test.step('the certificate PDF is Spanish first, with English under it', async () => {
       const download = page.getByRole('button', { name: /Descargar: .*certificate/i }).first();
-      // The engine stores the certificate asynchronously.
+      // The certificate is stored a moment later.
       await expect(async () => {
         await page.goto(`/processes/${caseId}`);
         await expect(download).toBeVisible({ timeout: 5_000 });

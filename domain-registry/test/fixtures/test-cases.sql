@@ -1,8 +1,5 @@
--- A case record written exactly as the service-builder skill (step 9b) generates one, for a
--- spec with every field kind and fact rule: entity `test-cases` of process `testCases`, fields
--- written by form `case-form` (title, amount, members, age, region, cosigners as parties), by
--- the owner (ownerFirstName, ownerEmail) and by the engine (fee, outcome). run-tests.sh applies
--- it as the owner after the migrations.
+-- A case record as the service-builder skill (step 9b) writes one, with every kind of field and
+-- fact rule. The form, the owner and the engine each write their own fields.
 
 CREATE TABLE data.test_cases (
   case_id                    varchar(64)      NOT NULL,

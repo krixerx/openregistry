@@ -5,9 +5,7 @@ import 'package:http/http.dart' as http;
 import 'config.dart';
 import 'documents.dart';
 
-/// A deployed process definition — surfaced to the applicant as a "service".
-/// Mirrors the React SPA's `ProcessDefinition`
-/// (frontend/src/api/camundaClient.ts).
+/// What the app calls a service.
 class ServiceDefinition {
   ServiceDefinition({
     required this.id,
@@ -16,8 +14,7 @@ class ServiceDefinition {
     required this.version,
   });
 
-  /// The versioned definition id (e.g. `vehicle:3:abc…`). A process instance
-  /// references this, so it's the join key for naming an application.
+  /// With its version, like `vehicle:3:abc…`; a case names it.
   final String id;
   final String key;
   final String name;
@@ -27,20 +24,15 @@ class ServiceDefinition {
       ServiceDefinition(
         id: json['id'] as String,
         key: json['key'] as String,
-        // `name` is nullable in the engine; fall back to the key like the SPA.
         name: (json['name'] as String?) ?? json['key'] as String,
         version: json['version'] as int,
       );
 }
 
-/// Status an applicant sees for one of their applications. A deliberately
-/// coarser view than the SPA's `MyProcessesPage` (which inspects open tasks
-/// and wait states): for mobile we only distinguish running from finished, and
-/// approved from otherwise-ended.
+/// Coarser than in the portal, which also shows whose turn it is.
 enum ApplicationStatus { inProgress, approved, ended }
 
-/// One of the applicant's cases, from the backend's case history
-/// (`GET /api/cases`), with only the fields the mobile list needs.
+/// A case from `GET /api/cases`, with only what the list needs.
 class ProcessInstance {
   ProcessInstance({
     required this.id,
@@ -55,7 +47,7 @@ class ProcessInstance {
   final String processDefinitionKey;
   final DateTime startTime;
 
-  /// Null while the instance is still running.
+  /// Null while the case is open.
   final DateTime? endTime;
 
   bool get isEnded => endTime != null;
@@ -72,7 +64,7 @@ class ProcessInstance {
       );
 }
 
-/// An applicant's application joined with its service name, ready for the list.
+/// A case with the name of its service.
 class Application {
   Application({
     required this.instance,
@@ -83,10 +75,7 @@ class Application {
   final ProcessInstance instance;
   final String serviceName;
 
-  /// Whether the case issued a certificate — a `generated-certificate`
-  /// document. This is the approval signal: the end event ids differ per
-  /// service, so the issued certificate (the same credential the wallet holds)
-  /// is what distinguishes an approved case from one that ended without one.
+  /// A case with a certificate counts as approved.
   final bool hasCertificate;
 
   ApplicationStatus get status {
@@ -97,23 +86,18 @@ class Application {
   }
 }
 
-/// Thin client for the backend's `/api` paths the applicant app reads.
-///
-/// Calls for the signed-in user (my applications, documents) attach the
-/// Keycloak bearer token via [tokenProvider], supplied by the AuthService. The
-/// services list, which the app shows before sign-in, comes from the backend's
-/// anonymous `/api/public/services`.
+/// Client for the backend's `/api`. Only the list of services works without
+/// signing in.
 class EngineClient {
   EngineClient({http.Client? client, this.tokenProvider})
       : _client = client ?? http.Client();
 
   final http.Client _client;
 
-  /// Used to detect the issued certificate that marks an application approved.
   late final DocumentsClient _documents =
       DocumentsClient(client: _client, tokenProvider: tokenProvider);
 
-  /// Returns a fresh access token, or null when signed out.
+  /// Null when signed out.
   final Future<String?> Function()? tokenProvider;
 
   Future<Map<String, String>> _headers() async {
@@ -123,7 +107,6 @@ class EngineClient {
     return headers;
   }
 
-  /// The latest version of every active service; anonymous.
   Future<List<ServiceDefinition>> listServices() async {
     final uri = engineBase.replace(path: '/api/public/services');
     final res = await _client.get(uri, headers: {'Accept': 'application/json'});
@@ -136,8 +119,7 @@ class EngineClient {
         .toList();
   }
 
-  /// The signed-in applicant's applications, newest first, each joined with its
-  /// service name. The backend scopes `/api/cases` to the token's user.
+  /// The user's own cases, newest first.
   Future<List<Application>> listMyApplications() async {
     final results = await Future.wait([
       _listMyInstances(),
@@ -146,8 +128,8 @@ class EngineClient {
     final instances = results[0] as List<ProcessInstance>;
     final defs = results[1] as List<ServiceDefinition>;
 
-    // Name by definition id when we have it (exact version), else by key — the
-    // services list is latest-version only, so older instances fall back to key.
+    // The list has only the latest versions, so an older case is named by its
+    // key.
     final nameById = {for (final d in defs) d.id: d.name};
     final nameByKey = {for (final d in defs) d.key: d.name};
     String nameFor(ProcessInstance pi) =>
@@ -155,8 +137,7 @@ class EngineClient {
         nameByKey[pi.processDefinitionKey] ??
         pi.processDefinitionKey;
 
-    // Looked up per ended instance (concurrently) and degraded to false on
-    // error, so a documents hiccup never fails the list.
+    // A failure counts as no certificate, so it never fails the list.
     final hasCert = await Future.wait(
       instances.map((pi) async {
         if (!pi.isEnded) return false;

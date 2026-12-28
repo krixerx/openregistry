@@ -1,4 +1,4 @@
-// Builds the mail-send and pdf-render integrations in a fresh Patchbay 0.1.0 through its admin API.
+// Builds the mail-send and pdf-render integrations in an empty Patchbay (patchbay/README.md).
 // Usage: node build.mjs <baseUrl> <user:password> <mailpitSwagger> <pdfOpenapi> [publish]
 import fs from 'node:fs';
 const [base, login, mailSwagger, pdfOpenapi, publish] = process.argv.slice(2);

@@ -2,8 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { backofficeURL, isLocalUrl } from './portals';
 
 /**
- * Staff work in the back office; in the citizen portal they are only the applicant they also are.
- * The citizen portal's ingress does not route the staff APIs at all.
+ * In the citizen portal staff are only applicants, and its ingress does not route the staff APIs.
  */
 async function logIn(page: Page, user: string) {
   await page.goto('/');

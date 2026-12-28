@@ -1,37 +1,16 @@
-/*
- * CIB seven login theme — public-demo email notice.
- *
- * The companylab.ai instance is a PUBLIC demo: SMTP is wired to a shared
- * Mailpit test inbox, not a real mail server, so every process notification
- * lands in one inbox that anyone signed in can open. Self-registration skips
- * email verification (openregistry-realm.json `verifyEmail: false`) for that reason;
- * only invited users still meet the "verify your email" page. This script
- * progressively enhances two pages with a notice:
- *
- *   1. the registration form, right under the e-mail field (pre-warning), and
- *   2. the "verify your email" page an invited user may reach, with a direct
- *      link to the inbox.
- *
- * It is deliberately a theme resource (loaded via theme.properties `scripts=`)
- * rather than an .ftl override: the cib7 theme intentionally does NOT fork
- * Keycloak's version-specific form FreeMarker (see theme.properties). No JS =>
- * no notice, registration still works.
- *
- * Other deployments: change MAILPIT_PUBLIC_URL below to your inbox URL.
- */
+/* Warns on the registration and "verify your email" pages that the demo sends all mail
+   to one inbox anyone can open. A script, so the theme need not copy the page
+   templates of Keycloak. */
 (function () {
   "use strict";
 
-  // Public Mailpit inbox. On localhost we assume the opt-in `mail` compose
-  // profile (docker compose --profile mail up -d mailpit-ui) on :9901.
+  // Another deployment sets its own inbox here. Locally it is the `dev` profile of compose.
   var MAILPIT_PUBLIC_URL = "https://companylab.ai/mailpit/";
   var host = window.location.hostname;
   var isLocal = host === "localhost" || host === "127.0.0.1";
   var mailUrl = isLocal ? "http://localhost:9901/" : MAILPIT_PUBLIC_URL;
 
-  // EN/AR/ES copy keyed off the page locale (template.ftl sets <html lang>). Kept
-  // in sync with the SPA's i18n tone; Arabic is formal MSA, Spanish is neutral
-  // Latin American with usted.
+  // template.ftl sets <html lang>.
   var lang = (document.documentElement.getAttribute("lang") || "en").toLowerCase();
   var COPY = {
     ar: {
@@ -97,8 +76,7 @@
       form.querySelector('input[type="email"]');
     if (!email) return false;
 
-    // Drop the notice right after the e-mail field's form group (fall back to
-    // the input's immediate wrapper if the PatternFly group class shifts).
+    // After the email field, or after its wrapper if PatternFly renames the class.
     var group =
       email.closest('[class*="form__group"]') ||
       email.closest(".form-group") ||
@@ -108,9 +86,7 @@
   }
 
   function enhanceVerifyEmail() {
-    // The verify-email page has no input fields, shows the user's address in a
-    // ".instruction" paragraph, and links back to login-actions to resend.
-    // Match on all three to avoid firing on other text-only pages.
+    // The page has no name of its own, so match three signs of it.
     var content = document.getElementById("kc-content-wrapper") || document.body;
     var hasInputs = content.querySelector(
       'input[type="text"], input[type="password"], input[type="email"]'

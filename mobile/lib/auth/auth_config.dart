@@ -1,11 +1,5 @@
-/// Keycloak settings, read at runtime from `window.__ENV__` (written to
-/// `env.js` by the container entrypoint — see mobile/docker/40-runtime-env.sh),
-/// exactly like the React SPA's `/env.js`. One published image therefore works
-/// on any host: localhost in dev, keycloak.companylab.ai in prod.
-///
-/// NOTE: `dart:js_interop` is web-only, which is fine — this app only builds
-/// the web target for now. A future native build would swap this for a
-/// `--dart-define`-based config behind a conditional import.
+/// Keycloak settings from `window.__ENV__`, which docker/40-runtime-env.sh
+/// writes when the container starts. `dart:js_interop` works only on the web.
 library;
 
 import 'dart:js_interop';
@@ -23,7 +17,7 @@ String _orDefault(String? v, String fallback) =>
     (v != null && v.isNotEmpty) ? v : fallback;
 
 class AuthConfig {
-  /// Keycloak base URL the *browser* reaches (not an internal docker name).
+  /// As the browser reaches it, not the name inside Docker.
   static String get keycloakUrl =>
       _orDefault(_env?.KEYCLOAK_URL, 'http://localhost:8180');
 

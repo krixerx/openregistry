@@ -1,9 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-/**
- * The citizen API's published description: Swagger UI loads under the ingress CSP, signs a
- * person in with authorization code + PKCE, and calls a JWT endpoint as them.
- */
+/** Swagger UI must load under our CSP, sign a person in with PKCE and call the API as them. */
 test('Swagger UI signs in and calls the citizen API', async ({ page, context }) => {
   const violations: string[] = [];
   page.on('console', (msg) => {
@@ -20,7 +17,7 @@ test('Swagger UI signs in and calls the citizen API', async ({ page, context }) 
   await popup.locator('#username').fill('bart');
   await popup.locator('#password').fill('bart');
   await popup.locator('#kc-login').click();
-  // The popup may close before a close listener added now would hear it; the result is what counts.
+  // The popup may already be closed, so wait for the result instead.
   await expect(page.getByRole('button', { name: 'Remove authorization' })).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Close', exact: true }).click();
 

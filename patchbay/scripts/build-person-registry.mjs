@@ -1,6 +1,6 @@
-// Builds the person-find, person-create and person-update integrations in a fresh Patchbay 0.1.0
-// through its admin API, from the person registry's PostgREST Swagger (GET / with a persons_api token).
-// Usage: node build-person-registry.mjs <baseUrl> <user:password> <person-registry swagger.json> [publish]
+// Builds the person integrations in an empty Patchbay (patchbay/README.md).
+// Usage: node build-person-registry.mjs <baseUrl> <user:password> <person-registry swagger.json>
+// [publish]
 import fs from 'node:fs';
 const [base, login, swagger, publish] = process.argv.slice(2);
 const auth = 'Basic ' + Buffer.from(login).toString('base64');

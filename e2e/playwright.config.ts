@@ -1,10 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * End-to-end tests drive a real browser against a deployed stack, so they
- * catch what unit tests cannot: the Keycloak redirect, realm URLs and the SPA
- * boot working together. The target defaults to the public VM; point
- * E2E_BASE_URL elsewhere to test another deployment.
+ * Runs the journeys in a real browser against a running stack: the public demo by default, another
+ * one with E2E_BASE_URL (e2e/README.md).
  */
 export default defineConfig({
   testDir: './tests',

@@ -1,7 +1,5 @@
 #!/bin/sh
-# Migrates a throwaway Postgres with the person-registry image and runs registry_test.sql on it.
-# Needs Docker only; nothing is mounted, so it runs the same on Linux, macOS and Git Bash.
-#   person-registry/test/run-tests.sh
+# Runs registry_test.sql in a throwaway Postgres made from the person-registry image. Needs Docker.
 set -eu
 
 module=$(cd "$(dirname "$0")/.." && pwd)

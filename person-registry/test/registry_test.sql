@@ -1,5 +1,4 @@
--- Checks of the person registry's baseline, run by run-tests.sh as the superuser against a
--- freshly migrated database. Calls go through SET ROLE persons_api, the role PostgREST uses.
+-- Run by run-tests.sh as the superuser. Calls go through SET ROLE persons_api, as in PostgREST.
 \set ON_ERROR_STOP on
 \o /dev/null
 

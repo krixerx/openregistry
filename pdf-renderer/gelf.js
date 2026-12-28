@@ -1,12 +1,5 @@
-// Minimal GELF UDP logger, CommonJS twin of mcp/src/logging/gelf.ts.
-//
-// Duplicated rather than shared because these two sidecars have no build step
-// and no common package — a shared module would mean introducing a workspace
-// for 60 lines. The field contract is what must stay in sync, and it is written
-// down once in docs/logging.md.
-//
-// No user_id here: Patchbay's pdf-render integration calls the renderer for a
-// BPMN service task, so there is no Keycloak user behind a request.
+// Logs to Graylog as mcp/src/logging/gelf.ts does (docs/logging.md). A copy, because the two have
+// no common package. No user_id: no user stands behind a call.
 
 const { createSocket } = require('node:dgram');
 const { hostname } = require('node:os');
@@ -15,14 +8,12 @@ const GRAYLOG_HOST = process.env.GRAYLOG_HOST || '';
 const GRAYLOG_PORT = Number(process.env.GRAYLOG_GELF_UDP_PORT || 12201);
 const SERVICE_NAME = process.env.LOG_SERVICE_NAME || 'pdf-renderer';
 
-// GELF levels are syslog severities.
+// Syslog severities.
 const SYSLOG_LEVEL = { debug: 7, info: 6, warn: 4, error: 3 };
-// Keep each record inside one datagram — GELF's UDP chunking protocol is not
-// implemented here, so an oversized message would be dropped by Graylog.
+// GELF chunking is not implemented, so a record must fit one datagram.
 const MAX_DATAGRAM_BYTES = 7000;
 
-// Unconnected socket: a connected one turns an ICMP "port unreachable" from a
-// restarting Graylog into an error event on the process.
+// Not connected, because a connected socket raises an error while Graylog restarts.
 const socket = GRAYLOG_HOST ? createSocket('udp4') : null;
 if (socket) {
   socket.unref();
@@ -41,7 +32,7 @@ function emit(level, message, extra) {
     version: '1.1',
     host: hostname(),
     short_message: String(message).slice(0, 1000),
-    // Seconds since the epoch with a millisecond fraction, not milliseconds.
+    // In seconds, with milliseconds as the fraction.
     timestamp: Date.now() / 1000,
     level: SYSLOG_LEVEL[level],
     _service: SERVICE_NAME,
@@ -49,7 +40,7 @@ function emit(level, message, extra) {
   };
   for (const [key, value] of Object.entries(extra || {})) {
     if (value === undefined) continue;
-    // Graylog only keeps custom fields that arrive underscore-prefixed.
+    // Graylog ignores fields without the underscore.
     payload[`_${key}`] = value;
   }
 

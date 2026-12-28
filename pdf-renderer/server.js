@@ -1,15 +1,6 @@
-// JSON-in / JSON-out wrapper around Gotenberg's /forms/chromium/convert/html
-// endpoint. Exists because CIB seven's http-connector returns the HTTP body as
-// a String (corrupting binary PDFs) and has no native multipart support. By
-// hiding both warts behind a tiny REST facade, the BPMN can keep using the
-// same connector + FreeMarker pattern it already uses for the email tasks.
-//
-// Request:  POST /render  { "html": "<html>...</html>", "filename": "x.pdf" }
-// Response: 200 { "filename": "x.pdf", "base64": "JVBERi0x..." }
-//
-// openapi.json describes this contract for Patchbay, which maps the core
-// pdf-render integration onto it. Change it in the same commit as this file,
-// and re-import it into the core package patchbay/packages/20-core-pdf/.
+// Turns HTML into a PDF with Gotenberg, in JSON both ways, because the engine's http-connector can
+// send no multipart and would break a binary answer. The contract is openapi.json; after a change
+// re-import it into patchbay/packages/20-core-pdf/.
 
 const express = require('express');
 const { log } = require('./gelf');
@@ -29,9 +20,7 @@ app.post('/render', async (req, res) => {
   }
   const outName = typeof filename === 'string' && filename.length ? filename : 'document.pdf';
 
-  // Gotenberg expects multipart/form-data with a file part named "files"
-  // whose filename is exactly "index.html". FormData.set with a Blob is
-  // available natively on Node 18+ (undici), so no extra dependency.
+  // Gotenberg wants a part named "files" with the file name index.html.
   const form = new FormData();
   form.set('files', new Blob([html], { type: 'text/html' }), 'index.html');
   form.set('paperWidth', '210mm');

@@ -1,15 +1,6 @@
-/*
- * CIB seven login theme: re-skins the stock Keycloak login pages to match the
- * SPA's official-register design (frontend/src/styles/). Loaded AFTER the parent
- * theme's css/login.css (see theme.properties `styles`), so these rules win.
- *
- * PatternFly (the parent's framework) ships high-specificity rules and
- * underline-style inputs, so some overrides use !important on purpose.
- *
- * Tokens repeat frontend/src/styles/tokens.css; keep them in step. The brand
- * tokens are the core defaults: template.ftl lays the service pack's
- * branding/tokens.json over them. One light scheme, as the SPA.
- */
+/* Makes the login pages look like the portal. Loaded after the css of the parent
+   theme, whose strong rules need some !important. The tokens repeat
+   frontend/src/styles/tokens.css; template.ftl lays the branding over them. */
 :root {
   color-scheme: light;
   --bg: #e6ebef;
@@ -44,7 +35,7 @@
 }
 
 /* ---- page canvas ------------------------------------------------------ */
-/* The parent paints a dark photo on `.login-pf body`; replace it. */
+/* The parent has a dark photo here. */
 html.login-pf,
 html.login-pf body {
   background: var(--bg) !important;
@@ -145,7 +136,7 @@ textarea,
   gap: 12px;
   padding: 0 0 14px;
   border-bottom: 3px solid var(--primary);
-  /* The parent renders the realm name here in white-on-dark; neutralise it. */
+  /* The parent has white text on dark here. */
   color: var(--text) !important;
   text-shadow: none !important;
   font-size: 0;
@@ -164,8 +155,7 @@ textarea,
   place-items: center;
 }
 
-/* A service pack's logo in the brand slot (template.ftl openregistry-pack-brand); same
-   height as the core mark, width follows the image up to a wide wordmark. */
+/* As high as the default mark; a wide logo is limited. */
 .openregistry-brand-logo img {
   display: block;
   height: 38px;
@@ -237,7 +227,7 @@ textarea,
   color: var(--text);
 }
 
-/* PatternFly draws inputs as an underline; force a full boxed control. */
+/* PatternFly only underlines inputs. */
 .pf-c-form-control,
 input.pf-c-form-control,
 input[type='text'],
@@ -287,8 +277,7 @@ input.pf-c-form-control:focus {
   margin-top: 14px;
 }
 
-/* Password show/hide button joined to the input. The group itself paints a
-   white backing in PatternFly, which shows at the corners in dark mode. */
+/* PatternFly gives the group a white background that would show at the corners. */
 .pf-c-input-group {
   background: transparent !important;
 }
@@ -399,8 +388,7 @@ input[type='submit'].pf-m-primary,
   font-weight: 500;
 }
 
-/* Remember-me: the inherited Bootstrap checkbox positions the input absolutely
-   with physical padding, which breaks under RTL; lay it out with a flex gap. */
+/* The parent places the checkbox with physical padding, which breaks in RTL. */
 #kc-form-options .checkbox label {
   display: inline-flex;
   align-items: center;
@@ -423,8 +411,7 @@ input[type='submit'].pf-m-primary,
   margin-top: 20px;
 }
 
-/* The parent draws the "New user? Register" area as a grey slab that bleeds
-   past the card edges; keep it a plain row inside the card. */
+/* The parent has a grey block here, wider than the card. */
 #kc-info,
 .login-pf-page .login-pf-signup,
 #kc-info-wrapper {
@@ -605,8 +592,7 @@ input[type='submit'].pf-m-primary,
   }
 }
 
-/* Pages with required fields wrap the title in Bootstrap grid columns that
-   add side padding; line the title up with the form instead. */
+/* Pages with required fields wrap the title in columns with padding of their own. */
 .login-pf-header .col-md-10,
 .login-pf-header [class*='kcLabelWrapper'] {
   padding-inline: 0;

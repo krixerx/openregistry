@@ -1,19 +1,7 @@
 #!/usr/bin/env bash
-# Compose-level proof that Keycloak accounts and the realm sync survive what a
-# deploy does (openspec change persist-keycloak-users, task 6.2).
-#
-#   e2e/persistence/check.sh [--without-db]
-#
-# Starts only postgres, postgres-setup, keycloak and keycloak-config in a
-# throwaway compose project (never the developer's stack) and drives Keycloak's
-# own login pages with curl, because no realm client allows direct access
-# grants. Exits 0 when every scenario holds; any failure prints a line starting
-# PERSISTENCE-FAIL and exits 1. With --without-db the KC_DB settings are removed
-# and the check is expected to fail with a lost account (the negative run).
-#
-# Needs docker compose >= 2.24 (override files use !reset and !override), curl,
-# openssl and node. Env: KC_CHECK_PORT (default 18180), KEEP=1 to leave the
-# project running.
+# Proves that Keycloak accounts and the realm sync survive what a deploy does (e2e/README.md).
+# It uses the login pages through curl, because no client allows direct access grants.
+# KEEP=1 leaves the project running.
 set -uo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

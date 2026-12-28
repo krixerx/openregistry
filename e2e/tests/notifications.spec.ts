@@ -54,7 +54,7 @@ async function logIn(page: Page, user: string) {
   await expect(page.locator('.app-user-name')).toHaveText(user);
 }
 
-/** The page loads nothing anew from here on: the mark is lost with the document. */
+/** The mark is lost when the page loads anew. */
 async function mark(page: Page) {
   await page.evaluate(() => Object.assign(window, { sameDocument: true }));
 }
@@ -71,7 +71,7 @@ async function submit(page: Page, button: Locator) {
   expect((await completed).status()).toBeLessThan(300);
 }
 
-/** Opens the case's review task; the engine creates it a moment after the submission. */
+/** The engine creates the task a moment after the submission. */
 async function openReview(page: Page, caseId: string, button: Locator) {
   const row = page.getByRole('button', { name: new RegExp(`CASE-${caseId.slice(0, 8)}`) }).first();
   await expect(async () => {
@@ -131,7 +131,7 @@ test.describe('Notifications', () => {
       const homer = await homerIn(browser);
       await expect(homer.locator('.bell')).toHaveCount(0);
 
-      // Followed by id, because the list may hold entries of earlier cases.
+      // By id, because the list may have entries of older cases.
       const entry = page.locator(`a.notification.unread[href="/processes/${caseId}"]`);
       await test.step('a send-back appears in the open list and leads to the form', async () => {
         await page.goto('/notifications');

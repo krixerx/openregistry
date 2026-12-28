@@ -1,7 +1,5 @@
--- Checks of the domain registry's baseline and of the write fixture, run by run-tests.sh as the
--- superuser against a freshly migrated database. Calls go through SET ROLE to the roles
--- PostgREST switches to: registry_anon without a token, registry_engine with the engine's,
--- registry_backend with the backend's.
+-- Run by run-tests.sh as the superuser. Calls go through SET ROLE to the roles PostgREST uses:
+-- registry_anon without a token, registry_engine and registry_backend with theirs.
 \set ON_ERROR_STOP on
 \o /dev/null
 

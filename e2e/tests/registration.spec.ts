@@ -91,8 +91,7 @@ test.describe("registration link on the login page", () => {
 
   for (const { code, dir } of locales) {
     test(`is offered in ${code}`, async ({ page }) => {
-      // The theme's menu lists only the locales whose branding ships brand.json; the locale is
-      // switched by the menu's own link with the code replaced.
+      // The menu lists only languages with a brand.json, so the test changes the code in its link.
       await openLoginPage(page);
       const menuHref = await page
         .locator('a[href*="kc_locale=es"]')
