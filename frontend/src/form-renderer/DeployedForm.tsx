@@ -15,12 +15,8 @@ type Loaded =
   | { state: 'ready'; definition: FormDefinition; key: string };
 
 /**
- * Draws a Camunda form deployed with the process: `load` fetches the `.form`
- * JSON (the engine for an open task, the backend for a finished case), its
- * texts become the i18next namespace named after the form, and SchemaForm
- * draws it. `load` must be stable across renders, or the form loads again.
- * A read-only form may give `reloadKey`: when it changes the form is read and
- * filled afresh, and the shown one stays until then.
+ * Loads a `.form` with `load`, adds its texts to i18next under the form's name, and draws it.
+ * `load` must stay the same between renders. A new `reloadKey` reads a read-only form again.
  */
 export default function DeployedForm({
   load,
@@ -29,7 +25,7 @@ export default function DeployedForm({
   ...props
 }: FormProps & {
   load: () => Promise<unknown>;
-  /** The form the task names; when absent, the form's own id is taken. */
+  /** The form the task names; without it the form's own id counts. */
   formId?: string;
   reloadKey?: string;
 }) {

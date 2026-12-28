@@ -1,19 +1,19 @@
 import type { CaseSummary } from '../api/caseHistoryApi';
 import type { CamundaTask } from '../api/tasksApi';
 
-/** The payment wait state in both shipped BPMNs. */
+/** The same in both services. */
 export const PAYMENT_ACTIVITY_ID = 'Task_WaitForPayment';
 
 export interface CaseTarget {
   to: string;
-  /** The case waits for the fee: ask for the pay link, with `to` as the fallback. */
+  /** Ask for the pay link first; `to` is the fallback. */
   pay: boolean;
 }
 
-/** Where the applicant acts on a case: what its row on My cases opens. */
+/** What a case opens on My cases. */
 export function caseTarget(c: CaseSummary, username: string, openTasks: CamundaTask[]): CaseTarget {
   const step = c.status === 'running' ? c.openStep : null;
-  // The engine's own task id: the record may lag a just-completed task.
+  // From the engine, because the case history may lag behind.
   const task =
     step?.kind === 'user' && step.assignee === username
       ? openTasks.find(

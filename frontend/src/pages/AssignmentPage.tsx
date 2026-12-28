@@ -11,7 +11,10 @@ import { failureText, type Failure } from '../i18n/errorText';
 
 const MAX_OPEN_LIMIT = 500;
 
-/** Administrator page for automatic reviewer assignment: per-service switch, reviewer settings, latest decisions. */
+/**
+ * Automatic reviewer assignment, for administrators: a switch per service, the settings of the
+ * reviewers and the latest decisions.
+ */
 export default function AssignmentPage() {
   const { t } = useTranslation('assignment');
   const [overview, setOverview] = useState<AssignmentOverview | null>(null);

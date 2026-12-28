@@ -2,29 +2,22 @@ import type { i18n as I18n } from 'i18next';
 import { DATE_FORMATS, setDateFormat, type DateFormat } from '../i18n/dateFormat';
 
 /**
- * The service pack's catalog: which services the pack ships, their category
- * and the authority that bills them, plus the text namespaces the pack
- * provides. The SPA itself holds nothing service-specific; it reads
- * `/content/catalog.json` once at startup and adds the pack's texts
- * (`/content/locales/<lang>/<namespace>.json`) to i18next before the first render.
- *
- * Part of the platform API (catalog format v1). Strict like the form
- * reader: an unknown key or value refuses the whole catalog, and the SPA
- * then runs without pack texts rather than with half of them.
+ * What `/content/catalog.json` says about the services: category, issuer, languages and text files
+ * (docs/frontend.md, "Service catalog and texts").
  */
 export interface Catalog {
   version: 1;
-  /** The pack's UI languages, default first; `['en', 'ar']` when the catalog names none. */
+  /** Default first. */
   languages: string[];
-  /** i18n namespaces under /content/locales/<lang>/; `catalog` and `names` are always among them. */
+  /** Always with `catalog` and `names`. */
   namespaces: string[];
   services: Record<string, { category: CategoryId; issuer: string }>;
   issuers: Record<string, { tone: Tone }>;
-  /** How dates are shown and typed (optional): absent = the locale's default. */
+  /** Without it, as is usual in the language. */
   dateFormat?: DateFormat;
 }
 
-/** The life-event categories of the services page (core; see services/categories.ts). */
+/** Described in services/categories.ts. */
 export const CATEGORY_IDS = [
   'business',
   'family',
@@ -35,17 +28,15 @@ export const CATEGORY_IDS = [
 ] as const;
 export type CategoryId = (typeof CATEGORY_IDS)[number];
 
-/** Colour of an issuer's payment header, from the design tokens. */
+/** Of the issuer's header on the payment page. */
 export const TONES = ['primary', 'ok'] as const;
 export type Tone = (typeof TONES)[number];
 
-/** The languages the core ships texts for. */
 export const CORE_LANGUAGES = ['en', 'ar', 'es'] as const;
 
-/** What a pack without a `languages` key offers. */
+/** For a catalog without `languages`. */
 export const DEFAULT_LANGUAGES: readonly string[] = ['en', 'ar'];
 
-/** Where nginx (and the Vite dev server) serve the service content. */
 export const CONTENT_PATH = '/content';
 
 const ID = /^[a-z][a-z0-9-]{0,62}$/;
@@ -86,7 +77,7 @@ function parseLanguages(value: unknown): string[] {
   return [...seen];
 }
 
-/** Checks a fetched catalog against format v1. */
+/** Refuses the whole catalog for one unknown key or value. */
 export function parseCatalog(raw: unknown): Catalog {
   const root = object(raw, 'catalog', [
     '$comment',
@@ -140,27 +131,25 @@ export function parseCatalog(raw: unknown): Catalog {
 
 let current: Catalog | null = null;
 
-/** The loaded catalog, or null when the pack could not be read. */
+/** Null when it could not be read. */
 export function catalog(): Catalog | null {
   return current;
 }
 
-/** A service's category; services the pack does not list fall under `other`. */
+/** `other` for a service that is not in the catalog. */
 export function categoryOf(processDefinitionKey: string): CategoryId {
   return current?.services[processDefinitionKey]?.category ?? 'other';
 }
 
-/** The issuer that bills a service, with its tone, if the pack lists the service. */
+/** Null for a service that is not in the catalog. */
 export function issuerOf(processDefinitionKey: string): { id: string; tone: Tone } | null {
   const id = current?.services[processDefinitionKey]?.issuer;
   return id && current ? { id, tone: current.issuers[id].tone } : null;
 }
 
 /**
- * Reads the catalog and every pack namespace in each of the pack's languages
- * into i18next, and returns those languages. Never throws: a missing or
- * invalid pack is logged, and the SPA runs on core texts in English only (pack
- * text keys then show as keys, which is visible).
+ * Adds the service texts to i18next and returns the languages. Never throws: without a valid
+ * catalog the portal runs in English, and service texts show as keys.
  */
 export async function loadPack(i18n: I18n): Promise<string[]> {
   try {

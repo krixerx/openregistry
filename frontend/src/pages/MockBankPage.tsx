@@ -7,15 +7,8 @@ import { failureText, type Failure } from '../i18n/errorText';
 import { formatCurrency } from '../i18n/format';
 
 /**
- * The demo payment provider's page, reached from the pay page's checkout
- * redirect at `/mock-bank/:sessionId`. Deliberately styled as a separate
- * site ("Demo bank"): in production the payer is on the real provider's own
- * domain here, and this page does not exist.
- *
- * Pay and Cancel go to the mock provider, which reports the outcome to the
- * merchant through a signed server-to-server callback. Only then does the
- * payer return to the merchant's pay page, which reads the result from the
- * backend instead of trusting this page.
+ * The demo bank, made to look like another site. Pay and Cancel go to the mock provider, which
+ * tells the backend; the pay page then reads the result there.
  */
 export default function MockBankPage() {
   const { t } = useTranslation('mock-bank');

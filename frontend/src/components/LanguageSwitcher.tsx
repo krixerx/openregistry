@@ -2,8 +2,8 @@ import { useTranslation } from 'react-i18next';
 import { offeredLanguages, rememberLanguage } from '../i18n/languages';
 
 /**
- * Buttons for the pack's languages in the header. Switching also flips <html dir>, which the
- * stylesheet's logical properties pick up — no separate RTL stylesheet.
+ * Buttons for the offered languages. A switch also sets `<html dir>`, which the logical CSS
+ * properties follow.
  */
 export default function LanguageSwitcher() {
   const { t, i18n } = useTranslation();
@@ -18,7 +18,7 @@ export default function LanguageSwitcher() {
           key={lang}
           type="button"
           className={`lang-switch-btn${current === lang ? ' active' : ''}`}
-          // Each label renders in its own script regardless of UI language.
+          // Each name is in its own language.
           lang={lang}
           onClick={() => {
             rememberLanguage(lang);

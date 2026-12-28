@@ -16,8 +16,8 @@ import { translateBackendName } from '../i18n/backendNames';
 import { failureText, type Failure } from '../i18n/errorText';
 
 /**
- * Civil-servant start page: pick a service and a person, check the person's
- * contacts and start the case for them; opens the first task on success.
+ * Starts a case for a person: pick the service and the person, check the contacts, and go to the
+ * first task.
  */
 export default function StartCasePage() {
   const { t } = useTranslation('start-case');
@@ -80,7 +80,7 @@ export default function StartCasePage() {
     try {
       taskId = await firstTaskId(processInstanceId, () => unmounted.current, { attempts: 6 });
     } catch {
-      // The case exists; the worklist opens on it instead.
+      // The case has started, so the worklist opens instead.
     }
     if (unmounted.current) return;
     navigate(taskId ? `/tasks/${taskId}` : `/?case=${encodeURIComponent(processInstanceId)}`);

@@ -17,17 +17,17 @@ import { caseTarget } from './caseTarget';
 
 export const PAGE_SIZE = 20;
 
-/** The kinds that ask the applicant to do something, so they lead to where it is done. */
+/** These ask the applicant to do something, so they open where it is done. */
 const ACTIONABLE = ['sent_back', 'payment_due'];
 
 interface Loaded {
   items: Notification[];
   total: number;
-  /** BPMN service name by process definition key. */
+  /** By process definition key. */
   services: Map<string, string>;
 }
 
-/** All the applicant's notifications, newest first, a page at a time. */
+/** Newest first, a page at a time. */
 export default function NotificationsPage() {
   const { t } = useTranslation('notifications');
   const navigate = useNavigate();
@@ -35,7 +35,7 @@ export default function NotificationsPage() {
   const { markRead } = useNotifications();
   const [page, setPage] = useState(0);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  /** Kept when a page fails to load, so the pager stays usable. */
+  /** Kept when a page fails to load, so one can still turn pages. */
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -54,7 +54,8 @@ export default function NotificationsPage() {
         const defs = listProcessDefinitions();
         const [result, services] = await Promise.all([
           listNotifications({ page, size: PAGE_SIZE }),
-          // Service names are a label only; the list works without them.
+          // The list also works without service names, but a failed second read must not remove
+          // them.
           background ? defs : defs.catch(() => []),
         ]);
         if (!isNewest()) return;
@@ -104,7 +105,7 @@ export default function NotificationsPage() {
     }
   }
 
-  /** Goes where the case's row on My cases goes; the case page when that cannot be told. */
+  /** To the same place as on My cases; to the case page when that is unknown. */
   async function openCase(processInstanceId: string) {
     const fallback = `/processes/${processInstanceId}`;
     try {
@@ -120,7 +121,7 @@ export default function NotificationsPage() {
   }
 
   function open(e: MouseEvent, n: Notification) {
-    // A failure leaves it unread, and the list shows that the next time.
+    // After a failure it is still unread the next time.
     if (!n.read) void markRead([n.id]).catch(() => {});
     const plain = e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
     if (!plain || !ACTIONABLE.includes(n.kind)) return;

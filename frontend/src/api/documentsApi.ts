@@ -1,17 +1,7 @@
 import type { TFunction } from 'i18next';
 /**
- * Typed client for the `/api/documents` backend.
- *
- * Two distinct mechanics in here:
- *
- *  1. Same-origin JSON endpoints — Bearer-authed (see caseHistoryApi.ts for
- *     the pattern). Used to mint presigned URLs, register attachments after a
- *     successful PUT, list documents on a process instance, and mint
- *     short-lived GET URLs for download.
- *  2. Direct PUT to RustFS via the presigned URL — uses `XMLHttpRequest`
- *     instead of `fetch` so the dropzone can render a real progress bar.
- *     The URL is signed by the backend; the browser must send exactly the
- *     headers RustFS expects or the signature check fails.
+ * Client for `/api/documents`. The files themselves go to and from storage through presigned URLs,
+ * the only calls that leave the portal's origin.
  */
 
 import { keycloak, ensureFreshToken } from '../auth/keycloak';
@@ -24,7 +14,7 @@ export interface UploadUrlInput {
   contentType: string;
   size: number;
   scope: 'pending' | 'process';
-  /** Required when scope is 'process'. */
+  /** Required when `scope` is `process`. */
   scopeId?: string;
 }
 
@@ -32,7 +22,7 @@ export interface UploadUrlResponse {
   key: string;
   url: string;
   headers: Record<string, string>;
-  /** Seconds until the URL stops working. */
+  /** In seconds. */
   expiresIn: number;
 }
 
@@ -47,10 +37,7 @@ export interface AttachmentResponse {
   attachmentId: string;
 }
 
-/**
- * A document category: the pack's (`backend/documents.json`) or the core's
- * `generated-certificate`. System categories start with `generated-`.
- */
+/** One of the backend's `documents.json`; only the system makes a `generated-` one. */
 export type DocumentCategory = string;
 
 export interface DocumentEntry {
@@ -62,7 +49,6 @@ export interface DocumentEntry {
   uploaderUserId: string | null;
 }
 
-/** A document plus the case it belongs to, as listed by `/api/documents/mine`. */
 export interface CaseDocumentEntry {
   id: string;
   processInstanceId: string;
@@ -113,7 +99,7 @@ export function listAttachments(processInstanceId: string): Promise<DocumentEntr
   return request(`/${encodeURIComponent(processInstanceId)}`);
 }
 
-/** Every document of every case the caller started, newest first. */
+/** Of every case the caller started, newest first. */
 export function listMyDocuments(): Promise<CaseDocumentEntry[]> {
   return request('/mine');
 }
@@ -123,10 +109,8 @@ export function getDownloadUrl(attachmentId: string): Promise<DownloadUrlRespons
 }
 
 /**
- * PUTs `file` to a presigned URL with the headers the backend baked into the
- * signature. Yields progress via `onProgress(fraction)` between 0 and 1.
- * Rejects with a `DocumentsApiError` on non-2xx, mirroring `request<T>` so
- * callers handle both failure paths the same way.
+ * Sends exactly the `headers` the URL is signed for. Uses XMLHttpRequest, because `fetch` reports
+ * no upload progress (`onProgress`, 0 to 1).
  */
 export function uploadToPresigned(
   url: string,
@@ -170,19 +154,14 @@ export function uploadToPresigned(
   });
 }
 
-/**
- * A category's label: the pack's text (`catalog:documents.<category>`), else
- * the core's (`components:documents.categories.<category>`, only for the core's
- * own `generated-certificate`), else the code itself, so an undeclared
- * category still shows something.
- */
+/** The catalog text, else the core text, else the category itself. */
 export function documentLabel(t: TFunction, category: DocumentCategory): string {
   return t(`catalog:documents.${category}`, {
     defaultValue: t(`components:documents.categories.${category}`, { defaultValue: category }),
   });
 }
 
-/** System-produced documents (rendered PDFs) as opposed to applicant uploads. */
+/** Made by the system, not uploaded. */
 export function isGenerated(category: DocumentCategory): boolean {
   return category.startsWith('generated-');
 }

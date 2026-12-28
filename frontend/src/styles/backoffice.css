@@ -1,9 +1,4 @@
-/*
- * PartB back office: the civil-servant worklist (list pane with filters and
- * search, detail pane with the task or history), the incident block, and
- * the Incidents page. Denser than the applicant side: smaller type, tighter
- * rows.
- */
+/* The back office. Smaller type and tighter rows than the applicant pages. */
 
 .app-main:has(.worklist) {
   align-items: stretch;
@@ -26,7 +21,7 @@
   grid-template-columns: 52px minmax(0, 1fr);
 }
 
-/* Collapsed list: a narrow rail with the expand button and the row count. */
+/* The list when collapsed. */
 .worklist-rail {
   position: sticky;
   top: 86px;
@@ -579,7 +574,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Status tag: dot + label, colour by worklist status. */
 .status-tag {
   display: inline-flex;
   align-items: center;
@@ -610,8 +604,7 @@
   background: var(--primary-soft);
 }
 
-/* Sent back for corrections (COL-24): the amber warning tone, yellower than
-   the red incident tone; --warn on --warn-soft meets AA in both themes. */
+/* Yellower than the red of an incident. */
 .status-corrections,
 .status-dot-corrections {
   color: var(--warn);
@@ -654,7 +647,7 @@
 
 /* ---- detail pane -------------------------------------------------------- */
 
-/* Explicit shrinkable column for the same reason as .case-detail-main. */
+/* May shrink, for the same reason as .case-detail-main. */
 .worklist-detail {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -778,7 +771,7 @@
 
 /* ---- statistics page ------------------------------------------------------ */
 
-/* The Incidents page keeps the Statistics page's content width (COL-26). */
+/* As wide as the statistics page. */
 .incidents-page {
   max-width: 1280px;
   margin-inline: auto;
@@ -792,7 +785,7 @@
   gap: 20px;
 }
 
-/* Hero band: dark in both schemes, holds the filters and what needs attention. */
+/* The dark band with the filters and what needs attention. */
 .stats-hero {
   background: var(--banner-bg);
   color: var(--banner-fg);
@@ -1138,7 +1131,6 @@
   color: var(--banner-muted);
 }
 
-/* Body sections. */
 .stats-body {
   display: flex;
   flex-direction: column;
@@ -1211,7 +1203,7 @@
   }
 }
 
-/* KPI tiles: each one picks the metric the trend chart shows. */
+/* Each one picks the metric of the chart below. */
 .stats-kpis {
   list-style: none;
   margin: 0;
@@ -1311,7 +1303,7 @@
   stroke-linecap: round;
 }
 
-/* Status colour, shared by swatches and bars. */
+/* Also for the bars. */
 .stat-started {
   --stat: var(--stat-started);
 }
@@ -1368,7 +1360,6 @@
   background: var(--text);
 }
 
-/* Service mix bars. */
 .stats-bars {
   list-style: none;
   margin: 0;
@@ -1441,7 +1432,6 @@
   border-end-end-radius: 4px;
 }
 
-/* Trend: one column per day, a tick for the previous period. */
 .stats-days {
   position: relative;
   padding: 18px 0 0;
@@ -1520,7 +1510,6 @@
   display: none;
 }
 
-/* Case flow. */
 .stats-flow {
   overflow-x: auto;
 }
@@ -1586,7 +1575,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Back-office team figures. */
 .stats-team {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -1660,7 +1648,6 @@
   }
 }
 
-/* Tables. */
 .stats-table-wrap {
   overflow-x: auto;
 }

@@ -1,8 +1,6 @@
 /**
- * A number as it is typed: only digits (and, for a decimal field, one decimal
- * separator, `,` read as `.`), and no more whole digits than the field's
- * maximum has — weeks 22–42 take two, a weight up to 9000 four. Out-of-range
- * values that fit still show the field's own range message.
+ * Keeps digits and, if `decimal`, one separator with two places. A `max` of 42 allows two whole
+ * digits; a value over it still gets the range message.
  */
 export function maskNumber(raw: string, max?: number, decimal = false): string {
   let text = raw.replace(',', '.');

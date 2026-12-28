@@ -5,10 +5,8 @@ import { initialInputs, withSuffix } from './schema/values';
 import { packFormModel } from '../pack/packForms';
 
 /**
- * The defensive parsing the former TSX forms did on process variables, now done
- * by the schema renderer for every form: history round-trips hand back Spin
- * Json either as a real array or as a JSON string, casing may change, and
- * mistyped entries must not leak `undefined` into inputs.
+ * Values from history may be a real array or a JSON string, in another case or of a wrong type;
+ * none may put `undefined` into an input.
  */
 function pack(id: string): FormDefinition {
   return parseDefinition(packFormModel(id), id);
@@ -63,7 +61,6 @@ describe('board members (rows)', () => {
   });
 });
 
-// Co-founders and co-owners are the same contact rows over two processes.
 describe.each([
   ['co-founders', businessDetails, 'additionalFounders'],
   ['co-owners', ownerVehicle, 'additionalOwners'],
@@ -109,11 +106,7 @@ describe('company name suffix', () => {
     expect(company('   ')).toBe('');
   });
 
-  /**
-   * Regression: a \bOÜ\b check never matched (Ü is outside \w, so the trailing
-   * \b fails at a space or end-of-string) and every send-back resubmission
-   * appended another " OÜ" to the company name.
-   */
+  /** Ü is no word character for `\b`, so the check must not rely on it. */
   it('does not double the suffix on resubmission round-trips', () => {
     expect(company('Näidis OÜ')).toBe('Näidis OÜ');
     expect(company(company('Näidis'))).toBe('Näidis OÜ');

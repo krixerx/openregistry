@@ -517,7 +517,7 @@ responsible for:
 5. When `readOnly` is true (CompletedProcessPage), rendering everything
    disabled and hiding submit actions.
 
-The spec separates edit vs. read-only forms (§8.2). This POC keeps a single
+There is a single
 component per form; "review" forms render their fields read-only and still
 complete with an outcome variable.
 
@@ -726,7 +726,7 @@ translated sentence and logs the detail.
   each field that needs attention gets the error border and its message under
   it (`field-invalid`, `field-message`, `aria-invalid`), a summary above the
   buttons lists all of them, and a field's mark goes away as soon as it is
-  edited. The messages are the ones the TSX forms gave: required, integer ranges, email, the email required once
+  edited. The messages cover required values, integer ranges, email, the email required once
   contacts are listed, contact rows (name, email, repeats, not the own
   email). A row cell with a `rangeMessage` shows its message as soon as its
   value is out of range, without waiting for completion. The engine checks
@@ -790,9 +790,10 @@ Types: `CaseSummary`, `CaseStep`, `CaseHistory`, `CasePage`. Functions:
 
 ### `bpmn.ts`
 
-Just one export: `parseUserTasks(bpmnXml)`. Uses `DOMParser` and matches by
-`localName === 'userTask'`, so it works regardless of the BPMN namespace prefix
-(`bpmn:userTask` vs. `userTask`).
+Helpers over the `ServiceModel` the backend returns: `activityNames` (step names
+by id), `flowGraph`, and `nextSteps`, which walks one likely path forward for the
+case timeline. At a gateway it takes the first flow that is not the default,
+because the default is the fallback.
 
 ### Backend API clients (`documentsApi.ts`, `paymentsApi.ts`, `consentApi.ts`)
 
@@ -814,22 +815,22 @@ for the signed-in applicant's own case.
 ## Authentication
 
 The SPA authenticates against Keycloak using OIDC PKCE via `keycloak-js`.
-There is no unauthenticated view of the app.
+Visitors who are not signed in see the services and the public pages.
 
 ### Files
 
 | File | Responsibility |
 |---|---|
-| `src/auth/keycloak.ts` | Single `Keycloak` instance keyed by `VITE_KEYCLOAK_*` env (defaults: `http://localhost:8180`, realm `openregistry`, client `openregistry-frontend`). Exports `ensureFreshToken()` that calls `updateToken(30)` and returns the current access token. |
-| `src/auth/AuthProvider.tsx` | Calls `keycloak.init({ onLoad: 'login-required', pkceMethod: 'S256' })` once, renders a loading state until it resolves. Provides `useAuth()` which exposes `{ username, realmRoles, isApplicant, isCivilServant, logout }` — `realmRoles` is `realm_access.roles` from the access token; the booleans drive PartA/PartB routing in `App.tsx`. A user with both `applicant` and `civil-servant` roles (e.g. an admin) is treated as a civil servant. Idempotent against React 18 StrictMode double-invoke via `keycloak.didInitialize`. |
-| `src/main.tsx` | Wraps `<App />` in `<AuthProvider>`; nothing inside it renders until login succeeds. |
+| `src/auth/keycloak.ts` | Single `Keycloak` instance keyed by `VITE_KEYCLOAK_*` env (defaults: `http://localhost:8180`, realm `openregistry`, client `openregistry-frontend`). `/env.js` overrides the build's values. Exports `ensureFreshToken()` that calls `updateToken(30)` and returns the current access token. |
+| `src/auth/AuthProvider.tsx` | Calls `keycloak.init({ onLoad: 'check-sso', pkceMethod: 'S256' })` once, renders a loading state until it resolves. Provides `useAuth()` which exposes `{ username, realmRoles, isApplicant, isCivilServant, logout }` — `realmRoles` is `realm_access.roles` from the access token; the booleans drive PartA/PartB routing in `App.tsx`. A user with both `applicant` and `civil-servant` roles (e.g. an admin) is treated as a civil servant. Idempotent against React 18 StrictMode double-invoke via `keycloak.didInitialize`. |
+| `src/main.tsx` | Wraps `<App />` in `<AuthProvider>`; nothing inside it renders until the check for a session is done. The link pages (`/consent`, `/pay`, `/verify`, `/mock-bank`) are outside it. |
 | `src/App.tsx` | Reads `username`, `isCivilServant`, and `logout` from `useAuth()`; renders the Part A / Part B nav and route set accordingly. |
 | `src/api/tasksApi.ts`, `src/api/incidentsApi.ts` and the other `/api` clients | Await `ensureFreshToken()` and attach `Authorization: Bearer <jwt>` to every authenticated call. |
 
 ### Flow
 
 1. SPA loads. `<AuthProvider>` mounts and triggers `keycloak.init`.
-2. If no session: Keycloak redirects to its hosted login form.
+2. Without a session the user stays anonymous until they choose to sign in or start a service, which leads to Keycloak's login form.
 3. After login, Keycloak redirects back; `keycloak-js` exchanges the code (PKCE) for an access token + refresh token in memory.
 4. `<AuthProvider>` flips to ready; the rest of the app renders.
 5. Every authenticated request awaits `keycloak.updateToken(30)` first, so a token that's within 30s of expiry is refreshed transparently.
@@ -847,19 +848,15 @@ from them, so a session that ends while the user is away has lost nothing. A fai
 
 ### Configuration overrides
 
-The defaults are baked at Vite build time. To point at a different Keycloak,
-set Vite env vars before `npm run build`:
+`keycloak.ts` takes each setting from `/env.js`, else from the build
+(`VITE_KEYCLOAK_URL`, `VITE_KEYCLOAK_REALM`, `VITE_KEYCLOAK_CLIENT_ID`), else the
+local default. In the image `docker/40-runtime-env.sh` writes `/env.js` when the
+container starts, from `KEYCLOAK_URL`, `KEYCLOAK_REALM` and `KEYCLOAK_CLIENT_ID`,
+so one image serves any address without a rebuild.
 
-```
-VITE_KEYCLOAK_URL=https://kc.example.com
-VITE_KEYCLOAK_REALM=my-realm
-VITE_KEYCLOAK_CLIENT_ID=my-client
-```
-
-(The Docker `frontend` service inherits whatever was built into the image.
-For multi-environment deploys, switch to a `/config.js` runtime-loaded file
-generated by the container's nginx start hook; that's out of scope for this
-POC.)
+An empty string counts as unset. The script and an unset Docker `ARG` both write
+one, and taken as a value it would make keycloak-js redirect to the portal itself
+in an endless loop.
 
 ## Notifications and live updates
 

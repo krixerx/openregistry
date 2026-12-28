@@ -12,8 +12,7 @@ import { formatDateTime, formatDay } from '../i18n/format';
 const MAX_REASON = 500;
 
 /**
- * The back office's view of a case's certificate, with its withdrawal. Draws nothing when the
- * case has issued none.
+ * A case's certificate in the back office, with its withdrawal. Draws nothing when there is none.
  */
 export default function CertificateCard({ processInstanceId }: { processInstanceId: string }) {
   const { t } = useTranslation('components');

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { InvalidDefinition, parseDefinition } from './definition';
 import { applyChange, initialInputs } from './values';
 
-/** A computed default: the count follows the kind while the user has not typed over it. */
 function raw(): Record<string, unknown> {
   return {
     version: 1,
@@ -84,7 +83,6 @@ describe('a computed default', () => {
     expect((back.rows as unknown[]).length).toBe(1);
     const typed = applyChange(d, applyChange(d, back, 'kind', 'multiple'), 'count', '3');
     expect((typed.rows as unknown[]).length).toBe(3);
-    // The user's own value stays when the condition changes.
     expect(applyChange(d, typed, 'kind', 'single').count).toBe('3');
   });
 

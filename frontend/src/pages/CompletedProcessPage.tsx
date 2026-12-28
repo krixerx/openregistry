@@ -9,16 +9,8 @@ import CaseNews from '../notifications/CaseNews';
 import { useCaseChanges } from '../notifications/NotificationsProvider';
 
 /**
- * Route wrapper around ProcessHistoryView for the deep-link
- * `/processes/:processInstanceId`. Wraps the view in CaseDetailLayout so
- * the page shows a category-tinted top rail (back · service eyebrow ·
- * status pill) above a two-column grid with a sticky Documents sidebar.
- * The civil-servant worklist still embeds the same ProcessHistoryView in
- * its right pane — but inline, with no extra chrome, since the worklist
- * already wraps it.
- *
- * Back target adapts to who's viewing: civil servants land on the
- * worklist root; applicants land on My processes.
+ * The page of one case, `/processes/:processInstanceId`: {@link ProcessHistoryView} in the case
+ * frame.
  */
 export default function CompletedProcessPage() {
   const { t } = useTranslation('process-detail');
@@ -43,7 +35,7 @@ export default function CompletedProcessPage() {
     [],
   );
 
-  // Bumped when this case changes; the parts of the page then read it again in the background.
+  // Goes up when the case changes, and its parts then read it again.
   const [version, setVersion] = useState(0);
   useCaseChanges((ids) => {
     if (processInstanceId && (!ids || ids.has(processInstanceId))) setVersion((v) => v + 1);

@@ -1,12 +1,13 @@
 import { ensureFreshToken } from '../auth/keycloak';
 import { ApiError, call } from './apiError';
 
-/** A refusal from the notification endpoints, or no answer from them. */
 export class NotificationsError extends ApiError {}
 
 export interface Notification {
   id: string;
-  /** `certificate_issued`, `sent_back`, `payment_due`, `certificate_withdrawn` or a newer one. */
+  /**
+   * `certificate_issued`, `sent_back`, `payment_due`, `certificate_withdrawn` or one added later.
+   */
   kind: string;
   processInstanceId: string;
   caseNumber: string | null;
@@ -17,15 +18,15 @@ export interface Notification {
 
 export interface NotificationPage {
   items: Notification[];
-  /** What the filters match. */
+  /** Those the filters match. */
   total: number;
-  /** All the caller's unread ones, whatever the filters. */
+  /** All unread ones, whatever the filters. */
   unread: number;
   page: number;
   size: number;
 }
 
-/** The most ids one mark request takes, and the largest page. */
+/** Of ids in one request, and of entries on a page. */
 export const MAX_BATCH = 200;
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -50,7 +51,7 @@ export function listNotifications(
   return request(`/api/notifications?${params}`);
 }
 
-/** Marks them read and returns how many are still unread. */
+/** Returns how many are still unread. */
 export async function markNotificationsRead(ids: string[]): Promise<number> {
   let unread = 0;
   for (let at = 0; at < ids.length; at += MAX_BATCH) {

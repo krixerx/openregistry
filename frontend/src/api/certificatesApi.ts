@@ -1,12 +1,11 @@
 /**
- * Client for the certificate register: the public check behind a certificate's QR code, and the
- * back office's view and withdrawal of a case's certificate.
+ * Client for certificates: the public check behind the QR code, and the back office's view and
+ * withdrawal.
  */
 
 import { keycloak, ensureFreshToken } from '../auth/keycloak';
 import { ApiError, call } from './apiError';
 
-/** A refusal from the certificate endpoints, or no answer from them. */
 export class CertificateError extends ApiError {}
 
 export type CertificateStatus = 'valid' | 'withdrawn';
@@ -16,14 +15,14 @@ export interface PublicCertificate {
   status: CertificateStatus;
   serviceKey: string;
   number: string;
-  /** What it was issued for, as printed on it. */
+  /** As printed on it. */
   subject: string;
   issuedOn: string;
   withdrawnOn: string | null;
   rosetteSeed: string;
 }
 
-/** The register entry of a case, as the back office sees it. */
+/** As the back office sees it. */
 export interface CaseCertificate {
   number: string;
   subject: string;
@@ -60,7 +59,7 @@ function caseUrl(processInstanceId: string): string {
   return `/api/backoffice/cases/${encodeURIComponent(processInstanceId)}/certificate`;
 }
 
-/** The case's certificate, or null when it has issued none. */
+/** Null when the case has issued none. */
 export async function getCaseCertificate(
   processInstanceId: string,
 ): Promise<CaseCertificate | null> {

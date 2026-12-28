@@ -4,10 +4,8 @@ import type { WorklistRow } from '../api/worklist';
 type CaseIdentity = Pick<WorklistRow, 'processInstanceId' | 'businessKey'>;
 
 /**
- * The reference a civil servant reads and quotes for a case: the engine-minted
- * case number (business key, e.g. `ER000001`) when the service has the
- * `caseNumber` feature, otherwise `CASE-` plus the first 8 characters of the
- * process instance id.
+ * The case number, or `CASE-` and the first 8 characters of the case id for a service without
+ * numbers.
  */
 export function caseReference(t: TFunction, row: CaseIdentity): string {
   const key = row.businessKey?.trim();
@@ -15,26 +13,19 @@ export function caseReference(t: TFunction, row: CaseIdentity): string {
   return t('tasks:list.caseRef', { id: row.processInstanceId.slice(0, 8) });
 }
 
-/** True for the platform id (`person:<id>`) that owns an assisted case until the person's account is linked. */
+/** `person:<id>` owns an assisted case until the person has an account. */
 export function isUnlinkedOwner(id: string | null | undefined): boolean {
   return !!id && id.startsWith('person:');
 }
 
-/**
- * The name a civil servant reads for a case's applicant: the name from the
- * case data, else the owner's username. An unlinked assisted case is owned by
- * `person:<id>`, which is never shown.
- */
+/** From the case data, else the username. Never the `person:<id>` of someone without an account. */
 export function applicantLabel(row: Pick<WorklistRow, 'applicantName' | 'startUserId'>): string {
   if (row.applicantName) return row.applicantName;
   const owner = row.startUserId;
   return owner && !isUnlinkedOwner(owner) ? owner : '';
 }
 
-/**
- * Worklist search: matches the applicant name or the case number, both
- * case-insensitively. An empty query matches every row.
- */
+/** By name or case number, in any case. An empty query matches all. */
 export function matchesWorklistQuery(
   row: Pick<WorklistRow, 'applicantName' | 'businessKey'>,
   query: string,
@@ -46,21 +37,15 @@ export function matchesWorklistQuery(
 }
 
 /**
- * After a task is completed the next user task of the same case may not exist
- * yet: async continuations (case number, document moves, notifications) run on
- * the job executor first. The case is settled once it has a user task again,
- * has ended, waits on a receive task, or is stuck on an incident.
+ * Settled: it has an open task, has ended, waits or has an incident. Until then the engine is still
+ * creating the next task.
  */
 export function caseSettled(row: WorklistRow | undefined): boolean {
   if (!row) return true;
   return !!row.currentTask || row.endTime !== null || !!row.waitingOn || row.incidents.length > 0;
 }
 
-/**
- * Re-fetches the worklist until the given case is settled, so the case panel
- * can show the case's next task instead of the stale completed one. Returns
- * the last fetched rows; gives up after `attempts` fetches.
- */
+/** Gives up after `attempts` and returns the last rows. */
 export async function refetchUntilSettled(
   fetchRows: () => Promise<WorklistRow[]>,
   processInstanceId: string,

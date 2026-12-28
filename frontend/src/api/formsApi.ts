@@ -1,6 +1,6 @@
 /**
- * Client for the backend's generic form API (`/api/forms/**`): the values a task form renders,
- * its draft, its submission, starting a case and the read-only values of a case.
+ * Client for the form API, `/api/forms/**`: the values of a form, its draft, its submission and the
+ * start of a case.
  */
 
 import { keycloak, ensureFreshToken } from '../auth/keycloak';
@@ -8,13 +8,12 @@ import i18n from '../i18n';
 import { ApiError, call } from './apiError';
 import type { CamundaVariables } from './tasksApi';
 
-/** A refusal from the form API, or no answer from it. */
 export class FormsError extends ApiError {}
 
 export interface TaskFormValues {
-  /** Plain JSON values by variable name; Json-typed variables are already parsed. */
+  /** Plain values by variable name; `Json` ones are already parsed. */
   values: Record<string, unknown>;
-  /** True when the values include a saved draft. */
+  /** The values include a saved draft. */
   draft: boolean;
 }
 
@@ -36,13 +35,12 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
   );
 }
 
-/** The values to render a task's form. */
 export async function getTaskFormValues(taskId: string): Promise<TaskFormValues> {
   const res = await request(`/tasks/${encodeURIComponent(taskId)}`);
   return (await res.json()) as TaskFormValues;
 }
 
-/** Saves the values the form holds so far; not checked for completeness. */
+/** Not checked for completeness. */
 export async function saveTaskDraft(taskId: string, variables: CamundaVariables): Promise<void> {
   if (Object.keys(variables).length === 0) return;
   await request(`/tasks/${encodeURIComponent(taskId)}/draft`, {
@@ -51,10 +49,7 @@ export async function saveTaskDraft(taskId: string, variables: CamundaVariables)
   });
 }
 
-/**
- * Submits a task. The backend answers 200 `already_submitted` for a retry of a completion whose
- * answer was lost; that is a success here.
- */
+/** `already_submitted`, the answer to a retry whose first answer was lost, is a success too. */
 export async function submitTask(taskId: string, variables: CamundaVariables): Promise<void> {
   await request(`/tasks/${encodeURIComponent(taskId)}`, {
     method: 'POST',
@@ -62,7 +57,7 @@ export async function submitTask(taskId: string, variables: CamundaVariables): P
   });
 }
 
-/** Starts a case; `variables` is only for a service that still has start fields. */
+/** `variables` is only for a service with start fields. */
 export async function startCase(
   processKey: string,
   variables?: CamundaVariables,
@@ -74,7 +69,6 @@ export async function startCase(
   return (await res.json()) as { id: string };
 }
 
-/** The read-only values of a case for one form. */
 export async function getCaseFormValues(
   caseId: string,
   formId: string,

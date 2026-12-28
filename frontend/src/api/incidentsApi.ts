@@ -1,34 +1,29 @@
-/**
- * The back office's open engine incidents and their retry, through the backend
- * (`/api/backoffice/incidents`). Civil servants only, through the back-office ingress.
- */
+/** Client for `/api/backoffice/incidents`, the open incidents and their retry. */
 
 import { keycloak, ensureFreshToken } from '../auth/keycloak';
 import { ApiError, call } from './apiError';
 
-/** A refusal from the incident endpoints, or no answer from them. */
 export class IncidentsApiError extends ApiError {}
 
 const BASE = '/api/backoffice/incidents';
 
-/** An open incident. */
 export interface Incident {
   id: string;
   processDefinitionId: string;
   processInstanceId: string;
   incidentTimestamp: string;
-  /** e.g. "failedJob", "failedExternalTask". */
+  /** For example "failedJob". */
   incidentType: string;
-  /** BPMN id of the activity that produced the incident (or null at process scope). */
+  /** The BPMN step it happened in; null for the whole case. */
   activityId: string | null;
   incidentMessage: string | null;
-  /** Whether it is a failed job that `retryIncident` can restart. */
+  /** A failed job that `retryIncident` can start again. */
   retryable: boolean;
 }
 
 async function request(path: string, init?: RequestInit): Promise<Response> {
   const token = keycloak.authenticated ? await ensureFreshToken() : null;
-  // no-store: a refetch right after a retry must not be served from the HTTP cache.
+  // Read again right after a retry, so it must not come from the cache.
   return call(
     IncidentsApiError,
     BASE + path,
@@ -41,12 +36,12 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
   );
 }
 
-/** Lists the open incidents, newest first. */
+/** Newest first. */
 export async function listIncidents(): Promise<Incident[]> {
   return (await (await request('')).json()) as Incident[];
 }
 
-/** Gives the incident's failed job one more attempt. */
+/** Gives the failed job one more attempt. */
 export async function retryIncident(incidentId: string): Promise<void> {
   await request(`/${encodeURIComponent(incidentId)}/retry`, { method: 'POST' });
 }

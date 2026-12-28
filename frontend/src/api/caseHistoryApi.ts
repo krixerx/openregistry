@@ -2,10 +2,9 @@ import { keycloak, ensureFreshToken } from '../auth/keycloak';
 import { ApiError, call } from './apiError';
 import type { Contact } from './personsApi';
 
-/** A refusal from the case history endpoints, or no answer from them. */
 export class CaseHistoryError extends ApiError {}
 
-/** One human step of a case: a user task, or a wait state a person acts on. */
+/** A user task, or a wait for a person or another system. */
 export interface CaseStep {
   stepId: string;
   position: number;
@@ -19,21 +18,20 @@ export interface CaseStep {
   createdAt: string;
   assignedAt: string | null;
   endedAt: string | null;
-  /** The `decision` the step ended with (`approve`, `sendback`), when it had one. */
+  /** The `decision` it ended with (`approve`, `sendback`), if any. */
   outcome: string | null;
-  /** Who completed the step: a civil servant when they filled an owner's form. */
+  /** A civil servant when they filled the form for the owner. */
   completedBy?: string | null;
 }
 
 export interface CaseSummary {
   processInstanceId: string;
   caseNumber: string | null;
-  /** The process definition key. */
   serviceKey: string;
   processDefinitionId: string;
   startedBy: string;
   status: 'running' | 'completed' | 'cancelled';
-  /** The end activity id of a completed case. */
+  /** The id of the end event, once completed. */
   outcome: string | null;
   startedAt: string;
   endedAt: string | null;
@@ -42,9 +40,9 @@ export interface CaseSummary {
   stepsDone: number;
   sendBackReason: string | null;
   applicantName: string | null;
-  /** The civil servant who started the case for the person; null for a self-started case. */
+  /** The civil servant who started it for the person, or null. */
   assistedBy: string | null;
-  /** The person's contacts at the start; only for assisted cases. */
+  /** As they were at the start; only for assisted cases. */
   ownerContacts: Contact[] | null;
 }
 
@@ -61,7 +59,7 @@ export interface CasePage {
   size: number;
 }
 
-/** How many of the newest cases the worklist shows whatever their status. */
+/** How many of the newest cases the worklist shows, whatever their status. */
 export const RECENT_CASES = 100;
 
 /** The server's largest page. */
@@ -78,7 +76,7 @@ async function get<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** The signed-in user's own cases, newest first; follows the pages until all are read. */
+/** All of them, newest first. */
 export async function listMyCases(): Promise<CaseSummary[]> {
   const items: CaseSummary[] = [];
   for (let page = 0; ; page++) {
@@ -93,15 +91,15 @@ export async function countMyCases(): Promise<number> {
 }
 
 /**
- * Every running case plus the newest others, newest first (civil servants and admins only), so a
- * case that has waited long is never cut off by newer ones.
+ * Every running case and the newest others, newest first, so newer cases never push out one that
+ * has waited long.
  */
 export async function listReviewCases(): Promise<CaseSummary[]> {
   const [recent, running] = await Promise.all([
     get<CasePage>(`/api/review/cases?page=0&size=${RECENT_CASES}`),
     listRunningCases(),
   ]);
-  // The running copy was read last where a case is in both; a page shift can repeat one too.
+  // The running copy was read last, so it wins.
   const byId = new Map([...recent.items, ...running].map((c) => [c.processInstanceId, c]));
   return [...byId.values()].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
 }

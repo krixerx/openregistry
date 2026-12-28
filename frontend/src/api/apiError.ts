@@ -1,20 +1,15 @@
 /**
- * The error every API client throws. `key` names the core text (`errors`
- * namespace) a page shows for it, so an unknown failure still reads in the
- * UI language: the backend's `code`, else the engine's error `type`, else the
- * HTTP status class, else `network`. The server's own message stays on the
- * error and in the console; it is not for the page.
+ * The error every API client throws. {@link errorKeys} names its text in the UI language; the
+ * server's own message is only for the console.
  */
 export interface ApiErrorInit {
-  /** 0 when the request got no answer. */
+  /** 0 when no answer came. */
   httpStatus: number;
-  /** The backend's `{code, message}` envelope code. */
   backendCode?: string | null;
   /** The engine's error `type` (`VariablePolicyViolation`, ...). */
   engineType?: string | null;
-  /** The server's message, or the status text when it sent none. */
+  /** The status text when the server sent none. */
   serverMessage: string;
-  /** Overrides `Error.message`. */
   message?: string;
 }
 
@@ -47,9 +42,8 @@ export class ApiError extends Error {
 const NAMED_STATUSES = [400, 401, 403, 404, 409];
 
 /**
- * The `errors:` keys to try for an error, most specific first (design D7), ending with one
- * that always exists. A code or engine type with no text of its own (an old
- * frontend against a newer server) therefore still reads as its HTTP status.
+ * The `errors:` keys to try, most specific first. The last always exists, so an unknown code still
+ * reads as its HTTP status.
  */
 export function errorKeys(e: {
   httpStatus: number;
@@ -65,20 +59,20 @@ export function errorKeys(e: {
   return keys;
 }
 
-/** The keys of any caught value: an `ApiError`'s own, else `errors:network`. */
+/** An `ApiError`'s own keys, else `errors:network`. */
 export function keysOf(e: unknown): string[] {
   return e instanceof ApiError ? errorKeys(e) : ['errors:network'];
 }
 
 export type ApiErrorClass<E extends ApiError> = new (init: ApiErrorInit) => E;
 
-/** Reads an error response's body, which is the backend envelope, the engine's, or neither. */
+/** The body may be the envelope of the backend, an error of the engine, or neither. */
 export async function readErrorInit(res: Response): Promise<ApiErrorInit> {
   let text = '';
   try {
     text = await res.text();
   } catch {
-    // An unreadable body leaves only the status.
+    // The status is enough without a body.
   }
   let backendCode: string | null = null;
   let engineType: string | null = null;
@@ -89,14 +83,14 @@ export async function readErrorInit(res: Response): Promise<ApiErrorInit> {
     if (typeof body.type === 'string' && body.type) engineType = body.type;
     if (typeof body.message === 'string' && body.message) serverMessage = body.message;
   } catch {
-    // Not JSON (e.g. a 403 from the security chain); the status decides.
+    // Not JSON, for example a 403 of the security filter.
   }
   return { httpStatus: res.status, backendCode, engineType, serverMessage };
 }
 
 /**
- * `fetch` that throws `Cls` for a refusal and for a request that got no
- * answer. `message` overrides the thrown error's `message` per status.
+ * `fetch` that throws `Cls` for a refusal and when no answer came. `message` sets the text of the
+ * error per status.
  */
 export async function call<E extends ApiError>(
   Cls: ApiErrorClass<E>,

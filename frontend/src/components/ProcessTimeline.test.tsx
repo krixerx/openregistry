@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-//
-// Renders the case-progress timeline against canned case histories: a case
-// sent back, one approved, one parked on the payment wait and one cancelled.
 
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';

@@ -1,15 +1,13 @@
 /**
- * The pack's date format (catalog `dateFormat`): how every
- * date is shown and typed in the SPA. Values stay ISO `YYYY-MM-DD` in the
- * engine; only display and input change. Without a pack format nothing
- * changes: dates show as before (locale text, native date inputs).
+ * How the portal shows and types dates. Values stay ISO `YYYY-MM-DD`. Without a format in the
+ * catalog the language decides.
  */
 export const DATE_FORMATS = ['dd/mm/yyyy', 'mm/dd/yyyy', 'yyyy-mm-dd'] as const;
 export type DateFormat = (typeof DATE_FORMATS)[number];
 
 let current: DateFormat | null = null;
 
-/** Set from the loaded catalog (null: no pack format). */
+/** Null when the catalog has none. */
 export function setDateFormat(format: DateFormat | null): void {
   current = format;
 }
@@ -22,7 +20,6 @@ const ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
 const ISO_START =
   /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 
-/** An ISO date `YYYY-MM-DD` in the given format. */
 export function isoToDisplay(iso: string, format: DateFormat): string {
   const m = ISO.exec(iso);
   if (!m) return iso;
@@ -32,7 +29,7 @@ export function isoToDisplay(iso: string, format: DateFormat): string {
   return iso;
 }
 
-/** A typed date in the given format as ISO, or null while it is not a complete one. */
+/** Null while the date is not complete. */
 export function displayToIso(text: string, format: DateFormat): string | null {
   const t = text.trim();
   if (format === 'yyyy-mm-dd') return ISO.test(t) ? t : null;
@@ -42,11 +39,7 @@ export function displayToIso(text: string, format: DateFormat): string | null {
   return format === 'dd/mm/yyyy' ? `${y}-${b}-${a}` : `${y}-${a}-${b}`;
 }
 
-/**
- * A shown value with the pack format applied to an ISO date or date-time
- * (`YYYY-MM-DD`, optionally `THH:MM…`, shown as the date and `HH:MM`); any
- * other value, or no pack format, unchanged.
- */
+/** Formats an ISO date, or a date-time as date and `HH:MM`; anything else stays as it is. */
 export function packDate(value: string): string {
   if (!current) return value;
   const m = ISO_START.exec(value);
@@ -56,9 +49,8 @@ export function packDate(value: string): string {
 }
 
 /**
- * Typed digits in the pack format with its separators added: `22112026` reads
- * `22/11/2026` (`2026-11-22` for yyyy-mm-dd). Deleting a separator deletes the
- * digit before it, so backspace never sticks on a `/`.
+ * Adds the separators while the user types. Deleting one also deletes the digit before it, or
+ * backspace would get stuck.
  */
 export function maskDate(typed: string, format: DateFormat, previous = ''): string {
   let digits = typed.replace(/\D/g, '');
@@ -73,7 +65,7 @@ export function maskDate(typed: string, format: DateFormat, previous = ''): stri
     if (cuts.includes(i)) out += sep;
     out += digits[i];
   }
-  // A complete group gets its separator at once, as a hint to go on.
+  // Shows the user that more follows.
   if (cuts.includes(digits.length) && typed.length > previous.length) out += sep;
   return out;
 }

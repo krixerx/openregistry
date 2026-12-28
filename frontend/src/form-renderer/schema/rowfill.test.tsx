@@ -7,7 +7,7 @@ import { InvalidDefinition, parseDefinition } from './definition';
 import { applyChange, completion, initialInputs, type Inputs, type TableRow } from './values';
 import SchemaForm from './SchemaForm';
 
-/** A tabbed form using the 3.5 keys: filled, locked and following cells, lines, swap. */
+/** A form in tabs with filled, locked and following cells, lines and a swap button. */
 function raw(): Record<string, unknown> {
   const joint = { field: 'coOwnerDeclared', in: ['yes'] };
   return {
@@ -146,7 +146,6 @@ describe('filled and following row cells (3.5)', () => {
       ['Perez', 'Rosas', '2026-01-07'],
       ['Perez', 'Rosas', '2026-01-07'],
     ]);
-    // Without a co-owner the first surname now comes from the owner.
     inputs = applyChange(d, inputs, 'coOwnerDeclared', 'no');
     expect(rows(inputs).map((r) => r.first)).toEqual(['Rosas', 'Rosas']);
   });
@@ -167,7 +166,6 @@ describe('filled and following row cells (3.5)', () => {
       ['Rosas', 'Perez'],
       ['Lopez', 'Perez'],
     ]);
-    // A new row (the count grows) starts at the first row's values.
     let two = initialInputs(d, { count: 1 }, (k) => k);
     two = applyChange(d, two, 'children', [{ ...rows(two)[0], weeks: '38' }]);
     two = applyChange(d, two, 'count', '2');
@@ -302,7 +300,6 @@ describe('entry tabs on screen (3.5)', () => {
     act(() => swap.click());
     expect(texts()).toEqual(['Rosas', 'Perez']);
     expect(group.querySelector<HTMLInputElement>('input[type="date"]')!.disabled).toBe(true);
-    // The date field and every non-optional column are marked; the optional text fields not.
     expect(container.querySelectorAll('.field-required').length).toBeGreaterThan(4);
     const notice = container.querySelector('.form-notice')!;
     expect(notice.previousElementSibling?.classList.contains('form-actions')).toBe(true);

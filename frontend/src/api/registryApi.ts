@@ -1,12 +1,13 @@
 import { ApiError, call } from './apiError';
 
-/** A registry row as the list returns it. */
 export type RegistryEntry = Record<string, unknown>;
 
-/** `GET /registry/<entity>` is PostgREST's `list_<entity>`; nginx drops any token sent with it. */
+/**
+ * `GET /registry/<entity>` is the public `list_<entity>` of the domain registry, without a token.
+ */
 const REGISTRY_PATH = '/registry';
 
-/** The registry's rows; its id names the function with `-` as `_` (`test-books` → `test_books`). */
+/** The id is in kebab-case, `test-books` for `list_test_books`. */
 export async function readRegistry(registry: string): Promise<RegistryEntry[]> {
   const name = encodeURIComponent(registry.replace(/-/g, '_'));
   const res = await call(ApiError, `${REGISTRY_PATH}/${name}`, {

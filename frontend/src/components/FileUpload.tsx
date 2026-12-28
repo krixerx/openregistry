@@ -11,17 +11,7 @@ import {
   type DocumentCategory,
 } from '../api/documentsApi';
 
-/**
- * Tracks one ID/document upload across the lifetime of a form.
- *
- *  - Fresh upload, before the BPMN sees it:
- *      { pendingKey, filename, contentType, size }
- *  - Pre-existing attachment (sendback resubmit, kept the existing file):
- *      { attachmentId, filename, contentType, size }
- *
- * Mutually exclusive in practice; the type allows both because that's how
- * the data flows through React state during a replace.
- */
+/** A new upload has a `pendingKey`, one kept from an earlier round an `attachmentId`. */
 export interface FileUploadValue {
   pendingKey?: string;
   attachmentId?: string;
@@ -43,16 +33,8 @@ interface Props {
 }
 
 /**
- * Drag-and-drop file picker that uploads straight to RustFS via a presigned
- * URL minted by the backend. Renders three distinct states:
- *
- *   - empty       : dropzone, click or drag-drop a file
- *   - uploading   : filename + progress bar
- *   - attached    : filename chip + Remove (and Download if attachmentId is set)
- *
- * Keeps no I/O when `disabled` — used for the read-only view of submitted
- * forms, which should still show what was uploaded but never let the user
- * change it.
+ * Uploads one file straight to storage and shows its progress. When `disabled` it only shows what
+ * was uploaded.
  */
 export default function FileUpload({
   accept,
@@ -72,8 +54,6 @@ export default function FileUpload({
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
 
-  // Reset progress whenever `value` changes from outside — e.g. parent
-  // cleared after a successful submit.
   useEffect(() => {
     if (value === null) {
       setProgress(null);
@@ -96,7 +76,7 @@ export default function FileUpload({
 
   function handleInputChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    // Reset the input so picking the same file twice (e.g. after Remove) still fires.
+    // Lets the user pick the same file again.
     e.target.value = '';
     if (file) void doUpload(file);
   }
@@ -161,8 +141,6 @@ export default function FileUpload({
   }
 
   if (value) {
-    // Attached state — either a fresh pending upload (chip + Remove) or an
-    // already-migrated attachment from a previous round (chip + Download + Replace).
     return (
       <div className="file-upload-attached">
         <div className="file-upload-chip">

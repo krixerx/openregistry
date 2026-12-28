@@ -1,15 +1,6 @@
 /**
- * Typed client for the payment endpoints of the state-fee step shared by all
- * four services.
- *
- * The public endpoints under `/api/public/payments/**` take the payment
- * capability token from the pay link (engine-signed, opaque to the SPA). The
- * browser can only read the bill and start a checkout; whether the fee is
- * paid is decided by the payment provider's signed server-to-server callback
- * (docs/security.md rule 4), never by a call from here.
- *
- * Same-origin path: vite.config.ts and nginx.conf proxy `/api/**` to
- * the backend.
+ * Client for the public payment endpoints. They only show the bill and start a checkout; only the
+ * provider's signed callback makes a fee paid (docs/security.md rule 4).
  */
 
 import { ApiError, call } from './apiError';
@@ -18,13 +9,13 @@ const BASE = '/api/public/payments';
 
 export interface PaymentStatus {
   processDefinitionKey: string;
-  /** English service label, e.g. "Vehicle registration state fee". */
+  /** In English, for example "Vehicle registration state fee". */
   serviceName: string;
-  /** "Transpordiamet", "Äriregister (Justiitsministeerium)" or "Transport Authority". */
+  /** The authority that gets the fee. */
   recipient: string;
   amount: number;
   currency: string;
-  /** Opaque payment reference, stable per case. */
+  /** The same for every payment of the case. */
   reference: string;
   /** "pending" | "paid" */
   status: string;
@@ -32,7 +23,7 @@ export interface PaymentStatus {
 
 export interface CheckoutResponse {
   sessionId: string;
-  /** Where to send the browser: the provider's page (in the demo, `/mock-bank/:sessionId`). */
+  /** The provider's page, in the demo `/mock-bank/:sessionId`. */
   redirectUrl: string;
 }
 

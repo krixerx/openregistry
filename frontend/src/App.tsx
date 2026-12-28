@@ -24,9 +24,8 @@ import { countMyCases } from './api/caseHistoryApi';
 import { BACKOFFICE } from './portal';
 
 /**
- * The portal shell. The citizen build serves anonymous visitors and applicants; the back-office
- * build serves staff (civil servants, statistics viewers, administrators). Staff who are also
- * applicants use the citizen portal as applicants; an account with no place in a portal gets a text.
+ * The portal shell: the citizen build for visitors and applicants, the back-office build for staff.
+ * Staff use the citizen portal as applicants; an account with no place in a portal gets a text.
  */
 export default function App() {
   const { t } = useTranslation();
@@ -46,11 +45,7 @@ export default function App() {
   const isStaff = isCivilServant || canViewStatistics || canAdminister;
   const wrongPortal = authenticated && (BACKOFFICE ? !isStaff : !isApplicant);
 
-  // "My processes" count badge. Refetched whenever the path changes so the
-  // number stays in sync with the page: starting a new case from /, opening
-  // a task, or coming back to /my-processes all retrigger it. Silently
-  // falls back to null on error (e.g. transient 401 during token refresh)
-  // rather than blowing up the nav.
+  // Read again on every page change; an error only hides the badge.
   const [myProcessCount, setMyProcessCount] = useState<number | null>(null);
   useEffect(() => {
     if (BACKOFFICE || !authenticated || !isApplicant || !username) {
@@ -70,7 +65,7 @@ export default function App() {
     };
   }, [authenticated, isApplicant, username, location.pathname]);
 
-  // Scrolled state gives the floating header bar its shadow.
+  // The header has a shadow once the page is scrolled.
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);

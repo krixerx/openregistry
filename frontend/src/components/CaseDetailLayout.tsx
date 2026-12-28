@@ -9,38 +9,23 @@ import { CategoryIcon } from '../services/CategoryIcon';
 import type { CategoryId } from '../services/categories';
 
 /**
- * Shared chrome for case-detail pages — a category-tinted top rail (Back ·
- * service eyebrow · page title · status pill) above a two-column grid that
- * keeps the Documents sidebar sticky as the main column scrolls.
- *
- * Pages fetch their own data (an active task for TaskDetailPage, the
- * historic process instance for CompletedProcessPage) and pass the
- * resolved chrome values down as props; this component renders. Sidebar
- * is rendered blank (empty grid column) while `processInstanceId` is
- * null so the layout doesn't reflow when the data finishes loading.
- *
- * Not used inside TasksPage's right pane — the worklist owns its own
- * layout and embeds TaskDetailView / ProcessHistoryView directly with
- * their default in-line Documents card behaviour.
+ * The frame of a case page: a header in the colour of the service, the content, and the documents
+ * beside it. The page itself reads the data.
  */
 export interface CaseDetailLayoutProps {
-  /** Drives the top-rail tint and the eyebrow icon. */
+  /** Sets the colour and the icon. */
   category: CategoryId | null;
-  /** Process definition `name=` from BPMN, shown in the eyebrow. */
   serviceName: string | null;
-  /** Page title — e.g. "Your submission" (history) or "Action required" (task). */
   title: string;
-  /** Status pill text — e.g. an end-event name or "Currently with X". */
+  /** The name of the end event, or who has the case now. */
   outcome: string | null;
-  /** True → pulsing pill. False → green ended pill. */
+  /** The status pulses while the case is open. */
   isInFlight: boolean;
-  /** Back button click handler. */
   onBack: () => void;
-  /** Process instance id for the sidebar DocumentsCard. Null while loading. */
+  /** Null while loading; the documents column then stays empty. */
   processInstanceId: string | null;
-  /** Bump to read the documents and the rosette again, keeping what is shown meanwhile. */
+  /** Change it to read the documents and the rosette again; the old ones stay meanwhile. */
   refreshKey?: number;
-  /** Main column content. */
   children: ReactNode;
 }
 

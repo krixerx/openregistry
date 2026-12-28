@@ -1,9 +1,5 @@
-/*
- * The applicant's cases: My cases inbox, the case-detail frame (header,
- * main column, sticky documents sidebar), the progress stepper and full
- * history, the payment alert, documents and file upload. The back office
- * reuses the stepper, documents and upload inside its detail pane.
- */
+/* Cases, their progress, documents and uploads. The back office uses the same
+   progress, documents and uploads. */
 
 /* ---- My cases --------------------------------------------------------- */
 
@@ -327,8 +323,7 @@ html[dir='rtl'] .mp-completed > summary::before {
   box-shadow: var(--shadow);
 }
 
-/* The applicant's header: text at the inline start, the case's rosette cropped
-   behind it, out of the flow so nothing moves when the history arrives. */
+/* The rosette is out of the flow, so nothing moves when it arrives. */
 .case-detail-head.banner {
   position: relative;
   isolation: isolate;
@@ -349,7 +344,7 @@ html[dir='rtl'] .mp-completed > summary::before {
   inset-block-start: calc(50% - var(--rosette-size) / 2);
 }
 
-/* The status has its own background, so it may reach over the pattern. */
+/* It has its own background, so it may cover the pattern. */
 .case-detail-head.banner .case-detail-status {
   margin-inline-end: -110px;
   white-space: normal;
@@ -455,9 +450,8 @@ html[dir='rtl'] .case-detail-back svg.lucide {
   align-items: start;
 }
 
-/* An implicit grid column is sized to its widest child's min-content, so a
-   long stepper would widen the column under the Documents sidebar. The
-   explicit shrinkable column keeps the stepper scrolling inside its card. */
+/* An implicit column grows to its widest child, so a long stepper would push under the
+   documents. This one may shrink, and the stepper scrolls. */
 .case-detail-main {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -482,8 +476,7 @@ html[dir='rtl'] .case-detail-back svg.lucide {
   margin-bottom: 4px;
 }
 
-/* position: relative makes the stepper the offsetParent of its steps, which
-   the scroll-to-current-step effect in ProcessTimeline.tsx measures against. */
+/* ProcessTimeline.tsx measures the steps against this element when it scrolls. */
 .stepper {
   position: relative;
   list-style: none;
@@ -505,7 +498,6 @@ html[dir='rtl'] .case-detail-back svg.lucide {
   padding-inline: 6px;
 }
 
-/* Connector from the previous step's dot to this one's. */
 .step::before {
   content: '';
   position: absolute;
@@ -565,7 +557,7 @@ html[dir='rtl'] .case-detail-back svg.lucide {
   color: var(--muted);
 }
 
-/* The inner disc marks the current step only when no kind icon fills the dot. */
+/* Only for a step without an icon. */
 .step.active .step-dot:empty::after {
   content: '';
   width: 12px;
@@ -1005,9 +997,7 @@ html[dir='rtl'] .case-detail-back svg.lucide {
     grid-column: 2;
   }
 
-  /* On a phone the horizontal stepper would need sideways scrolling, so it
-     turns into a vertical list: dot on the inline-start side, label, chip
-     and time beside it, and the connector running down to the next dot. */
+  /* On a phone the steps stand below each other instead of scrolling sideways. */
   .stepper {
     flex-direction: column;
     align-items: stretch;
@@ -1049,7 +1039,7 @@ html[dir='rtl'] .case-detail-back svg.lucide {
     display: none;
   }
 
-  /* Connector below each step, coloured for the step it leads to. */
+  /* In the colour of the step it leads to. */
   .step:not(:last-child)::after {
     content: '';
     position: absolute;
@@ -1075,7 +1065,7 @@ html[dir='rtl'] .case-detail-back svg.lucide {
   }
 }
 
-/* Draft cards carry a Delete control beside the card link. */
+/* A draft card has a Delete button beside its link. */
 /* The card fills the wrapper, which the grid stretches to the row height, so
    the Delete button pinned to the wrapper's bottom stays inside the card. */
 .mp-action-wrap {

@@ -1,20 +1,11 @@
 import type { i18n as I18n } from 'i18next';
 
 /**
- * The service pack's branding: logo, favicon, the brand's colour and font
- * tokens and its texts (`brand` namespace: portal name and subtitle). The
- * core ships defaults for all of it (styles/tokens.css, the Landmark mark,
- * i18n/locales/<lang>/brand.json), so a pack overrides only what it names.
- *
- * Read once before the first render from `/branding/`, like the catalog,
- * so a rebrand needs no core rebuild. Part of the platform API (brand format
- * v1, token names below). Strict: an unknown key or a value outside its
- * pattern refuses that file as a whole, and the core defaults stay. Colours
- * are hex only and fonts are family names only, so nothing a pack writes can
- * become CSS beyond a value.
+ * Lays the files of `/branding/` over the default look (docs/frontend.md, "Branding"). Only hex
+ * colours and font names are allowed, so no file can bring in other CSS.
  */
 
-/** The tokens a pack may set, per colour scheme. Everything else stays core. */
+/** Every other token is fixed. */
 export const BRAND_COLOR_TOKENS = [
   'primary',
   'primary-hover',
@@ -45,7 +36,7 @@ export interface Tokens {
 
 export interface Brand {
   version: 1;
-  /** Image files in /branding/; `dark` falls back to `light`. */
+  /** In /branding/; `dark` falls back to `light`. */
   logo?: { light: string; dark?: string };
   favicon?: string;
 }
@@ -56,7 +47,7 @@ const HEX = /^#[0-9a-fA-F]{6}$/;
 const FONT = /^[A-Za-z0-9][A-Za-z0-9 ]{0,39}$/;
 const IMAGE = /^[a-z0-9][a-z0-9-]{0,62}\.(svg|png|webp)$/;
 
-/** The core font stacks a brand family is put in front of (styles/tokens.css). */
+/** A brand font goes in front of these. */
 const FONT_FALLBACK: Record<BrandFontToken, string> = {
   display: "'Segoe UI', system-ui, sans-serif",
   body: "'Segoe UI', system-ui, -apple-system, sans-serif",
@@ -82,7 +73,6 @@ function matching(value: unknown, pattern: RegExp, what: string): string {
   return value;
 }
 
-/** Checks tokens.json against brand format v1. */
 export function parseTokens(raw: unknown): Tokens {
   const root = object(raw, 'tokens', ['$comment', 'version', 'light', 'dark', 'fonts']);
   if (root.version !== 1) fail('version must be 1');
@@ -103,7 +93,6 @@ export function parseTokens(raw: unknown): Tokens {
   return { version: 1, light: colors('light'), dark: colors('dark'), fonts };
 }
 
-/** Checks brand.json against brand format v1. */
 export function parseBrand(raw: unknown): Brand {
   const root = object(raw, 'brand', ['$comment', 'version', 'logo', 'favicon']);
   if (root.version !== 1) fail('version must be 1');
@@ -117,11 +106,7 @@ export function parseBrand(raw: unknown): Brand {
   return brand;
 }
 
-/**
- * The CSS that lays a pack's tokens over the core ones. Same selectors as
- * styles/tokens.css, appended after it, so equal specificity and the later
- * rule wins.
- */
+/** The selectors of styles/tokens.css, added after it, so these win. */
 export function tokensCss(tokens: Tokens): string {
   const block = (selector: string, decls: string[]) =>
     decls.length ? `${selector} {\n${decls.map((d) => `  ${d};`).join('\n')}\n}\n` : '';
@@ -138,12 +123,12 @@ export function tokensCss(tokens: Tokens): string {
 
 let current: Brand | null = null;
 
-/** The loaded brand.json, or null when the pack has none (core defaults apply). */
+/** Null when there is none; the defaults apply. */
 export function brand(): Brand | null {
   return current;
 }
 
-/** The logo for a colour scheme, as a URL, or null for the core mark. */
+/** Null for the core mark. */
 export function logoUrl(scheme: Scheme): string | null {
   const logo = current?.logo;
   if (!logo) return null;
@@ -157,7 +142,7 @@ async function fetchJson(path: string): Promise<unknown | null> {
   return res.json();
 }
 
-/** Runs one branding step; a failure is logged and leaves the core default. */
+/** A failure is logged and leaves the default. */
 async function step(what: string, run: () => Promise<void>): Promise<void> {
   try {
     await run();
@@ -167,9 +152,7 @@ async function step(what: string, run: () => Promise<void>): Promise<void> {
 }
 
 /**
- * Reads and applies the pack's branding before the first render. Never
- * throws: each of tokens, brand and texts is applied on its own, and a
- * missing or invalid one keeps the core default.
+ * Never throws. Colours, logo and texts are applied one by one, so a bad file spoils only itself.
  */
 export async function loadBrand(i18n: I18n, languages: readonly string[]): Promise<void> {
   await Promise.all([

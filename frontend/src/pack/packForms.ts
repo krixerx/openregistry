@@ -5,9 +5,8 @@ import type { FormDefinition } from '../form-renderer/schema/definition';
 import { PROCESSES } from './paths';
 
 /**
- * The service forms (`cib7/.../processes/<service>/<id>.form`) as the tests
- * read them, and the checks the pack tests run on them. Each check returns its
- * problems, so a test can run it on the real files and on a broken fixture.
+ * Reads the service forms for the tests, and checks them. A check returns the problems it finds, so
+ * it can also run on a broken example.
  */
 export function packFormFiles(): Map<string, { service: string; path: string }> {
   const files = new Map<string, { service: string; path: string }>();
@@ -24,7 +23,7 @@ export function packFormFiles(): Map<string, { service: string; path: string }> 
   return files;
 }
 
-/** Every `.form` file as [service, form id], duplicates across services kept. */
+/** As [service, form id], with duplicates. */
 export function packFormIds(): [string, string][] {
   return readdirSync(PROCESSES).flatMap((service) =>
     readdirSync(join(PROCESSES, service))
@@ -33,10 +32,7 @@ export function packFormIds(): [string, string][] {
   );
 }
 
-/**
- * A form's texts become the i18next namespace named after its id, so the id
- * must not be a core or catalog namespace, and no two services may share it.
- */
+/** The id is also the name of its texts, so it must be free and used once. */
 export function namespaceProblems(forms: [string, string][], reserved: Set<string>): string[] {
   const problems: string[] = [];
   const seen = new Map<string, string>();
@@ -49,19 +45,18 @@ export function namespaceProblems(forms: [string, string][], reserved: Set<strin
   return problems;
 }
 
-/** A service form's raw JSON. */
 export function packForm(id: string): Record<string, unknown> {
   const file = packFormFiles().get(id);
   if (!file) throw new Error(`no service form '${id}'`);
   return JSON.parse(readFileSync(file.path, 'utf-8'));
 }
 
-/** A service form's model, not yet checked, for tests that change it before parsing. */
+/** Not yet checked, for tests that change it first. */
 export function packFormModel(id: string): Record<string, unknown> {
   return modelOf(packForm(id)).model;
 }
 
-/** A service form's texts by language. */
+/** By language. */
 export function packFormTexts(id: string): FormTexts {
   return modelOf(packForm(id)).texts;
 }
@@ -73,8 +68,8 @@ const FORM_KEY = /\bcamunda:formKey=/;
 const TASK_ID = /\bid="([^"]*)"/;
 
 /**
- * Each user task of a service names a form of the same folder by form ref,
- * bound to the deployment, and every form of the folder is named by a task.
+ * Every user task names a form of its folder, bound to the deployment, and every form is named by a
+ * task.
  */
 export function formRefProblems(service: string, bpmn: string[], forms: Set<string>): string[] {
   const problems: string[] = [];
@@ -103,7 +98,7 @@ export function formRefProblems(service: string, bpmn: string[], forms: Set<stri
 
 const PLURAL = /_(zero|one|two|few|many|other)$/;
 
-/** Every leaf key of a text namespace, dotted. */
+/** With dots. */
 export function leafKeys(value: unknown, prefix = ''): string[] {
   if (typeof value !== 'object' || value === null) return [prefix];
   return Object.entries(value).flatMap(([k, v]) => leafKeys(v, prefix ? `${prefix}.${k}` : k));
@@ -111,7 +106,7 @@ export function leafKeys(value: unknown, prefix = ''): string[] {
 
 const PROCESS_ID = /<bpmn:process\b[^>]*?\bid="([^"]*)"/;
 
-/** Every service whose model issues a certificate has the certificate's name in the catalog texts. */
+/** A service that issues a certificate needs its name in the catalog texts. */
 export function certificateNameProblems(
   bpmn: string[],
   lang: string,
@@ -124,15 +119,14 @@ export function certificateNameProblems(
     .map((key) => `${lang}/catalog.json lacks ${key}`);
 }
 
-/** A key exists when it is a leaf, or exists as plural forms (`_one`, `_other`). */
+/** Also true when it exists only as plural forms. */
 export function hasKey(keys: Set<string>, key: string): boolean {
   return keys.has(key) || (keys.has(`${key}_one`) && keys.has(`${key}_other`));
 }
 
 /**
- * A form holds texts for exactly the declared languages, each with the
- * English keys (plural forms compared by their base key), and every key it
- * uses: its own in its texts, a prefixed one (`common:…`) in the core.
+ * Exactly the declared languages, all with the same keys, and every key the form uses. One with a
+ * prefix (`common:…`) must be a core text.
  */
 export function formTextProblems(
   id: string,
@@ -167,7 +161,6 @@ export function formTextProblems(
   return problems;
 }
 
-/** Every text key a form uses. */
 export function textKeys(d: FormDefinition): string[] {
   const keys: (string | undefined)[] = [
     d.intro.edit,
@@ -232,7 +225,7 @@ export function textKeys(d: FormDefinition): string[] {
   return keys.filter((k): k is string => !!k);
 }
 
-/** The fields an engine value schema's `if` entries constrain in their `then` / `else`. */
+/** Those its `if` entries limit in `then` or `else`. */
 function constrained(schema: Record<string, unknown> | undefined): Set<string> {
   const ifs = ((schema?.allOf ?? []) as Record<string, unknown>[]).filter((e) => e.if);
   return new Set(
@@ -245,7 +238,7 @@ function constrained(schema: Record<string, unknown> | undefined): Set<string> {
   );
 }
 
-/** Every form rule has a matching engine `if` on the same field, so client and engine agree. */
+/** So the portal and the engine agree. */
 export function ruleProblems(d: FormDefinition, schema?: Record<string, unknown>): string[] {
   if (d.rules.length === 0) return [];
   if (!schema) return [`${d.form}: rules but no engine value schema`];
@@ -255,7 +248,7 @@ export function ruleProblems(d: FormDefinition, schema?: Record<string, unknown>
     .map((rule) => `${d.form}: rule on ${rule.field} has no engine if/then`);
 }
 
-/** Every upload goes under a category the backend accepts from applicants. */
+/** The backend must accept the category from applicants. */
 export function uploadProblems(d: FormDefinition, applicantCategories: string[]): string[] {
   return d.fields
     .filter((f) => f.file && !applicantCategories.includes(f.file.category))

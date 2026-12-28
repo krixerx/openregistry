@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { Contact } from '../api/personsApi';
 
-/** Read-only list of a person's contacts: kind, value, relation, the other person's name and the primary mark. */
+/** A person's contacts, read-only. */
 export default function ContactList({ contacts }: { contacts: Contact[] }) {
   const { t } = useTranslation('persons');
   if (contacts.length === 0) return <p className="muted">{t('contacts.none')}</p>;

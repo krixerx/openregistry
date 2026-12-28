@@ -33,10 +33,8 @@ import { caseTarget, PAYMENT_ACTIVITY_ID, type CaseTarget } from './caseTarget';
 import { categoryOf, type CategoryId } from '../services/categories';
 
 /**
- * PartA — the applicant's "My cases" page. Action-first inbox: a
- * "Needs your attention" zone of category-tinted cards puts cases waiting on
- * the user up top; quieter rows show work parked with the back office;
- * completed work collapses into a disclosure.
+ * "My cases": first those that wait for the applicant, then those with the back office, then the
+ * completed ones.
  */
 
 type RowStatus =
@@ -67,17 +65,14 @@ interface ProcessRow {
   serviceName: string;
   category: CategoryId;
   status: RowStatus;
-  /** Reason text when the back office sent it back. */
   sendBackReason: string | null;
-  /** Where the applicant acts on it. */
   target: CaseTarget;
-  /** Name of the open wait state, e.g. "Wait for co-owner signature". */
+  /** For example "Wait for co-owner signature". */
   waitingOn: string | null;
-  /** Started but never submitted; the applicant may still delete it. */
+  /** Never submitted, so the applicant may still delete it. */
   isDraft: boolean;
 }
 
-/** i18n keys for the status pills; shared labels come from `common`. */
 const STATUS_LABEL_KEYS: Record<RowStatus, string> = {
   'awaiting-submission': 'statuses.awaitingSubmission',
   'sent-back': 'statuses.sentBack',
@@ -122,9 +117,8 @@ function buildRow(
   }
 
   const step = c.openStep;
-  // Applicant steps are assigned to the starter in both services, so "a step
-  // assigned to me" generalises across services without hardcoding task ids;
-  // any other open user step belongs to the back office.
+  // In both services the applicant's steps are assigned to them, and all others belong to the back
+  // office.
   if (step?.kind === 'user' && step.assignee === username) {
     const reason = c.sendBackReason?.trim() ?? '';
     return {
@@ -164,10 +158,10 @@ export default function MyProcessesPage() {
         const [defs, cases, openTasks, draftIds] = await Promise.all([
           listProcessDefinitions(),
           listMyCases(),
-          // Without the open tasks the cards still show, just without a direct link.
-          // A background reload keeps what is shown instead.
+          // The page also works without the tasks, only without direct links, but a failed second
+          // read must not remove them.
           background ? tasks : tasks.catch(() => [] as CamundaTask[]),
-          // Without the draft list the page still works, just without Delete.
+          // The same for the drafts and their Delete.
           background ? drafts : drafts.catch(() => new Set<string>()),
         ]);
         const defById = new Map<string, ProcessDefinition>(defs.map((d) => [d.id, d]));
@@ -320,7 +314,7 @@ function ActionCard({ row, onDeleted }: { row: ProcessRow; onDeleted: () => void
   const isSentBack = row.status === 'sent-back';
   const isPayment = row.status === 'payment-needed';
   const navigate = useNavigate();
-  // The backend mints the pay link for the case's starter; the case page is the fallback.
+  // Without a pay link the case page opens.
   const { to, pay } = row.target;
   async function openPayment(e: MouseEvent) {
     e.preventDefault();
@@ -383,8 +377,7 @@ function ActionCard({ row, onDeleted }: { row: ProcessRow; onDeleted: () => void
     </Link>
   );
   if (!row.isDraft) return card;
-  // The delete controls sit beside the card link, not inside it: a button
-  // nested in an <a> is invalid and would also trigger the navigation.
+  // Beside the link, because a button inside a link is invalid and would open the case.
   return (
     <div className="mp-action-wrap">
       {card}

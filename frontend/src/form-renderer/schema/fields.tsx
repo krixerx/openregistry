@@ -30,7 +30,7 @@ import {
 } from './values';
 import { TabList, tabIds } from './tabs';
 
-/** A variable as displayed: `—` when absent, otherwise per format. */
+/** `—` without a value. */
 export function formatted(value: unknown, format: Format, t: TFunction): string {
   if (!present(value)) return '—';
   const n = Number(value);
@@ -51,9 +51,8 @@ export function formatted(value: unknown, format: Format, t: TFunction): string 
 }
 
 /**
- * A date typed in the pack's format (catalog `dateFormat`) instead of the
- * browser's date input: the form holds ISO `YYYY-MM-DD` once the text is a
- * complete date, and the typed text otherwise (then refused as a wrong date).
+ * A date typed in the catalog's format. The form holds ISO `YYYY-MM-DD` once it is complete, else
+ * the typed text, which is then refused.
  */
 function PackDateInput({
   value,
@@ -70,13 +69,13 @@ function PackDateInput({
   invalid?: boolean;
   label?: string;
   className?: string;
-  /** `YYYY-MM-DD`: the latest date the calendar offers (e.g. today). */
+  /** The latest day of the calendar, `YYYY-MM-DD`. */
   max?: string;
 }) {
   const format = dateFormat()!;
   const shown = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? isoToDisplay(v, format) : v);
   const [text, setText] = useState(() => shown(value));
-  // A value set from elsewhere (a filled cell, a reset) replaces the text.
+  // The value can also change from outside.
   useEffect(() => {
     setText((t) => ((displayToIso(t, format) ?? t) === value ? t : shown(value)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -109,8 +108,7 @@ function PackDateInput({
         />
         {!disabled && (
           <>
-            {/* The browser's own calendar, opened by the icon inside the field (as the time
-                field's clock); the text stays in the pack format. */}
+            {/* The browser's own calendar opens from the icon. */}
             <input
               ref={pickerRef}
               className="pack-date-picker"
@@ -143,32 +141,24 @@ interface InputProps {
   data: Record<string, unknown>;
   onChange: (value: InputValue) => void;
   readOnly: boolean;
-  /** Disabled by the field's `disabledWhen`, still a form field (not the read-only view). */
+  /** By `disabledWhen`; still an input, not the read-only view. */
   locked?: boolean;
   autoFocus: boolean;
   t: TFunction;
-  /** The field's error message after a refused submit; marks the field. */
+  /** The error of a refused submit. */
   message?: string;
-  /** A cascading select's parent choice. */
   parentValue?: string;
 }
 
-/** The wrapper class of a field: its base class, plus `field-invalid` while it carries a message. */
 function fieldClass(base: string, message?: string): string {
   return message ? `${base} field-invalid` : base;
 }
 
-/** Whether required fields show an asterisk (the definition's `markRequired`, 3.5). */
 export const MarkRequired = createContext(false);
 
-/** Whether hints sit below the control (the definition's `hints: "below"`). */
 export const HintsBelow = createContext(false);
 
-/**
- * A field's hint in the small muted font: drawn where `at` says, `above`
- * (under the label, the default) or `below` (under the control), so each
- * field type calls it twice and exactly one draws.
- */
+/** Each field calls it above and below the control; only the place the form wants draws. */
 function Hint({
   text,
   at,
@@ -192,13 +182,12 @@ function Hint({
   );
 }
 
-/** Whether a field must be filled: a required message, or a radio that starts at a choice. */
+/** A radio counts too, unless its default is `""`. */
 export function fieldRequired(field: Field): boolean {
   if (field.requiredMessage) return true;
   return field.type === 'radio' && field.default !== '';
 }
 
-/** The asterisk after a required field's label, when the form marks them. */
 function RequiredMark({ required }: { required: boolean }) {
   const mark = useContext(MarkRequired);
   return mark && required ? (
@@ -212,13 +201,12 @@ function Message({ message }: { message?: string }) {
   return message ? <span className="field-message">{message}</span> : null;
 }
 
-/** One field of a definition, drawn with the forms' class contract. */
 export function FieldInput(props: InputProps) {
   const { field, t } = props;
   if (props.readOnly && readOnlyAsText(field)) {
     return <ReadOnlyAnswer field={field} value={props.value} t={t} />;
   }
-  // A complete date after today shows the field's own message at once, not only on submit.
+  // A date after today is refused at once, not only on submit.
   if (
     field.type === 'date' &&
     !props.message &&
@@ -378,11 +366,8 @@ function Control({
 }
 
 /**
- * An input for a value of exactly `length` characters (a personal code). A
- * monospaced underlay repeats what was typed, invisibly, and then shows an
- * underscore for every character still missing, so the user sees at a glance
- * how many are left. While the field is empty and not focused the placeholder
- * shows instead. Codes read left to right, also in the Arabic layout.
+ * Shows an underscore for each missing character, on a layer behind the input. Left to right also
+ * in Arabic, as codes are.
  */
 function FixedLengthInput({
   length,
@@ -431,11 +416,7 @@ function FixedLengthInput({
 
 type Entry = RegistryEntry;
 
-/**
- * The entries of a cascading select that belong to the parent's choice:
- * those whose `property` equals the chosen parent entry's `match` property.
- * No parent choice (or one the parent registry does not hold): none.
- */
+/** Entries whose `property` equals `match` of the chosen parent; none without a parent choice. */
 export function childEntries(
   entries: Entry[],
   parentEntries: Entry[],
@@ -501,13 +482,13 @@ function RegistrySelect({
       label: t(source.label, interpolation(Object.keys(shown), shown)),
     };
   });
-  // One option per value: a registry may list a value under several parents.
+  // A registry may list a value under several parents.
   const unique = options.filter((o, i) => options.findIndex((x) => x.value === o.value) === i);
-  // A cascading select's stored value outside its list (an older case) still shows.
+  // An older case may hold a value the list no longer has.
   if (parent && parentValue && value && !unique.some((o) => o.value === value))
     unique.push({ value, label: value });
 
-  // A cascading select without a parent choice holds nothing: a name left from an earlier case goes.
+  // Without a parent choice a value left from before is dropped.
   const orphan = !!parent && !parentValue && !!value;
   useEffect(() => {
     if (orphan) onChange('');
@@ -527,7 +508,7 @@ function RegistrySelect({
         disabled={readOnly || (!!parent && !parentValue)}
         aria-invalid={invalid}
       >
-        {/* A placeholder, not a choice: shown while empty, not offered in the list. */}
+        {/* Shown while empty, but not in the list. */}
         <option value="" disabled hidden>
           {placeholder ?? ''}
         </option>
@@ -677,11 +658,7 @@ function CheckboxField({ field, value, onChange, readOnly, t, message }: InputPr
   );
 }
 
-/**
- * One cell of a `rows` field, per its column type. `labelled` draws the
- * column label above it (a row shown as a tab); otherwise the placeholder
- * (or label) names it.
- */
+/** `labelled` puts the label above it, in a row shown as a tab. */
 export function ColumnInput({
   column,
   row,
@@ -700,9 +677,9 @@ export function ColumnInput({
   readOnly: boolean;
   labelled: boolean;
   t: TFunction;
-  /** Filled from another field and not editable (`lockFirst`, 3.5). */
+  /** By `lockFirst`. */
   locked?: boolean;
-  /** After a refused check: mark this cell when it is the one missing or wrong. */
+  /** Set after a refused check; marks the cell only when it is wrong. */
   flagged?: boolean;
 }) {
   readOnly = readOnly || locked;
@@ -793,8 +770,7 @@ export function ColumnInput({
       />
     );
   }
-  // A typed value out of its range shows the column's own message at once,
-  // under the cell, not only the table's message after submitting.
+  // A value out of range is refused at once, under its cell.
   const cellMessage =
     !readOnly && column.rangeMessage && value && cellBroken(column, value)
       ? t(column.rangeMessage)
@@ -843,7 +819,7 @@ function RowsField({ field, value, onChange, readOnly, t, message }: InputProps)
     while (next.length < table.minRows) next.push(empty());
     onChange(next);
   };
-  // A countFrom table follows its count field; nobody adds or removes rows by hand.
+  // With `countFrom` the count field alone sets the rows.
   const editable = !readOnly && !table.countFrom;
   const canAdd = editable && (table.maxRows === undefined || rows.length < table.maxRows);
 
@@ -938,7 +914,6 @@ function RowsField({ field, value, onChange, readOnly, t, message }: InputProps)
   );
 }
 
-/** A `rows` field shown as one tab per row, each with labelled inputs (3.3). */
 function RowTabs({
   field,
   rows,
@@ -965,7 +940,7 @@ function RowTabs({
   const [active, setActive] = useState(0);
   const current = Math.min(active, Math.max(rows.length - 1, 0));
   const title = (i: number) => t(table.itemTitle!, { index: i + 1 });
-  // One row of a `singleRowPlain` table (3.5): no item title, no hint.
+  // A single row of a `singleRowPlain` table has no title and no hint.
   const plain = !!table.singleRowPlain && rows.length === 1;
   const cell = (row: TableRow, i: number, column: Column) => (
     <ColumnInput
@@ -981,7 +956,7 @@ function RowTabs({
       t={t}
     />
   );
-  // After a refused check, open the first row with a missing or wrong value.
+  // Opens the first row that is wrong.
   useEffect(() => {
     if (!message) return;
     const first = rows.findIndex((row) =>

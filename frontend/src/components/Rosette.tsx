@@ -4,24 +4,21 @@ import type { CategoryId } from '../services/categories';
 import { CENTRE_RADIUS, DISC_RADIUS, rosettePaths, type RosetteDetail } from './rosettePaths';
 
 /**
- * A line rosette in the service's colour, around the service's icon. A case's
- * rosette is shaped by its case number: the rings of the steps done are strong,
- * the others pale, and approval turns the whole into a solid seal. Decoration
- * only, never proof of authenticity: assistive technology skips it unless it is given a label.
+ * A line pattern shaped by the case number: rings of done steps are strong, and approval makes it a
+ * solid seal. Decoration only, never proof that a document is genuine.
  */
 export interface RosetteProps {
-  /** What shapes it: the case number, else the process instance id; for a service, its key. */
+  /** The case number, else the case id; for a service, its key. */
   seed: string;
   category: CategoryId;
-  /** Steps done; a service's own rosette leaves it out and shows every ring strong. */
+  /** Without it every ring is strong. */
   done?: number;
-  /** The case is approved. */
   sealed?: boolean;
-  /** `coarse` for list rows. The size itself is set in CSS with `--rosette-size`. */
+  /** `coarse` for lists. CSS sets the size with `--rosette-size`. */
   detail?: RosetteDetail;
-  /** False leaves the centre empty, as on a certificate. */
+  /** False leaves the middle empty, as on a certificate. */
   icon?: boolean;
-  /** The text equivalent, where the rosette says something of its own. */
+  /** For screen readers, where the rosette says something of its own. */
   label?: string;
 }
 

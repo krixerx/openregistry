@@ -2,7 +2,6 @@ import i18n from '../i18n';
 import { keycloak, ensureFreshToken } from '../auth/keycloak';
 import { ApiError, call } from './apiError';
 
-/** A refusal from the back-office person and case endpoints, or no answer from them. */
 export class BackofficeError extends ApiError {}
 
 export type ContactKind = 'mobile' | 'phone' | 'email';
@@ -15,7 +14,7 @@ export interface Contact {
   kind: ContactKind;
   value: string;
   relation: ContactRelation;
-  /** The other person's name; null for the person's own contact. */
+  /** Of the other person; null for the person's own contact. */
   name: string | null;
   primary: boolean | null;
 }
@@ -54,7 +53,7 @@ async function send<T>(method: string, path: string, body: unknown): Promise<T> 
   return (await res.json()) as T;
 }
 
-/** Rejects with a `person_not_found` error when the registry has no such person. */
+/** Fails with `person_not_found` when the registry has no such person. */
 export function searchPerson(personalCode: string): Promise<Person> {
   return send('POST', '/api/backoffice/persons/search', { personalCode });
 }
@@ -67,7 +66,7 @@ export function updatePerson(id: string, input: PersonInput): Promise<Person> {
   return send('PUT', `/api/backoffice/persons/${encodeURIComponent(id)}`, input);
 }
 
-/** Starts a case for the person; the backend answers `missing_contacts` when a primary email or phone is absent. */
+/** Fails with `missing_contacts` without a primary email or phone. */
 export function startAssistedCase(
   serviceKey: string,
   personalCode: string,
@@ -75,12 +74,11 @@ export function startAssistedCase(
   return send('POST', '/api/backoffice/cases', { serviceKey, personalCode });
 }
 
-/** The primary contact of a kind, if the person has one. */
 export function primaryOf(contacts: Contact[], kinds: ContactKind[]): Contact | undefined {
   return contacts.find((c) => c.primary === true && kinds.includes(c.kind));
 }
 
-/** Which of the contacts a start needs are missing: a primary email and a primary mobile or phone. */
+/** What a start still needs: a primary email and a primary mobile or phone. */
 export function missingContacts(contacts: Contact[]): ('email' | 'phone')[] {
   const missing: ('email' | 'phone')[] = [];
   if (!primaryOf(contacts, ['email'])) missing.push('email');

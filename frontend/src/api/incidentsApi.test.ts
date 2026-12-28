@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Controllable stand-in for the Keycloak singleton: `auth.authenticated`
-// drives whether request() attaches a Bearer header.
 const auth = vi.hoisted(() => ({ authenticated: false, token: 'tok-123' }));
 
 vi.mock('../auth/keycloak', () => ({

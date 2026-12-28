@@ -15,30 +15,14 @@ import {
 } from '../api/consentApi';
 
 /**
- * Public, unauthenticated co-signing page, `/consent/:purpose/:token`, reached from the link in a
- * co-signing email. No Keycloak: the engine-signed capability token in the URL is the credential
- * (docs/security.md rule 3).
- *
- * One page for every purpose the service pack declares (`backend/consent/<purpose>.yaml`). The
- * flow is the same for all: each party approves or rejects, and once everyone has approved, any of
- * them sends the case on. What differs comes from the pack: the wording (`consent:<purpose>.*`)
- * and what the parties see, the descriptor's details and documents, which the status response
- * carries by name and in order. Core texts (`consent:*`) cover the parts every purpose shares.
- *
- * States, as the backend reports them:
- *   pending           - the viewer has not signed; show Approve / Reject
- *   confirmed_waiting - the viewer signed, others have not; poll
- *   ready_to_send     - everyone signed; the send button is enabled for every party
- *   sent              - the case has been sent on
- *   rejected          - a party rejected; the case is back with the applicant
- *
- * Polls every 3 s until the case is sent or rejected, so the send button appears for every party
- * the moment the last signature lands.
+ * The co-signing page of every purpose, opened from an email link. Each party approves or rejects,
+ * and after the last approval any of them sends the case on. What it shows comes from the backend
+ * and the `consent` texts.
  */
 
 const POLL_INTERVAL_MS = 3000;
 
-/** The longest rejection reason the backend takes. */
+/** What the backend takes. */
 const MAX_REASON_LENGTH = 1000;
 
 const STATE_LABEL_KEYS: Record<string, string> = {
@@ -66,7 +50,7 @@ function pillClass(status: string): string {
   }
 }
 
-/** The failed action, with the pack's own wording for the reason when it gives one. */
+/** With the wording of the purpose, when it has its own. */
 function failureOf(purpose: string, action: string, e: unknown): Failure {
   return {
     action,
@@ -84,14 +68,13 @@ export default function ConsentPage() {
   const [status, setStatus] = useState<ConsentStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadFailure, setLoadFailure] = useState<Failure | null>(null);
-  // Kept apart from the load failure, which every poll that succeeds clears.
+  // Apart from the load failure, which the next good poll clears.
   const [failure, setFailure] = useState<Failure | null>(null);
   const error = failureText(t, failure ?? loadFailure);
   const [submitting, setSubmitting] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
   const [showRejectForm, setShowRejectForm] = useState(false);
 
-  /** The pack's wording for this purpose. */
   const p = (key: string, options?: Record<string, unknown>) =>
     t(`${purpose}.${key}`, options ?? {});
 
@@ -125,7 +108,7 @@ export default function ConsentPage() {
       setShowRejectForm(false);
     } catch (e) {
       setFailure(failureOf(purpose, 'answerConsent', e));
-      // The server is the source of truth: catch up even if someone else acted meanwhile.
+      // Someone else may have acted meanwhile.
       if (e instanceof ConsentError) refresh();
     } finally {
       setSubmitting(false);
@@ -149,7 +132,7 @@ export default function ConsentPage() {
     }
   }
 
-  /** A detail as text: names joined, numbers through the pack's format if it gives one. */
+  /** Names in a row, numbers in the format of the texts if they have one. */
   function detailText(name: string, value: ConsentDetail): string {
     if (value == null || value === '') return '—';
     if (Array.isArray(value)) return value.length ? value.map((m) => m.name).join(', ') : '—';
@@ -184,7 +167,7 @@ export default function ConsentPage() {
   const pendingCount = status.parties.filter((x) => x.status === 'pending').length;
   const detailNames = Object.keys(status.details);
   const documentNames = Object.keys(status.documents);
-  // Detail values as plain text, for the pack's sentences ({{companyName}} etc.).
+  // For sentences with `{{companyName}}` and the like.
   const values: Record<string, string> = Object.fromEntries(
     detailNames.map((name) => [name, detailText(name, status.details[name])]),
   );

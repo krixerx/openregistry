@@ -14,30 +14,17 @@ import { failureText, type Failure } from '../i18n/errorText';
 import DocumentsCard from '../components/DocumentsCard';
 import ProcessTimeline from '../components/ProcessTimeline';
 
-/**
- * Renders one task: draws the Camunda form deployed with it and lets the user
- * complete it. Shared by the standalone route page (TaskDetailPage) and the
- * embedded right-pane on the civil-servant worklist (TasksPage).
- *
- * `onCompleted` fires after a successful complete so the host can navigate
- * or refresh the worklist; the standalone route uses it to go back to the
- * list, the embedded view uses it to clear selection and refetch.
- *
- * Mirrors ProcessHistoryView's optional chrome handover (`hideDocuments`,
- * `hideOwnHeader`, `onLoaded`) so a parent page (TaskDetailPage) can wrap
- * the view in CaseDetailLayout and own the unified header / sticky
- * Documents sidebar.
- */
+/** One task: its form, and completing it. Used by the task page and by the worklist. */
 export interface TaskDetailViewProps {
   taskId: string;
   onCompleted: () => void;
-  /** Optional element rendered above the form (e.g. a Back button on the standalone route). */
+  /** Above the form, for example a Back button. */
   topSlot?: React.ReactNode;
-  /** When true, the parent is rendering the Documents card itself (e.g. in a sidebar). */
+  /** The page around it shows the documents. */
   hideDocuments?: boolean;
-  /** When true, skip the form card's own header — parent owns the page title. */
+  /** The page around it shows the title. */
   hideOwnHeader?: boolean;
-  /** Fires once task + BPMN have loaded so the parent can surface service name / outcome. */
+  /** Gives the page around it the service name and the outcome. */
   onLoaded?: (info: TaskLoadedInfo) => void;
 }
 
@@ -77,9 +64,7 @@ export default function TaskDetailView({
       const [loaded, form] = await Promise.all([getTask(taskId), getTaskFormValues(taskId)]);
       setTask(loaded);
       setData(form.values);
-      // BPMN fetch is only needed for the parent's chrome (eyebrow). The
-      // form itself doesn't read serviceName, so this runs after the form
-      // is already renderable — failure here is non-fatal.
+      // Only for the title, so the form is not held up and a failure does no harm.
       try {
         const key = processDefinitionKeyFromId(loaded.processDefinitionId);
         setServiceName((await getServiceModel(key)).name);
@@ -145,9 +130,6 @@ export default function TaskDetailView({
 
   return (
     <>
-      {/* The milestone stepper sits above the form, like the reference
-          civic portals: first "here is where your case stands", then the
-          action. The full history stays in its disclosure for reviewers. */}
       <ProcessTimeline processInstanceId={task.processInstanceId} />
       <div className="card">
         {!hideOwnHeader && (
@@ -177,7 +159,7 @@ export default function TaskDetailView({
   );
 }
 
-/** A processDefinitionId is "<key>:<version>:<id>" — split out the key. */
+/** From `<key>:<version>:<id>`. */
 function processDefinitionKeyFromId(processDefinitionId: string): string {
   return processDefinitionId.split(':')[0] ?? processDefinitionId;
 }

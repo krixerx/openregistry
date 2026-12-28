@@ -29,7 +29,7 @@ interface PersonFormProps {
   onSubmit: (input: PersonInput) => void;
 }
 
-/** Names and contacts of one person; the rows keep their own state, the parent keys the form per person. */
+/** Needs the person as `key`, because the rows keep their own state. */
 function PersonForm({ initial, submitLabel, busy, onSubmit }: PersonFormProps) {
   const { t } = useTranslation('persons');
   const [givenName, setGivenName] = useState(initial.givenName);
@@ -160,9 +160,8 @@ function PersonForm({ initial, submitLabel, busy, onSubmit }: PersonFormProps) {
 }
 
 /**
- * Civil-servant person registry page: find a person by personal code, create
- * one the registry lacks, or edit names and contacts. `?code=` runs the search
- * on arrival, so the start page can link here with the code prefilled.
+ * The person registry for civil servants: find by personal code, create or edit. `?code=` searches
+ * at once.
  */
 export default function PersonsPage() {
   const { t } = useTranslation('persons');

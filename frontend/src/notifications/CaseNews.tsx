@@ -8,8 +8,8 @@ import { kindKey } from './kinds';
 import { useCaseChanges, useNotifications } from './NotificationsProvider';
 
 /**
- * The case's unread notifications as highlighted lines. Showing them marks them read; they stay
- * until the page is left. Mount it with the case as `key`.
+ * A case's unread notifications. Showing them marks them read, but they stay until the page is
+ * left. Needs the case as `key`.
  */
 export default function CaseNews({ processInstanceId }: { processInstanceId: string }) {
   const { t } = useTranslation('notifications');
@@ -19,7 +19,7 @@ export default function CaseNews({ processInstanceId }: { processInstanceId: str
   const error = failureText(t, failure);
   const mounted = useRef(true);
 
-  // A re-read is silent: what is shown stays, and the next change tries again.
+  // A failed second read leaves what is shown; the next change tries again.
   const read = useCallback(
     async (again = false) => {
       let found: Notification[];

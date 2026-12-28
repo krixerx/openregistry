@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import { listEntries, type Field, type PrintCell, type PrintDocument } from './definition';
 
-/** `YYYY-MM-DD` as `dd/mm/yyyy`, the way a signed paper form writes dates. */
+/** As dates are written on paper: dd/mm/yyyy. */
 function paperDate(value: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   return m ? `${m[3]}/${m[2]}/${m[1]}` : value;
@@ -13,7 +13,7 @@ function todayIso(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-/** A value as printed: a radio's option label, a date as dd/mm/yyyy, otherwise the text. */
+/** As printed: the label of a choice, a date as dd/mm/yyyy, else the text. */
 export function printedValue(field: Field | undefined, value: unknown, t: TFunction): string {
   if (value === null || value === undefined) return '';
   const text = String(value).trim();
@@ -33,7 +33,7 @@ function Choices({
   t: TFunction;
 }) {
   const picked = options.find((o) => o.value === chosen);
-  // Only the answer given; with none yet, every option as a box to tick by hand.
+  // Without an answer every option is printed as a box to tick by hand.
   if (picked) return <strong className="pd-picked">{t(picked.label)}</strong>;
   return (
     <span className="pd-choices">
@@ -47,9 +47,8 @@ function Choices({
 }
 
 /**
- * The definition's print document, filled with the form's current,
- * unsaved values (falling back to the case's variables): hidden on screen and
- * printed instead of the form by the print action, in the current language.
+ * The printable document of a form with its current, unsaved values. Hidden on screen; the print
+ * action prints it instead of the form.
  */
 export default function PrintDocumentView({
   doc,

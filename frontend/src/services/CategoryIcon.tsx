@@ -18,11 +18,7 @@ const ICONS: Record<CategoryId, LucideIcon> = {
   other: FileText,
 };
 
-/**
- * Lucide icon per service category. Shared by the rosettes of services and
- * cases and the back office's case header, so a service always reads with the
- * same glyph.
- */
+/** The icon of a category, the same everywhere. */
 export function CategoryIcon({ id, size = 24 }: { id: CategoryId; size?: number }) {
   const Icon = ICONS[id];
   return <Icon size={size} aria-hidden="true" />;

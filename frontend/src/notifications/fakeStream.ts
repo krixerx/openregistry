@@ -1,4 +1,4 @@
-/** Test double for the event stream's response: the test writes chunks and ends it. */
+/** A stream the test writes to and ends. */
 export function fakeStream(signal?: AbortSignal | null) {
   type Result = { done: boolean; value?: Uint8Array };
   const queue: Result[] = [];

@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { keycloak } from './keycloak';
 
-/** Seconds before the end at which the warning shows. */
+/** How long before the end it shows, in seconds. */
 export const WARN_SECONDS = 300;
 
-/** Seconds until the sign-in session can no longer be renewed; null without a refresh token. */
+/** Until the session can no longer be renewed; null without a refresh token. */
 export function secondsLeft(): number | null {
   const exp = keycloak.refreshTokenParsed?.exp;
   if (!exp) return null;
@@ -18,9 +18,8 @@ export function clock(seconds: number): string {
 }
 
 /**
- * Warns five minutes before the session ends, counts down, and offers to
- * continue it. The form has saved its entries as a task draft by then, after
- * every change, so being signed out loses nothing.
+ * Warns before the session ends, counts down and offers to continue it. Forms are saved as drafts,
+ * so nothing is lost at the end.
  */
 export default function SessionExpiryWarning({ onSignIn }: { onSignIn: () => void }) {
   const { t } = useTranslation('components');

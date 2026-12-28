@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-//
-// Renders "My cases" against canned backend case summaries: a sent-back case
-// links to its runtime task, a payment wait asks for payment, and an approved
-// case lands in the completed section.
 
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';

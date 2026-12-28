@@ -4,7 +4,7 @@ import { NavLink } from 'react-router';
 import { Bell } from 'lucide-react';
 import { useNotifications } from './NotificationsProvider';
 
-/** The header's link to the notifications, with the unread count; a rise is announced politely. */
+/** The link to the notifications with the unread count. Screen readers hear when it rises. */
 export default function NotificationBell() {
   const { t } = useTranslation('notifications');
   const { active, unread } = useNotifications();

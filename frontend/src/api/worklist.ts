@@ -3,65 +3,47 @@ import { listProcessDefinitions, listTasks, serviceNameFor } from './tasksApi';
 import { listReviewCases, type CaseSummary } from './caseHistoryApi';
 import type { Contact } from './personsApi';
 
-/** A row in the civil-servant worklist: a case from the case history with the engine's live facts joined on. */
+/** A case of the worklist, with its open task and incidents from the engine. */
 export interface WorklistRow {
   processInstanceId: string;
   processDefinitionId: string;
   processDefinitionKey: string;
   serviceName: string;
-  /** Case number (e.g. `ER000001`); null for services without the `caseNumber` feature. */
+  /** The case number, like `ER000001`; null for a service without the `caseNumber` feature. */
   businessKey: string | null;
-  /** "First Last" from the case data, or empty if neither is set. */
+  /** From the case data; empty when it has none. */
   applicantName: string;
-  /** Keycloak username of the case owner; `person:<id>` for an assisted case not yet linked to an account. */
+  /** A username, or `person:<id>` until an assisted person has an account. */
   startUserId: string | null;
   startTime: string;
   endTime: string | null;
-  /**
-   * Decision-state of the case for civil-servant filtering. `incident` takes
-   * precedence over `pending` when at least one open incident exists.
-   */
+  /** See {@link statusFor}. */
   status: 'pending' | 'corrections' | 'incident' | 'confirmed' | 'rejected';
-  /** The open user task, with the id the engine claims it by; null if none. */
   currentTask: {
     id: string;
     name: string;
     taskDefinitionKey: string;
     assignee: string | null;
   } | null;
-  /** The wait state the case is parked on when there is no open user task. */
+  /** What the case waits for when it has no open task. */
   waitingOn: { activityId: string; name: string } | null;
-  /** Open incidents on the case (mostly failedJob from service tasks). Empty when healthy. */
   incidents: Incident[];
-  /**
-   * Running and no user step completed yet: the applicant started the case but
-   * has not submitted the first form. A send-back loop reopens the first task
-   * as a later step, so only the case's first step counts.
-   */
+  /** Started, but the first form was never submitted. A case sent back to that form is no draft. */
   isDraft: boolean;
-  /** Parked on the fee-payment wait; nothing for the back office until the callback. */
+  /** Waits for the fee, so the back office has nothing to do. */
   awaitingPayment: boolean;
-  /** The civil servant who started the case for the person; null for a self-started case. */
+  /** The civil servant who started it for the person, or null. */
   assistedBy: string | null;
-  /** The person's contacts at the start; null for a self-started case. */
+  /** As they were at the start; null for a self-started case. */
   ownerContacts: Contact[] | null;
 }
 
-/** Payment waits are named "Wait…Payment" (`Task_WaitForPayment` in both shipped services). */
+/** `Task_WaitForPayment` in both services. */
 const PAYMENT_WAIT_ID = /wait\w*payment/i;
 
 /**
- * Maps a case to the worklist status.
- *
- *   running + ≥1 open incident            → incident
- *   running, sent back for corrections    → corrections
- *   running                               → pending
- *   ended with an outcome naming `reject` → rejected
- *   any other end                         → confirmed
- *
- * Default-confirmed, with rejection only on an explicit `Reject`-named end
- * event: the shipped services have no rejected end, and the vehicle service's
- * reminder branch can also end the case at `EndEvent_ReminderSent`.
+ * An ended case is rejected only when its end event says so. Any other end, like the vehicle
+ * service's `EndEvent_ReminderSent`, counts as confirmed.
  */
 export function statusFor(
   c: Pick<CaseSummary, 'status' | 'outcome' | 'sendBackReason' | 'startedBy' | 'openStep'>,
@@ -83,9 +65,8 @@ export function statusFor(
 }
 
 /**
- * Builds the civil-servant worklist from the backend's case list. Only what
- * the record cannot know comes from the engine: the open task's id for
- * claiming (runtime tasks) and the open incidents.
+ * The cases come from the backend's case list; their open tasks and incidents are added from the
+ * engine.
  */
 export async function listWorklist(): Promise<WorklistRow[]> {
   const [defs, cases, incidents, tasks] = await Promise.all([

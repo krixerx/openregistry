@@ -13,11 +13,7 @@ import Rosette from '../components/Rosette';
 import { translateBackendName } from '../i18n/backendNames';
 import { failureText, type Failure } from '../i18n/errorText';
 
-/**
- * PartA landing: the list of live services and nothing else, so an applicant
- * sees what they can start the moment the page opens. Anonymous browsing is
- * allowed; starting a service still routes through Keycloak.
- */
+/** The first page of the citizen portal: what one can start. Starting asks to sign in. */
 export default function ServicesPage() {
   const { t } = useTranslation('services');
   const navigate = useNavigate();
@@ -53,14 +49,14 @@ export default function ServicesPage() {
     };
   }, []);
 
-  // Catalog order: by topic, then in engine order within a topic.
+  // By category, and in the engine's order within one.
   const ordered = useMemo(
     () => CATEGORIES.flatMap((c) => services.filter((s) => categoryOf(s.key) === c.id)),
     [services],
   );
 
   const infoKeys = useMemo(() => new Set(Object.keys(catalog()?.services ?? {})), []);
-  // Summaries come from the service pack's catalog texts; unknown services get none.
+  // A service that is not in the catalog has no summary.
   const summary = (key: string) => (infoKeys.has(key) ? t(`catalog:services.${key}.summary`) : '');
 
   async function startService(key: string) {

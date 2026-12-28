@@ -1,10 +1,6 @@
 /**
- * The life-event categories of the PartA applicant landing (core). Which
- * service belongs to which category is the service pack's business: its
- * `catalog.json` says so, read by pack/catalog.ts. Unknown keys fall through
- * to `other` so the page never hides a deployed service.
- *
- * Each id maps to a Lucide icon in CategoryIcon.tsx; keep the two in sync.
+ * The life-event categories. catalog.json puts each service in one; an unknown service goes to
+ * `other`. Each needs an icon in CategoryIcon.tsx.
  */
 
 import type { CategoryId } from '../pack/catalog';
@@ -15,7 +11,7 @@ export { categoryOf } from '../pack/catalog';
 export interface Category {
   id: CategoryId;
   name: string;
-  /** One-line, plain-language hint shown under the tile name. */
+  /** Shown under the name. */
   blurb: string;
 }
 

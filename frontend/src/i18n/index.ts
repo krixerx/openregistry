@@ -5,13 +5,8 @@ import { CORE_LANGUAGES } from '../pack/catalog';
 import { LANGUAGE_DETECTION, applyDocumentDirection } from './languages';
 
 /**
- * Resources are assembled from ./locales/<lang>/<namespace>.json, so adding
- * a translated screen = dropping one JSON file per core language (en, ar, es) into locales/.
- * The file name becomes the i18next namespace; components opt in with
- * `useTranslation('<namespace>')`. `common` (app shell, shared actions,
- * categories) is the default namespace. These are the core's texts only:
- * service texts (form texts, the catalog, BPMN display names) come from the
- * service pack, added by pack/catalog.ts before the first render.
+ * The core texts: the name of each file is its namespace, `common` the default. Service texts are
+ * added by pack/catalog.ts.
  */
 const files = import.meta.glob('./locales/*/*.json', { eager: true }) as Record<
   string,

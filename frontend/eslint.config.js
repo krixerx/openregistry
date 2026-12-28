@@ -18,12 +18,9 @@ export default tseslint.config(
     rules: {
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'error',
-      // autoFocus here is deliberate focus management — moving focus into a
-      // just-revealed input after a user action (e.g. opening the reject-reason
-      // field), not page-load autofocus, which is what the rule targets.
+      // autoFocus moves the focus into an input the user has just opened, never on page load.
       'jsx-a11y/no-autofocus': 'off',
-      // Form labels nest control and text deeper than the default search depth
-      // (label > input + span.radio-body > span.radio-label > text).
+      // A label nests its text deeper than the default depth: label > input + span > span > text.
       'jsx-a11y/label-has-associated-control': ['error', { depth: 5 }],
     },
   },

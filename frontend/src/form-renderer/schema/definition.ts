@@ -1,12 +1,6 @@
 /**
- * Form model v1: what {@link SchemaForm} draws, read from a deployed Camunda
- * form by `camundaForm.ts`. Part of the platform API: a pack holds `.form`
- * files instead of React code, so a core update cannot break a customer's form.
- *
- * Texts are i18n keys in the form's own namespace (`i18n`, the form id). The
- * parser below is strict on purpose: a form outside this shape is refused as a
- * whole instead of half-drawn. New elements are added as optional keys, so
- * every older form stays valid (the model stays v1).
+ * What {@link SchemaForm} draws, read from a `.form` file. The parser refuses a whole form it does
+ * not know, instead of drawing half of it. A new key must be optional, so older forms stay valid.
  */
 import {
   columnsOf,
@@ -22,73 +16,42 @@ export type { When } from './conditions';
 
 export interface FormDefinition {
   version: 1;
-  /** Form id = the key of the user task's `camunda:formRef`. */
+  /** The `camunda:formRef` of the user task. */
   form: string;
-  /** BPMN process id the form belongs to. */
   process: string;
-  /** i18n namespace holding every key below. */
+  /** The namespace of every text key below. */
   i18n: string;
   intro: { edit: string; readOnly: string; resubmission?: string };
-  /**
-   * The variable whose value marks a resubmission (a send-back reason): while
-   * it is set and the task is open, the resubmission intro, the banner and the
-   * actions' `resubmitLabel` are used.
-   */
+  /** The variable, like a send-back reason, that marks a resubmission while it is set. */
   resubmittedWhen?: string;
-  /** Warning banner on a resubmission: a title and the variable's text. */
+  /** Shown on a resubmission, with the text of the variable. */
   banner?: { title: string; variable: string };
   summary: SummaryItem[];
   fields: Field[];
   notices: Notice[];
   actions: Action[];
   /**
-   * Cross-field checks the form runs before completing (3.3): while `when`
-   * holds, `field` must be in / not in the values, be filled, or (a list)
-   * have at most `maxItems` entries; otherwise `message` marks the field. Each
-   * has a matching engine `if` on the same field (pack test).
+   * Checks over several fields before completing. The engine has the same rule for each
+   * (pack.test.ts).
    */
   rules: Rule[];
-  /**
-   * Optional layout (3.3): the fields grouped into tabs (one shown at a time,
-   * "Next" checks the current one) or sections (one page with headings).
-   * Every field except those revealed by an action sits in exactly one section.
-   */
+  /** Every field sits in exactly one section, except those an action reveals. */
   layout?: Layout;
-  /**
-   * Required fields show an asterisk after their label (3.5, opt-in): fields
-   * with a `requiredMessage`, radios, and the non-optional columns of a row tab.
-   */
+  /** Required fields get an asterisk. */
   markRequired?: true;
-  /**
-   * Where every field's hint (help text) sits (opt-in): `below` the
-   * input, options or list, in the small muted font; default under the label.
-   */
+  /** Hints stand under the input instead of under the label. */
   hints?: 'below';
-  /**
-   * How toned notices look (opt-in): `text` draws them as coloured text
-   * only (info blue, warning amber, danger red, success green; no box).
-   */
+  /** Notices with a tone are coloured text without a box. */
   noticeStyle?: 'text';
-  /**
-   * A printable document the print action prints instead of the form:
-   * a header, numbered sections of cells filled with the form's current
-   * values, signature lines and a footer, e.g. a declaration the applicants
-   * sign before the application is submitted.
-   */
+  /** What the print action prints instead of the form. */
   printDocument?: PrintDocument;
-  /**
-   * The closing actions (completing and print) appear only once every field
-   * passes the checks a completing action runs (COL-59, opt-in).
-   */
+  /** The closing actions show only once every field passes the checks. */
   actionsWhenComplete?: true;
-  /**
-   * With actionsWhenComplete: the form's own status lines, while required
-   * fields are empty and once the form is complete (default: core texts).
-   */
+  /** The status lines for `actionsWhenComplete`; without them, core texts. */
   completeness?: { incomplete: string; complete: string };
 }
 
-/** One cell of a print document row; `span` is its width in a four-column grid. */
+/** `span` is its width in a grid of four columns. */
 export type PrintCell = { span: number; rowSpan?: number } & (
   | { kind: 'value'; name: string; caption?: string }
   | {
@@ -96,7 +59,10 @@ export type PrintCell = { span: number; rowSpan?: number } & (
       name: string;
       caption?: string;
       lead?: string;
-      /** The choices: only the chosen one is printed, all as ☐ while none is; by default the radio field's own options. */
+      /**
+       * Only the chosen one is printed, all as ☐ while none is; by default the radio field's
+       * options.
+       */
       options: { value: string; label: string }[];
     }
   | { kind: 'text'; text: string }
@@ -118,10 +84,10 @@ export interface PrintDocument {
     subtitle?: string;
     legal?: string;
     note?: string;
-    /** Images under /content/images/: the issuer's logo on the left, an emblem over the lines. */
+    /** Images under /content/images/: left, and centred above the lines. */
     logoLeft?: string;
     logoCenter?: string;
-    /** A short mark at the top right, e.g. "PROTOTYPE · not legally valid". */
+    /** For example "PROTOTYPE · not legally valid". */
     mark?: string;
   };
   sections: { title: string; hint?: string; rows: { label?: string; cells: PrintCell[] }[] }[];
@@ -131,15 +97,14 @@ export interface PrintDocument {
 export interface Section {
   id: string;
   title: string;
-  /** A title of its own while a condition holds (the first that holds), e.g. Entry / Entries. */
+  /** The first that holds replaces the title. */
   titleWhen?: { when: When; title: string }[];
   fields: string[];
-  /** The whole section (tab) is shown only while this holds; its fields hide with it. */
+  /** Hides the section with its fields. */
   when?: When;
   /**
-   * Column layout: lines of one to three fields drawn side by side in
-   * equal columns (one column on a phone). Every field of the section sits in
-   * exactly one line, in section order.
+   * Lines of one to three fields side by side, one column on a phone. Every field of the section is
+   * in one line, in order.
    */
   lines?: string[][];
 }
@@ -159,38 +124,29 @@ export interface Rule {
   message: string;
 }
 
-/** When an element is shown: always, only on a finished case, or only while the task is open. */
+/** `readOnly` is a finished case, `editing` an open task. */
 export type Show = 'always' | 'readOnly' | 'editing';
 
-/** How a value is displayed. `currencyWhole` drops the cents. */
+/** `currencyWhole` leaves out the cents. */
 export type Format = 'text' | 'number' | 'currency' | 'currencyWhole' | 'decision';
 
 /**
- * A read-only `label: value` row above the fields. Besides a plain variable
- * (`format`), a row can be:
- * - `template`: one text key interpolating several variables, e.g. a name and an age;
- * - `options`: a coded value shown as the text key mapped to it, e.g. `citizen`;
- * - `item`: a list variable shown as a bulleted list, each entry through a text
- *   key that interpolates the entry's own properties.
+ * A read-only line above the fields: a variable, a text over several (`template`), a code shown as
+ * text (`options`) or a list with a text per entry (`item`).
  */
 export interface SummaryItem {
   label: string;
-  /** The variable shown; for a template row, the first of `variables`. */
+  /** For a template, the first of `variables`. */
   variable: string;
   format: Format;
   show: Show;
   template?: { key: string; variables: string[] };
   options?: Record<string, string>;
   item?: string;
-  /**
-   * With `item`: coded entry properties shown as text keys before they are
-   * interpolated, e.g. `{sex: {female: key}}` (an entry's `female` reads as
-   * that key's text in the current language).
-   */
+  /** With `item`: text keys for coded properties, like `{sex: {female: key}}`. */
   itemOptions?: Record<string, Record<string, string>>;
-  /** `plain` (3.5): the list without bullets; default `bullets`. */
+  /** Without bullets. */
   listStyle?: 'plain';
-  /** Shown only while this holds (3.3). */
   when?: When;
 }
 
@@ -209,56 +165,51 @@ export type FieldType =
   | 'time'
   | 'checkbox';
 
-/** Input types of a `rows` column (3.3); `text` unless stated. */
 export const COLUMN_TYPES = ['text', 'number', 'radio', 'select', 'date', 'time'] as const;
 export type ColumnType = (typeof COLUMN_TYPES)[number];
 
-/** One column of a `rows` field. */
 export interface Column {
   name: string;
-  /** Input type (3.3); a column without one is a text column, as before. */
   type: ColumnType;
-  /** Label above the input (3.3); a column needs a label or a placeholder. */
+  /** A column needs a label or a placeholder. */
   label?: string;
   placeholder?: string;
   format?: ColumnFormat;
   maxLength?: number;
-  /** Exactly this many characters; underscores show the missing ones. */
+  /** Exactly this many characters; an underscore shows each missing one. */
   fixedLength?: number;
-  /** `radio` / `select`: the choices. */
+  /** For `radio` and `select`. */
   options?: { value: string; label: string }[];
-  /** `number`: the range; `decimal` accepts fractions. */
+  /** For `number`; `decimal` allows fractions. */
   min?: number;
   max?: number;
   decimal?: true;
-  /** `date`: not after today on this device. */
+  /** Not after today on this device. */
   notAfterToday?: true;
-  /** Starting value of a new row. */
   default?: string;
-  /** May stay empty (3.3); every other shown column must be filled. */
+  /** May stay empty; every other shown column must be filled. */
   optional?: true;
-  /** Shown only while this holds for the row (`{column, …}`); hidden = sent empty (3.3). */
+  /** For the row, on its other columns. A hidden cell is sent empty. */
   when?: When;
-  /** Message for a value out of range, instead of the table's `formatMessage`: `number` (3.5), `date` / `time`. */
+  /** Instead of the table's `formatMessage`, for `number`, `date` and `time`. */
   rangeMessage?: string;
   /**
-   * The first row's value follows the first of these form fields whose `when`
-   * holds (3.5), while the user has not typed over it; e.g. a surname from a parent.
+   * The first row takes the value of the first of these fields whose `when` holds, until the user
+   * types over it.
    */
   fillFrom?: { field: string; when?: When }[];
-  /** With `fillFrom`: the first row's cell always holds the filled value and is disabled (3.5). */
+  /** With `fillFrom`: the first cell always follows and cannot be edited. */
   lockFirst?: true;
-  /** Rows after the first take the first row's value while they still hold its previous one (3.5). */
+  /** Later rows follow the first one until the user types over them. */
   followFirst?: true;
   /**
-   * Not earlier than the same column of the previous row (3.5); with `sameAs`
-   * only while that column is equal in both rows (a time on the same date).
-   * `message` interpolates `{{index}}` (this row) and `{{previous}}`.
+   * Not earlier than in the previous row; with `sameAs`, only while that column is equal in both.
+   * The message gets `{{index}}` and `{{previous}}`.
    */
   notBeforePrevious?: { message: string; sameAs?: string };
 }
 
-/** The parent of a cascading `select`; `registry` and `parentValue` come from the parent. */
+/** The parser fills in `registry` and `parentValue` from the parent. */
 export interface SourceParent {
   field: string;
   property: string;
@@ -267,123 +218,96 @@ export interface SourceParent {
   parentValue: string;
 }
 
-/** A box inside a row tab while its `when` holds for that row (3.5). */
+/** Shown inside a row while its `when` holds. */
 export interface RowNotice {
   text: string;
   tone: Tone;
   when: When;
 }
 
-/** Value checks a `rows` column can apply; the same rules as the engine's shared definitions. */
+/** The same rules as the engine's shared definitions. */
 export const COLUMN_FORMATS = ['personalCodeEE'] as const;
 export type ColumnFormat = (typeof COLUMN_FORMATS)[number];
 
-/** A `select`'s options source. */
 export type FieldSource = NonNullable<Field['source']>;
 
-/** A field. `display` shows a variable; every other type takes input. */
+/** `display` shows a variable; every other type takes input. */
 export interface Field {
   name: string;
   label: string;
-  /**
-   * Shown only while this holds (3.3). A hidden field is not checked and
-   * completes as empty (`""`, null, false or an empty list).
-   */
+  /** A hidden field is not checked and completes as empty. */
   when?: When;
-  /** Set by the parser from the layout: the condition of the field's section (3.3). */
+  /** The condition of its section, set by the parser. */
   sectionWhen?: When;
-  /** Another label while a condition holds; the first match wins (3.3). */
+  /** The first that holds replaces the label. */
   labelWhen?: { when: When; label: string }[];
   type: FieldType;
   format: Format;
-  /** A hint line under the label. */
   hint?: string;
   placeholder?: string;
   rows?: number;
-  /** Filled from the signed-in account: shown disabled with a "from your account" hint. */
+  /** From the signed-in account, and not editable. */
   identity?: boolean;
   min?: number;
   max?: number;
-  /** `date`: `max: "today"` in the definition, the date may not lie after today on this device (3.3). */
+  /** `max: "today"` in the file: not after today on this device. */
   notAfterToday?: true;
-  /** `number`: accept fractions; without it the value must be a whole number. */
+  /** Allows fractions. */
   decimal?: boolean;
-  /** `number`: the input's step. */
   step?: number;
-  /** Starting value when the variable is not set yet (`text`, `number`, `radio`). */
+  /** While the variable is not set (`text`, `number`, `radio`). */
   default?: string;
   /**
-   * Computed default: the value of the first entry whose `when` holds.
-   * The field starts at it (unless its variable is set) and follows it while
-   * it is empty or still holds the previous computed value; the user may type
-   * over it. Declarative only: a fixed text per condition, or `from` another
-   * input field whose value it takes (a text field following an earlier one).
+   * The first entry that holds gives the value, a fixed text or that of another field (`from`),
+   * until the user types over it.
    */
   defaultWhen?: { when: When; value?: string; from?: string }[];
-  /** `text`: a word appended on submit when the value does not contain it, e.g. `OÜ`. */
+  /** Added on submit when the value lacks it, like `OÜ`. */
   suffix?: string;
-  /**
-   * `text`: the value has exactly this many characters; the input shows an
-   * underscore for each one still missing.
-   */
+  /** Exactly this many characters; an underscore shows each missing one. */
   fixedLength?: number;
-  /** Shown only after the action with this id was pressed (a two-step action). */
+  /** The id of the action that reveals it. */
   revealedBy?: string;
-  /** Message when the field is empty on submit; absent = optional. */
+  /** Without it the field is optional. */
   requiredMessage?: string;
-  /** `number`: message when the value is below min, above max, or (unless decimal) not whole. */
+  /** Below min, above max, or not whole when it must be. */
   rangeMessage?: string;
-  /** `email`: message when a non-empty value is no email address. */
   emailMessage?: string;
-  /** `email`: required (and valid) as soon as this contacts field has a row. */
+  /** Required as soon as this contacts field has a row. */
   requiredWhenListed?: { field: string; message: string };
-  /**
-   * `select`: another registry in place of `source.registry` while a condition holds (the
-   * first entry that does); the rest of `source` stays. Changing the registry clears the field.
-   */
+  /** The first that holds replaces the registry of `source`. The change clears the field. */
   sourceWhen?: { when: When; source: FieldSource }[];
-  /** `select`: options read from a backend registry. */
+  /** Options from a public registry. */
   source?: {
     registry: string;
     value: string;
-    /** Text key interpolating the entry's properties. */
+    /** Gets the entry's properties. */
     label: string;
-    /** Formats applied to entry properties before interpolation. */
     formats: Record<string, Format>;
-    /** Message when the registry cannot be read (`{{message}}`). */
+    /** Shown when the registry cannot be read. */
     error: string;
     /**
-     * Cascading choice: only the entries whose `property` equals the
-     * `match` property of the entry chosen in the parent select `field` (by
-     * default the parent's own `value` property). No parent choice, no
-     * options; a new parent choice clears this field (and its own children).
-     * `registry` and `value` are the parent's, filled in by the parser.
+     * Only entries whose `property` equals `match` of the entry chosen in `field`. A new choice
+     * there clears this field.
      */
     parent?: SourceParent;
-    /**
-     * Picks the entry by itself while exactly one is offered and the field is
-     * empty; the user may still choose another. For a value fixed by its parent.
-     */
+    /** Picks the entry itself while only one is offered and the field is empty. */
     pickSingle?: true;
   };
-  /** `file`: one upload. */
   file?: {
-    /**
-     * An applicant upload category of the pack (`backend/documents.json`); the backend refuses any
-     * other, and the pack tests check it.
-     */
+    /** One of the applicant categories in the backend's `documents.json`. */
     category: string;
     accept: string;
     maxBytes: number;
     dropLabel: string;
-    /** Variable holding the attachment id of an earlier round's upload. */
+    /** The variable with the attachment id of an earlier round. */
     existingVariable: string;
-    /** Text key naming that earlier upload. */
+    /** Its name for the user. */
     existingFilename: string;
   };
-  /** `contacts`: repeating `{name, email}` rows (co-owners, co-founders). */
+  /** Rows of name and email, like co-owners. */
   contacts?: {
-    /** Legend text key; `{{count}}` is the number of rows. */
+    /** Gets `{{count}}`. */
     legend: string;
     namePlaceholder: string;
     emailPlaceholder: string;
@@ -391,70 +315,54 @@ export interface Field {
     /** Aria label of a row's remove button; `{{index}}` is the row number. */
     removeAria: string;
     nameMessage: string;
-    /** `{{name}}` is the row's name. */
+    /** Gets `{{name}}`. */
     emailMessage: string;
-    /** `{{email}}` is the repeated address. */
+    /** Gets `{{email}}`. */
     duplicateMessage: string;
-    /** The rows must not repeat this email field's value. */
+    /** No row may repeat the value of this field. */
     notField?: { field: string; message: string };
   };
-  /** `number`: drawn disabled (keeping its value) while this holds, e.g. a count fixed by a choice. */
+  /** Cannot be edited while this holds, but keeps its value. */
   disabledWhen?: When;
-  /** `radio`: one choice out of these, each with a label and an optional hint. */
   options?: { value: string; label: string; hint?: string }[];
-  /** `rows`: repeating rows of text columns (board members). */
+  /** Rows of several columns, like board members. */
   table?: {
     legend: string;
     add: string;
     /** Aria label of a row's remove button; `{{index}}` is the row number. */
     removeAria: string;
-    /** Rows always shown, even when empty; removing never goes below it. */
+    /** That many rows always stay. */
     minRows: number;
     columns: Column[];
-    /** A property every sent row gets with its 1-based position (3.3), e.g. `order`. */
+    /** The property that gets the row's position, from 1. */
     orderColumn?: string;
-    /** Title of one row, `{{index}}` is its number (3.3), e.g. "Entry 2". */
+    /** Gets `{{index}}`, for example "Entry 2". */
     itemTitle?: string;
-    /** `tabs`: one tab per row with labelled inputs; `list` (default): one line per row (3.3). */
+    /** `tabs` has a tab per row, `list` a line per row. */
     display: 'list' | 'tabs';
-    /** At most this many rows (3.3). */
     maxRows?: number;
     /**
-     * A `number` field whose value sets the number of rows (3.3): rows are
-     * added or removed as it changes, never by hand, and an empty row is not
-     * dropped but refused as incomplete.
+     * The `number` field that sets how many rows there are. An empty row is then refused instead of
+     * dropped.
      */
     countFrom?: string;
-    /** Message when every row is empty. */
     requiredMessage: string;
-    /** Message when a row has an empty column. */
     incompleteMessage: string;
-    /** Message when a column breaks its format; the row's values interpolate by column name. */
+    /** Gets the row's values by column name. */
     formatMessage: string;
-    /** The legend is for screen readers only (3.5). */
+    /** Only screen readers get the legend. */
     legendHidden?: true;
-    /** With a single row: no item title and no hint (3.5). */
+    /** A single row has no title and no hint. */
     singleRowPlain?: true;
-    /** Boxes inside a row tab while their `when` holds for that row (3.5). */
     rowNotices?: RowNotice[];
-    /**
-     * Row-tab layout (3.5): lines of columns, each line drawn as equal columns
-     * side by side. Every column sits in exactly one line, in column order.
-     */
+    /** Lines of columns side by side. Every column is in one line, in order. */
     lines?: string[][];
-    /**
-     * A button between two adjacent columns of a line that swaps their values
-     * (3.5); `label` is its accessible name.
-     */
+    /** A button that swaps two neighbouring columns; `label` is for screen readers. */
     swap?: { columns: [string, string]; label: string };
   };
 }
 
-/**
- * A hint line showing a variable's value next to a label, for example a
- * previous reason; or (3.3) a static `text` key. With a `tone` it is drawn as
- * an info or warning box; with `when` it shows only while that holds.
- */
+/** A variable beside a label, or a fixed `text`; with a `tone` it stands out. */
 export interface Notice {
   label?: string;
   variable?: string;
@@ -462,30 +370,26 @@ export interface Notice {
   show: Show;
   when?: When;
   tone?: Tone;
-  /** `afterActions` (3.5): drawn below the action buttons instead of above them. */
+  /** Below the action buttons instead of above. */
   placement?: 'afterActions';
 }
 
 export type VariableType = 'String' | 'Integer' | 'Double' | 'Boolean' | 'Json';
 
-/** One variable an action completes the task with: a fixed value or a field's input. */
+/** A fixed value or the input of a field. */
 export type Completion =
   { value: string | number | boolean; type: VariableType } | { field: string; type: VariableType };
 
 export interface Action {
   id: string;
   label: string;
-  /** Label on a resubmission (see `resubmittedWhen`). */
+  /** On a resubmission, see `resubmittedWhen`. */
   resubmitLabel?: string;
   style: 'primary' | 'danger' | 'default';
   workingLabel: string;
-  /** Label of the second, confirming button when the action reveals fields. */
+  /** On the second press, when the action reveals fields. */
   confirmLabel?: string;
-  /**
-   * `print` (3.3): opens the browser's print view of the summary and the
-   * fields in the current language; completes nothing, needs no `complete`
-   * and also shows on a finished (read-only) task. Default: completes the task.
-   */
+  /** Opens the browser's print view and completes nothing; also shown on a finished task. */
   kind?: 'print';
   complete: Record<string, Completion>;
 }
@@ -515,23 +419,21 @@ const FIELD_TYPES: FieldType[] = [
   'time',
   'checkbox',
 ];
-/** Field types that hold no input: never completed, read by no condition or rule. */
+/** Never completed, and read by no condition or rule. */
 const NO_INPUT: FieldType[] = ['display'];
 const STYLES: Action['style'][] = ['primary', 'danger', 'default'];
 const VARIABLE_TYPES: VariableType[] = ['String', 'Integer', 'Double', 'Boolean', 'Json'];
 const MAX_UPLOAD = 25 * 1024 * 1024;
 const TONES = ['info', 'warning', 'danger', 'success'] as const;
-/** A notice's tone. */
 export type Tone = (typeof TONES)[number];
 
-/** Thrown for a definition outside format v1; the form is then not drawn at all. */
+/** The form is then not drawn at all. */
 export class InvalidDefinition extends Error {}
 
 function fail(message: string): never {
   throw new InvalidDefinition(message);
 }
 
-/** A `when`, refused as a definition fault when outside the shape. */
 function condition(raw: unknown, what: string, sources: Sources = 'form'): When {
   try {
     return parseWhen(raw, what, sources);
@@ -554,7 +456,7 @@ function record(value: unknown, what: string, allowed: string[]): Record<string,
   return value as Record<string, unknown>;
 }
 
-/** A mapping whose keys are free (checked by the caller), not a fixed set. */
+/** Its keys are free, the caller checks them. */
 function mapping(value: unknown, what: string): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     fail(`${what} must be an object`);
@@ -607,7 +509,7 @@ function only(field: Record<string, unknown>, type: FieldType, keys: string[], w
   }
 }
 
-/** Checks a fetched definition against format v1 and fills in defaults. */
+/** Also fills in the defaults. */
 export function parseDefinition(raw: unknown, expectedForm: string): FormDefinition {
   const root = record(raw, 'definition', [
     '$comment',
@@ -938,7 +840,7 @@ export function parseDefinition(raw: unknown, expectedForm: string): FormDefinit
       if (new Set(options.map((o) => o.value)).size !== options.length) {
         fail(`${what}.options values must be unique`);
       }
-      // `""` (3.3): no choice made yet; with a requiredMessage the user must pick one.
+      // `""` means no choice yet; then the form needs a `requiredMessage` to ask for one.
       if (
         field.default !== undefined &&
         field.default !== '' &&
@@ -1003,7 +905,6 @@ export function parseDefinition(raw: unknown, expectedForm: string): FormDefinit
         onlyColumn(['text'], ['format', 'maxLength', 'fixedLength']);
         onlyColumn(['radio', 'select'], ['options']);
         onlyColumn(['number'], ['min', 'decimal']);
-        // A date or time column takes its own message too (a wrong or future date, a wrong time).
         onlyColumn(['number', 'date', 'time'], ['rangeMessage']);
         if (
           col.max !== undefined &&
@@ -1334,7 +1235,7 @@ export function parseDefinition(raw: unknown, expectedForm: string): FormDefinit
       fail(`${f.name}.contacts.notField must name an email field`);
     }
   }
-  // A cascading select's parent is an earlier select, so the chain has no cycle.
+  // The parent must come earlier, so there can be no cycle.
   fields.forEach((f, i) => {
     const parent = f.source?.parent;
     if (!parent) return;
@@ -1637,7 +1538,6 @@ function printOptions(raw: unknown, what: string): { value: string; label: strin
   return options;
 }
 
-/** Checks a definition's print document: its texts are keys, a table names a rows field and its columns. */
 function printDocument(raw: unknown, fields: Field[]): PrintDocument {
   const byName = new Map(fields.map((f) => [f.name, f]));
   const root = record(raw, 'printDocument', ['header', 'sections', 'footer']);
@@ -1774,64 +1674,54 @@ function markRequired(raw: unknown): { markRequired?: true } {
   return { markRequired: true };
 }
 
-/** Where conditions read: the form's current inputs and the task's variables. */
+/** What conditions read. */
 export interface FormState {
   inputs: Record<string, unknown>;
   data: Record<string, unknown>;
   now?: Date;
 }
 
-/** Whether a field is shown (and so checked and sent) in this state. */
+/** A field that is not shown is not checked either. */
 export function fieldShown(field: Field, state: FormState): boolean {
   return evaluate(field.when, state) && evaluate(field.sectionWhen, state);
 }
 
-/** A section's title now: the first `titleWhen` that holds, else its title. */
 export function sectionTitle(section: Section, state: FormState): string {
   return section.titleWhen?.find((e) => holds(e.when, state))?.title ?? section.title;
 }
 
-/** Whether a layout section is shown in this state. */
 export function sectionShown(section: Section, state: FormState): boolean {
   return evaluate(section.when, state);
 }
 
-/** The `select` source in force in this state: the first matching `sourceWhen`, else `source`. */
 export function activeSource(field: Field, state: FormState): FieldSource | undefined {
   return field.sourceWhen?.find((w) => evaluate(w.when, state))?.source ?? field.source;
 }
 
-/** A field's label key in this state: the first matching `labelWhen`, else `label`. */
 export function fieldLabel(field: Field, state: FormState): string {
   return field.labelWhen?.find((l) => evaluate(l.when, state))?.label ?? field.label;
 }
 
-/** Whether a summary row's or notice's condition holds (none = always). */
 export function holds(when: When | undefined, state: FormState): boolean {
   return evaluate(when, state);
 }
 
-/** Whether an element with this `show` rule is drawn. */
 export function shown(show: Show, readOnly: boolean): boolean {
   return show === 'always' || (show === 'readOnly' ? readOnly : !readOnly);
 }
 
-/** True for a value worth drawing: not null, undefined or an empty string. */
+/** False for null, undefined and the empty string. */
 export function present(value: unknown): boolean {
   return value !== null && value !== undefined && value !== '';
 }
 
-/** True when a summary row has something to show: any of its template variables, or its variable. */
 export function summaryPresent(item: SummaryItem, data: Record<string, unknown>): boolean {
   return item.template
     ? item.template.variables.some((v) => present(data[v]))
     : present(data[item.variable]);
 }
 
-/**
- * The entries of a list variable: a JSON array as it comes from history or a
- * Json variable, or a JSON string of one. Anything else is an empty list.
- */
+/** Takes an array or its JSON string; anything else is an empty list. */
 export function listEntries(value: unknown): Record<string, unknown>[] {
   let parsed = value;
   if (typeof value === 'string' && value.trim()) {
@@ -1846,7 +1736,7 @@ export function listEntries(value: unknown): Record<string, unknown>[] {
     : [];
 }
 
-/** The interpolation values for a text key: each named variable, `—` when absent. */
+/** A variable without a value reads as `—`. */
 export function interpolation(
   names: string[],
   source: Record<string, unknown>,
@@ -1854,12 +1744,10 @@ export function interpolation(
   return Object.fromEntries(names.map((n) => [n, present(source[n]) ? String(source[n]) : '—']));
 }
 
-/** The fields an action reveals before it can be confirmed. */
 export function revealedFields(definition: FormDefinition, actionId: string): Field[] {
   return definition.fields.filter((f) => f.revealedBy === actionId);
 }
 
-/** True while the task is open and the definition's resubmission marker is set. */
 export function isResubmission(
   definition: FormDefinition,
   data: Record<string, unknown>,

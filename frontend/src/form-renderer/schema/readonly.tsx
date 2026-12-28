@@ -3,7 +3,7 @@ import type { Field } from './definition';
 import type { InputValue } from './values';
 import { packDate } from '../../i18n/dateFormat';
 
-/** Field types a read-only form shows as one line of text instead of a disabled control. */
+/** Shown as a line of text instead of a disabled input. */
 const SCALAR_TYPES = new Set([
   'text',
   'textarea',
@@ -16,15 +16,12 @@ const SCALAR_TYPES = new Set([
   'checkbox',
 ]);
 
-/** Whether a read-only form shows this field as `label – value` text. */
 export function readOnlyAsText(field: Field): boolean {
   return SCALAR_TYPES.has(field.type);
 }
 
 /**
- * The answer as text: a radio shows only the chosen option's label (no dots),
- * a checkbox Yes or No, a date in the catalog format, anything else its value;
- * an empty answer is `—`.
+ * A choice as its label, a checkbox as Yes or No, a date in the catalog's format; `—` when empty.
  */
 export function answerText(field: Field, value: InputValue, t: TFunction): string {
   if (field.type === 'checkbox')
@@ -39,11 +36,7 @@ export function answerText(field: Field, value: InputValue, t: TFunction): strin
   return text;
 }
 
-/**
- * A submitted answer on a read-only form: the label on the left, the answer on
- * the right, the same for every scalar field type, so a radio no longer shows
- * all its options with disabled dots.
- */
+/** The label and the answer side by side, the same for every simple type. */
 export function ReadOnlyAnswer({
   field,
   value,

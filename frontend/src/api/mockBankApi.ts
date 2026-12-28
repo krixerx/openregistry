@@ -1,9 +1,4 @@
-/**
- * Client for the demo payment provider (`MockPaymentProvider` in the
- * backend). In production the payer is on the real provider's own site at
- * this point and this module does not exist; see
- * `com.openregistry.backend.payment.mockprovider`.
- */
+/** Client for the demo payment provider. With a real provider this file goes away. */
 
 import { call } from './apiError';
 import { PaymentError } from './paymentsApi';
@@ -18,7 +13,7 @@ export interface BankSession {
   currency: string;
   /** "OPEN" | "PAID" | "CANCELLED" */
   status: string;
-  /** Merchant page to return to, e.g. `/pay/<token>`. */
+  /** The page to return to, `/pay/<token>`. */
   returnPath: string;
 }
 
@@ -39,10 +34,7 @@ export function cancel(sessionId: string): Promise<BankSession> {
   return request(`/${encodeURIComponent(sessionId)}/cancel`, { method: 'POST' });
 }
 
-/**
- * Only ever send the payer back to a pay page of this SPA, whatever the
- * provider returned, so the bank page cannot become an open redirect.
- */
+/** Null for anything but a pay page of this portal, so the demo bank is no open redirect. */
 export function safeReturnPath(path: string | undefined): string | null {
   return path && /^\/pay\/[A-Za-z0-9_.-]+$/.test(path) ? path : null;
 }

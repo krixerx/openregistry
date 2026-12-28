@@ -18,17 +18,14 @@ import { useCaseChanges } from '../notifications/NotificationsProvider';
 import { useNewest } from '../notifications/useNewest';
 
 /**
- * PartA — the applicant's "My files": every document of every case they
- * started, in one list. Certificates and other issued documents are the
- * reason to come here, so they are the default view; the applicant's own
- * uploads are one click away. Each row links back to its case.
+ * "My files": the documents of all the applicant's cases. Issued ones show first, since they are
+ * what people come for.
  */
 
 type Filter = 'issued' | 'uploaded' | 'all';
 
 const FILTERS: Filter[] = ['issued', 'uploaded', 'all'];
 
-/** Engine-generated documents use the `generated-*` categories. */
 function isIssued(doc: CaseDocumentEntry): boolean {
   return isGenerated(doc.category);
 }
@@ -41,7 +38,7 @@ function matchesFilter(doc: CaseDocumentEntry, filter: Filter): boolean {
 interface FileRow {
   doc: CaseDocumentEntry;
   categoryText: string;
-  /** Service the case belongs to; null when the case is not in the case history. */
+  /** Null when the case is unknown. */
   serviceName: string | null;
 }
 
@@ -70,8 +67,8 @@ export default function MyFilesPage() {
         const defsRead = listProcessDefinitions();
         const [docs, cases, defs] = await Promise.all([
           listMyDocuments(),
-          // Service names are a label only; the list works without them.
-          // A background reload keeps what is shown instead.
+          // The list also works without service names, but a failed second read must not remove
+          // them.
           background ? casesRead : casesRead.catch(() => []),
           background ? defsRead : defsRead.catch(() => []),
         ]);

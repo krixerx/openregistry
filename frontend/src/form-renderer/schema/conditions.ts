@@ -1,20 +1,6 @@
 /**
- * The shared `when` predicate of form definition v1 (platform API 3.3): one
- * condition on a field's input, a process variable or (inside a `rows` column)
- * another column of the same row, optionally combined one level deep with
- * `allOf` / `anyOf`. The same shape gates fields, summary rows, notices,
- * labels, layout sections and the top-level `rules`.
- *
- * Every predicate names exactly one source and exactly one test:
- * - `in` / `notIn`: the value (as text; booleans as `true` / `false`) is / is not one of these;
- * - `empty`: the value is (true) or is not (false) empty (`""`, null, an empty list);
- * - `olderThanHours` (a `date` field, optionally with `withTime`, a `time`
- *   field): the moment lies more than N hours before now on this device. A
- *   UX hint only: the engine decides with its own clock.
- *
- * Conditions decide what the form shows and checks; the engine's value schema
- * (an `if`/`then`/`else` per condition, emitted by the service builder) stays
- * authoritative.
+ * One condition: one source (`field`, `variable` or, in a row, `column`) and one test. It decides
+ * what the form shows and checks; the engine's value schema has the last word.
  */
 export interface Predicate {
   field?: string;
@@ -29,16 +15,14 @@ export interface Predicate {
 
 export type When = Predicate | { allOf: Predicate[] } | { anyOf: Predicate[] };
 
-/** Where `field`, `variable` and `column` read from. */
 export interface ConditionContext {
   inputs: Record<string, unknown>;
   data: Record<string, unknown>;
   row?: Record<string, unknown>;
-  /** Now, for `olderThanHours`; tests pass a fixed clock. */
+  /** For `olderThanHours`; tests set it. */
   now?: Date;
 }
 
-/** Which sources a predicate may name where it is used. */
 export type Sources = 'form' | 'column';
 
 const NAME = /^[A-Za-z][A-Za-z0-9_]{0,62}$/;
@@ -110,7 +94,7 @@ function predicate(raw: unknown, what: string, sources: Sources): Predicate {
   return out;
 }
 
-/** Checks a raw `when` and returns it typed; refuses anything outside the shape. */
+/** Refuses anything outside the shape. */
 export function parseWhen(raw: unknown, what: string, sources: Sources = 'form'): When {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw))
     fail(`${what} must be an object`);
@@ -128,19 +112,17 @@ export function parseWhen(raw: unknown, what: string, sources: Sources = 'form')
   return predicate(raw, what, sources);
 }
 
-/** Every field a condition reads (for the parser's reference checks). */
 export function fieldsOf(when: When): string[] {
   const items = 'allOf' in when ? when.allOf : 'anyOf' in when ? when.anyOf : [when];
   return items.flatMap((p) => [p.field, p.withTime].filter((f): f is string => !!f));
 }
 
-/** Every column a column condition reads. */
 export function columnsOf(when: When): string[] {
   const items = 'allOf' in when ? when.allOf : 'anyOf' in when ? when.anyOf : [when];
   return items.flatMap((p) => (p.column ? [p.column] : []));
 }
 
-/** A value as the predicate compares it: text, booleans as `true` / `false`. */
+/** Booleans become `true` / `false`. */
 function asText(value: unknown): string {
   if (value === null || value === undefined) return '';
   if (typeof value === 'string') return value.trim();
@@ -157,7 +139,7 @@ function isEmpty(value: unknown): boolean {
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
-/** A local date (and time) as a moment on this device; null when not a valid value. */
+/** On this device; null when it is not a valid date or time. */
 export function localMoment(date: string, time?: string): Date | null {
   const d = DATE.exec(date);
   if (!d) return null;
@@ -192,7 +174,7 @@ function holds(p: Predicate, ctx: ConditionContext): boolean {
   return !p.notIn!.includes(text);
 }
 
-/** Whether a condition holds; no condition always holds. */
+/** No condition always holds. */
 export function evaluate(when: When | undefined, ctx: ConditionContext): boolean {
   if (!when) return true;
   if ('allOf' in when) return when.allOf.every((p) => holds(p, ctx));

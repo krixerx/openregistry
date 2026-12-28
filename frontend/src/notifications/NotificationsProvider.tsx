@@ -16,14 +16,12 @@ import { BACKOFFICE } from '../portal';
 import { openChangeStream } from './stream';
 import { useNewest } from './useNewest';
 
-/** How long `changed` events are collected before anything is read. */
 export const COLLECT_MS = 500;
 
-/** The cases that changed; null when any case may have. */
+/** Null when any case may have changed. */
 export type CaseChangeListener = (ids: ReadonlySet<string> | null) => void;
 
 interface Notifications {
-  /** True only for a signed-in applicant in the citizen portal. */
   active: boolean;
   unread: number | null;
   markRead: (ids: string[]) => Promise<void>;
@@ -50,7 +48,10 @@ export function useCaseChanges(listener: CaseChangeListener): void {
   useEffect(() => subscribe((ids) => latest.current(ids)), [subscribe]);
 }
 
-/** Holds the change stream and the unread count of a signed-in applicant. */
+/**
+ * The change stream and the unread count of a signed-in applicant (docs/frontend.md, "Notifications
+ * and live updates").
+ */
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { authenticated, isApplicant } = useAuth();
   const { pathname } = useLocation();
@@ -59,7 +60,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const listeners = useRef(new Set<CaseChangeListener>());
   const newest = useNewest();
 
-  // A failed count keeps the last one and shows nothing: the next page change reads it again.
+  // A failed read keeps the last count; the next page change tries again.
   const refresh = useCallback(() => {
     const isNewest = newest();
     listNotifications({ size: 1 })

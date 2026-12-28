@@ -5,8 +5,8 @@ import type { CategoryId } from '../services/categories';
 import Rosette from './Rosette';
 
 /**
- * The large rosette behind the case page's header. Reads the case itself, because the
- * form view beside it never loads the history.
+ * The large rosette behind a case page's header. Reads the case itself, because the form view
+ * beside it does not.
  */
 export default function CaseHeaderRosette({
   processInstanceId,
@@ -25,7 +25,7 @@ export default function CaseHeaderRosette({
       .then((h) => {
         if (!stale) setHistory(h);
       })
-      // Case progress on the same page reports this failure; the decoration just stays away.
+      // Case progress on the same page shows the failure.
       .catch((e: unknown) => console.error('Case rosette not drawn.', e));
     return () => {
       stale = true;

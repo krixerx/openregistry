@@ -8,17 +8,8 @@ import { categoryOf } from '../services/categories';
 import { BACKOFFICE } from '../portal';
 
 /**
- * Thin route wrapper around TaskDetailView. Deep links such as
- * /tasks/{taskId} keep working unchanged; the civil-servant worklist
- * (TasksPage) renders the same TaskDetailView inline in its right pane.
- *
- * Wraps the view in CaseDetailLayout so the page shows the same unified
- * top rail + sticky Documents sidebar as CompletedProcessPage — the form
- * card on the left, Documents on the right, both anchored under a single
- * category-tinted header.
- *
- * After a successful complete the applicant goes back to /my-processes
- * and the civil servant goes back to the worklist root.
+ * The page of one task, `/tasks/:taskId`: {@link TaskDetailView} in the case frame. Afterwards the
+ * user goes back to the list they came from.
  */
 export default function TaskDetailPage() {
   const { t } = useTranslation('task-detail');

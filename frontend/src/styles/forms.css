@@ -1,11 +1,4 @@
-/*
- * Process-flow forms. Every generated form uses the class contract in the
- * service-builder template (.claude/skills/service-builder/SKILL.md §8):
- * form, form-intro, form-banner, field, field-label, field-input,
- * field-hint, field-checkbox, form-error, form-actions, btn, and for the schema
- * renderer field-invalid, field-message, form-error-list. Restyle here;
- * never edit a generated form for looks.
- */
+/* The task forms. They have no style of their own, so change their look here. */
 
 .form {
   display: block;
@@ -73,9 +66,7 @@
   border-color: var(--danger);
 }
 
-/* A field the schema form renderer marked on submit: every input in it gets the
-   error border and its message sits right under it, so all fields that need
-   attention are visible at once (the summary above the buttons lists them). */
+/* A refused field: a red border, and its message under it. */
 .field-invalid .field-input,
 .field-invalid .field-input:hover:not(:disabled):not(:focus) {
   border-color: var(--danger);
@@ -93,10 +84,8 @@
   padding-inline-start: 20px;
 }
 
-/* A fixed-length input (personal code): a monospaced underlay behind the
-   transparent input repeats the typed characters invisibly and shows an
-   underscore for each one still missing. Padding = .field-input padding plus
-   its 1px border, so both layers line up character for character. */
+/* The layer behind shows an underscore per missing character. Its padding is that of
+   .field-input plus the border, so both line up. */
 .fixed-length {
   position: relative;
   display: block;
@@ -167,7 +156,6 @@ textarea.field-input {
   margin-bottom: 0;
 }
 
-/* Checkbox and radio rows. */
 .field-checkbox {
   display: flex;
   align-items: center;
@@ -411,8 +399,7 @@ input[type='radio'] {
   margin-top: 20px;
 }
 
-/* The closing actions row anchors the card, primary action at the end, also
-   when a notice is placed below it (placement: afterActions). */
+/* Also when a notice follows below. */
 .form-actions-end,
 .form > .form-actions:last-child {
   justify-content: flex-end;
@@ -426,7 +413,6 @@ input[type='radio'] {
   color: var(--muted);
 }
 
-/* Status pills on the co-owner and founder confirmation pages. */
 .status-pill {
   display: inline-flex;
   align-items: center;
@@ -474,7 +460,7 @@ input[type='radio'] {
   }
 }
 
-/* ---- notices with a tone (form definition 3.3) -------------------------- */
+/* ---- notices with a tone ------------------------------------------------ */
 
 .form-notice {
   margin: 12px 0 0;
@@ -494,7 +480,7 @@ input[type='radio'] {
   background: var(--warn-soft);
 }
 
-/* ---- date, time, checkbox and typed row cells (form definition 3.3) ---- */
+/* ---- date, time, checkbox and typed row cells --------------------------- */
 
 .field-input-short {
   max-width: 14rem;
@@ -529,7 +515,7 @@ input[type='radio'] {
   min-width: 0;
 }
 
-/* ---- layout: tabs and sections (form definition 3.3) ------------------- */
+/* ---- layout: tabs and sections ------------------------------------------ */
 
 .form-tabs {
   display: flex;
@@ -582,8 +568,7 @@ input[type='radio'] {
   font-size: 15px;
 }
 
-/* On screen the tab says it already; the heading is for print. The same for
-   a row's tab inside its rows field's tab: no second row title. */
+/* The tab already says it; the heading is only for print. */
 .tab-panel-title,
 .row-tab-title {
   display: none;
@@ -615,10 +600,7 @@ input[type='radio'] {
   gap: 0 14px;
 }
 
-/* ---- print action (form definition 3.3) --------------------------------
- * A print action marks the body and its form; only that form prints, every
- * tab and row panel open, without buttons. Texts are already in the current
- * language. */
+/* ---- print: only the marked form, with every tab open and no buttons ---- */
 
 @media print {
   body.printing-form * {
@@ -661,7 +643,7 @@ input[type='radio'] {
   }
 }
 
-/* ---- required marks, row-tab lines, swap button, plain lists (3.5) ------ */
+/* ---- required marks, lines in a row, swap button, plain lists ----------- */
 
 .field-required {
   color: var(--danger, #b42318);
@@ -681,7 +663,7 @@ input[type='radio'] {
   min-width: 0;
 }
 
-/* Sits on the gap between the two swapped columns, level with their inputs. */
+/* Between the two columns, level with their inputs. */
 .btn-swap {
   position: absolute;
   inset-inline-end: -20px;
@@ -693,7 +675,6 @@ input[type='radio'] {
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 50%;
-  /* A theme token, not white: in the dark theme the ⇄ is light text. */
   background: var(--surface);
   color: var(--text);
   font-size: 14px;
@@ -759,8 +740,7 @@ input[type='radio'] {
   }
 }
 
-/* ---- first-level tab titles: the size of a card title such as
-   "Case progress"; inner (row) tabs keep the normal size. ---------------- */
+/* ---- outer tabs are as large as a card title ---------------------------- */
 
 .form-tabs:not(.form-tabs-inner) > .form-tab {
   font-family: var(--font-display);
@@ -774,8 +754,7 @@ html[lang='ar'] .form-tabs:not(.form-tabs-inner) > .form-tab {
   letter-spacing: normal;
 }
 
-/* A title never breaks inside; on a phone the tab bar stays one line and
-   scrolls sideways instead of pushing a tab onto a second line. */
+/* On a phone the tabs scroll sideways instead of wrapping. */
 .form-tabs:not(.form-tabs-inner) > .form-tab {
   white-space: nowrap;
 }
@@ -808,8 +787,7 @@ html[lang='ar'] .form-tabs:not(.form-tabs-inner) > .form-tab {
   background: var(--ok-soft);
 }
 
-/* `noticeStyle: "text"`: the tone is the text colour only, from the
-   tokens (each holds AA contrast on the page background in both schemes). */
+/* For `noticeStyle: "text"`. */
 .form-notices-text .form-notice {
   padding: 0;
   border: 0;
@@ -831,9 +809,7 @@ html[lang='ar'] .form-tabs:not(.form-tabs-inner) > .form-tab {
   color: var(--ok);
 }
 
-/* ---- a date in the pack format: typed with its separators added,
-   the browser's calendar behind an icon inside the field (as the time
-   field's clock), Today beside it. -------------------------------------- */
+/* ---- a typed date with the browser's calendar behind an icon ------------ */
 
 .pack-date {
   display: flex;
@@ -849,12 +825,10 @@ html[lang='ar'] .form-tabs:not(.form-tabs-inner) > .form-tab {
   display: inline-block;
 }
 
-/* The field is as wide as its input, so the icon sits inside it. */
 .pack-date-field > .pack-date-input {
   padding-inline-end: 40px;
 }
 
-/* In a row's tab the date fills its cell. */
 .pack-date-field:has(> .pack-date-input:not(.field-input-short)) {
   flex: 1 1 auto;
 }
@@ -890,7 +864,7 @@ html[lang='ar'] .form-tabs:not(.form-tabs-inner) > .form-tab {
   outline-offset: 1px;
 }
 
-/* The native picker stays invisible, under the icon, so it opens there. */
+/* Invisible under the icon, so the calendar opens there. */
 .pack-date-picker {
   position: absolute;
   inset-inline-end: 8px;
@@ -901,8 +875,7 @@ html[lang='ar'] .form-tabs:not(.form-tabs-inner) > .form-tab {
   pointer-events: none;
 }
 
-/* ---- print document: hidden on screen; the print action prints it instead of
-   the form. The print colours are fixed for paper, independent of the theme. ---- */
+/* ---- print document: its colours are for paper -------------------------- */
 
 .print-document {
   display: none;
@@ -1009,7 +982,7 @@ html[lang='ar'] .form-tabs:not(.form-tabs-inner) > .form-tab {
     align-items: start;
   }
 
-  /* A declarant's row: four values and the signature line. */
+  /* Four values and the signature line. */
   .pd-row-labelled .pd-grid {
     grid-template-columns: repeat(5, 1fr);
   }
@@ -1113,8 +1086,7 @@ html[lang='ar'] .form-tabs:not(.form-tabs-inner) > .form-tab {
   }
 }
 
-/* ---- read-only answers: label on the left, answer on the right,
-   as in the summary rows above them; stacked on a phone. -------------- */
+/* ---- read-only answers -------------------------------------------------- */
 
 .field-readonly {
   display: flex;
@@ -1129,7 +1101,7 @@ html[lang='ar'] .form-tabs:not(.form-tabs-inner) > .form-tab {
   color: var(--muted);
 }
 
-/* A word is broken only when it is longer than the line, never in the middle of a short one. */
+/* Breaks only a word longer than the line. */
 .field-readonly-value {
   flex: 0 1 auto;
   max-width: 65%;
@@ -1171,9 +1143,7 @@ html[lang='ar'] .form-tabs:not(.form-tabs-inner) > .form-tab {
   transform: scaleX(-1);
 }
 
-/* The status line and its button (Check completeness, or the closing
-   actions once complete) in one row: the text from the left, as the intro,
-   the buttons on the right. */
+/* The text and its button in one row. */
 .form-status-row {
   display: flex;
   align-items: center;
@@ -1200,8 +1170,7 @@ html[lang='ar'] .form-tabs:not(.form-tabs-inner) > .form-tab {
   margin-inline-start: auto;
 }
 
-/* Previous / Next and a row's ›: the same width, lighter than the
-   form's own buttons, arrows pointing the way. */
+/* Lighter than the form's own buttons. */
 .btn-step {
   display: inline-flex;
   align-items: center;
@@ -1221,8 +1190,7 @@ html[lang='ar'] .form-tabs:not(.form-tabs-inner) > .form-tab {
   transform: scaleX(-1);
 }
 
-/* A select with no choice yet shows its placeholder in the placeholder colour;
-   the choices in its list keep the text colour. */
+/* Only the placeholder is pale, not the choices. */
 select.field-select-empty {
   color: color-mix(in srgb, var(--muted) 62%, var(--surface));
 }
@@ -1231,8 +1199,7 @@ select.field-select-empty option {
   color: var(--text);
 }
 
-/* In a column layout a date or time takes its whole column, like the fields
-   beside it (the browser's calendar offers Today itself). */
+/* In a line of fields a date is as wide as the others. */
 .form-line-cell .field-input-short,
 .form-line-cell .pack-date-field {
   max-width: none;
@@ -1251,7 +1218,7 @@ select.field-select-empty option {
   width: 100%;
 }
 
-/* A printed document fits one A4 page with a short table. */
+/* So a document with a short table fits one A4 page. */
 @media print {
   .print-root .pd-header {
     margin-bottom: 6pt;

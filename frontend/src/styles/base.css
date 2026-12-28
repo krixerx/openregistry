@@ -1,8 +1,4 @@
-/*
- * Base layer: reset, typography, shared primitives (buttons, cards, chips,
- * icons) and motion. Area styles (shell, landing, cases, forms, back office,
- * public pages) build on these and never redefine them.
- */
+/* Reset, type, and what every page shares: buttons, cards, chips, icons and motion. */
 
 *,
 *::before,
@@ -110,8 +106,7 @@ code {
   color: var(--muted);
 }
 
-/* Lucide icons render as svg.lucide at their size prop (24 by default); a
-   context that wants another size sets width/height here in CSS. */
+/* Icons are 24px unless their context sets a size here. */
 svg.lucide {
   flex: none;
 }
@@ -286,8 +281,7 @@ html[dir='rtl'] svg.lucide-arrow-left {
 
 /* ---- category accents ------------------------------------------------- */
 
-/* Any element tagged with its life-event category gets --cat-accent and
-   --cat-soft, so icons and chips read the same colour on every page. */
+/* A category class sets the colours for everything inside it. */
 .cat-business {
   --cat-accent: var(--cat-business);
   --cat-soft: var(--cat-business-soft);
@@ -357,7 +351,7 @@ html[dir='rtl'] svg.lucide-arrow-left {
   height: 24%;
 }
 
-/* Larger than a card's: hairlines, or the pattern turns into lace. */
+/* At this size thicker lines would turn into lace. */
 .case-detail-head .rosette-lines,
 .svc-art .rosette-lines {
   stroke-width: 0.5;
@@ -399,8 +393,7 @@ html[dir='rtl'] svg.lucide-arrow-left {
 
 /* ---- motion ----------------------------------------------------------- */
 
-/* The portal does not animate content in; only state changes (hover, focus,
-   expanding panels) and loading indicators move. */
+/* Only state changes and loading indicators move. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -414,8 +407,7 @@ html[dir='rtl'] svg.lucide-arrow-left {
 
 /* ---- Arabic ------------------------------------------------------------ */
 
-/* Bricolage Grotesque and Source Sans 3 have no Arabic glyphs: Arabic runs in Noto Sans
-   Arabic, with the Latin faces kept for embedded Latin text and numbers. */
+/* The brand fonts have no Arabic letters; they stay for Latin text and digits. */
 html[lang='ar'] body,
 html[lang='ar'] h1,
 html[lang='ar'] h2,
@@ -423,7 +415,7 @@ html[lang='ar'] .card-title {
   font-family: var(--font-arabic);
 }
 
-/* Latin tracking (tight display sizes) reads wrong in Arabic. */
+/* Letter spacing breaks up Arabic words. */
 html[lang='ar'] * {
   letter-spacing: normal !important;
 }

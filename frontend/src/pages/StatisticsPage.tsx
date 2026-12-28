@@ -23,14 +23,14 @@ import {
 
 const REFRESH_MS = 5 * 60_000;
 
-/** Below this many cases in either period a change is noise, so it never raises attention. */
+/** With fewer cases a change says nothing. */
 const MIN_CASES_FOR_CHANGE = 5;
 
 function localZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 }
 
-/** YYYY-MM-DD as a local date, so the label never shifts a day in western zones. */
+/** As a local date, or the day would shift in western zones. */
 function parseDay(day: string): Date {
   const [y, m, d] = day.split('-').map(Number);
   return new Date(y, m - 1, d);
@@ -40,7 +40,7 @@ function ratio(part: number, whole: number): number | null {
   return whole === 0 ? null : part / whole;
 }
 
-/** The numbers one metric is computed from: the whole report, one service or one day. */
+/** The whole report, one service or one day. */
 interface Scope {
   counts: StatusCounts;
   outcomes: Outcomes;
@@ -52,7 +52,7 @@ type MetricKey =
 interface Metric {
   key: MetricKey;
   kind: 'count' | 'rate' | 'duration';
-  /** +1 when a higher value is better, -1 when lower is better, 0 when neither. */
+  /** Whether more is better (1), worse (-1) or neither (0). */
   better: 1 | -1 | 0;
   value: (s: Scope) => number | null;
 }
@@ -90,17 +90,14 @@ function formatMetric(metric: Metric, v: number | null): string {
 }
 
 interface Change {
-  /** Signed size: percentage points for rates, relative percent otherwise. */
+  /** Percentage points for rates, percent of the earlier value otherwise. */
   amount: number;
   tone: 'good' | 'bad' | 'neutral';
-  /** True when the change is large enough to call out in the attention strip. */
+  /** Large enough for the attention strip. */
   notable: boolean;
 }
 
-/**
- * How a metric moved against the previous period. Rates compare in
- * percentage points, counts and times relative to the earlier value.
- */
+/** Null without a value in both periods, or when the earlier count is 0. */
 function changeOf(metric: Metric, cur: number | null, prev: number | null): Change | null {
   if (cur === null || prev === null) return null;
   let amount: number;
@@ -122,15 +119,8 @@ function changeOf(metric: Metric, cur: number | null, prev: number | null): Chan
 }
 
 /**
- * Process statistics for the back office: what happened to the cases started
- * in a period, how that compares with the period before, where cases flow and
- * how the back office is keeping up. Shown to users with the
- * `statistics-viewer` realm role.
- *
- * Every number is computed from engine history (docs/statistics.md); the
- * page deliberately has no forecasts or baselines, since history is wiped on
- * every engine restart. Charts are plain HTML and SVG on the tokens, and each
- * one carries its numbers in text, so nothing is conveyed by colour alone.
+ * What happened to the cases of a period, compared with the period before (docs/statistics.md).
+ * Every chart also has its numbers as text.
  */
 export default function StatisticsPage() {
   const { t } = useTranslation('statistics');
@@ -180,11 +170,11 @@ export default function StatisticsPage() {
 
   const chooseServices = (next: string[]) => {
     setServices(next);
-    // The task list depends on the services, so a task picked for another service would linger.
+    // The chosen task may not belong to the new service.
     setTasks([]);
   };
 
-  /** Clicking a service focuses the page on it; clicking it again shows all services. */
+  /** A second click shows all services again. */
   const focusService = (key: string) =>
     chooseServices(services.length === 1 && services[0] === key ? [] : [key]);
 
@@ -441,10 +431,7 @@ function scopeOf(report: StatisticsReport): Scope {
   return { counts: report.totals, outcomes: report.outcomes };
 }
 
-/**
- * The strip in the hero band: open failures, the back-office queue and any
- * metric that moved notably the wrong way against the previous period.
- */
+/** Open failures, the queue, and every metric that got notably worse. */
 function Attention({
   report,
   previous,
@@ -581,7 +568,7 @@ function Kpis({
   );
 }
 
-/** A line over the days of the period; gaps where a rate has no cases that day. */
+/** With gaps on days without a value. */
 function Sparkline({ values }: { values: (number | null)[] }) {
   const known = values.filter((v): v is number => v !== null);
   if (values.length < 2 || known.length < 2) return <span className="stats-spark" />;
@@ -606,7 +593,7 @@ function Sparkline({ values }: { values: (number | null)[] }) {
   );
 }
 
-/** One column per day for the selected metric, with a tick for the same day of the previous period. */
+/** With a mark for the same day of the period before. */
 function Trend({
   metric,
   days,
@@ -628,8 +615,8 @@ function Trend({
     ...before.map((v) => v ?? 0),
   );
   const top = scale || 1;
-  // Label at most ~12 days so the axis never collides; every column keeps its tooltip. On a
-  // phone only the first and last day are labelled (backoffice.css).
+  // At most about 12 labels, or they overlap; a phone shows only the first and last
+  // (backoffice.css).
   const labelEvery = Math.ceil(days.length / 12);
   return (
     <div className="stats-days">
@@ -690,7 +677,7 @@ function Trend({
   );
 }
 
-/** The four statuses every started case falls into exactly one of, in legend order. */
+/** In the order of the legend; every case has exactly one. */
 const STATUSES = ['completed', 'inProgress', 'failed', 'cancelled'] as const;
 
 function StackedBar({ counts, scale }: { counts: StatusCounts; scale: number }) {
@@ -749,11 +736,7 @@ const NODE_W = 12;
 const NODE_GAP = 12;
 const COLUMN_X = [150, 390, 610];
 
-/**
- * A three-column Sankey: started cases, whether they reached the back office,
- * and where they stand now. Band width is the number of cases; every node is
- * labelled with its count, and each band has a tooltip.
- */
+/** A Sankey chart: started cases, whether they reached the back office, and where they are now. */
 function FlowChart({ flow, started }: { flow: StatisticsReport['flow']; started: number }) {
   const { t } = useTranslation('statistics');
   const sum = (p: PathCounts) => OUTCOME_KEYS.reduce((n, k) => n + p[k], 0);
@@ -986,10 +969,7 @@ interface MultiSelectOption {
   hint?: string;
 }
 
-/**
- * A checkbox list in a disclosure, so a filter with many values stays one
- * row high. Nothing selected means "all".
- */
+/** A filter that stays one line high. No choice means all. */
 function MultiSelect({
   label,
   allLabel,

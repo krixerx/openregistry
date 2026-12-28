@@ -1,8 +1,8 @@
 import { useCallback, useRef } from 'react';
 
 /**
- * For reads that can overlap: take a ticket before the request; after it, the ticket says
- * whether no later request's answer has been applied yet, and claims that place.
+ * For reads that can overlap. Call it before the request; the function it returns says whether to
+ * use the answer, which is false once a later one has been used.
  */
 export function useNewest(): () => () => boolean {
   const issued = useRef(0);

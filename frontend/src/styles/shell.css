@@ -1,7 +1,4 @@
-/*
- * App shell shared by both portals: official banner, header bar with
- * navigation and the language switch, and the footer.
- */
+/* The banner, header and footer of both portals. */
 
 .app {
   position: relative;
@@ -173,8 +170,7 @@
   flex: none;
 }
 
-/* A pack's logo in the brand slot (components/BrandMark.tsx). Its height
-   matches the core mark; the width follows the image, up to a wide wordmark. */
+/* As high as the core mark; a wide logo is limited. */
 .brand-logo {
   display: block;
   height: 36px;
@@ -242,7 +238,7 @@
   box-shadow: inset 0 -3px 0 var(--primary);
 }
 
-/* Count next to "My cases": part of the link, not a notification dot. */
+/* A count, not a notification dot. */
 .nav-badge {
   margin-inline-start: 6px;
   min-width: 20px;
@@ -366,7 +362,6 @@
   color: var(--primary-ink);
 }
 
-/* Email-link pages have no app header: the switch sits in the corner. */
 .standalone-lang {
   position: fixed;
   top: 14px;
@@ -432,8 +427,7 @@
 }
 
 @media (max-width: 600px) {
-  /* The bar keeps the mark, language, theme and account controls; the
-     brand name returns in the footer. */
+  /* The footer still has the brand name. */
   .brand-text,
   .brand-sub,
   .app-user-name,
@@ -451,8 +445,7 @@
   }
 }
 
-/* The back office worklist runs wider than the applicant pages; keep the
-   header and footer aligned with it. */
+/* As wide as the worklist. */
 .app-backoffice .shell-wrap {
   max-width: 1500px;
   padding-inline: clamp(12px, 2vw, 24px);

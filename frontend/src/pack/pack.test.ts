@@ -36,7 +36,6 @@ function coreKeys(lang: string, ns: string): Set<string> {
   return new Set(leafKeys(json(resolve(CORE_LOCALES, lang, `${ns}.json`))));
 }
 
-/** Every service form, read and checked like the portal does. */
 function forms() {
   return [...packFormFiles().entries()].map(([id, file]) => ({
     id,
@@ -60,7 +59,7 @@ describe('the pack', () => {
   });
 
   it('has every catalog namespace in every language, with the same keys', () => {
-    // Plural forms differ per language (Arabic has six, Spanish three), so compare the base keys.
+    // Languages have different plural forms, so compare the base keys.
     const base = (lang: string, ns: string) =>
       new Set([...packKeys(lang, ns)].map((k) => k.replace(PLURAL, '')));
     const problems: string[] = [];
@@ -117,7 +116,7 @@ describe('the pack', () => {
       if (!existsSync(at)) continue;
       for (const file of readdirSync(at).filter((f) => f.endsWith('.json'))) {
         const schema = json(resolve(at, file));
-        // A record-backed form's rules are backed by its full schema, not the engine-scope one.
+        // The full schema of the form holds the rules, not the one for the engine.
         if (schema['x-scope'] === 'engine') continue;
         if (typeof schema['x-form'] === 'string') schemas.set(schema['x-form'], schema);
       }

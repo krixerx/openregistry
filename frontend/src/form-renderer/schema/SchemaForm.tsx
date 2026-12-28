@@ -42,20 +42,14 @@ import { packDate } from '../../i18n/dateFormat';
 import type { CamundaVariables } from '../../api/tasksApi';
 import { saveTaskDraft } from '../../api/formsApi';
 
-/** Interpolation values with the pack's date format on ISO dates. */
+/** ISO dates in the catalog's date format. */
 function datedValues(values: Record<string, string>): Record<string, string> {
   return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, packDate(v)]));
 }
 
 /**
- * Draws a task form from its model (`definition.ts`) instead of
- * form-specific React code, so a service holds data only. The model comes
- * from the task's deployed Camunda form (`DeployedForm.tsx`).
- *
- * An action whose fields are revealed by it (for example "Send back…" with a
- * reason) works in two steps: the first press shows the fields and a confirm
- * and a cancel button; the confirm completes the task. Inputs are checked
- * before completing (`values.ts`), and the engine checks the values again.
+ * Draws any task form from its model. An action that reveals fields takes two presses: show them,
+ * then confirm. The engine checks the values again.
  */
 export default function SchemaForm({
   definition,
@@ -77,7 +71,6 @@ export default function SchemaForm({
   );
 }
 
-/** How long the form waits after a change before saving the draft. */
 const DRAFT_DELAY_MS = 1500;
 
 function DefinedForm({
@@ -98,7 +91,7 @@ function DefinedForm({
   );
   const [pending, setPending] = useState<string | null>(null);
   const [errors, setErrors] = useState<FieldError[]>([]);
-  // The check that produced the shown errors, rerun when an input changes.
+  // Run again when an input changes, to update the shown errors.
   const recheck = useRef<((current: Inputs) => FieldError[]) | null>(null);
   const [activeTab, setActiveTab] = useState<string>(definition.layout?.sections[0].id ?? '');
   const prefix = `form-${useId().replace(/:/g, '')}`;
@@ -107,28 +100,22 @@ function DefinedForm({
   const state = { inputs, data };
   const sections = layout ? layout.sections.filter((s) => sectionShown(s, state)) : [];
   const sectionOf = (field: string) => sections.find((s) => s.fields.includes(field));
-  // A tab that a change hid is left for the first one still shown.
+  // A change can hide the open tab.
   const currentTab = sections.some((s) => s.id === activeTab) ? activeTab : (sections[0]?.id ?? '');
 
   const formRef = useRef<HTMLDivElement>(null);
 
-  // With actionsWhenComplete the closing actions wait until the first
-  // completing action would accept the form (the same checks as on submit).
+  // `actionsWhenComplete` waits until the first completing action would accept the form.
   const completing = definition.actions.find((a) => a.kind !== 'print');
   const actionsReady =
     !definition.actionsWhenComplete ||
     !completing ||
     !('errors' in completion(definition, completing, inputs, data));
 
-  /**
-   * A print action: the browser's print view of this form only (forms.css,
-   * @media print), or of the definition's print document when it has one.
-   */
+  /** Prints only this form, or its print document when it has one (forms.css, @media print). */
   function print() {
     if (definition.printDocument) {
-      // The document alone, at the top of the body, on portrait A4 with no
-      // browser header or footer: a copy outside the app's layout prints on
-      // as few pages as it needs.
+      // A copy at the top of the body, outside the page layout, needs the fewest pages.
       const source = formRef.current?.querySelector('.print-document');
       if (!source) return;
       const rootEl = document.createElement('div');
@@ -170,7 +157,6 @@ function DefinedForm({
       return 'errors' in again ? again.errors : [];
     };
     setErrors(result.errors);
-    // The first tab, in the form's order, that holds a missing or wrong value.
     const holding = new Set(result.errors.map((e) => sectionOf(e.field)?.id));
     const first = sections.find((sec) => holding.has(sec.id));
     if (layout?.type === 'tabs' && first) setActiveTab(first.id);
@@ -193,7 +179,6 @@ function DefinedForm({
         return 'errors' in again ? again.errors : [];
       };
       setErrors(result.errors);
-      // Show the first tab holding a refused field.
       const first = result.errors.map((e) => sectionOf(e.field)).find(Boolean);
       if (layout?.type === 'tabs' && first) setActiveTab(first.id);
       return;
@@ -210,7 +195,7 @@ function DefinedForm({
     );
   }
 
-  /** "Next": check the current tab only, then move on. */
+  /** "Next" checks only the current tab. */
   function step(by: number) {
     const index = sections.findIndex((s) => s.id === currentTab);
     if (by > 0 && !readOnly) {
@@ -225,10 +210,9 @@ function DefinedForm({
     if (next) setActiveTab(next.id);
   }
 
-  // The entries are saved as a task draft shortly after each change, and at once when the
-  // user leaves the form or the tab, so nothing typed is lost.
+  // Saved as a draft shortly after a change, and at once when the user leaves.
   const savedDraft = useRef<string | null>(null);
-  // A save after completion would post to a task that is finishing or already gone.
+  // A draft must not be saved to a task that is being completed.
   const finishing = useRef(false);
   const latestDraft = useRef<{ variables: CamundaVariables; body: string } | null>(null);
   const [draftFailed, setDraftFailed] = useState(false);
@@ -274,7 +258,7 @@ function DefinedForm({
     };
   }, [readOnly, taskId, saveDraftNow]);
 
-  // A change elsewhere can settle an error (a hidden field, a rule that no longer applies).
+  // A change in one field can settle the error of another.
   useEffect(() => {
     const check = recheck.current;
     if (!check) return;
@@ -288,7 +272,7 @@ function DefinedForm({
     const e = errors.find((x) => x.field === field);
     return e ? t(e.key, e.values) : undefined;
   };
-  // Two fields can break the same rule (first and last name share one message): list it once.
+  // First and last name share one message, for example; list it once.
   const summaryMessages = [...new Set(errors.map((e) => t(e.key, e.values)))];
 
   const visibleFields = definition.fields.filter(
@@ -306,7 +290,6 @@ function DefinedForm({
       data={data}
       onChange={(value: InputValue) => {
         setInputs((prev) => applyChange(definition, prev, f.name, value));
-        // The user is fixing this field: drop its mark, keep the others.
         setErrors((prev) => prev.filter((e) => e.field !== f.name));
       }}
       message={messageFor(f.name)}
@@ -320,7 +303,6 @@ function DefinedForm({
   const fieldsOf = (section: Section) => {
     const shownHere = visibleFields.filter((f) => section.fields.includes(f.name));
     if (!section.lines) return shownHere.map(renderField);
-    // Column layout: each line's shown fields side by side, equal widths.
     return section.lines.map((line) => {
       const cells = shownHere.filter((f) => line.includes(f.name));
       if (cells.length === 0) return null;
@@ -523,8 +505,7 @@ function DefinedForm({
                 </p>
               )}
               {!actionsReady && completing && (
-                // Runs the completing action's checks without completing: marks the
-                // missing fields and opens the first tab holding one.
+                // Marks the missing fields and opens the first tab with one, without completing.
                 <button
                   type="button"
                   className="btn btn-primary"
@@ -583,10 +564,7 @@ function DefinedForm({
   );
 }
 
-/**
- * A notice: a label with a variable's value, or a static text. Without a tone
- * it is the muted hint line it has always been; with one, an info or warning box.
- */
+/** Without a tone it is a muted hint, with one a coloured box or text. */
 function NoticeLine({
   notice,
   data,
@@ -618,7 +596,6 @@ function NoticeLine({
   );
 }
 
-/** The value cell of a summary row, per its kind. */
 function SummaryValue({
   item,
   data,
@@ -640,7 +617,7 @@ function SummaryValue({
     const entries = listEntries(value);
     if (entries.length === 0) return <>—</>;
     const itemKey = item.item;
-    // Coded properties (a sex, a status) read as their text in this language.
+    // A coded property, like a sex or a status, as text.
     const coded = (entry: Record<string, unknown>) => {
       if (!item.itemOptions) return entry;
       const out: Record<string, unknown> = { ...entry };

@@ -12,7 +12,6 @@ function json(path: string): Record<string, unknown> {
   return JSON.parse(readFileSync(path, 'utf-8'));
 }
 
-/** WCAG 2 contrast ratio of two #rrggbb colours. */
 function contrast(a: string, b: string): number {
   const luminance = (hex: string) => {
     const [r, g, b] = [1, 3, 5].map((i) => {
@@ -25,7 +24,7 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/** A core token's value, read from styles/tokens.css. */
+/** From styles/tokens.css. */
 function coreToken(name: string): string {
   const css = readFileSync(CORE_TOKENS, 'utf-8');
   const start = css.indexOf(':root {');
@@ -36,8 +35,7 @@ function coreToken(name: string): string {
 }
 
 describe('brand format v1 is strict', () => {
-  // Inline, not the pack's files: these cases test the parser, and must hold
-  // for any branding.
+  // Not the real files: these cases must hold for any branding.
   const tokens = () => ({
     version: 1,
     light: { primary: '#0b57c9' },
@@ -129,8 +127,7 @@ describe('the pack branding', () => {
     expect(problems).toEqual([]);
   });
 
-  // WCAG AA for text: 4.5:1. primary-ink is text on a primary button;
-  // primary is link and accent text on the page surface.
+  // AA asks 4.5:1 for text: on a primary button, and for links on the page.
   it('meets WCAG AA contrast in the light scheme', () => {
     const primary = tokens.light.primary ?? coreToken('primary');
     const ink = tokens.light['primary-ink'] ?? coreToken('primary-ink');
@@ -139,7 +136,7 @@ describe('the pack branding', () => {
     expect(contrast(coreToken('muted'), coreToken('bg'))).toBeGreaterThanOrEqual(4.5);
   });
 
-  // The SPA has no dark scheme; the mobile app still reads the dark primary pair.
+  // Only the mobile app uses the dark colours.
   it('meets WCAG AA contrast between the dark primary and its ink', () => {
     const { primary, 'primary-ink': ink } = tokens.dark;
     if (primary && ink) expect(contrast(primary, ink)).toBeGreaterThanOrEqual(4.5);

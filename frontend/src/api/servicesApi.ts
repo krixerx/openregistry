@@ -3,11 +3,7 @@ import type { ProcessDefinition } from './tasksApi';
 
 export class ServicesApiError extends ApiError {}
 
-/**
- * The services an applicant can start, for the landing page. Anonymous: the
- * backend serves the list at `/api/public/services`, since `/engine-rest`
- * takes no call without a token.
- */
+/** The services an applicant can start. Works without signing in. */
 export async function listServices(): Promise<ProcessDefinition[]> {
   const res = await call(
     ServicesApiError,

@@ -1,9 +1,6 @@
 import { listTasksByInstance } from './tasksApi';
 
-/**
- * The id of the first open task of a case. A case's first task can be created by an
- * asynchronous engine job, so it polls instead of concluding there is none.
- */
+/** The first open task of a new case. Polls, because the engine may create it a moment later. */
 export async function firstTaskId(
   processInstanceId: string,
   cancelled: () => boolean = () => false,

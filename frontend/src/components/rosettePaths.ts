@@ -1,12 +1,12 @@
-/** Geometry of a rosette: the line pattern of its rings, derived from the seed alone. */
+/** The line pattern of a rosette, made from its seed alone. */
 
-/** Rings in every rosette; further steps add none. */
+/** Further steps add none. */
 export const RINGS = 4;
 
-/** Radius of the disc behind the rings, in the units of a view box from -100 to 100. */
+/** In a view box from -100 to 100. */
 export const DISC_RADIUS = 99;
 
-/** Radius of the free middle that holds the icon. */
+/** The free middle, for the icon. */
 export const CENTRE_RADIUS = 27;
 
 const FIRST_RADIUS = 86;
@@ -15,16 +15,15 @@ const WAVE = 9.5;
 const BITS_PER_RING = 6;
 const FIRST_RING_SHAPES = 2 ** BITS_PER_RING;
 
-/** `coarse` has fewer strands and points, for small sizes and long lists. */
+/** `coarse` has fewer lines and points, for small sizes. */
 export type RosetteDetail = 'coarse' | 'fine';
 
 const STRANDS: Record<RosetteDetail, number> = { coarse: 3, fine: 9 };
 const POINTS_PER_LOBE: Record<RosetteDetail, number> = { coarse: 8, fine: 14 };
 
 /**
- * 30 bits, six per ring, for looks only and not for security. The first ring's bits are a
- * polynomial hash, which never gives two consecutive case numbers the same value; FNV-1a
- * spreads the rest.
+ * 30 bits, six per ring, not for security. The first six always differ between consecutive case
+ * numbers.
  */
 function shapeBits(seed: string): number {
   let fnv = 0x811c9dc5;
@@ -37,7 +36,7 @@ function shapeBits(seed: string): number {
   return ((fnv & ~(FIRST_RING_SHAPES - 1)) | polynomial) >>> 0;
 }
 
-/** One SVG path per ring, outermost first, each made of several closed waves. */
+/** Outermost first. */
 export function rosettePaths(seed: string, detail: RosetteDetail): string[] {
   const shape = shapeBits(seed);
   const strands = STRANDS[detail];

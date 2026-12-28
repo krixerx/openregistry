@@ -1,8 +1,4 @@
-/*
- * Pages opened from email links without signing in: co-owner confirmation,
- * founder signature and payment (inside PublicFrame), and the mock bank,
- * which stands in for the payment provider's own site.
- */
+/* The pages opened from a link without signing in, and the demo bank. */
 
 /* ---- confirmation and signature pages ---------------------------------- */
 
@@ -40,7 +36,6 @@
   overflow: hidden;
 }
 
-/* Issuer band: a solid primary or ok band with light text. */
 .pay-header {
   display: flex;
   flex-wrap: wrap;
@@ -200,9 +195,7 @@
 
 /* ---- mock bank ------------------------------------------------------------ */
 
-/* Deliberately not the portal's look: it stands in for the provider's own
-   site, which in production is another domain. It keeps one light palette,
-   set by overriding the tokens on its own subtree. */
+/* It plays another site, so it overrides the tokens with colours of its own. */
 .mock-bank {
   color-scheme: light;
   --surface: #ffffff;
@@ -316,8 +309,7 @@
 
 /* ---- certificate verification ------------------------------------------- */
 
-/* The page reads as the certificate itself: a ruled sheet with the issuer at the top and the
-   case's rosette as its seal. A withdrawn one loses its solid frame and band. */
+/* Looks like the certificate itself. A withdrawn one loses its solid frame. */
 .verify-page {
   margin-inline: auto;
   width: 100%;

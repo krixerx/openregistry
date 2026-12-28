@@ -99,9 +99,7 @@ describe('nextSteps', () => {
 
   it('walks from the start through the gateway, preferring the non-default flow', () => {
     const steps = nextSteps(graph, 'StartEvent_1');
-    // The gateway itself is not a human-relevant step type, so it is skipped;
-    // the default (rejected) branch is the fallback path, so the walk takes
-    // the explicit approval flow and stops at the end event.
+    // A gateway is no step, and its default branch is the fallback, so the walk takes the approval.
     expect(steps.map((s) => s.id)).toEqual(['Task_Review', 'EndEvent_Approved']);
   });
 

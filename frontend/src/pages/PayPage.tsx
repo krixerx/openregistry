@@ -9,20 +9,8 @@ import { formatCurrency } from '../i18n/format';
 import { issuerOf } from '../pack/catalog';
 
 /**
- * Public, unauthenticated page reached from the approval email's pay link
- * `${frontendBaseUrl}/pay/:token`. No Keycloak: the engine-signed payment
- * capability token in the URL is the credential (docs/security.md rule 3).
- *
- * "Pay" only starts a checkout: the backend creates a payment session with
- * the amount it computed and returns the provider's page, here the demo
- * bank at `/mock-bank/:sessionId`. The fee counts as paid only after the
- * provider's signed callback (rule 4), so on the way back from the bank
- * (`?from=bank`) this page polls the status until it flips to paid.
- *
- * Renders three terminal states:
- *   pending   — the bill + "Continue to payment"
- *   paid      — a success card
- *   unknown   — a not-found card (404 for any invalid or expired link)
+ * The pay page, opened from an email link. It only starts a checkout; back from the bank it asks
+ * the backend until the provider's callback has made the fee paid (docs/security.md rule 4).
  */
 
 const POLL_MS = 2000;
@@ -37,7 +25,7 @@ export default function PayPage() {
   const [status, setStatus] = useState<PaymentStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<{ code: string; failure: Failure } | null>(null);
-  // Kept apart from the load error, which the refresh after a failed checkout clears.
+  // Apart from the load error, which the next good read clears.
   const [payFailure, setPayFailure] = useState<Failure | null>(null);
   const errorText = failureText(t, payFailure ?? loadError?.failure ?? null);
   const [submitting, setSubmitting] = useState(false);
@@ -63,7 +51,7 @@ export default function PayPage() {
     refresh();
   }, [refresh]);
 
-  // Back from the bank: the callback may land a moment after the redirect.
+  // The callback may arrive just after the payer.
   useEffect(() => {
     if (!fromBank || status?.status !== 'pending' || polls >= POLL_LIMIT) return;
     const id = window.setTimeout(() => {
@@ -110,7 +98,6 @@ export default function PayPage() {
     );
   }
 
-  // Issuer and fee name come from the service pack's catalog.
   const issuerInfo = issuerOf(status.processDefinitionKey);
   const issuer = issuerInfo ? t(`catalog:issuers.${issuerInfo.id}.name`) : '';
   const issuerSub = issuerInfo ? t(`catalog:issuers.${issuerInfo.id}.sub`) : '';
@@ -144,8 +131,7 @@ export default function PayPage() {
               <dd>{translateBackendName(t, status.recipient)}</dd>
             </div>
           </dl>
-          {/* Signed-in applicants land on their cases; anyone else falls through
-              the catch-all route to the services page. */}
+          {/* Without a sign-in this leads to the services page. */}
           <Link to="/my-processes" className="btn btn-primary pay-home">
             {t('paid.toMyCases')}
             <ArrowRight aria-hidden="true" />

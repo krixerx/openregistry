@@ -1,13 +1,10 @@
 /**
- * Reads a Camunda form (`<form-id>.form`, a form-js schema deployed with the
- * process) into the form model v1 that {@link parseDefinition} checks and
- * {@link SchemaForm} draws. The layout is in docs/service-files.md, "Form
- * files": form-js properties where form-js has them, every other key of the
- * model in `openregistry` objects, the texts under `openregistry.texts`.
+ * Turns a `.form` file into the form model. docs/service-files.md, "Form files", says which key
+ * goes where.
  */
 import { InvalidDefinition, parseDefinition, type FormDefinition } from './definition';
 
-/** A form's texts: language to the i18next namespace of the form. */
+/** By language. */
 export type FormTexts = Record<string, Record<string, unknown>>;
 
 export interface CamundaForm {
@@ -28,7 +25,7 @@ const TOP_KEYS = [
   'openregistry',
 ];
 
-/** Component keys form-js uses for viewing only; the model holds the same facts elsewhere. */
+/** Keys only form-js uses; the model has the same facts elsewhere. */
 const VIEW_ONLY = ['id', 'showOutline', 'defaultRepetitions', 'isRepeating', 'allowAddRemove'];
 
 const COMPONENT_KEYS = [
@@ -92,7 +89,6 @@ function validation(component: Json, what: string): Json {
   return component.validate === undefined ? {} : object(component.validate, `${what}.validate`);
 }
 
-/** A `rows` column from one component of its `dynamiclist`. */
 function column(component: Json, what: string): Json {
   checkKeys(component, what);
   const ext = extension(component, what);
@@ -104,7 +100,6 @@ function column(component: Json, what: string): Json {
   return col;
 }
 
-/** One field of the model from a component that is not a group. */
 function field(component: Json, what: string): Json {
   checkKeys(component, what);
   const ext = extension(component, what);
@@ -182,10 +177,7 @@ function texts(value: unknown): FormTexts {
   return out;
 }
 
-/**
- * The model a Camunda form holds, not yet checked against format v1, and its
- * texts. {@link readCamundaForm} is the checked form of this.
- */
+/** Not yet checked; {@link readCamundaForm} checks it. */
 export function modelOf(raw: unknown): { model: Json; texts: FormTexts } {
   const root = object(raw, 'form');
   const unknown = Object.keys(root).find((k) => !TOP_KEYS.includes(k));
@@ -220,7 +212,7 @@ export function modelOf(raw: unknown): { model: Json; texts: FormTexts } {
   return { model: v1, texts: texts(rawTexts) };
 }
 
-/** Checks a fetched Camunda form against the layout above and the model, refusing it whole. */
+/** Refuses the whole form when anything in it is outside the model. */
 export function readCamundaForm(raw: unknown, expectedForm: string): CamundaForm {
   const { model, texts } = modelOf(raw);
   return { definition: parseDefinition(model, expectedForm), texts };

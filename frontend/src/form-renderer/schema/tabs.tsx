@@ -3,19 +3,18 @@ import { useRef, type KeyboardEvent } from 'react';
 export interface TabItem {
   id: string;
   label: string;
-  /** Marks a tab whose panel holds a refused field. */
+  /** A field in its panel was refused. */
   invalid?: boolean;
 }
 
-/** The id of a tab button and of its panel, for aria-controls / aria-labelledby. */
+/** For `aria-controls` and `aria-labelledby`. */
 export function tabIds(prefix: string, id: string): { tab: string; panel: string } {
   return { tab: `${prefix}-tab-${id}`, panel: `${prefix}-panel-${id}` };
 }
 
 /**
- * A WAI-ARIA tab list (automatic activation): one tab stop, arrow keys move
- * between tabs (mirrored in a right-to-left page), Home and End jump to the
- * ends. The panels are the caller's, linked through {@link tabIds}.
+ * The WAI-ARIA tab pattern: arrow keys (mirrored in RTL), Home and End move between tabs. The
+ * caller draws the panels.
  */
 export function TabList({
   items,

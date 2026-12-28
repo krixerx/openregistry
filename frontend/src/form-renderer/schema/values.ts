@@ -14,13 +14,12 @@ import {
 } from './definition';
 import { evaluate } from './conditions';
 
-/** One co-owner or co-founder row as the form edits it. */
 export interface Contact {
   name: string;
   email: string;
 }
 
-/** An upload as `FileUpload` reports it: fresh (pendingKey) or kept from an earlier round. */
+/** New (`pendingKey`) or kept from an earlier round. */
 export interface UploadValue {
   pendingKey?: string;
   attachmentId?: string;
@@ -29,37 +28,36 @@ export interface UploadValue {
   size: number;
 }
 
-/** One row of a `rows` field, column name to text. */
+/** Column name to text. */
 export type TableRow = Record<string, string>;
 
-/** What a field holds while the form is edited. */
 export type InputValue = string | Contact[] | TableRow[] | UploadValue | null;
 
 export type Inputs = Record<string, InputValue>;
 
-/** A refused submission: the message key and its interpolation values. */
+/** A text key and its values. */
 export interface FormError {
   key: string;
   values?: Record<string, string>;
 }
 
-/** A refused field: which field, and the first rule it breaks. */
+/** The field and the first rule it breaks. */
 export interface FieldError extends FormError {
   field: string;
 }
 
-/** Same rule as the engine's shared `email` definition (schemas/core-v1.json). */
+/** The same rule as `email` in schemas/core-v1.json. */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Column formats, the same rules as the engine's shared definitions (schemas/core-v1.json). */
+/** The same rules as in schemas/core-v1.json. */
 const COLUMN_RULES: Record<string, RegExp> = {
   personalCodeEE: /^[0-9]{11}$/,
 };
 
-/** The engine's `time24` (00:00 to 23:59). */
+/** The same rule as `time24` in schemas/core-v1.json. */
 const TIME24 = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 
-/** The engine's `isoDate`: `YYYY-MM-DD` with a real month and day. */
+/** As `isoDate` in schemas/core-v1.json, but 29 February only in a leap year. */
 export function isIsoDate(value: string): boolean {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!m) return false;
@@ -69,26 +67,23 @@ export function isIsoDate(value: string): boolean {
   return d <= days;
 }
 
-/** Today on this device as `YYYY-MM-DD` (local, never through UTC). */
+/** In local time, never UTC. */
 export function today(now: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-/** A new row: every column at its default, else empty. */
 export function emptyRow(field: Field): TableRow {
   return Object.fromEntries(field.table!.columns.map((c) => [c.name, c.default ?? '']));
 }
 
-/** Whether a column is shown in a row (its `when` on the row's other columns). */
 export function columnShown(column: Column, row: TableRow): boolean {
   return evaluate(column.when, { inputs: {}, data: {}, row });
 }
 
 /**
- * Starting values of every input field, from the process variables. A file
- * field starts with the earlier round's upload when its attachment variable is
- * set (`existingName` names it), so a resubmission need not upload again.
+ * A file field starts with the upload of an earlier round, so a resubmission need not send it
+ * again.
  */
 export function initialInputs(
   definition: FormDefinition,
@@ -147,13 +142,11 @@ export function initialInputs(
       inputs[f.name] = present(data[f.name]) ? String(data[f.name]) : (f.default ?? '');
     }
   }
-  // Computed defaults from the starting values, for variables not set yet.
   for (const f of definition.fields) {
     if (!f.defaultWhen || present(data[f.name])) continue;
     const value = computedDefault(f, inputs, data);
     if (value !== undefined) inputs[f.name] = value;
   }
-  // A countFrom table follows its count field's starting value.
   for (const f of definition.fields) {
     if (f.table?.countFrom) {
       inputs[f.name] = resizeRows(f, inputs[f.name] as TableRow[], inputs[f.table.countFrom]);
@@ -162,7 +155,7 @@ export function initialInputs(
   return derivedCells(definition, null, inputs);
 }
 
-/** The value a `fillFrom` column takes from the form: the first source whose `when` holds. */
+/** From the first source whose `when` holds. */
 function fillValue(column: Column, inputs: Inputs): string {
   const source = column.fillFrom!.find((s) => holds(s.when, { inputs, data: {} }));
   const value = source ? inputs[source.field] : '';
@@ -170,11 +163,8 @@ function fillValue(column: Column, inputs: Inputs): string {
 }
 
 /**
- * Cells derived from other values (3.5): a `fillFrom` column's first row
- * follows its source field, and a `followFirst` column's later rows follow the
- * first row, each only while the cell is empty or still holds the value it was
- * given before (the user's own text stays). A `lockFirst` cell always follows.
- * `before` is null when the form starts: then only empty cells are filled.
+ * Fills the `fillFrom` and `followFirst` cells that are empty or still hold what they were given;
+ * `lockFirst` cells always. `before` is null when the form starts.
  */
 export function derivedCells(
   definition: FormDefinition,
@@ -225,7 +215,7 @@ export function derivedCells(
   return next;
 }
 
-/** Table rows trimmed, hidden columns blanked, with fully empty rows dropped. */
+/** Hidden cells are blanked and empty rows dropped. */
 export function trimmedRows(field: Field, value: InputValue): TableRow[] {
   if (!Array.isArray(value)) return [];
   const columns = field.table!.columns;
@@ -238,11 +228,7 @@ export function trimmedRows(field: Field, value: InputValue): TableRow[] {
     .filter((row) => !!field.table!.countFrom || columns.some((c) => row[c.name]));
 }
 
-/**
- * The rows of a `countFrom` table resized to the count field's value (kept
- * between minRows (at least 1) and maxRows): rows past the count go, missing
- * ones are added at the column defaults. An empty or invalid count keeps the rows.
- */
+/** Between `minRows` (at least 1) and `maxRows`. An empty or invalid count keeps the rows. */
 export function resizeRows(field: Field, rows: TableRow[], count: InputValue): TableRow[] {
   const table = field.table!;
   const n = Number(typeof count === 'string' ? count.trim() : NaN);
@@ -253,7 +239,6 @@ export function resizeRows(field: Field, rows: TableRow[], count: InputValue): T
   return next;
 }
 
-/** The value of a field's first `defaultWhen` entry that holds, if any. */
 function computedDefault(
   field: Field,
   inputs: Inputs,
@@ -266,10 +251,7 @@ function computedDefault(
   return typeof source === 'string' ? source : source == null ? '' : String(source);
 }
 
-/**
- * A change to one field: cascading children cleared, computed defaults
- * followed, and every `countFrom` table whose count changed resized.
- */
+/** Also clears cascading children, follows computed defaults and resizes `countFrom` tables. */
 export function applyChange(
   definition: FormDefinition,
   inputs: Inputs,
@@ -277,7 +259,7 @@ export function applyChange(
   value: InputValue,
 ): Inputs {
   const next: Inputs = { ...inputs, [name]: value };
-  // A new choice in a cascading parent clears its children, and theirs.
+  // Clears the children, and theirs.
   if (inputs[name] !== value) {
     const changed = [name];
     for (const f of definition.fields) {
@@ -290,7 +272,7 @@ export function applyChange(
       }
     }
   }
-  // A select that now reads another registry holds a name from the old one: cleared, with its children.
+  // A name from the former registry means nothing in the new one.
   if (inputs[name] !== value) {
     const cleared = [name];
     for (const f of definition.fields) {
@@ -329,14 +311,10 @@ export function applyChange(
   return derivedCells(definition, inputs, next);
 }
 
-/** A sent row's value: numbers as numbers (empty = null), everything else as text. */
+/** Numbers as numbers, null when empty; everything else as text. */
 export type SentRow = Record<string, string | number | null>;
 
-/**
- * Table rows as sent: trimmed, fully empty rows dropped, `number` columns as
- * numbers (null when empty) and, with an `orderColumn`, each row's position.
- * Text-only tables send exactly the trimmed text, as before 3.3.
- */
+/** The rows as they are sent; `orderColumn` adds the position. */
 export function cleanedRows(field: Field, value: InputValue): SentRow[] {
   const table = field.table!;
   return trimmedRows(field, value).map((row, i) => {
@@ -349,7 +327,6 @@ export function cleanedRows(field: Field, value: InputValue): SentRow[] {
   });
 }
 
-/** Whether a filled, shown cell breaks its column's type or format. */
 export function cellBroken(column: Column, raw: string, now?: Date): boolean {
   switch (column.type) {
     case 'number': {
@@ -369,14 +346,13 @@ export function cellBroken(column: Column, raw: string, now?: Date): boolean {
   }
 }
 
-/** A text with its suffix word appended unless it already contains it. */
 export function withSuffix(value: string, suffix: string): string {
   if (!value) return value;
   const escaped = suffix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`(^|\\s)${escaped}($|\\s)`, 'iu').test(value) ? value : `${value} ${suffix}`;
 }
 
-/** Contact rows trimmed, with fully empty rows dropped. */
+/** Empty rows are dropped. */
 export function cleanedContacts(value: InputValue): Contact[] {
   if (!Array.isArray(value)) return [];
   return value
@@ -388,7 +364,7 @@ function textOf(value: InputValue): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-/** The first rule a field breaks, checked the way the former TSX forms checked them. */
+/** The first rule the field breaks. */
 function check(field: Field, inputs: Inputs, now?: Date): FormError | null {
   const value = inputs[field.name];
   switch (field.type) {
@@ -437,7 +413,6 @@ function check(field: Field, inputs: Inputs, now?: Date): FormError | null {
         const broken = shownColumns.find((c) => row[c.name] && cellBroken(c, row[c.name], now));
         if (broken) return { key: broken.rangeMessage ?? table.formatMessage, values: row };
       }
-      // A date or time not before the previous row's (3.5).
       for (let i = 1; i < rows.length; i++) {
         const [prev, row] = [rows[i - 1], rows[i]];
         for (const c of table.columns) {
@@ -470,7 +445,7 @@ function check(field: Field, inputs: Inputs, now?: Date): FormError | null {
     case 'checkbox':
       return field.requiredMessage && value !== 'true' ? { key: field.requiredMessage } : null;
     case 'radio':
-      // A radio starts at a choice unless its default is "" (3.3): then it may need one.
+      // Only a radio whose default is "" can be empty.
       return field.requiredMessage && !textOf(value) ? { key: field.requiredMessage } : null;
     case 'email': {
       const raw = textOf(value);
@@ -491,12 +466,11 @@ function check(field: Field, inputs: Inputs, now?: Date): FormError | null {
   }
 }
 
-/** The number of entries a list field holds once cleaned. */
 function itemCount(field: Field, value: InputValue): number {
   return field.type === 'rows' ? cleanedRows(field, value).length : cleanedContacts(value).length;
 }
 
-/** Whether a field's value passes a rule (the rule's `when` already holds). */
+/** The rule's `when` already holds. */
 function rulePasses(rule: Rule, field: Field, value: InputValue): boolean {
   if (rule.maxItems !== undefined) return itemCount(field, value) <= rule.maxItems;
   const raw = textOf(value);
@@ -507,7 +481,7 @@ function rulePasses(rule: Rule, field: Field, value: InputValue): boolean {
   return !rule.notIn!.includes(raw);
 }
 
-/** The first rule a shown field breaks: its own checks, then the form's `rules` on it. */
+/** Its own checks first, then the `rules` of the form. */
 export function fieldError(
   definition: FormDefinition,
   field: Field,
@@ -524,7 +498,7 @@ export function fieldError(
   return broken ? { key: broken.message } : null;
 }
 
-/** The fields any completing action sends, the ones the form checks. */
+/** These are the ones the form checks. */
 function completedFields(definition: FormDefinition): Set<string> {
   return new Set(
     definition.actions.flatMap((a) =>
@@ -533,10 +507,7 @@ function completedFields(definition: FormDefinition): Set<string> {
   );
 }
 
-/**
- * The errors of one layout section's shown fields, for "Next" in a tabbed
- * form: each with the first rule it breaks, the same checks as completing.
- */
+/** For "Next": the same checks as on completing. */
 export function sectionErrors(
   definition: FormDefinition,
   sectionId: string,
@@ -558,7 +529,7 @@ export function sectionErrors(
   return errors;
 }
 
-/** The value a hidden field completes with: empty for its variable type. */
+/** Empty, for the type of its variable. */
 function emptyValue(type: string): string | boolean | null {
   if (type === 'String') return '';
   if (type === 'Boolean') return false;
@@ -567,13 +538,8 @@ function emptyValue(type: string): string | boolean | null {
 }
 
 /**
- * The typed variables an action completes the task with, or every field that
- * needs attention, each with the first rule it breaks, so the form can mark
- * them all at once. Only the fields the action completes with are checked, in
- * the order the definition lists them; the engine checks the values again
- * against the form's value schema. A field hidden by its `when` is not checked
- * and completes as empty. `data` (the task's variables) feeds conditions on
- * variables; `now` the date checks.
+ * The variables to complete with, or every refused field at once. A hidden field is not checked and
+ * completes as empty.
  */
 export function completion(
   definition: FormDefinition,
@@ -636,10 +602,8 @@ export function completion(
 }
 
 /**
- * What the form holds so far, as typed variables for a task draft: the first
- * completing action's shown fields, unchecked (a draft may be incomplete), an
- * emptied field as empty so the draft no longer holds its old value. Uploads
- * are left out: they are only sent on completion.
+ * Unchecked, since a draft may be incomplete. An emptied field is sent as empty to replace the old
+ * value; uploads only on completion.
  */
 export function draftVariables(
   definition: FormDefinition,

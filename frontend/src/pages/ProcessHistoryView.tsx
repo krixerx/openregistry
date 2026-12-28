@@ -17,48 +17,39 @@ import { BACKOFFICE } from '../portal';
 import { useNewest } from '../notifications/useNewest';
 
 /**
- * Read-only view of a process instance. Loads the case's history from the
- * backend and renders the LAST completed user task's Camunda form with `readOnly` set, so
- * the viewer sees the same fields the case actually carried but can't edit
- * them. Works for both ended cases and in-flight cases (e.g. an applicant
- * watching a case that's parked with the back office).
- *
- * Used as the route body of CompletedProcessPage (deep-link `/processes/:id`)
- * AND inlined in the civil-servant worklist's right pane when a selected
- * case has no active user task and no incidents.
+ * A case, read-only: its progress and the form of the last completed step. Used by the case page
+ * and by the worklist for a case without an open task.
  */
 export interface ProcessHistoryViewProps {
   processInstanceId: string;
-  /** Optional element rendered on the right of the card head (e.g. a Close/Back button). */
+  /** At the right of the header, for example a Close button. */
   topSlot?: React.ReactNode;
-  /** When true, parent is rendering the Documents card itself (e.g. in a sidebar). */
+  /** The page around it shows the documents. */
   hideDocuments?: boolean;
-  /** When true, skip the form card's own header — parent owns the page title. */
+  /** The page around it shows the title. */
   hideOwnHeader?: boolean;
-  /** Fires once the historic data has loaded so the parent can surface service name / outcome. */
+  /** Gives the page around it the service name and the outcome. */
   onLoaded?: (info: {
     serviceName: string;
     outcome: string;
     isInFlight: boolean;
     processDefinitionKey: string;
   }) => void;
-  /** Bump to read the case again, keeping what is shown meanwhile. */
+  /** Change it to read the case again; the old one stays meanwhile. */
   refreshKey?: number;
 }
 
 interface LoadedState {
   pi: CaseHistory;
-  /** The last completed user step — its form drives the read-only render. */
+  /** Its form is the one shown. */
   lastTask: CaseStep;
-  /** The case data as the record holds it. */
   data: Record<string, unknown>;
-  /** End-event label for ended cases, or "Currently with <step>" for in-flight. */
+  /** The name of the end event, or who has the case now. */
   outcome: string;
-  /** Human-readable name of the process definition (service name). */
   serviceName: string;
 }
 
-/** Builds a CamundaTask shape from a completed step so the form contract holds. */
+/** A form needs a task, but the engine has none for a finished step. */
 function synthesizeTask(step: CaseStep, pi: CaseHistory): CamundaTask {
   return {
     id: step.stepId,
@@ -94,7 +85,7 @@ export default function ProcessHistoryView({
 
   const load = useCallback(async () => {
     const isNewest = newest();
-    // Reading the same case again is silent: what is shown stays, also on a failure.
+    // A failed second read leaves what is shown.
     const again = shownFor.current === processInstanceId;
     if (!again) {
       shownFor.current = null;
@@ -180,9 +171,6 @@ export default function ProcessHistoryView({
 
   return (
     <>
-      {/* Progress first: "where is my case and how did it get here" is the
-          question this read-only view usually answers — the submitted form
-          below is the supporting detail. */}
       <ProcessTimeline processInstanceId={state.pi.processInstanceId} refreshKey={refreshKey} />
       {BACKOFFICE && isCivilServant && !isInFlight && (
         <CertificateCard

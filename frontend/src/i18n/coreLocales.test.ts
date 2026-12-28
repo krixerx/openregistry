@@ -11,7 +11,7 @@ function leafKeys(value: unknown, prefix = ''): string[] {
   return Object.entries(value).flatMap(([k, v]) => leafKeys(v, prefix ? `${prefix}.${k}` : k));
 }
 
-/** Plural forms differ per language, so a plural family counts as its base key. */
+/** A language may need other plural forms, so they count as their base key. */
 function baseKeys(lang: string, ns: string): Set<string> {
   const file = JSON.parse(readFileSync(resolve(LOCALES, lang, `${ns}.json`), 'utf-8'));
   return new Set(leafKeys(file).map((k) => k.replace(PLURAL, '')));

@@ -1,6 +1,4 @@
-/*
- * PartA landing (ServicesPage): a heading and the list of live services.
- */
+/* The services page. */
 
 .landing {
   width: 100%;
@@ -42,7 +40,7 @@
   background: var(--cat-accent);
 }
 
-/* The service's pattern in white on its colour, larger than the band. */
+/* Larger than the band, which crops it. */
 .svc-art .rosette {
   --rosette-size: 470px;
   position: absolute;

@@ -1,9 +1,6 @@
 // @vitest-environment happy-dom
 //
-// Renders the statistics page against canned reports for the period and the
-// one before it: the indicators, their changes, the attention strip, the flow
-// and the tables must all carry the numbers in text, so nothing on the page is
-// readable from colour alone.
+// Every number must also be there as text, not only as colour.
 
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -82,7 +79,7 @@ const report: StatisticsReport = {
   ],
 };
 
-// The period before: everything approved and nothing failed.
+// The period before: everything approved, nothing failed.
 const previous: StatisticsReport = {
   ...report,
   totals: { started: 10, completed: 6, inProgress: 3, failed: 0, cancelled: 1 },
@@ -127,7 +124,7 @@ describe('StatisticsPage', () => {
       );
     });
 
-    // The period and the one before it, with the same filters.
+    // Once for the period and once for the one before.
     expect(fetchStatistics).toHaveBeenCalledTimes(2);
     expect(fetchStatistics).toHaveBeenCalledWith(
       expect.objectContaining({ services: [], tasks: [] }),
@@ -142,7 +139,6 @@ describe('StatisticsPage', () => {
     );
     expect(approval?.querySelector('.tone-bad')).not.toBeNull();
 
-    // Failed cases, the back-office queue and the approval drop need attention.
     expect(texts('.stats-alert-label')).toEqual([
       'Failed cases waiting for a fix',
       'Back-office tasks waiting',

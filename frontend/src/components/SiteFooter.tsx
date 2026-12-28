@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import BrandMark from './BrandMark';
 
-/** Footer shared by both portals: the brand and the demo-environment note. */
+/** The footer of both portals. */
 export default function SiteFooter() {
   const { t } = useTranslation();
 

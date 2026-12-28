@@ -1,12 +1,5 @@
-/*
- * Design tokens. Every colour in the app comes from here; the portal has one
- * light scheme, styled as an official register: navy ink on blue-grey paper,
- * archive beige for records, stamp red only for danger and refusal.
- * src/theme/mui.ts reads the resolved values, so MUI follows these tokens.
- * A service pack may override the brand tokens listed in src/pack/brand.ts
- * (its branding/tokens.json, laid over these rules before the first render);
- * every other token is core.
- */
+/* Every colour of the portal. The branding may replace those listed in
+   src/pack/brand.ts. The stamp red is only for danger and refusal. */
 :root {
   color-scheme: light;
 
@@ -25,7 +18,7 @@
   --primary-soft: #dfe5ee;
   --primary-soft-border: #a7b4c7;
 
-  /* Archive beige: record headers, filed documents, the paper edge of a case. */
+  /* For record headers and filed documents. */
   --archive: #cfc6b4;
   --archive-soft: #ece7dc;
   --archive-ink: #5b5242;
@@ -41,7 +34,6 @@
   --danger-soft: #f7e5e3;
   --danger-border: #e0b2ad;
 
-  /* Category accents: the six life events in the catalog and case lists. */
   --cat-business: #16294a;
   --cat-business-soft: #dfe5ee;
   --cat-family: #7d3557;
@@ -55,16 +47,14 @@
   --cat-other: #4b5461;
   --cat-other-soft: #eceae4;
 
-  /* Case status in statistics charts. Checked with the dataviz validator against
-     --surface: the three hues pass lightness, CVD and contrast; cancelled is a
-     deliberate neutral grey. Started is a total, not a status, and only tints its tile. */
+  /* Checked to be told apart with colour blindness and on --surface. Started is a total,
+     not a status. */
   --stat-started: #6a44c2;
   --stat-completed: #0d7f57;
   --stat-in-progress: #0b57c9;
   --stat-failed: #c4282d;
   --stat-cancelled: #6b7889;
-  /* Case-flow chart: rejected joins the status hues above (validated as one set of four with
-     completed, in progress and failed); the two paths are validated as their own pair. */
+  /* Rejected is checked together with the colours above, the two paths as a pair. */
   --stat-rejected: #b45309;
   --flow-back-office: #6a44c2;
   --flow-direct: #00899e;
@@ -73,7 +63,7 @@
   --banner-bg: #16294a;
   --banner-fg: #d3dae4;
   --banner-strong: #ffffff;
-  /* The navy statistics band; its accents are light hues that read on navy. */
+  /* Light colours, for the navy band. */
   --banner-muted: #a9b6c8;
   --banner-line: rgba(255, 255, 255, 0.16);
   --banner-fill: rgba(255, 255, 255, 0.06);
@@ -87,7 +77,7 @@
   --font-mono: 'Red Hat Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
   --font-arabic: 'Noto Sans Arabic', 'Segoe UI', system-ui, sans-serif;
 
-  /* Lucide chevron-down for native selects, stroked in --muted. */
+  /* The Lucide chevron in the colour of --muted. */
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234b5461' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 
   --radius-sm: 3px;

@@ -8,11 +8,7 @@ async function authHeaders(): Promise<Record<string, string>> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-/**
- * Ids of the signed-in applicant's draft cases: started but with no task
- * completed yet. Applicants cannot read task history in the engine, so the
- * backend works this out with the service account.
- */
+/** The caller's cases with no task completed yet. */
 export async function listDraftCaseIds(): Promise<Set<string>> {
   const res = await call(
     DraftCaseError,
@@ -24,11 +20,7 @@ export async function listDraftCaseIds(): Promise<Set<string>> {
   return new Set(body.processInstanceIds);
 }
 
-/**
- * Deletes a draft case of the signed-in applicant. The backend refuses with
- * 409 once the first form has been submitted and with 404 for anyone else's
- * case.
- */
+/** Refused with 409 once a form has been submitted. */
 export async function deleteDraftCase(processInstanceId: string): Promise<void> {
   await call(
     DraftCaseError,

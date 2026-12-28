@@ -1,9 +1,4 @@
 // @vitest-environment happy-dom
-//
-// Reproduces the stale case panel: after completing a task the case's next
-// user task is created by an async continuation, so the first worklist
-// refetch still shows the case without a task. The panel must keep the case
-// open and follow the row once the next task exists, without a page reload.
 
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -117,7 +112,7 @@ describe('TasksPage case panel', () => {
   it('shows the next task of the same case after completion', async () => {
     listWorklist
       .mockResolvedValueOnce([row({ currentTask: validation })])
-      // Async gap: the completed task is gone, the next one not created yet.
+      // The completed task is gone and the next one not there yet.
       .mockResolvedValueOnce([row()])
       .mockResolvedValue([row({ currentTask: followUp })]);
 
@@ -134,8 +129,7 @@ describe('TasksPage case panel', () => {
     await act(async () => {
       (q('complete') as HTMLButtonElement).click();
     });
-    // First refetch: the case has no task yet (a single refetch, as before
-    // the fix, would leave the panel on the read-only completed form).
+    // Reading only once would leave the completed form open.
     expect(listWorklist).toHaveBeenCalledTimes(2);
 
     await act(async () => {

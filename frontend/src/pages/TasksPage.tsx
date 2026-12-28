@@ -42,24 +42,12 @@ function storedCollapsed(): boolean {
 }
 
 /**
- * PartB — civil-servant worklist. Two-pane layout: a filterable, applicant-
- * searchable, date-desc-sorted list on the left; the selected case's task
- * form on the right.
- *
- * Selection lives in `?case=<processInstanceId>` so back/forward and reloads
- * preserve the open case. Filters live in component state — they reset on
- * reload, which is what worklist users normally want (you come back to the
- * top of the queue, not yesterday's filter).
- *
- * Decision-state taxonomy mirrors the civil-servant mental model rather than
- * Camunda internals: pending = case in flight, confirmed = ended at
- * EndEvent_Approved, rejected = ended at any other end event. The same status
- * machinery powers the Status filter and the per-row pill.
+ * The worklist of the back office: the cases on the left, the chosen one on the right. The choice
+ * is in `?case=`, so Back and a reload keep it; the filters are not kept.
  */
 
-type StatusFilter = WorklistRow['status']; // 'pending' | 'corrections' | 'incident' | 'confirmed' | 'rejected'
+type StatusFilter = WorklistRow['status'];
 
-/** Display label for a decision-state; the raw value keeps driving filter matching. */
 function statusLabel(t: TFunction, status: StatusFilter): string {
   return t(`common:status.${status}`);
 }
@@ -72,7 +60,7 @@ const STATUS_ORDER: StatusFilter[] = [
   'rejected',
 ];
 
-/** ABBR for the avatar circle — first letter of first name + first letter of last name. */
+/** Of the first and the last name. */
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/);
   if (parts.length === 0 || !parts[0]) return '?';
@@ -80,14 +68,14 @@ function initials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-/** Deterministic palette index 0–5 from the applicant id; stable across reloads. */
+/** From 0 to 5, always the same for the same person. */
 function avatarTone(seed: string): number {
   let h = 0;
   for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) | 0;
   return Math.abs(h) % 6;
 }
 
-/** "Jun 5, 14:22" — short, locale-aware, no year unless older than this year. */
+/** For example "Jun 5, 14:22"; the year only when it is not this one. */
 function shortDate(iso: string): string {
   const d = new Date(iso);
   const now = new Date();
@@ -97,7 +85,7 @@ function shortDate(iso: string): string {
     : formatDate(d, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
-/** "3d", "5h", "12m" — coarse age for a small badge. */
+/** For example "3d", "5h" or "12m". */
 function ageBadge(t: TFunction, iso: string): string {
   const ms = Date.now() - new Date(iso).getTime();
   const minutes = Math.floor(ms / 60_000);
@@ -112,15 +100,14 @@ export default function TasksPage() {
   const { username } = useAuth();
   const [params, setParams] = useSearchParams();
   const selectedCaseId = params.get('case');
-  // Collapsing the list gives the case detail the full width; the choice is
-  // remembered per browser.
+  // Remembered in this browser.
   const [listCollapsed, setListCollapsed] = useState(storedCollapsed);
   const toggleList = () =>
     setListCollapsed((v) => {
       try {
         localStorage.setItem(COLLAPSED_KEY, v ? '0' : '1');
       } catch {
-        // Storage blocked: the toggle still works for this page view.
+        // With storage blocked it lasts for this visit.
       }
       return !v;
     });
@@ -130,23 +117,20 @@ export default function TasksPage() {
   const [failure, setFailure] = useState<Failure | null>(null);
   const error = failureText(t, failure);
 
-  // Filters
   const [serviceFilter, setServiceFilter] = useState<Set<string>>(new Set());
   const [taskFilter, setTaskFilter] = useState<Set<string>>(new Set());
   const [statusFilter, setStatusFilter] = useState<Set<StatusFilter>>(new Set());
   const [applicantQuery, setApplicantQuery] = useState('');
   const [myCasesOnly, setMyCasesOnly] = useState(false);
-  // Drafts are cases the applicant has not submitted yet; there is nothing for
-  // the back office to do on them, so they stay out of the queue unless asked.
+  // Not submitted yet, so the back office has nothing to do.
   const [showDrafts, setShowDrafts] = useState(false);
-  // Same for cases waiting on the applicant's fee payment.
+  // The same while the applicant has to pay.
   const [showPayments, setShowPayments] = useState(false);
 
-  // Open-dropdown state — only one panel open at a time.
+  // Only one menu is open at a time.
   const [openMenu, setOpenMenu] = useState<'service' | 'task' | 'status' | null>(null);
 
-  // Close the open filter menu on any click outside the filters block, or on
-  // Escape. Document-level so clicks in the detail pane dismiss it too.
+  // On the document, so a click in the case also closes the menu.
   const filtersRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (openMenu === null) return;
@@ -166,7 +150,6 @@ export default function TasksPage() {
     };
   }, [openMenu]);
 
-  // Incident retry: track which job-id is mid-flight so the button can show a busy state.
   const [busyIncidentId, setBusyIncidentId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -185,7 +168,6 @@ export default function TasksPage() {
     load();
   }, [load]);
 
-  // Distinct values powering the filter dropdowns.
   const services = useMemo(() => {
     const m = new Map<string, string>();
     for (const r of rows) m.set(r.processDefinitionKey, r.serviceName);
@@ -204,7 +186,7 @@ export default function TasksPage() {
     );
   }, [rows]);
 
-  // A case stuck on an incident still needs the back office, so it is never hidden.
+  // A case with an incident still needs the back office, so it is never hidden.
   const draftCount = useMemo(
     () => rows.filter((r) => r.isDraft && r.incidents.length === 0).length,
     [rows],
@@ -224,8 +206,6 @@ export default function TasksPage() {
     [rows, showDrafts, showPayments],
   );
 
-  // Applied rows after filters + search + sort. The base list is already
-  // server-sorted by startTime desc, so we only re-sort if needed (we don't).
   const filteredRows = useMemo(() => {
     return baseRows.filter((r) => {
       if (serviceFilter.size > 0 && !serviceFilter.has(r.processDefinitionKey)) return false;
@@ -271,11 +251,8 @@ export default function TasksPage() {
     ? (rows.find((r) => r.processInstanceId === selectedCaseId) ?? null)
     : null;
 
-  // After a complete the case stays open: the list is re-fetched until the
-  // case has its next user task (or ended / waits / is stuck), and the panel
-  // follows the row's current task. A single immediate refetch is not enough,
-  // because the next task often sits behind an async continuation, which left
-  // the panel on the completed step until a full page reload.
+  // The engine may create the next task a moment later, so the list is read until the case has one,
+  // has ended or waits.
   async function refreshAfterComplete(processInstanceId: string) {
     setFailure(null);
     try {
@@ -301,7 +278,7 @@ export default function TasksPage() {
 
   const detail = (
     <div className="worklist-detail">
-      {/* A linked case the list does not hold: an older closed one. */}
+      {/* An older closed case opened from a link. */}
       {!selected && selectedCaseId && !loading && !failure && (
         <ProcessHistoryView key={selectedCaseId} processInstanceId={selectedCaseId} />
       )}
@@ -614,7 +591,7 @@ export default function TasksPage() {
                     <span className="worklist-assisted-tag">{t('list.assisted')}</span>
                   )}
                   {r.isDraft && <span className="worklist-draft-tag">{t('list.draft')}</span>}
-                  {/* A draft is not pending anything yet: Draft is its only status (an incident still shows). */}
+                  {/* A draft shows no other status, except an incident. */}
                   {!(r.isDraft && r.status === 'pending') && (
                     <span className={`status-tag status-${r.status}`}>
                       <span className="status-dot" aria-hidden="true" />
@@ -634,7 +611,6 @@ export default function TasksPage() {
   );
 }
 
-/** Toggle a value in a Set state, immutably. */
 function toggleSet<T>(current: Set<T>, value: T, setter: (next: Set<T>) => void) {
   const next = new Set(current);
   if (next.has(value)) next.delete(value);
@@ -713,7 +689,7 @@ function SearchIcon() {
   return <Search size={15} aria-hidden="true" />;
 }
 
-/** Whom to call about a sent-back assisted case: the contacts the person had when the case started. */
+/** Whom to call about a case that was sent back. */
 function AssistedContacts({ row }: { row: WorklistRow }) {
   const { t } = useTranslation('tasks');
   return (
@@ -736,12 +712,7 @@ interface IncidentBlockProps {
   onClose: () => void;
 }
 
-/**
- * Detail-pane block for a case that has open incidents. When the case is
- * stuck at a failed service task there's no user task to render — the
- * block surfaces the error message and a Retry button per incident so the
- * civil servant can unblock it without leaving the worklist.
- */
+/** A case stuck on an incident may have no task, so this shows the error and a retry instead. */
 function IncidentBlock({
   applicantName,
   serviceName,

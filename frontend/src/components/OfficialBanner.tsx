@@ -3,21 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { Lock, Mail, ShieldCheck, ChevronDown } from 'lucide-react';
 
 /**
- * Strip above the header that states what the site is and how to recognise
- * it, the pattern public-sector portals use so visitors can tell the real
- * service from a look-alike. On the public demo it also warns visitors not to
- * enter real personal data (every verification and notification email lands
- * in one shared Mailpit inbox anyone can read) and links to that inbox.
- *
- * The demo part shows by default; set `DEMO_BANNER: 'false'` in /env.js
- * (window.__ENV__) to hide it on a non-demo deployment.
+ * In the demo Mailpit is at `/mailpit/` of the same host, locally on its own port (profile `dev`).
  */
 function resolveMailpitUrl(): string {
-  // Explicit runtime override wins (same /env.js mechanism as Keycloak config).
   const configured = window.__ENV__?.MAILPIT_URL;
   if (configured && configured.length > 0) return configured;
-  // On the deployed host the SPA and Mailpit share an origin, so a relative
-  // path just works. Locally, Mailpit is on its own port (the `mail` profile).
   const host = window.location.hostname;
   if (host === 'localhost' || host === '127.0.0.1') return 'http://localhost:9901/';
   return '/mailpit/';

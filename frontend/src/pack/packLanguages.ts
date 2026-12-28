@@ -1,10 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-/** What a catalog without `languages` offers. */
+/** For a catalog without `languages`. */
 export const DEFAULT_PACK_LANGUAGES = ['en', 'ar'];
 
-/** The `languages` of `<contentDir>/catalog.json`, or `null` when it declares none. */
+/** Null when catalog.json has none. */
 export function declaredLanguages(contentDir: string): string[] | null {
   const file = resolve(contentDir, 'catalog.json');
   if (!existsSync(file)) return null;
@@ -12,7 +12,7 @@ export function declaredLanguages(contentDir: string): string[] | null {
   return Array.isArray(languages) ? languages.map(String) : null;
 }
 
-/** The languages every text check runs over: the declared ones, else `[en, ar]`. */
+/** What every check of texts runs over. */
 export function packLanguages(contentDir: string): string[] {
   return declaredLanguages(contentDir) ?? DEFAULT_PACK_LANGUAGES;
 }

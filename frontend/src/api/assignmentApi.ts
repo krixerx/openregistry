@@ -1,7 +1,6 @@
 /**
- * Typed client for `/api/admin/assignment`, the administrator's view of
- * automatic reviewer assignment. The backend answers only the
- * `openregistry-admin` realm role.
+ * Client for `/api/admin/assignment`, the administrator's settings of automatic reviewer
+ * assignment.
  */
 
 import { keycloak, ensureFreshToken } from '../auth/keycloak';

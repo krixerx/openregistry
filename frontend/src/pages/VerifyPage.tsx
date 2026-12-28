@@ -19,10 +19,10 @@ type Check =
   | { state: 'unknown' }
   | { state: 'unavailable'; failure: Failure };
 
-/** Anything else cannot be a token, and `.` segments would change the path asked for. */
+/** Anything else is no token, and `.` or `..` would change the path of the request. */
 const TOKEN = /^[A-Za-z0-9_-]{22}$/;
 
-/** A 4xx reason ("not found", "no permission") would read as an answer about the certificate. */
+/** "Not found" or "no permission" would read as an answer about the certificate. */
 function outage(cause: unknown): Failure {
   const answered = cause instanceof CertificateError && cause.httpStatus < 500;
   return {
@@ -33,8 +33,8 @@ function outage(cause: unknown): Failure {
 }
 
 /**
- * The public page a certificate's QR code opens (`/verify/:token`): what the register holds for
- * that link, to compare with the paper. No sign-in; the unguessable token is the credential.
+ * The page a certificate's QR code opens: what the register holds, to compare with the paper. The
+ * token in the link is the credential.
  */
 export default function VerifyPage() {
   const { token = '' } = useParams<{ token: string }>();
@@ -54,7 +54,7 @@ function CertificateCheck({ token }: { token: string }) {
     try {
       setCheck({ state: 'found', certificate: await verifyCertificate(token) });
     } catch (e) {
-      // Only the register's own answer may say "not there"; a stray 404 is an outage.
+      // Only a 404 of the register itself means "not there"; any other is an outage.
       setCheck(
         e instanceof CertificateError && e.httpStatus === 404 && e.backendCode === 'not_found'
           ? { state: 'unknown' }

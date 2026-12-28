@@ -1,17 +1,13 @@
 /**
- * Client for the backend's co-signing endpoints, `/api/public/consent/<purpose>/<token>`. One
- * client for every purpose a service pack declares (`backend/consent/<purpose>.yaml`): the
- * backend serves them all the same way, and what a purpose shows (details, documents) comes in
- * the status response, by name, as the pack declares it.
- *
- * Unauthenticated: the capability token in the URL is the credential (docs/security.md rule 3).
+ * Client for co-signing, `/api/public/consent/<purpose>/<token>`, the same for every purpose. No
+ * sign-in: the token in the URL is the credential (docs/security.md rule 3).
  */
 
 import { ApiError, call } from './apiError';
 
-/** One signing party as another party may see it: display name and state, no email or token. */
+/** What another party may see: no email or token. */
 export interface ConsentParty {
-  /** Server-assigned party id ("applicant", "p1", ...); stable within a round. */
+  /** "applicant", "p1", ...; the same within a round. */
   partyId: string;
   name: string;
   isApplicant: boolean;
@@ -21,22 +17,22 @@ export interface ConsentParty {
   reason: string | null;
 }
 
-/** A detail value as the backend reduces it: text, number, or a list of people by name. */
+/** A list holds people by name. */
 export type ConsentDetail = string | number | { name: string }[] | null;
 
 export interface ConsentStatus {
   processInstanceId: string;
   applicantName: string;
-  /** The party whose token opened the page (the viewer). */
+  /** The party whose token opened the page. */
   current: ConsentParty | null;
   parties: ConsentParty[];
   /** "pending" | "confirmed_waiting" | "ready_to_send" | "sent" | "rejected" */
   state: string;
   rejectedBy: string | null;
   rejectionReason: string | null;
-  /** The descriptor's details, in its order. */
+  /** In the order of the purpose's file. */
   details: Record<string, ConsentDetail>;
-  /** The descriptor's documents: file name, or null when none is on file. */
+  /** File name, or null when there is none. */
   documents: Record<string, string | null>;
 }
 
@@ -77,7 +73,6 @@ export function send(purpose: string, token: string): Promise<ConsentStatus> {
   return request<ConsentStatus>(`${base(purpose, token)}/send`, { method: 'POST' });
 }
 
-/** A short-lived download URL for one of the descriptor's documents. */
 export function getDocumentDownloadUrl(
   purpose: string,
   token: string,

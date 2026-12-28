@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fieldLabel, fieldShown, holds, InvalidDefinition, parseDefinition } from './definition';
 import { completion, type Inputs } from './values';
 
-/** A small definition using every conditional element of 3.3. */
+/** A small form with every kind of condition. */
 function raw(): Record<string, unknown> {
   return {
     version: 1,

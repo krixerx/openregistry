@@ -1,8 +1,4 @@
-/**
- * Typed client for `GET /api/statistics`. The backend aggregates engine
- * history server-side and answers only callers with the `statistics-viewer`
- * realm role, so this page never queries `/engine-rest` itself.
- */
+/** Client for `GET /api/statistics`; the backend answers only the `statistics-viewer` role. */
 
 import { keycloak, ensureFreshToken } from '../auth/keycloak';
 import { ApiError, call } from './apiError';
@@ -16,9 +12,8 @@ export interface StatusCounts {
 }
 
 /**
- * What happened to the cases beyond their status. Approved and rejected split
- * the completed cases; touchless cases completed without a back-office task;
- * returned cases had the applicant redo a task.
+ * Approved and rejected split the completed cases. Touchless ones needed no back-office task; in
+ * returned ones the applicant did a task again.
  */
 export interface Outcomes {
   approved: number;
@@ -37,7 +32,7 @@ export interface PathCounts {
   cancelled: number;
 }
 
-/** Back-office user tasks as a team; there are no per-person figures. */
+/** As a team; there are no figures per person. */
 export interface BackOffice {
   done: number;
   waiting: number;
@@ -51,7 +46,7 @@ export interface ServiceOption {
 }
 
 export interface TaskOption {
-  /** `<processDefinitionKey>:<activityId>` of the task's own definition. */
+  /** `<processDefinitionKey>:<activityId>`. */
   id: string;
   serviceKey: string;
   name: string;
@@ -92,7 +87,7 @@ export interface StatisticsReport {
 }
 
 export interface StatisticsFilter {
-  /** Inclusive calendar days, YYYY-MM-DD, in `zone`. */
+  /** Whole days in `zone`, YYYY-MM-DD, both included. */
   from: string;
   to: string;
   zone: string;
@@ -102,7 +97,6 @@ export interface StatisticsFilter {
 
 export class StatisticsApiError extends ApiError {}
 
-/** Fetches one aggregated report for the given filter. */
 export async function fetchStatistics(filter: StatisticsFilter): Promise<StatisticsReport> {
   const params = new URLSearchParams({ from: filter.from, to: filter.to, zone: filter.zone });
   filter.services.forEach((s) => params.append('service', s));

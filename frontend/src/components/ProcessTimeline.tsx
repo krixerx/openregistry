@@ -15,40 +15,23 @@ import { PAYMENT_ACTIVITY_ID } from '../pages/caseTarget';
 import { useNewest } from '../notifications/useNewest';
 
 /**
- * "Case progress" card — the answer to "where is my case right now and how
- * did it get there?" without opening Cockpit.
- *
- * Renders the backend's record of the case as a horizontal stepper:
- *
- *   - completed steps (who did them and when; review steps carry an
- *     approved / sent-back chip from the step's outcome),
- *   - the open step (pulsing marker; a "Pay state fee" call-to-action when it
- *     is the payment wait state),
- *   - the expected next steps, walked forward through the BPMN
- *     sequence-flow graph (one likely path — branching gateways are
- *     resolved heuristically, see bpmn.ts nextSteps).
- *
- * Shared by both roles: the applicant's case views (PartA) and the
- * civil-servant worklist detail (PartB) embed the same component.
+ * The "Case progress" card: the steps done, the current one and the likely next ones, with the full
+ * history below. Both portals use it.
  */
 export interface ProcessTimelineProps {
   processInstanceId: string;
-  /** Bump to read the case again, keeping what is shown meanwhile. */
+  /** Change it to read the case again; the old one stays meanwhile. */
   refreshKey?: number;
 }
 
-/**
- * Who does the work in a step: a person (user step) or an outside party the
- * case waits for (wait steps such as the payment callback or a co-owner's
- * consent).
- */
+/** `external` is a wait for someone outside, like a payment or a co-signature. */
 type StepKind = 'human' | 'external';
 
 const KIND_BY_STEP: Record<CaseStep['kind'], StepKind> = { user: 'human', wait: 'external' };
 
 const KIND_ICONS = { human: UserRound, external: Hourglass } as const;
 
-/** BPMN localName to step kind, for the upcoming steps that come from the model. */
+/** For the upcoming steps, which come from the model. */
 const KIND_BY_MODEL_TYPE: Record<string, StepKind> = {
   userTask: 'human',
   receiveTask: 'external',
@@ -59,14 +42,14 @@ interface TimelineRow {
   taskKey: string;
   name: string;
   kind: StepKind;
-  /** Consecutive steps of the same task collapsed (one wait per co-owner). */
+  /** Repeats of one task shown as one step, like a wait per co-owner. */
   count: number;
   open: boolean;
   canceled: boolean;
   assignee: string | null;
   startTime: string;
   endTime: string | null;
-  /** "approve" | "sendback" for completed review steps. */
+  /** `approve` or `sendback`, on a completed review. */
   decision: string | null;
 }
 
@@ -123,8 +106,7 @@ export default function ProcessTimeline({ processInstanceId, refreshKey }: Proce
   const [failure, setFailure] = useState<Failure | null>(null);
   const [payFailure, setPayFailure] = useState<Failure | null>(null);
 
-  // The pay link carries a capability token only the backend can mint, and
-  // only for the user who started the case (docs/security.md rule 3).
+  // Only the backend can make the pay link (docs/security.md rule 3).
   async function openPayment() {
     setPayFailure(null);
     try {
@@ -139,7 +121,7 @@ export default function ProcessTimeline({ processInstanceId, refreshKey }: Proce
 
   const load = useCallback(async () => {
     const isNewest = newest();
-    // Reading the same case again is silent: what is shown stays, also on a failure.
+    // A failed second read leaves what is shown.
     const again = shownFor.current === processInstanceId;
     if (!again) {
       shownFor.current = null;
@@ -221,7 +203,7 @@ export default function ProcessTimeline({ processInstanceId, refreshKey }: Proce
   );
 }
 
-/** BPMN localNames of the upcoming steps worth showing (the model also holds the machinery). */
+/** The steps worth showing; the model also holds the technical ones. */
 const MILESTONE_MODEL_TYPES = new Set([
   'userTask',
   'receiveTask',
@@ -230,11 +212,7 @@ const MILESTONE_MODEL_TYPES = new Set([
   'endEvent',
 ]);
 
-/**
- * Compact horizontal milestone bar — dots joined by a progress line, one
- * label per step, completed in green, the current wait pulsing, the expected
- * remainder grayed out.
- */
+/** The steps in a row: done, current and expected. */
 function Stepper({ state }: { state: LoadedState }) {
   const { t } = useTranslation('components');
   const past = state.rows;
@@ -245,15 +223,13 @@ function Stepper({ state }: { state: LoadedState }) {
 
   const activeKey = past.find((row) => row.open)?.key;
 
-  // A long case overflows the horizontal stepper, and the step the case is
-  // parked on is usually past the visible edge. Scroll the list itself (not
-  // the page) so that step sits in the middle.
+  // Scrolls the current step to the middle of the list, not the page.
   useEffect(() => {
     const list = listRef.current;
     const active = list?.querySelector<HTMLElement>('.step.active');
     if (!list || !active || list.scrollWidth <= list.clientWidth) return;
     const centred = active.offsetLeft + active.offsetWidth / 2 - list.clientWidth / 2;
-    // RTL scroll offsets run from 0 at the start edge down to negative values.
+    // In RTL the offset runs from 0 down to negative values.
     const rtl = getComputedStyle(list).direction === 'rtl';
     list.scrollLeft = rtl ? centred - (list.scrollWidth - list.clientWidth) : centred;
   }, [activeKey]);
@@ -323,7 +299,7 @@ function KindIcon({ kind, size }: { kind: StepKind; size: number }) {
   return <Icon size={size} strokeWidth={2.25} aria-hidden="true" />;
 }
 
-/** The icon is decorative, so screen readers get the kind as text instead. */
+/** Screen readers get the kind as text. */
 function KindLabel({ kind }: { kind: StepKind | null }) {
   const { t } = useTranslation('components');
   if (!kind) return null;

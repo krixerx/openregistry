@@ -9,7 +9,7 @@ interface Vector {
   rings: string[];
 }
 
-/** The engine's Java geometry reads the same file, so the paper and the page draw one rosette. */
+/** The engine's Java code reads the same file, so paper and page show one rosette. */
 const vectors = JSON.parse(
   readFileSync(resolve(__dirname, 'rosette-vectors.json'), 'utf-8'),
 ) as Vector[];

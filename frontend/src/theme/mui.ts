@@ -1,12 +1,8 @@
 import { createTheme, type Theme } from '@mui/material/styles';
 
 /**
- * MUI theme for the one place MUI still renders (the Incidents DataGrid).
- * MUI v5 computes hover and selection shades from concrete colour values, so
- * it cannot take `var(--primary)`; instead the theme reads the tokens'
- * resolved values from <html>. That picks up a
- * service pack's brand colours too, with no hex repeated here.
- * `fontFamily: inherit` keeps MUI text in the page font.
+ * The theme of the one MUI table. MUI 5 calculates with colours and cannot take `var(--primary)`,
+ * so it reads the values of the tokens.
  */
 const PALETTE = {
   primary: '--primary',
@@ -20,12 +16,12 @@ const PALETTE = {
 
 let cached: Theme | undefined;
 
-/** The token's value now on <html>, or undefined when no style sheet sets it (tests). */
+/** Undefined in tests, which have no style sheet. */
 function token(name: string): string | undefined {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || undefined;
 }
 
-/** Built on first use, after the pack's tokens are applied (before the first render). */
+/** Built on first use, when the tokens of the branding are there. */
 export function muiTheme(): Theme {
   if (cached) return cached;
   const v = Object.fromEntries(

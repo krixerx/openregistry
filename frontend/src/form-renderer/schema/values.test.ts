@@ -41,9 +41,8 @@ function submit(inputs: Inputs) {
   return completion(d, d.actions[0], inputs);
 }
 
-// What each pack form sends, or which errors it shows, is its spec's Behaviour
-// examples, run by src/pack/behaviour.test.ts. Here the renderer itself, on
-// the reference pack's forms.
+// What each form sends or refuses is in its spec, run by src/pack/behaviour.test.ts. This tests the
+// renderer.
 describe('the renderer on owner-vehicle', () => {
   it('keeps an earlier upload by sending null', () => {
     const d = ownerVehicle();
@@ -84,7 +83,7 @@ describe('new elements stay inside format v1', () => {
 
   it.each<[string, (fields: Record<string, unknown>[]) => void]>([
     [
-      // Whether the pack declares the category is the pack tests' check (src/pack/pack.test.ts).
+      // pack.test.ts checks that the category exists.
       'an upload category that is no lowercase-kebab name',
       (f) => ((f[4].file as Record<string, unknown>).category = '../generated certificate'),
     ],

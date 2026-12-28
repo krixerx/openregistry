@@ -8,19 +8,8 @@ import { packForm, packFormFiles } from './packForms';
 import { SPECS } from './paths';
 
 /**
- * Runs every form spec's behaviour examples through the portal's form renderer
- * (docs/service-files.md, "Service examples"): what a form sends, or which
- * errors it shows, is pack data, tested with the pack.
- *
- * A spec `forms/<id>.md` whose form the pack defines has a `## Behaviour
- * examples` section: the
- * inputs a user leaves the form with in a `json` code block, then a table
- * `| Action | Change | Result |`. A change replaces input fields; the result
- * is the expected completion variables (a JSON object of values, a subset:
- * Json variables compare parsed) or the error keys in form order
- * (`errors.a, errors.b`). The action `(initial)` instead fills the form from
- * the task's variables (the change) and compares the result with the inputs
- * it starts with.
+ * Runs the behaviour examples of every form spec through the portal's form renderer.
+ * docs/service-files.md, "Service examples", describes their format.
  */
 
 const HEADING = 'Behaviour examples';
@@ -31,7 +20,7 @@ interface Example {
   result: string;
 }
 
-/** The section's JSON block and table, or null when the spec has none. */
+/** Null when the spec has none. */
 function section(md: string): { inputs: Inputs; examples: Example[] } | null {
   const lines = md.replace(/\r\n/g, '\n').split('\n');
   const start = lines.findIndex(
@@ -64,7 +53,7 @@ function section(md: string): { inputs: Inputs; examples: Example[] } | null {
   return { inputs, examples };
 }
 
-/** Every form spec of the pack with its definition id, as [label, spec path, form id]. */
+/** As [label, spec path, form id]. */
 function formSpecs(): [string, string, string][] {
   if (!existsSync(SPECS)) return [];
   return readdirSync(SPECS)
@@ -80,7 +69,7 @@ function formSpecs(): [string, string, string][] {
     );
 }
 
-/** A completion's variables as plain values, Json ones parsed. */
+/** `Json` ones parsed. */
 function values(variables: Record<string, { value: unknown; type: string }>) {
   return Object.fromEntries(
     Object.entries(variables).map(([k, v]) => [
@@ -90,7 +79,6 @@ function values(variables: Record<string, { value: unknown; type: string }>) {
   );
 }
 
-// Every form the pack defines (processes/<service>/<id>.form) needs its examples.
 const defined = packFormFiles();
 const specs = formSpecs().filter(([, , id]) => defined.has(id));
 

@@ -1,13 +1,11 @@
 import { keycloak, ensureFreshToken } from '../auth/keycloak';
 import { ApiError, call } from './apiError';
 
-/** A refusal from the case form endpoint, or no answer from it. */
 export class CaseFormError extends ApiError {}
 
 /**
- * The Camunda form of a case's last completed task, from the case's own
- * process version. Applicants cannot read deployments in the engine, so the
- * backend reads it after checking the caller may see the case (404 otherwise).
+ * The form of a case's last completed task, from the case's own process version. Applicants cannot
+ * read deployments, so the backend does.
  */
 export async function getLastForm(processInstanceId: string): Promise<unknown> {
   const token = keycloak.authenticated ? await ensureFreshToken() : null;

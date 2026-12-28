@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-//
-// Renders "My files" against canned documents from two cases: issued
-// documents are the default view, the uploads filter and the search narrow
-// the list, and every row links back to its own case.
 
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';

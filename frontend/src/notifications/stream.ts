@@ -3,32 +3,28 @@ import { secondsLeft } from '../auth/SessionExpiryWarning';
 
 export const STREAM_PATH = '/api/notifications/stream';
 
-/**
- * A token with less left than this is not used: the reads that follow an open renew one with
- * under 30 seconds left, which would extend the session of an untouched page.
- */
+/** More than the 30 at which other calls renew, or they would keep an unused page signed in. */
 const MIN_VALIDITY_SECONDS = 40;
-/** How often a waiting client looks whether another API call has renewed the token. */
+/** Another call may have renewed the token meanwhile. */
 const RECHECK_MS = 5000;
 const FIRST_PAUSE_MS = 1000;
 const MAX_PAUSE_MS = 60_000;
-/** A stream that lived this long was a working one, so the pauses start over. */
+/** After this long the connection counts as good, and the pauses start over. */
 const STABLE_MS = 30_000;
-/** The backend sends a line every 25 seconds, so this long without one means a dead connection. */
+/** The backend sends a line every 25 seconds, so this silence means a dead connection. */
 export const SILENCE_MS = 60_000;
 /** Token times are whole seconds, so a click just before a renewal can look later than it. */
 const CLOCK_GRACE_MS = 2000;
 
 export interface StreamHandlers {
-  /** The stream has opened; anything may have changed while there was none. */
+  /** Anything may have changed while it was closed. */
   onOpen: () => void;
   onChanged: (processInstanceId: string) => void;
 }
 
 /**
- * Keeps the event stream open while the page is in view and returns the function that ends it.
- * It never renews the Keycloak session unless the person has used the page since the last
- * renewal (design D5 of add-applicant-notifications).
+ * Returns the function that ends the stream. Renews the session only when the person has used the
+ * page since the last renewal (docs/frontend.md, "Notifications and live updates").
  */
 export function openChangeStream(handlers: StreamHandlers): () => void {
   let stopped = false;
@@ -129,7 +125,7 @@ export function openChangeStream(handlers: StreamHandlers): () => void {
   };
 }
 
-/** Reads a server-sent event stream until it ends, reporting each `changed` event. */
+/** Ends with the stream. */
 async function readEvents(
   body: ReadableStream<Uint8Array>,
   signal: AbortSignal,

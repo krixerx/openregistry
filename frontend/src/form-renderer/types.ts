@@ -1,27 +1,13 @@
 import type { CamundaTask, CamundaVariables } from '../api/tasksApi';
 
-/**
- * Props every task form receives.
- *
- * The spec (§8.2) splits this into separate edit/view contracts. For a
- * two-task POC a single contract is enough: the "review" form simply renders
- * its known fields read-only and still completes the task with an outcome.
- *
- * When `readOnly` is true the form is being shown for a finished process — it
- * should display `data` but disable all inputs and submit actions.
- */
+/** What a task form gets. A read-only form shows a finished step. */
 export interface FormProps {
-  /** The task being rendered. */
   task: CamundaTask;
-  /** Current process variables, unwrapped from `{value,type}` to plain values. */
+  /** Plain values, without their types. */
   data: Record<string, unknown>;
-  /**
-   * Completes the task with the given CIB seven typed variables. Answers `false` when the submit
-   * was refused, so the form goes on saving drafts.
-   */
+  /** `false` means refused, so the form goes on saving drafts. */
   onComplete: (variables: CamundaVariables) => Promise<void | boolean>;
-  /** True while a completion request is in flight. */
   submitting: boolean;
-  /** When true, render the form as a read-only history view (no submit). */
+  /** No inputs and no actions. */
   readOnly?: boolean;
 }

@@ -9,7 +9,7 @@ function markup(done?: number, sealed = false): string {
   );
 }
 
-/** For each ring from the edge inwards, whether it is strong. */
+/** Per ring from the edge inwards. */
 function strongRings(html: string): boolean[] {
   const rings = html.split('</svg>')[0].match(/<path[^>]*>/g) ?? [];
   return rings.map((ring) => ring.includes('class="done"'));

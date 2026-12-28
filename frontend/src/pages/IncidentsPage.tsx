@@ -12,11 +12,10 @@ import { muiTheme } from '../theme/mui';
 
 interface DefinitionInfo {
   def: ProcessDefinition;
-  /** BPMN element id → display name (e.g. "Task_GetPrice" → "Look up vehicle in registry"). */
+  /** By BPMN id. */
   activityNames: Map<string, string>;
 }
 
-/** One flat DataGrid row per open incident, display strings pre-resolved. */
 interface IncidentRow {
   id: string;
   service: string;
@@ -25,7 +24,6 @@ interface IncidentRow {
   processId: string;
   timestamp: string;
   message: string;
-  /** Whether the incident is a failed job the retry can restart. */
   retryable: boolean;
 }
 
@@ -34,13 +32,7 @@ function shortId(id: string): string {
 }
 
 /**
- * Lists every open incident with its process, activity, error message, and
- * — for failedJob incidents — a button that resets the job retry counter so
- * the engine picks the job up again.
- *
- * The list renders as an MUI DataGrid (sortable columns, virtualised rows) —
- * the portal's reference for "complex data table" screens; the surrounding
- * chrome (card, refresh) uses the portal's own classes.
+ * The open incidents of the engine, with a retry for failed jobs. The only page with an MUI table.
  */
 export default function IncidentsPage() {
   const { t } = useTranslation('incidents');

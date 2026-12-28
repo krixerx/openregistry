@@ -2,24 +2,17 @@ import type { i18n as I18n } from 'i18next';
 
 const STORAGE_KEY = 'openregistry.lang';
 
-/**
- * Detector options. It never caches: i18next would remember its best match,
- * the fallback `en` for a browser with no core language, and that is not a
- * choice. Only `applyPackLanguages` and the switcher write the key.
- */
+/** Never caches: the fallback `en` would then look like a choice of the user. */
 export const LANGUAGE_DETECTION = {
   order: ['localStorage', 'navigator'],
   caches: [] as string[],
   lookupLocalStorage: STORAGE_KEY,
 };
 
-/**
- * Pack languages the portal does not offer although the pack ships their texts.
- * The pack checks still run over them, so taking one out of this list brings it back.
- */
+/** In the catalog but not offered. The checks still cover their texts, so they can come back. */
 export const HIDDEN_LANGUAGES: readonly string[] = ['ar'];
 
-/** The pack's languages without the hidden ones; never empty, since a pack always declares `en`. */
+/** Never empty, because the catalog must list `en`. */
 export function visibleLanguages(
   languages: readonly string[],
   hidden: readonly string[] = HIDDEN_LANGUAGES,
@@ -30,7 +23,7 @@ export function visibleLanguages(
 
 let offered: readonly string[] = ['en'];
 
-/** The languages the pack offers, default first. */
+/** Default first. */
 export function offeredLanguages(): readonly string[] {
   return offered;
 }
@@ -50,12 +43,12 @@ function offeredBase(tag: string, languages: readonly string[]): string | undefi
   return languages.find((l) => l === base);
 }
 
-/** Remembers the language the user is on; storage may be blocked, then it lasts for this visit only. */
+/** Lasts only for this visit when storage is blocked. */
 export function rememberLanguage(lang: string): void {
   try {
     localStorage.setItem(STORAGE_KEY, lang);
   } catch {
-    // Not remembered.
+    // Storage is blocked.
   }
 }
 
@@ -68,14 +61,8 @@ function storedLanguage(): string | null {
 }
 
 /**
- * Restricts the portal to the pack's languages. A remembered language the pack
- * offers wins; one it does not offer gives way to the pack's default (the first
- * entry), not to the browser. With nothing remembered, the first offered
- * browser language, else the default. It reads storage and the browser
- * directly because i18next has already resolved an unsupported browser
- * language to its fallback `en`, which a pack declaring `[es, en]` must not
- * mistake for a choice. The result is remembered and applied to
- * `<html lang dir>`.
+ * A remembered language that is offered wins, a remembered one that is not gives the default.
+ * Otherwise the first offered browser language, else the default.
  */
 export async function applyPackLanguages(
   i18n: I18n,

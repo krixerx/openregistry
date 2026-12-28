@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { translateBackendName } from '../i18n/backendNames';
 import { InvalidCatalog, parseCatalog } from './catalog';
 
-/** A catalog that keeps format v1; each case below breaks it in one place. */
+/** A valid catalog; each case breaks it in one place. */
 function valid(): Record<string, unknown> {
   return {
     version: 1,

@@ -6,13 +6,8 @@ import LanguageSwitcher from './LanguageSwitcher';
 import SiteFooter from './SiteFooter';
 
 /**
- * Frame for the pages people open from an email link without signing in
- * (co-owner confirmation, founder signature, payment) or a certificate's QR code. They carry the same
- * official banner, brand bar and footer as the portal, so a recipient can
- * tell the link leads to the real service, and the language
- * switch, so an Arabic-speaking recipient can switch before reading.
- * There is no navigation: the capability token in the URL grants access to
- * this one page only.
+ * The frame of the pages opened from an email link or a QR code, without signing in. It has no
+ * navigation, because the link opens this one page only.
  */
 export default function PublicFrame({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
