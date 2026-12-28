@@ -51,19 +51,29 @@ cib7/
 └── src/main/
     ├── java/com/openregistry/engine/
     │   ├── EngineApplication.java        — @SpringBootApplication entry point
-    │   ├── OutboundCredentialsInterceptor.java — X-API-Key to Patchbay, X-Internal-Token to the backend's /api/internal/, nothing elsewhere
+    │   ├── AuthorizationBootstrap.java    — the group-level engine grants (applicant, civil-servant)
+    │   ├── ServiceDeployments.java        — one engine deployment per service folder
     │   ├── OutboundConfiguration.java     — exposes ${patchbayBaseUrl}, ${backendBaseUrl} and ${registryBaseUrl}, the three outbound addresses
+    │   ├── OutboundCredentialsInterceptor.java — X-API-Key to Patchbay, X-Internal-Token to the backend's /api/internal/, the registry token to /rpc/, nothing elsewhere
     │   ├── FrontendConfiguration.java     — exposes ${frontendBaseUrl} (links in emails)
+    │   ├── PayloadTemplatesPlugin.java    — refuses ?new and ?api in payload templates
     │   ├── PdfHelper.java                 — @Component("pdf") — base64 ↔ byte[] bridge
     │   ├── ReservedBeansPlugin.java       — only the reserved beans reach expressions, and they win over same-named variables
-    │   ├── secrets/DefaultSecretsGuard.java — refuses the -change-me outbound secrets when real ones are required
-    │   ├── AuthorizationBootstrap.java    — the group-level engine grants (applicant, civil-servant)
     │   ├── authorization/                 — InitiatorAuthorizationListener + plugin: per-case grants for the initiator
+    │   ├── casehistory/                   — reports case events to the backend through an outbox
+    │   ├── casenumber/                    — sets the case number at process start
+    │   ├── consent/                       — ConsentPartiesListener: resets the co-signing round on submit
+    │   ├── db/                            — the Flyway baseline of the engine's schema
+    │   ├── documents/                     — @Component("documents"): renders PDF documents and email texts
+    │   ├── identity/                      — fills and checks the variables that come from the user's account
+    │   ├── keycloak/                      — users and groups from Keycloak; closes the REST paths the starter leaves open
     │   ├── language/                      — CaseLanguageListener: sets caseLanguage at process start
+    │   ├── links/                         — @Component("links"): signs the links in emails
+    │   ├── logging/                       — MdcUserFilter: user_id on every log line
     │   ├── owner/                         — CaseOwner, CaseOwnerPlugin, AssistedTaskListener: the owner and civil-servant access of an assisted case
-    │   ├── policy/                        — VariableWritePolicyFilter + VariablePolicyRegistry + FormSchemaRegistry: per-form variable allowlist and value rules
-    │   └── keycloak/                      — Spring Security + Keycloak identity-provider wiring
-    │       └── webapp/                    — OAuth2 login + ContainerBasedAuthenticationProvider for Cockpit/Tasklist/Admin
+    │   ├── policy/                        — the access filters on /engine-rest: who may call, and which variables and values a form may write
+    │   ├── records/                       — @Component("records"): the case record for templates
+    │   └── secrets/                       — DefaultSecretsGuard: refuses the -change-me secrets when real ones are required
     └── resources/
         ├── application.yaml               — engine + OAuth2 client config
         └── schemas/core-v1.json           — shared value rules for the services' form schemas
@@ -85,12 +95,10 @@ frontend/public/branding/                      — on the classpath as branding/
                                              colour and logo for the documents (also the SPA's brand)
 ```
 
-The `com.openregistry.engine.keycloak` package contains five classes verbatim from the
-`cibseven-keycloak` plugin's reference example (see
-[§ Authentication and authorization](#authentication-and-authorization)).
-Everything else is local: the application entry point, the connector plugin
-bean, the JUEL config beans, and the group authorization bootstrap. When
-adding new engine-side logic (delegate beans, listeners, engine plugins),
+Most of this runs inside the engine or guards it. `documents/` is the exception: it is
+here because payload templates call it directly, not because rendering is engine work.
+
+When adding new engine-side logic (delegate beans, listeners, engine plugins),
 follow Spring Boot conventions (a `@Component` / `@Configuration` class under
 `com.openregistry.engine`). New `@RestController`s do **not** belong here — business
 endpoints go in `backend/`.
