@@ -162,7 +162,7 @@ docker compose up -d        # recreates only the affected containers
 | `GRAYLOG_ROOT_PASSWORD` | `admin` | Graylog web UI password for `admin`, in plaintext. Used by the `graylog-init` sidecar, which calls the REST API. |
 | `GRAYLOG_ROOT_PASSWORD_SHA2` | sha256 of `admin` | The same password as a SHA-256 hash, which is the only form Graylog itself takes. |
 | `GRAYLOG_HTTP_EXTERNAL_URI` | `http://127.0.0.1:9900/` | What the browser types once the SSH tunnel is up. Change it if you tunnel to a different local port. |
-| `GRAYLOG_IMAGE` | `graylog/graylog:7.1` | Pin a different Graylog line without editing the compose file. |
+| `GRAYLOG_IMAGE` | `graylog/graylog:7.2.3-1` | Pin a different Graylog line without editing the compose file. |
 
 > **Rule of thumb:** `.env` is the only place the three
 > `KEYCLOAK_*_CLIENT_SECRET` values live. `keycloak/openregistry-realm.json`
