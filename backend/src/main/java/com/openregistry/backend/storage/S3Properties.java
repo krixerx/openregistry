@@ -3,18 +3,13 @@ package com.openregistry.backend.storage;
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-/**
- * Bound from the {@code app.s3.*} block in application.yaml. Holds the two URLs (internal docker
- * network vs browser-visible), the bucket name, the access/secret pair, and the byte cap that
- * downstream code enforces as a signed PUT header.
- */
+/** The storage settings, {@code app.s3}. */
 @ConfigurationProperties(prefix = "app.s3")
 public class S3Properties {
 
-  /** Docker-network URL the backend uses. */
   private String endpoint;
 
-  /** Browser-visible URL embedded in presigned URLs. */
+  /** The address in presigned URLs, which the browser must reach. */
   private String publicEndpoint;
 
   private String bucket;

@@ -23,9 +23,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The Camunda form of a case's last completed user step, from the deployment of the case's own
- * process version, for the read-only case view. The step and the version come from the case history
- * record. Callers who may not see the case and unknown ids get the same 404.
+ * The form of a case's last completed step, from the version the case ran on, for the read-only
+ * view.
  */
 @RestController
 @RequestMapping("/api/cases")

@@ -25,11 +25,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
-/**
- * The SPA's and MCP's one path for every service's forms (JWT class): the values a task's form
- * renders with, its draft, its submit, a case start and a case's read-only values. What each field
- * means comes from the generated descriptors; the work is in {@link FormGateway}.
- */
+/** The one path for the forms of every service; the work is in {@link FormGateway}. */
 @RestController
 @RequestMapping("/api/forms")
 @Tag(name = "Tasks and forms")
@@ -191,7 +187,6 @@ public class FormsController {
     return answer(gateway.caseValues(caseId, form));
   }
 
-  /** An engine call that failed anywhere in a gateway method: a lookup, a check or the step. */
   @ExceptionHandler(EngineException.class)
   public ResponseEntity<?> engineFailed(EngineException e) {
     if (e.status() >= 500) {

@@ -19,10 +19,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * The case history read API: the caller's own cases, one case's history, and every case for
- * reviewers. {@code SecurityConfig} lets only the reviewer roles reach {@code /api/review/**}.
- */
+/** The caller's own cases, one case's history, and every case for reviewers. */
 @RestController
 @Tag(name = "Cases")
 public class CaseHistoryController {

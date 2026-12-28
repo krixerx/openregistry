@@ -7,10 +7,8 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
 /**
- * Rules shared by the user-facing and the internal documents controllers. The key checks are the
- * ownership rule of docs/security.md rule 6: an S3 key a caller hands in is only trusted when its
- * prefix binds it to that caller ({@code pending/<user>/}) or to a case the caller may access
- * ({@code process/<case>/}), and it has exactly the shape the backend itself mints.
+ * Checks that a storage key belongs to the user or case that sends it, and has the shape the
+ * backend makes (docs/security.md rule 6).
  */
 final class DocumentStorage {
 
@@ -19,20 +17,19 @@ final class DocumentStorage {
 
   private DocumentStorage() {}
 
-  /** {@code pending/<user>/<uuid>/<file>}, as minted by upload-url and stage for that user. */
+  /** {@code pending/<user>/<uuid>/<file>} */
   static boolean isPendingKeyOf(String key, String userId) {
     return hasOwnedShape(key, "pending", userId);
   }
 
-  /** {@code process/<piId>/<uuid>/<file>}, as minted by upload-url and the internal endpoints. */
+  /** {@code process/<case>/<uuid>/<file>} */
   static boolean isProcessKeyOf(String key, String processInstanceId) {
     return hasOwnedShape(key, "process", processInstanceId);
   }
 
   /**
-   * Exactly four non-empty segments, the first two fixed. Rejecting {@code ..} and empty segments
-   * keeps a key like {@code pending/bart/../homer/x} from passing a plain prefix test on a store
-   * that normalizes paths.
+   * Refuses {@code ..} and empty segments, so {@code pending/bart/../homer/x} does not pass as
+   * bart's.
    */
   private static boolean hasOwnedShape(String key, String root, String owner) {
     if (key == null || owner == null || owner.isBlank()) {

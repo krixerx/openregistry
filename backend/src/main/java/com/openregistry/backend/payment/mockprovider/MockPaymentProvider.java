@@ -19,9 +19,8 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The provider's side of the demo payment: holds the payments merchants registered and, when the
- * payer decides on the demo bank page, signs the outcome and delivers it to the merchant's
- * callback. See the package documentation for what replaces it in production.
+ * Plays the payment provider: keeps the payments and signs the outcome the payer picks on the demo
+ * bank page.
  */
 @Component
 public class MockPaymentProvider implements PaymentProvider {
@@ -29,7 +28,6 @@ public class MockPaymentProvider implements PaymentProvider {
   private static final String HMAC = "HmacSHA256";
   private static final String OPEN = "OPEN";
 
-  /** A payment as the provider records it. */
   public record ProviderPayment(
       String sessionId,
       String reference,
@@ -79,9 +77,7 @@ public class MockPaymentProvider implements PaymentProvider {
   }
 
   /**
-   * Settles an open payment as {@code PAID} or {@code CANCELLED} and tells the merchant. The
-   * provider's own record changes only when the merchant accepted the callback, so a failed
-   * delivery can be retried from the page.
+   * Changes its own record only when the callback was accepted, so a failed one can be repeated.
    */
   public Optional<ProviderPayment> settle(String sessionId, String outcome) {
     ProviderPayment payment = payments.get(sessionId);
@@ -107,7 +103,7 @@ public class MockPaymentProvider implements PaymentProvider {
     return Optional.of(settled);
   }
 
-  /** Hex HMAC-SHA256 of the exact body bytes, sent as {@code X-Provider-Signature}. */
+  /** Over the exact bytes of the body. */
   String sign(byte[] body) {
     try {
       Mac mac = Mac.getInstance(HMAC);
@@ -118,7 +114,6 @@ public class MockPaymentProvider implements PaymentProvider {
     }
   }
 
-  /** The merchant did not accept the callback. */
   public static class CallbackFailedException extends RuntimeException {
     CallbackFailedException() {
       super("merchant callback was not accepted");

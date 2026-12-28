@@ -22,10 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
-/**
- * The endpoint classes of docs/security.md rule 5, tested through the real filter chains: internal
- * endpoints need {@code X-Internal-Token} and a path outside the three prefixes is refused.
- */
+/** Each class of paths takes only its own credential (docs/security.md rule 5). */
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestPropertySource(properties = "app.internal-task-token=" + ApiEndpointClassesTest.TOKEN)
@@ -53,7 +50,6 @@ class ApiEndpointClassesTest {
         .andExpect(jsonPath("$.code").value("invalid_internal_token"));
   }
 
-  /** The fee quote is engine-only: no token, no fee (docs/security.md rule 5). */
   @Test
   void feeQuoteWithoutTokenIs401() throws Exception {
     mvc.perform(get("/api/internal/payments/quote/pi-1")).andExpect(status().isUnauthorized());
@@ -71,7 +67,6 @@ class ApiEndpointClassesTest {
         .andExpect(status().isNotFound());
   }
 
-  /** The form gateway is a JWT path: the engine's internal token does not open it. */
   @Test
   void formGatewayNeedsAUserJwtAndNotTheInternalToken() throws Exception {
     mvc.perform(get("/api/forms/tasks/t-1").header("X-Internal-Token", TOKEN))
@@ -111,7 +106,7 @@ class ApiEndpointClassesTest {
 
   @Test
   void internalEndpointIgnoresAUserJwt() throws Exception {
-    // A logged-in user is not the engine: a valid Bearer does not open /api/internal/**.
+    // A user's Bearer does not open the engine's paths.
     mvc.perform(
             post("/api/internal/case-history/events")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -133,7 +128,7 @@ class ApiEndpointClassesTest {
 
   @Test
   void documentEndpointsOfTheEngineAreNotUnderTheUserPrefixAnymore() throws Exception {
-    // The old engine paths now fall into the JWT class; without a Bearer they are refused.
+    // Outside /api/internal/, so it needs a Bearer.
     mvc.perform(
             post("/api/documents/move-pending")
                 .contentType(MediaType.APPLICATION_JSON)

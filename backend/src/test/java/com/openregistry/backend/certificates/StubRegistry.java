@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** An in-process domain registry: one fixed answer per function, and every call it received. */
+/** A domain registry with one fixed answer per function; keeps the calls it received. */
 final class StubRegistry implements AutoCloseable {
 
   static final String NOT_FOUND = "{\"code\":\"PT404\",\"message\":\"not_found\"}";

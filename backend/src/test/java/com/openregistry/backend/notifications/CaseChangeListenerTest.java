@@ -32,8 +32,8 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Which stored changes are told to whom. Changes are looked up one after another, so once a later
- * change has been told, an earlier one that was not told never will be.
+ * Which changes are told to whom. They are told in order, so once a later one has arrived, a
+ * missing earlier one never will.
  */
 @SpringBootTest
 class CaseChangeListenerTest {

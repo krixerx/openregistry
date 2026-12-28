@@ -13,7 +13,7 @@ import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
-/** The pack's fee descriptors: what loads and what is refused (docs/service-files.md). */
+/** Which fee descriptors load and which are refused (docs/service-files.md). */
 class FeeCatalogTest {
 
   private static final String HEAD =

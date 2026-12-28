@@ -29,17 +29,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The payment provider's server-to-server callback: the only way a fee becomes paid
- * (docs/security.md rule 4).
- *
- * <p>Public because a provider calls it from outside, so the proof is in the request: {@value
- * #SIGNATURE_HEADER} is the hex HMAC-SHA256 of the raw body under {@code PAYMENT_PROVIDER_SECRET},
- * compared in constant time before the body is even parsed. The reported amount and currency must
- * equal what the {@link PaymentSession} charged. A repeated PAID callback for a paid session is a
- * no-op, so provider retries are safe.
- *
- * <p>Only then is {@code PaymentReceived} correlated, with {@code paymentReceived}, {@code
- * paymentReference} and {@code paidAmount}.
+ * The signed callback of the payment provider, the only way a fee becomes paid (docs/security.md
+ * rule 4). A repeated one changes nothing.
  */
 @RestController
 @RequestMapping("/api/public/payments")
@@ -117,8 +108,8 @@ public class PaymentCallbackController {
       return error(HttpStatus.CONFLICT, "not_pending", "The payment session is not pending.");
     }
 
-    // Flush first: a concurrent duplicate callback fails on the version check here instead of
-    // correlating the payment twice.
+    // A parallel duplicate fails here on the version check, before the case hears of the payment
+    // twice.
     session.markPaid(Instant.now());
     sessions.saveAndFlush(session);
     boolean correlated =
@@ -131,7 +122,7 @@ public class PaymentCallbackController {
                 "paymentReference", session.getReference(),
                 "paidAmount", session.getAmount().doubleValue()));
     if (!correlated) {
-      // The money is taken either way; record it and leave the case for an operator.
+      // The payment is recorded either way; an operator has to look at the case.
       log.warn(
           "Payment {} recorded but case {} was not waiting for PaymentReceived",
           session.getId(),

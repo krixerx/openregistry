@@ -42,7 +42,7 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
-/** The change stream over real HTTP, through Tomcat and the real security chains. */
+/** The change stream over real HTTP. */
 @ExtendWith(OutputCaptureExtension.class)
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -209,7 +209,7 @@ class ChangeStreamHttpTest {
     }
   }
 
-  /** One open stream, its lines read on a thread of its own. */
+  /** Reads the lines on a thread of its own. */
   private static final class Client {
     final HttpResponse<InputStream> response;
     final List<String> seen = new java.util.concurrent.CopyOnWriteArrayList<>();

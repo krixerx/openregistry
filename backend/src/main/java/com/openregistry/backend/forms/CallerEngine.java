@@ -21,9 +21,8 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * {@code /engine-rest} as the caller: every request carries the caller's own Bearer, so the
- * engine's authorization, {@code initiator}, {@code completedBy}, the per-instance grants and the
- * variable policy apply exactly as to a direct call. Never the service account.
+ * Calls {@code /engine-rest} with the caller's own Bearer, so the engine's grants and variable
+ * policy apply. Never the service account.
  */
 @Component
 public class CallerEngine {
@@ -50,8 +49,8 @@ public class CallerEngine {
   }
 
   /**
-   * Passes the back-office proof on only for a request that brought it: the engine decides who is
-   * staff by group, the backend by token role, and the two may disagree.
+   * Only for a request that brought it: the engine tells staff by group, the backend by role, and
+   * these can differ.
    */
   private void forwardBackofficeProof(RestClient.RequestHeadersSpec<?> request) {
     RequestAttributes current = RequestContextHolder.getRequestAttributes();
@@ -63,7 +62,7 @@ public class CallerEngine {
     }
   }
 
-  /** The task, or empty when it does not exist or the caller may not see it. */
+  /** Empty when the task does not exist or the caller may not see it. */
   public Optional<JsonNode> task(String bearer, String taskId) {
     try {
       return Optional.of(get(bearer, "/task/{id}", taskId));
@@ -75,10 +74,7 @@ public class CallerEngine {
     }
   }
 
-  /**
-   * Whether the caller is a candidate of the task, in person or through a group, even when it is
-   * assigned.
-   */
+  /** In person or through a group, also when the task is assigned. */
   public boolean isCandidate(String bearer, String taskId, String username) {
     JsonNode count =
         get(
@@ -89,7 +85,7 @@ public class CallerEngine {
     return count.path("count").asLong(0) > 0;
   }
 
-  /** The caller's open tasks, newest first; of one case when {@code processInstanceId} is set. */
+  /** Newest first; of every case when {@code processInstanceId} is null. */
   public JsonNode tasks(String bearer, String processInstanceId) {
     return processInstanceId == null
         ? get(bearer, "/task?sortBy=created&sortOrder=desc")
@@ -103,7 +99,7 @@ public class CallerEngine {
     return get(bearer, "/task/{id}/deployed-form", taskId);
   }
 
-  /** The latest BPMN XML of a process, as the engine's {@code {id, bpmn20Xml}} object. */
+  /** As the engine's {@code {id, bpmn20Xml}} object. */
   public JsonNode processXml(String bearer, String processKey) {
     return get(bearer, "/process-definition/key/{key}/xml", processKey);
   }
@@ -114,12 +110,11 @@ public class CallerEngine {
     post(bearer, "/task/{id}/claim", body, null, taskId);
   }
 
-  /** The open incidents the caller may see, newest first. */
   public JsonNode incidents(String bearer) {
     return get(bearer, "/incident?sortBy=incidentTimestamp&sortOrder=desc");
   }
 
-  /** The incident, or empty when it does not exist or the caller may not see it. */
+  /** Empty when it does not exist or the caller may not see it. */
   public Optional<JsonNode> incident(String bearer, String incidentId) {
     try {
       return Optional.of(get(bearer, "/incident/{id}", incidentId));
@@ -223,7 +218,7 @@ public class CallerEngine {
     }
   }
 
-  /** An engine refusal or failure: its status (502 when unreachable) and the engine's message. */
+  /** The status is 502 when the engine cannot be reached. */
   public static final class EngineException extends RuntimeException {
     private final int status;
     private final String type;
@@ -238,7 +233,7 @@ public class CallerEngine {
       return status;
     }
 
-    /** The engine's error type, such as {@code VariablePolicyViolation}, or null. */
+    /** Such as {@code VariablePolicyViolation}, or null. */
     public String type() {
       return type;
     }
@@ -255,7 +250,7 @@ public class CallerEngine {
         message = body.path("message").asString(null);
         type = body.path("type").asString(null);
       } catch (RuntimeException ignored) {
-        // Not the engine's error object.
+        // Not an error object of the engine.
       }
       return new EngineException(
           e.getStatusCode().value(),

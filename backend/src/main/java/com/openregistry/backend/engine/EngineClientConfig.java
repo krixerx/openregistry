@@ -17,29 +17,14 @@ import org.springframework.security.oauth2.client.web.client.OAuth2ClientHttpReq
 import org.springframework.web.client.RestClient;
 
 /**
- * Wires the {@link RestClient} that {@link EngineClient} uses against {@code /engine-rest}.
- *
- * <p>Every request carries a Bearer token for the {@code openregistry-business} Keycloak service
- * account, minted via the {@code client_credentials} grant and attached by {@link
- * OAuth2ClientHttpRequestInterceptor}. On the engine side the token passes the same validation as
- * any user token (issuer + {@code openregistry-rest-api} audience via the realm's audience scope),
- * and the service-account user is in {@code /openregistry-business}, which the engine allows only
- * the calls {@link EngineClient} makes (its {@code BusinessAccountFilter}). A new kind of engine
- * call needs a grant and a route there first.
- *
- * <p>{@link AuthorizedClientServiceOAuth2AuthorizedClientManager} is used (not the request-bound
- * default manager) because it caches and refreshes tokens without needing an HTTP request context —
- * the same engine calls run from unauthenticated public endpoints.
+ * The HTTP client of {@link EngineClient}, with the token of the {@code openregistry-business}
+ * service account. Its token manager works without a request context.
  */
 @Configuration
 public class EngineClientConfig {
 
   /**
-   * Constant principal for the client-credentials token cache. The engine client always acts as the
-   * {@code openregistry-business} service account, never as the inbound caller — and the default
-   * SecurityContext-based resolver crashes with "principalName cannot be empty" when the inbound
-   * request is authenticated by the documents JWT chain (the resolved authentication carries no
-   * usable name for the authorized-client store).
+   * Fixed, because the default takes the name of the incoming caller and fails when there is none.
    */
   private static final Authentication ENGINE_PRINCIPAL =
       new AnonymousAuthenticationToken(
@@ -61,11 +46,7 @@ public class EngineClientConfig {
     bearer.setClientRegistrationIdResolver(request -> "engine");
     bearer.setPrincipalResolver(request -> ENGINE_PRINCIPAL);
 
-    // RestClient.builder() (not an injected RestClient.Builder bean):
-    // Boot 4 moved the client auto-configuration into the separate
-    // spring-boot-restclient module, which the webmvc starter doesn't
-    // pull in. The static builder picks up the same classpath-detected
-    // message converters, which is all this client needs.
+    // No RestClient.Builder bean: the web starter does not bring that auto-configuration.
     HttpClient http =
         HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(3))

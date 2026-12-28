@@ -31,10 +31,7 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * Deleting a draft of a service with a case record: the record's draft row goes first, and a record
- * that cannot be deleted keeps the case.
- */
+/** The draft row of the case record goes first, and if it cannot be deleted the case stays. */
 @SpringBootTest(
     properties = {
       "app.forms.locations=classpath*:forms-test/*.yaml",

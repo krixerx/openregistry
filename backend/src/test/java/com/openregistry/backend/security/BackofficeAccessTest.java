@@ -26,10 +26,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
-/**
- * Back-office roles count only through the back office: a token issued to the back-office client
- * and the internal ingress's token. Anywhere else the caller keeps only their other roles.
- */
+/** Staff roles count only with a back-office token through the internal ingress. */
 @SpringBootTest(properties = "app.backoffice.ingress-token=test-ingress-token")
 @AutoConfigureMockMvc
 class BackofficeAccessTest {

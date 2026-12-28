@@ -23,9 +23,8 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The person registry through Patchbay's {@code person-*} integrations. Only a refusal whose status
- * and {@code message} match a published code is passed on; any other answer is a failure, and no
- * log line or exception carries the remote body.
+ * The person registry, reached through Patchbay. Passes on only published refusals, and never logs
+ * the body of an answer.
  */
 @Component
 public class PersonDirectory {
@@ -72,7 +71,6 @@ public class PersonDirectory {
     return writes;
   }
 
-  /** The person with this code, or empty when the registry has none. */
   public Optional<Person> find(String personalCode) {
     try {
       return Optional.of(call("person-find", Map.of("personalCode", personalCode)));
@@ -100,7 +98,7 @@ public class PersonDirectory {
     return call("person-create", body);
   }
 
-  /** Corrects the names and replaces the whole contact list. */
+  /** Replaces every contact. */
   public Person update(
       String id,
       String givenName,

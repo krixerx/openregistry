@@ -25,14 +25,8 @@ import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 /**
- * Runs every service's fee examples through the backend's own fee code (docs/service-files.md,
- * "Service examples"): what a case costs is pack data, so it is checked with the pack.
- *
- * <p>A service README with a {@code ## State fee} section has a {@code ### Fee examples} table: for
- * a tiered fee one column named after the tier variable (its value as a JSON literal, as the engine
- * may hold it: {@code `4999`}, {@code `"38,000"}, {@code `null`}) and one {@code Amount} column;
- * for a flat fee only {@code Amount}. The section's item table's {@code Recipient} and {@code
- * Currency} must be what the generated {@code payment/<service>.yaml} charges.
+ * Runs the fee examples of every service README through the fee code (docs/service-files.md,
+ * "Service examples").
  */
 @Tag("pack")
 class FeeExamplesTest {
@@ -107,7 +101,6 @@ class FeeExamplesTest {
     }
   }
 
-  /** The process a service's fee belongs to, from its generated descriptor. */
   private static String processOf(String service) throws IOException {
     Path file = BACKEND.resolve("payment").resolve(service + ".yaml");
     if (!Files.exists(file)) {
@@ -117,10 +110,7 @@ class FeeExamplesTest {
     return String.valueOf(fee.get("process"));
   }
 
-  /**
-   * A cell as a JSON literal, the way the engine would hold the variable: {@code null}, an integer,
-   * a decimal, or a string in double quotes.
-   */
+  /** As the engine would hold the variable: null, a number or a text. */
   private static Object value(String cell) throws IOException {
     String v = SpecTables.unquote(cell);
     if (v.equals("null")) {

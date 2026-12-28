@@ -9,12 +9,11 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-/** The notifications; every read and mark for a person is limited to their cases in the query. */
+/** The notifications. Every query for a person covers only their own cases. */
 interface NotificationRepository extends Repository<Notification, String> {
 
   /**
-   * Returns 0 for an event already recorded. A violated constraint would abort the caller's
-   * transaction on Postgres, so the duplicate must not raise.
+   * 0 when the event is already recorded. An error would abort the whole transaction on Postgres.
    */
   @Modifying
   @Query(

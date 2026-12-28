@@ -442,7 +442,7 @@ class CaseHistoryIngestTest {
     return new CaseEventBatch(pi, List.of(events));
   }
 
-  /** Step ids are unique across cases and the tests share one database; "shared-step" is not. */
+  /** Makes a step id unique among the tests, except "shared-step". */
   private String scoped(String stepId) {
     return stepId.equals("shared-step") ? stepId : pi + "/" + stepId;
   }

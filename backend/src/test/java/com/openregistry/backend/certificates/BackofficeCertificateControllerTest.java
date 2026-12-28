@@ -47,9 +47,8 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Reading and withdrawing a case's certificate through the real filter chains, against an
- * in-process registry: only a civil servant in the back office, never on their own case, and under
- * the username of their token.
+ * Only a civil servant in the back office reads or withdraws a certificate, never on their own
+ * case, and under their own name.
  */
 @SpringBootTest
 @AutoConfigureMockMvc

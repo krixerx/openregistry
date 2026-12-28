@@ -30,8 +30,8 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /**
- * The refusals no controller words itself answer {@code {code, message}} too, through the real
- * filter chains: the codes the SPA translates (design D7 of support-spanish-language).
+ * Refusals that no controller words also answer {@code {code, message}}, with the codes the portal
+ * translates.
  */
 @SpringBootTest
 @AutoConfigureMockMvc

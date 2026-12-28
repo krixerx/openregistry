@@ -13,7 +13,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-/** Case history records by process instance id. */
+/** The case history records. */
 public interface CaseHistoryRepository
     extends JpaRepository<CaseHistory, String>, JpaSpecificationExecutor<CaseHistory> {
 
@@ -26,7 +26,7 @@ public interface CaseHistoryRepository
           + " order by c.startedAt desc, c.processInstanceId")
   Page<CaseHistory> startedBy(@Param("user") String username, Pageable page);
 
-  /** The assisted cases of a personal code still owned by the person, not yet by an account. */
+  /** Only those still owned by the person, not by an account. */
   @Query(
       "select c.processInstanceId from CaseHistory c where c.applicantCode = :code"
           + " and c.startedBy like 'person:%' and c.status <> 'deleted'")
@@ -40,7 +40,7 @@ public interface CaseHistoryRepository
           + " and c.status <> 'deleted' order by c.startedAt desc, c.processInstanceId")
   List<String> idsStartedBy(@Param("user") String username, Pageable page);
 
-  /** Running cases of the user none of whose user steps is completed, newest first. */
+  /** The drafts, newest first. */
   @Query(
       "select c.processInstanceId from CaseHistory c where c.startedBy = :user"
           + " and c.status = 'running' and not exists (select s from CaseHistoryStep s"

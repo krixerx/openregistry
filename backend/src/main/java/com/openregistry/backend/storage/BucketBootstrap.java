@@ -22,17 +22,8 @@ import software.amazon.awssdk.services.s3.model.PutBucketLifecycleConfigurationR
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
 /**
- * Idempotent on-startup setup against RustFS:
- *
- * <ol>
- *   <li>Create the bucket if it doesn't exist.
- *   <li>Apply a CORS policy so the browser's preflight on direct PUT / GET succeeds.
- *   <li>Apply a lifecycle rule that expires {@code pending/} keys after 1 day — handles abandoned
- *       uploads where the applicant picked a file but never submitted the form.
- * </ol>
- *
- * <p>Any failure is logged loudly but does NOT crash the application — RustFS may be temporarily
- * unhealthy and the BPMN tasks would surface a more useful error than a startup crash.
+ * Creates the bucket, its CORS rules and the rule that deletes unused {@code pending/} files after
+ * a day. A failure is only logged, because storage may still be starting.
  */
 @Component
 public class BucketBootstrap {
@@ -69,8 +60,7 @@ public class BucketBootstrap {
       s3.createBucket(CreateBucketRequest.builder().bucket(props.getBucket()).build());
       LOG.info("Created RustFS bucket '{}'", props.getBucket());
     } catch (S3Exception e) {
-      // RustFS returns 404 for missing buckets but the SDK doesn't always
-      // narrow it to NoSuchBucketException — fall back to the status code.
+      // The SDK does not always turn the 404 of RustFS into NoSuchBucketException.
       if (e.statusCode() == 404) {
         s3.createBucket(CreateBucketRequest.builder().bucket(props.getBucket()).build());
         LOG.info("Created RustFS bucket '{}'", props.getBucket());

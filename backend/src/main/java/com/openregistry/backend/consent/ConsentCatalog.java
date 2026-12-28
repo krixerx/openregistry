@@ -23,22 +23,15 @@ import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 /**
- * Loads the co-signing descriptors ({@code consent/<purpose>.yaml}) and refuses to start on
- * anything outside the closed set.
- *
- * <p>Co-owner confirmation and co-founder signature used to be one hand-written controller each
- * around {@link ConsentFlow}, differing only in variable names, wording and what the signing party
- * is shown. A descriptor now declares those, and {@link ConsentController} serves every purpose the
- * same way. What a co-signer may see about the case is limited to detail types that cannot leak
- * more than named: {@code names} reduces a list of people to display names, so personal codes never
- * reach the unauthenticated page.
+ * The co-signing descriptors, {@code consent/<purpose>.yaml}. Anything unknown stops the start, so
+ * the public page cannot show more than the allowed types.
  */
 @Component
 public class ConsentCatalog {
 
   private static final Logger LOG = LoggerFactory.getLogger(ConsentCatalog.class);
 
-  /** The format versions read: 4 adds {@code record}, a case record holding names and details. */
+  /** Version 4 adds {@code record}. */
   static final Set<Integer> PLATFORMS = Set.of(3, 4);
 
   private static final Pattern PURPOSE = Pattern.compile("[a-z][a-z0-9-]{0,30}");
@@ -46,7 +39,6 @@ public class ConsentCatalog {
   private static final Pattern CATEGORY = Pattern.compile("[a-z][a-z0-9-]{0,62}");
   private static final int MAX_TEXT = 300;
 
-  /** One co-signing purpose as its descriptor declares it. */
   public record Descriptor(
       String purpose,
       Config config,
@@ -54,17 +46,16 @@ public class ConsentCatalog {
       Map<String, Detail> details,
       Map<String, DocumentRef> documents) {}
 
-  /** A case variable the signing party is shown, reduced to its declared type. */
   public record Detail(String variable, DetailType type) {}
 
-  /** What a detail may be: a text, a number, or a list of people reduced to their names. */
+  /** {@code NAMES} is a list of people reduced to their names. */
   public enum DetailType {
     STRING,
     NUMBER,
     NAMES
   }
 
-  /** A case document the signing party may download: its id variable and its upload category. */
+  /** Its id variable and its upload category. */
   public record DocumentRef(String variable, String category) {}
 
   private final Map<String, Descriptor> purposes;
@@ -76,12 +67,10 @@ public class ConsentCatalog {
     LOG.info("Co-signing purposes: {}", purposes.keySet());
   }
 
-  /** Every declared purpose, by name. */
   public Map<String, Descriptor> all() {
     return purposes;
   }
 
-  /** The descriptor for a purpose path segment, if one is declared. */
   public Optional<Descriptor> purpose(String purpose) {
     return Optional.ofNullable(purposes.get(purpose));
   }

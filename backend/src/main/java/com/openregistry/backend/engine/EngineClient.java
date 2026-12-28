@@ -12,25 +12,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Thin typed wrapper over the engine's {@code /engine-rest} API — the only channel this
- * microservice uses to talk to the CIB seven engine. Replaces the embedded Java API ({@code
- * RuntimeService} / {@code RepositoryService}) the controllers used while they still lived inside
- * the engine module.
- *
- * <p>Mapping from the old Java API to REST:
- *
- * <ul>
- *   <li>{@code createProcessInstanceQuery().variableValueEquals(...)} → {@code POST
- *       /process-instance} with a {@code variables} filter
- *   <li>{@code getVariable(...)} → {@code GET /process-instance/{id}/variables/{name}
- *       ?deserializeValue=false}; Spin JSON variables arrive as type {@code Json} with the raw JSON
- *       document in {@code value}, parsed here with Jackson (no Spin dependency)
- *   <li>{@code setVariable(...)} → {@code PUT .../variables/{name}} with the matching engine type
- *       ({@code Json} round-trips as a Spin JSON value, so BPMN expressions like {@code .prop(...)}
- *       keep working)
- *   <li>{@code createMessageCorrelation(...).localVariableEquals(...)} → {@code POST /message} with
- *       {@code localCorrelationKeys}
- * </ul>
+ * Calls {@code /engine-rest} as the service account. A new kind of call must first be allowed in
+ * the engine's {@code BusinessAccountFilter}.
  */
 @Component
 public class EngineClient {
@@ -42,16 +25,8 @@ public class EngineClient {
     this.rest = engineRestClient;
   }
 
-  // --- process instance queries -----------------------------------------
-
-  /** Active instance summary: id + the engine's definitionKey. */
   public record ProcessInstanceRef(String id, String definitionKey) {}
 
-  /**
-   * Active instances of {@code definitionKey} where the process variable {@code variableName}
-   * equals {@code value}. The engine indexes variable equality, so this is the fast path for token
-   * lookup.
-   */
   public List<String> findActiveByVariable(
       String definitionKey, String variableName, String value) {
     Map<String, Object> body =
@@ -69,15 +44,11 @@ public class EngineClient {
     return queryInstanceIds(body);
   }
 
-  /** All active instances of {@code definitionKey}. */
   public List<String> findActive(String definitionKey) {
     return queryInstanceIds(Map.of("processDefinitionKey", definitionKey, "active", true));
   }
 
-  /**
-   * The active instance with this exact id, or {@code null} when the id is unknown, ended, or
-   * suspended — mirrors the old {@code processInstanceQuery().processInstanceId(id).active()}.
-   */
+  /** Null when the case is unknown, ended or suspended. */
   public ProcessInstanceRef findActiveById(String processInstanceId) {
     try {
       JsonNode pi =
@@ -88,12 +59,7 @@ public class EngineClient {
       if (pi == null || pi.path("suspended").asBoolean(false)) {
         return null;
       }
-      // Use the definitionKey the engine already returns. CIB seven issues
-      // bare-UUID definition ids (no key:version:deployment prefix), so the old
-      // approach of splitting definitionId on ':' kept the whole UUID as the
-      // "key" and every downstream key comparison (e.g. PaymentController)
-      // silently missed. Fall back to the definitionId prefix only if the
-      // definitionKey field is somehow absent.
+      // Definition ids can be bare UUIDs without the key, so the id's prefix is only a fallback.
       String key = pi.path("definitionKey").asText("");
       if (key.isBlank()) {
         String definitionId = pi.path("definitionId").asText("");
@@ -108,7 +74,7 @@ public class EngineClient {
     }
   }
 
-  /** Whether a process instance with this id is running (active or suspended). */
+  /** Also true for a suspended one. */
   public boolean runningInstanceExists(String processInstanceId) {
     try {
       JsonNode pi =
@@ -122,7 +88,7 @@ public class EngineClient {
     }
   }
 
-  /** The BPMN XML of one process definition version, or {@code null} when it is unknown. */
+  /** Null when the version is unknown. */
   public String processDefinitionXml(String processDefinitionId) {
     try {
       JsonNode xml =
@@ -136,7 +102,7 @@ public class EngineClient {
     }
   }
 
-  /** The deployment a process definition version came with, or {@code null} when it is unknown. */
+  /** Null when the version is unknown. */
   public String deploymentIdOf(String processDefinitionId) {
     try {
       JsonNode definition =
@@ -151,9 +117,8 @@ public class EngineClient {
   }
 
   /**
-   * The content of the deployment resource whose name ends in {@code /<fileName>} (or is {@code
-   * fileName}), or {@code null} when the deployment has none. Read as the service account, which
-   * the engine lets read deployments; applicants cannot.
+   * Null when the deployment has no such file. Applicants may not read deployments, so this must
+   * run as the service account.
    */
   public byte[] deploymentResource(String deploymentId, String fileName) {
     JsonNode resources =
@@ -173,10 +138,7 @@ public class EngineClient {
     return null;
   }
 
-  /**
-   * Removes a running case from the engine. Listeners and I/O mappings are skipped: nothing a draft
-   * could have triggered needs undoing.
-   */
+  /** Skips listeners and I/O mappings: a draft has started nothing that needs undoing. */
   public void deleteProcessInstance(String processInstanceId) {
     rest.delete()
         .uri(
@@ -196,21 +158,15 @@ public class EngineClient {
     return ids;
   }
 
-  // --- statistics ---------------------------------------------------------
-
   private static final int PAGE_SIZE = 1000;
 
-  /** Latest version of every deployed process definition. */
   public List<JsonNode> latestProcessDefinitions() {
     JsonNode result =
         rest.get().uri("/process-definition?latestVersion=true").retrieve().body(JsonNode.class);
     return toList(result);
   }
 
-  /**
-   * Open incidents from the runtime, including the copies propagated to parent instances, capped at
-   * {@code limit}.
-   */
+  /** Includes the copies that a sub-process incident leaves on its parent cases. */
   public List<JsonNode> openIncidents(int limit) {
     List<JsonNode> rows = new ArrayList<>();
     while (rows.size() < limit) {
@@ -238,8 +194,6 @@ public class EngineClient {
     return rows;
   }
 
-  // --- variables ---------------------------------------------------------
-
   public String getStringVariable(String processInstanceId, String name) {
     JsonNode v = getVariable(processInstanceId, name);
     return v == null || v.path("value").isNull() ? null : v.path("value").asText();
@@ -251,11 +205,7 @@ public class EngineClient {
     return v.path("value").asBoolean();
   }
 
-  /**
-   * The raw {@code value} field, whatever JSON type the engine reported — for variables like {@code
-   * price} that may surface as a number or a locale-formatted string depending on which path wrote
-   * them.
-   */
+  /** Whatever JSON type the engine reports: a number may also come as formatted text. */
   public Object getRawVariable(String processInstanceId, String name) {
     JsonNode v = getVariable(processInstanceId, name);
     if (v == null) return null;
@@ -266,11 +216,7 @@ public class EngineClient {
     return null;
   }
 
-  /**
-   * A Spin JSON ({@code type=Json}) variable parsed into a Jackson tree, or {@code null} when the
-   * variable is missing or null. With {@code deserializeValue=false} the engine sends the raw JSON
-   * document as a string in {@code value}.
-   */
+  /** Null when the variable is missing. The engine sends the JSON document as text. */
   public JsonNode getJsonVariable(String processInstanceId, String name) {
     JsonNode v = getVariable(processInstanceId, name);
     if (v == null || v.path("value").isNull()) return null;
@@ -308,12 +254,7 @@ public class EngineClient {
         .toBodilessEntity();
   }
 
-  // --- assisted start -------------------------------------------------------
-
-  /**
-   * Starts the latest version of {@code definitionKey} as the service account with String and Json
-   * variables; {@code acceptLanguage}, when set, decides the case language as for a user's start.
-   */
+  /** {@code acceptLanguage} decides the case language, as in a start by a user. */
   public String startProcess(
       String definitionKey,
       Map<String, String> strings,
@@ -338,15 +279,13 @@ public class EngineClient {
     return started == null ? null : started.path("id").asString();
   }
 
-  // --- case owner linking ------------------------------------------------
-
-  /** Engine resource type of a running process instance ({@code Resources.PROCESS_INSTANCE}). */
+  /** {@code Resources.PROCESS_INSTANCE} of the engine. */
   public static final int PROCESS_INSTANCE = 8;
 
-  /** Engine resource type of a case's history ({@code Resources.HISTORIC_PROCESS_INSTANCE}). */
+  /** {@code Resources.HISTORIC_PROCESS_INSTANCE} of the engine. */
   public static final int HISTORIC_PROCESS_INSTANCE = 20;
 
-  /** Gives {@code userId} READ on one resource, unless a grant for it already exists. */
+  /** Does nothing when the user already has a grant on it. */
   public void grantRead(String userId, int resourceType, String resourceId) {
     JsonNode existing =
         rest.get()
@@ -372,7 +311,6 @@ public class EngineClient {
     rest.post().uri("/authorization/create").body(body).retrieve().toBodilessEntity();
   }
 
-  /** Ids of the instance's open tasks assigned to {@code assignee}. */
   public List<String> openTaskIds(String processInstanceId, String assignee) {
     JsonNode tasks =
         rest.post()
@@ -395,20 +333,17 @@ public class EngineClient {
         .toBodilessEntity();
   }
 
-  // --- automatic reviewer assignment -------------------------------------------
-
-  /** How a claim for a reviewer ended. */
   public enum ClaimOutcome {
     CLAIMED,
-    /** The engine refused this reviewer, for example because they left the group. */
+    /** For example because the reviewer left the group. */
     REFUSED,
-    /** Someone holds the task already, or it is no longer open. */
+    /** Someone else has the task, or it is no longer open. */
     TAKEN
   }
 
   /**
-   * Claims the open, unassigned task {@code taskId} for {@code userId}. The engine's claim refuses
-   * a task that someone took in the meantime, so a manual claim is never overwritten.
+   * The engine's claim refuses a task someone took meanwhile, so a manual claim is never
+   * overwritten.
    */
   public ClaimOutcome claimTask(String taskId, String userId) {
     try {
@@ -437,17 +372,9 @@ public class EngineClient {
         && !tasks.get(0).hasNonNull("assignee");
   }
 
-  // --- message correlation ------------------------------------------------
-
   /**
-   * Correlates {@code messageName} against the given process instance.
-   *
-   * @param localCorrelationKeys matched against execution-local variables — identifies WHICH
-   *     waiting receive task inside a multi-instance subprocess is unblocked (the old {@code
-   *     localVariableEquals})
-   * @param processVariables set at process scope as part of the correlation
-   * @return {@code false} when no execution is waiting for the message (the REST equivalent of
-   *     {@code MismatchingMessageCorrelationException}, which the engine maps to 400)
+   * {@code localCorrelationKeys} pick which of several waiting parties gets the message. False when
+   * nothing waits for it.
    */
   public boolean correlateMessage(
       String messageName,
@@ -475,7 +402,6 @@ public class EngineClient {
     }
   }
 
-  /** Whether the case waits for this message right now. */
   public boolean waitsForMessage(String processInstanceId, String messageName) {
     JsonNode waits =
         rest.get()

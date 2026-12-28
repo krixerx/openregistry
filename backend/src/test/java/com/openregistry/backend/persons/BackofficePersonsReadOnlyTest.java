@@ -23,8 +23,8 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /**
- * A deployment whose person registry accepts no writes: create and edit answer 501 {@code
- * not_supported}. Patchbay points at a port nothing listens on, so a call would fail with 503.
+ * Creating and editing answer 501 when the registry takes no writes. Nothing listens on the
+ * Patchbay port, so a call would give 503.
  */
 @SpringBootTest(
     properties = {

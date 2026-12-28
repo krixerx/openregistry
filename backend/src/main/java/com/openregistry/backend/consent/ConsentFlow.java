@@ -17,24 +17,17 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The co-signing flow shared by co-owner confirmation (vehicle registration) and co-founder
- * signature (business registration), parameterised by {@link Config}.
- *
- * <p>The acting party is identified only by the verified capability token (docs/security.md rule
- * 3): it carries the case id, the party id and the consent round. The engine's {@code
- * ConsentPartiesListener} assigned the party ids and seeded the confirmations map keyed by them, so
- * nothing the applicant's browser wrote decides who may sign. Status snapshots carry each party's
- * display name and state, never another party's email or any token.
+ * Shows and signs a co-signing round. Only the verified token says who acts, never anything the
+ * browser wrote (docs/security.md rule 3).
  */
 public final class ConsentFlow {
 
-  /** Party id of the applicant; the engine pre-approves it on every submission. */
+  /** The engine approves the applicant on every submission. */
   public static final String APPLICANT = "applicant";
 
   /**
-   * Variable names and messages of one flow. With a {@code record} (a case record entity), the
-   * applicant's name fields and the parties' names are fields of the case record, and the parties
-   * variable holds only party ids.
+   * With a {@code record}, names come from the case record and the parties variable holds only
+   * party ids.
    */
   public record Config(
       String processKey,
@@ -51,7 +44,7 @@ public final class ConsentFlow {
       String rejectionVerb,
       String record) {}
 
-  /** One party as another party may see it. */
+  /** As another party may see it. */
   public record Party(
       String partyId,
       String name,
@@ -60,7 +53,6 @@ public final class ConsentFlow {
       String signedAt,
       String reason) {}
 
-  /** Everything a status response needs; controllers map it to their own DTOs. */
   public record Snapshot(
       String processInstanceId,
       String applicantName,
@@ -70,10 +62,8 @@ public final class ConsentFlow {
       String rejectedBy,
       String rejectionReason) {}
 
-  /** A refused action: HTTP status plus the error body the SPA already understands. */
   public record Refusal(int httpStatus, String code, String message) {}
 
-  /** Either a snapshot or a refusal. */
   public record Outcome(Snapshot snapshot, Refusal refusal) {
     static Outcome ok(Snapshot snapshot) {
       return new Outcome(snapshot, null);
@@ -84,7 +74,6 @@ public final class ConsentFlow {
     }
   }
 
-  /** Messages that differ between the two flows. */
   public record Messages(
       String unknownLink,
       String alreadyRejected,
@@ -127,9 +116,8 @@ public final class ConsentFlow {
   }
 
   /**
-   * The decision travels in the message that ends the party's wait, so the engine stores both or
-   * neither. The confirmations are one map shared by every party, hence the lock around reading and
-   * writing it.
+   * The decision goes in the message that ends the party's wait, so the engine stores both or
+   * neither. All parties share one map, hence the lock.
    */
   public Outcome sign(String token, String decision, String reason) {
     return resolve(token)
@@ -173,10 +161,9 @@ public final class ConsentFlow {
     variables.put(config.confirmationsVariable(), confirmations);
 
     if ("reject".equals(decision)) {
-      // Process-scope flag drives the multi-instance completionCondition and the gateway after
-      // it; the local correlation key only picks WHICH waiting instance is unblocked.
+      // The variable ends the whole round; the correlation key only picks whose wait ends.
       variables.put(config.rejectedVariable(), true);
-      // No party name: it is personal data from the record, and this is an engine variable.
+      // No name: it is personal data, and this is an engine variable.
       variables.put(
           "sendBackReason",
           config.rejectionPrefix() + " " + config.rejectionVerb() + ": " + reason.trim());
@@ -216,8 +203,6 @@ public final class ConsentFlow {
     return Outcome.ok(snapshot(reload(ctx)));
   }
 
-  // --- helpers ---------------------------------------------------------
-
   private record Context(
       CapabilityLink link,
       String applicantName,
@@ -230,10 +215,7 @@ public final class ConsentFlow {
     return Outcome.refused(404, "unknown_token", messages.unknownLink());
   }
 
-  /**
-   * Verified link plus the case data. A token whose party is not (or no longer) on the case's party
-   * list is treated like any other invalid link.
-   */
+  /** A party no longer on the case is treated like an invalid link. */
   private Optional<Context> resolve(String token) {
     Optional<CapabilityLink> link =
         verifier.verifyConsent(token, config.purpose(), config.processKey());

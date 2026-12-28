@@ -18,12 +18,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Process statistics for the back office. Only callers with the {@code statistics-viewer} realm
- * role reach this controller; {@code SecurityConfig} enforces that before any code here runs.
- *
- * <p>Every request is logged with its filters. The engine sees only the {@code
- * openregistry-business} service account, so this line (with {@code user_id} from the MDC) is the
- * record of who looked.
+ * Statistics for the {@code statistics-viewer} role. Logs every request, because the engine sees
+ * only the service account.
  */
 @RestController
 @RequestMapping("/api/statistics")
@@ -34,7 +30,6 @@ public class StatisticsController {
   static final int MAX_RANGE_DAYS = 366;
   private static final int MAX_FILTER_VALUES = 50;
 
-  /** Process definition keys, and task ids of the form {@code <key>:<activityId>}. */
   private static final Pattern FILTER_VALUE = Pattern.compile("[A-Za-z0-9_.:-]{1,255}");
 
   private final StatisticsService statistics;
@@ -90,7 +85,7 @@ public class StatisticsController {
         statistics.report(new StatisticsQuery(fromDate, toDate, zoneId, serviceSet, taskSet)));
   }
 
-  /** The distinct values, or {@code null} when any of them is malformed or there are too many. */
+  /** Null when a value is malformed or there are too many. */
   private static Set<String> filterValues(List<String> values) {
     Set<String> result = new LinkedHashSet<>();
     if (values == null) return result;

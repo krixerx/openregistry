@@ -8,9 +8,8 @@ import java.util.UUID;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Writes case history records for tests through the real ingest, one event batch per case. Step ids
- * are prefixed with the case id, because the store keeps them unique across cases and tests share
- * one database.
+ * Writes case history records through the real ingest. Step ids start with the case id, because
+ * tests share one database.
  */
 public final class CaseFixtures {
 
@@ -27,7 +26,6 @@ public final class CaseFixtures {
         .event("case-started", e -> e.service(serviceKey, starter));
   }
 
-  /** One case's events, applied by {@link #apply()}. */
   public final class Case {
     private final String pi;
     private final List<CaseEvent> events = new ArrayList<>();
@@ -39,13 +37,12 @@ public final class CaseFixtures {
       this.now = at;
     }
 
-    /** Events after this one happen at {@code at}. */
     public Case at(Instant at) {
       this.now = at;
       return this;
     }
 
-    /** Step ids from here on are used as given, as the engine's task ids, not made unique. */
+    /** Uses the given step ids from here on, without the prefix. */
     public Case engineTaskIds() {
       this.engineTaskIds = true;
       return this;
@@ -55,7 +52,6 @@ public final class CaseFixtures {
       return event("data-changed", e -> e.data(name, valueJson));
     }
 
-    /** The applicant's name, as the engine reports it at the start. */
     public Case named(String applicantName) {
       return event(
           "case-named",
@@ -81,7 +77,7 @@ public final class CaseFixtures {
       return event("step-completed", e -> e.step(stepId).assignee(who).outcome(outcome));
     }
 
-    /** A step completed by someone other than its assignee, as a civil servant for an owner. */
+    /** As when a civil servant fills the task of an owner. */
     public Case completeAs(String stepId, String assignee, String completedBy, String outcome) {
       return event(
           "step-completed",

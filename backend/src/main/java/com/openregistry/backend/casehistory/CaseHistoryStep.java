@@ -7,10 +7,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * One human step of a case: a user task instance or a receive task (wait) instance, keyed by the
- * engine's task or activity instance id, so a repeated task is a new step.
- */
+/** A user task or a wait of a case. A repeated task is a new step. */
 @Entity
 @Table(name = "case_history_step")
 public class CaseHistoryStep {
@@ -57,14 +54,10 @@ public class CaseHistoryStep {
 
   private String outcome;
 
-  /**
-   * Who completed the step; differs from the assignee when a civil servant fills an owner's task.
-   */
+  /** Not the assignee when a civil servant fills the task of an owner. */
   private String completedBy;
 
-  protected CaseHistoryStep() {
-    // JPA
-  }
+  protected CaseHistoryStep() {}
 
   CaseHistoryStep(
       String processInstanceId,

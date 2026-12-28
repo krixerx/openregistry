@@ -1,11 +1,8 @@
 package com.openregistry.backend.payment.mockprovider;
 
-/**
- * How the mock provider delivers a signed callback to the merchant. The default is a real HTTP POST
- * ({@link HttpCallbackSender}); tests substitute one that hands the bytes to MockMvc.
- */
+/** Delivers a signed callback; tests put in one that does not use the network. */
 public interface CallbackSender {
 
-  /** Posts {@code body} with the given signature; true when the merchant answered 2xx. */
+  /** True when the receiver answered 2xx. */
   boolean send(byte[] body, String signature);
 }

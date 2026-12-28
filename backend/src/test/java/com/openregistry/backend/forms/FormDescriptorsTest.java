@@ -11,7 +11,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** The form descriptors' startup checks: a descriptor that disagrees with the engine is refused. */
+/** A descriptor that contradicts the engine is refused at startup. */
 class FormDescriptorsTest {
 
   private static final String POLICY =
@@ -136,10 +136,8 @@ class FormDescriptorsTest {
   }
 
   /**
-   * Each generated descriptor agrees with its service's full form schemas and its case record's
-   * data spec: a record field is one the form writes, an identity field one the owner writes, and
-   * every record and engine field is declared by its full schema (identity fields are compared with
-   * the record instead).
+   * Every field a descriptor names must be in the form's full schema or in the data spec of the
+   * case record.
    */
   @org.junit.jupiter.api.Tag("pack")
   @Test
@@ -197,7 +195,7 @@ class FormDescriptorsTest {
                 .resolve("schemas")
                 .resolve(id + ".json");
         if (Files.exists(schema)) {
-          // A field may be declared under a condition (if/then), not only in the top properties.
+          // A field can also be declared under a condition (if/then).
           String text = json.readTree(schema.toFile()).toString();
           for (List<String> list : List.of(form.record(), form.engine())) {
             for (String field : list) {

@@ -16,8 +16,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
- * The event stream that tells a signed-in person which of their cases changed. It carries only the
- * case's id; what happened is read from the other endpoints.
+ * The stream that tells a signed-in person which of their cases changed; it carries only the id of
+ * the case.
  */
 @RestController
 public class ChangeStreamController {
@@ -40,12 +40,12 @@ public class ChangeStreamController {
     }
     SseEmitter emitter = streams.open(me);
     response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-    // nginx buffers a proxied response unless the response itself says not to.
+    // Without it nginx holds the events back.
     response.setHeader("X-Accel-Buffering", "no");
     return emitter;
   }
 
-  /** Both refusals set their content type, because the caller accepts only an event stream. */
+  /** The caller accepts only an event stream, so the content type must be set. */
   @ExceptionHandler(AccessDeniedException.class)
   ResponseEntity<ApiError> nameless() {
     log.warn("Refused a change stream: the token names no user");

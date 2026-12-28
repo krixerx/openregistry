@@ -5,8 +5,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Registers {@link AccountLinkFilter} on the API paths, after Spring Security's chain ({@code
- * -100}) and {@code MdcUserFilter} ({@code -99}), so the token is already verified when it runs.
+ * Runs {@link AccountLinkFilter} after Spring Security (-100) and {@code MdcUserFilter} (-99), so
+ * the token is already verified.
  */
 @Configuration
 public class AccountLinkConfiguration {

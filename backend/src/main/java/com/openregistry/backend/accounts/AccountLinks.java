@@ -10,17 +10,15 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 /**
- * The {@code account_link} table: which account a personal code belongs to, and whether that
- * person's assisted cases have been moved to it. Every state change is a conditional write whose
- * row count decides, never a read followed by a write.
+ * Which account a personal code belongs to and whether its cases are moved. Every change is one
+ * conditional write whose row count decides.
  */
 @Repository
 public class AccountLinks {
 
-  /** A claim older than this is taken to belong to a request that died while linking. */
+  /** After this the request that held the claim is taken for dead. */
   static final Duration CLAIM_TIMEOUT = Duration.ofMinutes(5);
 
-  /** How long a failed run waits before a later request may try again. */
   static final Duration RETRY_AFTER = Duration.ofMinutes(1);
 
   private final JdbcTemplate jdbc;
@@ -29,7 +27,6 @@ public class AccountLinks {
     this.jdbc = jdbc;
   }
 
-  /** The account the code is linked to, if any. */
   public Optional<String> usernameOf(String personalCode) {
     List<String> names =
         jdbc.queryForList(
@@ -39,7 +36,7 @@ public class AccountLinks {
     return names.stream().findFirst();
   }
 
-  /** Records the link; {@code false} when the code already has one, to this account or another. */
+  /** False when the code already has an account. */
   boolean insert(String personalCode, String username, Instant now) {
     try {
       return jdbc.update(
@@ -53,9 +50,7 @@ public class AccountLinks {
     }
   }
 
-  /**
-   * Takes the linking work for this code and account, unless done or claimed by another request.
-   */
+  /** False when it is done or another request has it. */
   boolean claim(String personalCode, String username, Instant now) {
     return jdbc.update(
             "update account_link set linking_started_at = ? where personal_code = ?"
@@ -79,7 +74,7 @@ public class AccountLinks {
     return linked != null && linked > 0;
   }
 
-  /** Marks the link done, unless the caller's claim was reopened or taken in the meantime. */
+  /** Does nothing when the claim was taken over meanwhile. */
   void done(String personalCode, Instant claimedAt, Instant now) {
     jdbc.update(
         "update account_link set linked_at = ? where personal_code = ? and linking_started_at = ?",
@@ -89,9 +84,8 @@ public class AccountLinks {
   }
 
   /**
-   * Gives up a failed claim, but only the caller's own: a run that outlived {@link #CLAIM_TIMEOUT}
-   * may have been reclaimed. The claim is dated back so the next one is possible after {@link
-   * #RETRY_AFTER}, not on the very next request.
+   * Only the claim of this run, which may have been taken over. Dated back so that {@link
+   * #RETRY_AFTER} passes before the next try.
    */
   void release(String personalCode, Instant claimedAt) {
     jdbc.update(
@@ -102,7 +96,7 @@ public class AccountLinks {
         Timestamp.from(claimedAt));
   }
 
-  /** Marks the link as not done, so the account's next request moves the person's cases again. */
+  /** The account's next request moves the cases again. */
   void reopen(String personalCode) {
     jdbc.update(
         "update account_link set linked_at = null, linking_started_at = null"

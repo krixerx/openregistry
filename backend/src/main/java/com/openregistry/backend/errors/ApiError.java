@@ -10,9 +10,8 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 
 /**
- * The {@code {code, message}} envelope of every refusal that no controller words itself: the SPA
- * shows a translated text for the code (design D7 of support-spanish-language), so a code, once
- * published, is never renamed.
+ * The {@code {code, message}} body of a refusal. The portal translates the code, so a published one
+ * is never renamed.
  */
 @Schema(
     type = "object",
@@ -50,7 +49,6 @@ public record ApiError(
             : "The request was refused (" + status.value() + ").");
   }
 
-  /** Writes the envelope for {@code status}; the codes and messages are fixed ASCII literals. */
   public static void write(HttpServletResponse response, HttpStatusCode status) throws IOException {
     ApiError error = forStatus(status);
     response.setStatus(status.value());

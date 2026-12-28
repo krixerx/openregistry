@@ -16,11 +16,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Gives the signed-in applicant the payment link for their own case, so the SPA's "Open payment
- * page" button works without the email. JWT-authenticated (rule 5, {@code /api/cases/**}); only the
- * user who started the case gets a link, everyone else the same 404 as for an unknown case.
- */
+/** Gives applicants the payment link of their own case, so the portal does not need the email. */
 @RestController
 @RequestMapping("/api/cases")
 @Tag(name = "Cases")

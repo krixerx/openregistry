@@ -23,9 +23,7 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * The published OpenAPI description and Swagger UI: public, and only the citizen portal's paths.
- */
+/** The published API description is public and holds only the paths of the citizen portal. */
 @SpringBootTest(
     properties = {
       "springdoc.swagger-ui.oauth.client-id=openregistry-api-docs",
@@ -246,7 +244,7 @@ class OpenApiDocsTest {
         .contains(UI + "oauth2-redirect.html");
   }
 
-  /** A schema that names a component or a type other than a bare object. */
+  /** True for a named component or any type other than a bare object. */
   private boolean isDescribed(JsonNode schema) {
     String ref = schema.path("$ref").asString("");
     if (!ref.isEmpty()) {

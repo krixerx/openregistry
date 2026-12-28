@@ -10,15 +10,8 @@ import java.security.MessageDigest;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Single-header check: every request that reaches this filter must carry {@code X-Internal-Token:
- * <configured-secret>}. Guards every {@code /api/internal/**} endpoint, which only the engine
- * calls, directly.
- *
- * <p>Replaces a service-account JWT roundtrip for engine→backend calls: the secret travels with the
- * request, the receiver does a constant-time compare, no Keycloak involvement. The engine's {@code
- * OutboundCredentialsInterceptor} attaches it only to requests for the backend's {@code
- * /api/internal/}, so no BPMN or template holds it. Rotated by re-issuing the {@code
- * INTERNAL_TASK_TOKEN} env var on the engine and the backend together.
+ * Lets only the engine into {@code /api/internal/}: every request must carry the shared {@code
+ * X-Internal-Token}.
  */
 public class InternalTokenAuthenticationFilter extends OncePerRequestFilter {
 
@@ -47,10 +40,7 @@ public class InternalTokenAuthenticationFilter extends OncePerRequestFilter {
     chain.doFilter(request, response);
   }
 
-  /**
-   * {@link MessageDigest#isEqual} instead of a hand-rolled loop: it is time-constant even across
-   * different lengths, so the comparison leaks neither content nor token length.
-   */
+  /** Takes the same time for any input, so a caller cannot guess the token piece by piece. */
   private static boolean constantTimeEquals(String a, String b) {
     return MessageDigest.isEqual(
         a.getBytes(StandardCharsets.UTF_8), b.getBytes(StandardCharsets.UTF_8));

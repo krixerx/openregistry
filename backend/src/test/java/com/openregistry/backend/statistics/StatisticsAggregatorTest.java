@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** The counting rules of docs/statistics.md, checked against hand-written case history rows. */
+/** The counting rules of docs/statistics.md on written rows. */
 class StatisticsAggregatorTest {
 
   private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -82,7 +82,7 @@ class StatisticsAggregatorTest {
         done ? created.plusSeconds(60) : null);
   }
 
-  /** A runtime incident row; {@code pi} is the instance the copy sits on. */
+  /** {@code pi} is the case the copy of the incident is on. */
   private static JsonNode incident(String id, String rootCause, String pi, String definitionId) {
     return json(
         "{'id':'"
@@ -113,7 +113,7 @@ class StatisticsAggregatorTest {
           caseRow("p4", "business", "2026-10-02T09:00:00Z", "cancelled"),
           caseRow("p5", "business", "2026-10-02T09:00:00Z", "completed"));
 
-  // p3's co-owner signature runs in a called sub-process; its step is already in p3's record.
+  // The signature of p3 ran in a sub-process, but its step is in the record of p3.
   private final List<StepRow> steps =
       List.of(
           step("p1", "Task_Review", true, 1000L),
@@ -121,7 +121,7 @@ class StatisticsAggregatorTest {
           step("p3", "ReceiveTask_OwnerConfirmation", false, null),
           step("p5", "Task_Check", true, 3000L));
 
-  // p3 failed in its sub-process: a root-cause incident there and a propagated copy on p3.
+  // The incident in the sub-process of p3 has a copy on p3.
   private final List<JsonNode> openIncidents =
       List.of(incident("i1", "i1", "sub-1", "sub:1:d"), incident("i2", "i1", "p3", "vehicle:1:d"));
 

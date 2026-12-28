@@ -10,12 +10,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
- * One attempt to pay a case's state fee, created by {@code POST /api/public/payments/{token}
- * /checkout} and settled only by the payment provider's signed callback (docs/security.md rule 4).
- *
- * <p>The amount is computed on the server when the session is created; the callback must report
- * exactly this amount and currency or it is refused. {@code @Version} makes two concurrent
- * callbacks for the same session collide instead of both correlating the payment.
+ * One attempt to pay a fee, with the amount fixed at the start (docs/security.md rule 4).
+ * {@code @Version} makes two parallel callbacks collide.
  */
 @Entity
 @Table(
@@ -23,7 +19,7 @@ import java.time.Instant;
     indexes = {@Index(name = "idx_payment_sessions_pi", columnList = "processInstanceId")})
 public class PaymentSession {
 
-  /** Lifecycle of a session; only the provider callback moves it out of {@link #PENDING}. */
+  /** Only the callback ends {@link #PENDING}. */
   public enum Status {
     PENDING,
     PAID,
@@ -63,9 +59,7 @@ public class PaymentSession {
 
   @Version private Long version;
 
-  protected PaymentSession() {
-    // JPA
-  }
+  protected PaymentSession() {}
 
   public PaymentSession(
       String id,

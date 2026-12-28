@@ -30,17 +30,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Public payer-facing surface of the state-fee step shared by all four services.
- *
- * <p>The credential is the payment capability token in the pay link (purpose {@code payment}),
- * signed by the engine into the approval email; see {@link CapabilityLinkVerifier} and
- * docs/security.md rule 3. The browser can only ask to start paying: {@link #checkout} creates a
- * {@link PaymentSession} with a server-computed amount and hands the payer to the provider. Whether
- * the fee was paid is decided by the provider's signed callback ({@link PaymentCallbackController},
- * rule 4), never by this controller.
- *
- * <p>The status response holds only what the payer needs to recognise the bill: service, recipient,
- * amount and reference. No name, vehicle or VIN, since the link may be forwarded.
+ * The public payment page behind the link in the email. It can only start a payment, and shows no
+ * personal data because a link can be forwarded (docs/security.md rules 3 and 4).
  */
 @RestController
 @RequestMapping("/api/public/payments")
@@ -97,7 +88,7 @@ public class PaymentController {
           paid.isPresent() || Boolean.TRUE.equals(engine.getBooleanVariable(pi, "paymentReceived"));
       return ResponseEntity.ok(status(charge.get(), reference(pi), isPaid));
     }
-    // The callback may have moved the case on since the reads above, before its session is visible.
+    // The callback may have moved the case on since the reads above.
     ProcessInstanceRef instance = engine.findActiveById(pi);
     if (instance != null
         && fees.isPayable(instance.definitionKey())
@@ -107,7 +98,7 @@ public class PaymentController {
         return ResponseEntity.ok(status(settled.get(), reference(pi), true));
       }
     }
-    // The case may end once paid; the session still answers for the link.
+    // A paid case may have ended, but its link still works.
     return paid.or(() -> paidSession(pi))
         .<ResponseEntity<?>>map(
             s ->
@@ -190,8 +181,6 @@ public class PaymentController {
     return ResponseEntity.ok(new CheckoutResponse(session.getId(), redirectUrl));
   }
 
-  // --- helpers ---------------------------------------------------------
-
   private Optional<Charge> activeCharge(String pi) {
     ProcessInstanceRef instance = engine.findActiveById(pi);
     if (instance == null || !fees.isDue(instance)) {
@@ -216,10 +205,7 @@ public class PaymentController {
         paid ? "paid" : "pending");
   }
 
-  /**
-   * A stable, opaque payment reference for the case: derived from the instance id so every session
-   * of one case shares it, but not reversible to the id.
-   */
+  /** The same for every payment of a case, and tells nothing about its id. */
   static String reference(String processInstanceId) {
     try {
       byte[] digest =
@@ -245,8 +231,6 @@ public class PaymentController {
   private static ResponseEntity<?> error(HttpStatus status, String code, String message) {
     return ResponseEntity.status(status).body(new ErrorResponse(code, message));
   }
-
-  // --- DTOs ------------------------------------------------------------
 
   public record PaymentStatus(
       String processDefinitionKey,

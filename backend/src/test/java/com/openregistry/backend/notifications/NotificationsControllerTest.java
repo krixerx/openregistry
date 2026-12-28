@@ -38,7 +38,7 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
-/** Reading and marking notifications through the real filter chains: only the caller's own. */
+/** Reading and marking notifications covers only the caller's own. */
 @SpringBootTest
 @AutoConfigureMockMvc
 class NotificationsControllerTest {
@@ -71,7 +71,7 @@ class NotificationsControllerTest {
     notifications.add(bartsFirst, Notifications.CERTIFICATE_ISSUED, "doc-secret");
     notifications.add(bartsSecond, Notifications.PAYMENT_DUE, "step");
     notifications.add(lisasCase, Notifications.SENT_BACK, "step");
-    // The clock may give both of bart's the same instant, and the order is asserted.
+    // Two could get the same time, and the order is tested.
     jdbc.update(
         "update notifications set created_at = ? where process_instance_id = ?",
         Timestamp.from(Instant.now().minusSeconds(60)),

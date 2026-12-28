@@ -39,7 +39,7 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
-/** Filing a certificate tells the applicant once, however often and however parallel it is sent. */
+/** The applicant is told of a certificate once, however often it is filed, also in parallel. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @RecordApplicationEvents
@@ -81,7 +81,6 @@ class CertificateNotificationTest {
     return json.readTree(response.getContentAsString()).path("attachmentId").asString();
   }
 
-  /** Kind and source of the case's notifications. */
   private List<String> notifications() {
     return jdbc.queryForList(
         "select kind || ' ' || source_id from notifications where process_instance_id = ?",

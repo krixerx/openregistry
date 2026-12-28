@@ -39,23 +39,15 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The co-signing pages' API for every purpose the service pack declares (co-owner confirmation,
- * co-founder signature, ...), under {@code /api/public/consent/<purpose>/<token>}.
- *
- * <p>These endpoints have no login: the credential is the capability token in the path, verified by
- * {@link CapabilityLinkVerifier} for the purpose in the path (docs/security.md rules 3 and 5). A
- * token minted for one purpose does not open another, an unknown purpose answers like an unknown
- * link, and the response carries display names and states but never another party's email or token.
- * The case details and documents shown are exactly the ones the purpose's descriptor names; a
- * document is looked up from the case the verified token names, never from an id the caller passes,
- * and only when it belongs to that case and carries the declared category (rule 6).
+ * The co-signing page of every purpose, without a login: the token in the path is the credential
+ * (docs/security.md rules 3 and 6).
  */
 @RestController
 @RequestMapping("/api/public/consent/{purpose}/{token}")
 @Tag(name = "Co-signing")
 public class ConsentController {
 
-  /** The reason becomes part of an engine String variable, which holds at most 4000 characters. */
+  /** An engine String variable holds at most 4000 characters. */
   static final int MAX_REASON_LENGTH = 1000;
 
   private final ConsentCatalog catalog;
@@ -315,10 +307,7 @@ public class ConsentController {
     return null;
   }
 
-  /**
-   * A list of people reduced to {@code {name}} entries. Anything else on the rows, such as personal
-   * codes, stays off this unauthenticated page.
-   */
+  /** Drops everything else on the rows, such as personal codes: this page is public. */
   private List<Map<String, String>> names(String pi, String variable) {
     JsonNode rows;
     try {
@@ -365,14 +354,14 @@ public class ConsentController {
         .body(new ErrorResponse("case_busy", "The service is busy. Try again in a moment."));
   }
 
-  /** The case record could not be read; nothing about the link is told. */
+  /** Tells nothing about the link. */
   @ExceptionHandler(RegistryException.class)
   public ResponseEntity<?> registryUnavailable(RegistryException e) {
     return ResponseEntity.status(503)
         .body(new ErrorResponse("unavailable", "The case cannot be read right now; try again."));
   }
 
-  /** Same answer as an unknown link, so the path reveals nothing about which purposes exist. */
+  /** The same answer as for an unknown link, so nobody learns which purposes exist. */
   private static ResponseEntity<?> unknownPurpose() {
     return ResponseEntity.status(404)
         .body(new ErrorResponse("unknown_token", "This link is unknown or has expired."));
@@ -385,9 +374,8 @@ public class ConsentController {
   public record SignRequest(String decision, String reason) {}
 
   /**
-   * Parties carry display name and state only: no email, no token (docs/security.md rule 3). {@code
-   * details} holds what the descriptor declares, by name; {@code documents} maps each declared
-   * document to its file name, or null when none is on file.
+   * Parties have a name and a state, never an email or token. A document is null when none is on
+   * file.
    */
   public record ConsentStatus(
       String processInstanceId,

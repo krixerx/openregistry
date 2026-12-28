@@ -8,23 +8,12 @@ import com.openregistry.backend.engine.EngineClient.ProcessInstanceRef;
 import org.junit.jupiter.api.Test;
 
 /**
- * Characterization tests for the payment amount coercion and the fee-tier logic — no Spring, no
- * HTTP. {@link FeeSchedule#parseAmount} is package-private for this test.
- *
- * <p>Quirks pinned (candidates for the Phase-4 FeeScheduleProperties refactor):
- *
- * <ul>
- *   <li>Commas are stripped unconditionally, so a European decimal comma is destroyed: "1 234,56"
- *       parses as 123456, not 1234.56.
- *   <li>NBSP (U+00A0) is NOT stripped — the second space-replace in the source is a duplicate ASCII
- *       space, so "1\u00A0234" fails to parse and falls back to 0.0.
- * </ul>
+ * How a formatted amount is read and which fee tier applies. Two known limits are pinned: a decimal
+ * comma and a no-break space are read wrongly.
  */
 class PaymentLogicTest {
 
   private static final String PI = "pi-pay-1";
-
-  // --- parseAmount ------------------------------------------------------
 
   @Test
   void numbersPassThrough() {
@@ -56,15 +45,13 @@ class PaymentLogicTest {
 
   @Test
   void europeanDecimalCommaIsDestroyedNotConverted() {
-    // Characterization, not endorsement: "," is removed outright, so the
-    // fractional part fuses into the integer part.
+    // Not what one would want: the comma is dropped, so the cents join the whole number.
     assertThat(FeeSchedule.parseAmount("1 234,56")).isEqualTo(123456.0);
   }
 
   @Test
   void nonBreakingSpaceIsNotStrippedAndFallsBackToZero() {
-    // The replace chain handles the ASCII space twice but never U+00A0,
-    // so an NBSP-grouped amount fails Double.parseDouble entirely.
+    // Not what one would want: a no-break space is not removed, so the amount becomes 0.
     assertThat(FeeSchedule.parseAmount("1\u00A0234")).isEqualTo(0.0);
   }
 
@@ -76,12 +63,9 @@ class PaymentLogicTest {
     assertThat(FeeSchedule.parseAmount(Boolean.TRUE)).isEqualTo(0.0);
   }
 
-  // --- fee tiers (FeeSchedule with a mocked EngineClient) ---------------
-
   private final EngineClient engine = mock(EngineClient.class);
   private final FeeSchedule fees = new FeeSchedule(engine, referencePackFees());
 
-  /** The fee rules on the classpath ({@code payment/*.yaml}). */
   private static FeeCatalog referencePackFees() {
     try {
       return new FeeCatalog(new String[] {"classpath*:payment/*.yaml"});
@@ -90,8 +74,7 @@ class PaymentLogicTest {
     }
   }
 
-  // What each pack's fees charge is pack data: its README's Fee examples, run
-  // by FeeExamplesTest (a pack check). Here only the core's own behaviour.
+  // What the services charge is tested by FeeExamplesTest.
 
   @Test
   void unknownDefinitionKeyHasNoCharge() {

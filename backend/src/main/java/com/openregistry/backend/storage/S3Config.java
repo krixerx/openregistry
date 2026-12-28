@@ -11,20 +11,8 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /**
- * Wires the two AWS SDK clients used to talk to RustFS:
- *
- * <ul>
- *   <li>{@link S3Client} bound to the <em>internal</em> docker-network endpoint. Used for
- *       server-side ops (HeadObject, CopyObject, DeleteObject, PutObject for engine-generated PDFs)
- *       and by {@link BucketBootstrap} on startup.
- *   <li>{@link S3Presigner} bound to the <em>public</em> endpoint. URLs it mints are handed to the
- *       browser, so the host portion has to match what the browser can actually reach — never the
- *       docker alias.
- * </ul>
- *
- * <p>Path-style addressing is forced because RustFS, like MinIO, doesn't synthesize per-bucket DNS
- * subdomains. With virtual-host style the SDK would build URLs like {@code
- * http://openregistry-documents.localhost:9000} that don't resolve.
+ * The storage clients: one for the backend itself, one that signs URLs with the public address.
+ * RustFS needs the bucket in the path, not in the host name.
  */
 @Configuration
 @EnableConfigurationProperties(S3Properties.class)

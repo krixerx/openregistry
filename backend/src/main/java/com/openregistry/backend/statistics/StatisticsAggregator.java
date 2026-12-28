@@ -28,25 +28,14 @@ import java.util.Set;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Turns case history records and the engine's open incidents into a {@link StatisticsReport}. Kept
- * free of I/O so the counting rules can be tested against hand-written rows.
- *
- * <p>Counting rules, applied in this order to every case started in the range: completed,
- * cancelled, failed (still running with an open incident), otherwise in progress. A case that
- * failed, was retried and then completed is therefore completed. Steps of called sub-processes are
- * already part of their case's record, so a sub-process never counts as a service of its own; an
- * incident in one has a propagated copy on the case's own instance.
- *
- * <p>A completed case is rejected when the end event it reached has {@code reject} in its id (the
- * spec convention, e.g. {@code EndEvent_Rejected}), otherwise approved. A user step assigned to the
- * case's starter is the applicant's; any other user step is back-office work. Only human steps
- * (user tasks and waits) are recorded, so only they appear as tasks.
+ * Counts cases and steps into a {@link StatisticsReport} by the rules of docs/statistics.md. Does
+ * no I/O, so the rules can be tested on written rows.
  */
 final class StatisticsAggregator {
 
   private static final String REJECTED_MARKER = "reject";
 
-  /** The engine REST date format, e.g. {@code 2026-10-02T09:15:00.000+0000}. */
+  /** For example {@code 2026-10-02T09:15:00.000+0000}. */
   static final DateTimeFormatter ENGINE_DATE =
       DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSZ");
 
@@ -60,7 +49,6 @@ final class StatisticsAggregator {
     CANCELLED
   }
 
-  /** One case of the range, from its case history record. */
   record CaseRow(
       String id,
       String serviceKey,
@@ -71,7 +59,6 @@ final class StatisticsAggregator {
       Instant startedAt,
       Instant endedAt) {}
 
-  /** One human step of a case. */
   record StepRow(
       String caseId,
       String taskKey,
@@ -101,16 +88,12 @@ final class StatisticsAggregator {
     }
   }
 
-  /** Per-case facts beyond the status, derived from the case's steps. */
   private record CaseFacts(
       Status status, boolean rejected, boolean returned, boolean backOffice, Long leadMs) {}
 
   private StatisticsAggregator() {}
 
-  /**
-   * {@code incidentRows} are the engine's runtime {@code /incident} rows; {@code activityNames}
-   * names an incident's activity by {@code <processDefinitionId>:<activityId>}.
-   */
+  /** {@code activityNames} is keyed by {@code <processDefinitionId>:<activityId>}. */
   static StatisticsReport aggregate(
       StatisticsQuery query,
       List<JsonNode> definitions,
@@ -144,8 +127,7 @@ final class StatisticsAggregator {
       }
     }
 
-    // Task options come from the service-filtered set, before the task filter narrows it, so
-    // picking one task does not make the others disappear from the list.
+    // Before the task filter, so picking one task keeps the others in the list.
     Map<String, TaskOption> taskOptions = new LinkedHashMap<>();
     for (CaseRow instance : instances.values()) {
       for (StepRow step : stepsByCase.getOrDefault(instance.id(), List.of())) {
@@ -212,8 +194,7 @@ final class StatisticsAggregator {
     for (JsonNode copy : incidentRows) {
       String caseId = text(copy, "processInstanceId");
       if (statuses.get(caseId) != Status.FAILED) continue;
-      // A failure in a sub-process leaves a copy on every parent execution; the root cause says
-      // where it actually went wrong, and is listed once per case.
+      // A sub-process failure leaves a copy on every parent. The root cause says where it happened.
       String rootCauseId = firstNonBlank(text(copy, "rootCauseIncidentId"), text(copy, "id"));
       if (!listed.add(caseId + "/" + rootCauseId)) continue;
       JsonNode cause = incidentsById.getOrDefault(rootCauseId, copy);
@@ -294,10 +275,7 @@ final class StatisticsAggregator {
     };
   }
 
-  /**
-   * A user step is the applicant's own when it is assigned to the user who started the case; every
-   * other user step, assigned to someone else or still unclaimed, is back-office work.
-   */
+  /** A step not assigned to the person who started the case, unclaimed ones included. */
   private static boolean isBackOffice(StepRow step, CaseRow instance) {
     return step.userStep()
         && (step.assignee() == null || !step.assignee().equals(instance.startedBy()));

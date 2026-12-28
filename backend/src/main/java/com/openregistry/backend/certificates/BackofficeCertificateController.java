@@ -24,8 +24,8 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
 /**
- * A case's certificate in the back office: a civil servant reads its register entry and withdraws
- * it for good. The register records the caller's username, never a value from the body.
+ * Lets a civil servant read and withdraw a case's certificate. The register gets the name from the
+ * token, never from the body.
  */
 @RestController
 @RequestMapping("/api/backoffice/cases/{processInstanceId}/certificate")
@@ -60,7 +60,7 @@ public class BackofficeCertificateController {
     this.publisher = publisher;
   }
 
-  /** The register entry as staff see it; the last three are null while it is valid. */
+  /** The last three are null while the certificate is valid. */
   public record Certificate(
       String number,
       String subject,
@@ -86,7 +86,6 @@ public class BackofficeCertificateController {
     }
   }
 
-  /** What a civil servant sends to withdraw a certificate. */
   public record Withdrawal(String reason) {}
 
   @GetMapping
@@ -137,7 +136,7 @@ public class BackofficeCertificateController {
     return ResponseEntity.ok(withdrawn);
   }
 
-  /** The notification comes first, so a register that refuses takes it back with the rollback. */
+  /** The notification first, so a refusal by the register rolls it back. */
   private Certificate withdrawAndNotify(String processInstanceId, String by, String reason) {
     notifications.add(
         processInstanceId, Notifications.CERTIFICATE_WITHDRAWN, Notifications.WITHDRAWAL);

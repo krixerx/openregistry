@@ -16,9 +16,8 @@ import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Applies one case's batch of engine events to its case history record in one transaction, under a
- * row lock on the record: duplicates are skipped, a gap applies nothing, a tombstone absorbs
- * everything.
+ * Applies a batch of engine events to its case in one transaction. Skips duplicates, applies
+ * nothing after a gap, and ignores events of a deleted case.
  */
 @Service
 public class CaseHistoryIngest {
@@ -27,16 +26,15 @@ public class CaseHistoryIngest {
 
   private static final int COLUMN_LENGTH = 255;
 
-  /** The step every service with a state fee waits in (docs/service-files.md, The payment step). */
+  /** docs/service-files.md, "The payment step". */
   static final String PAYMENT_STEP = "Task_WaitForPayment";
 
-  /** What a batch came to. */
   public sealed interface Result {}
 
-  /** Applied, or all duplicates: {@code accepted} events changed the record. */
+  /** {@code accepted} counts the events that changed the record. */
   public record Applied(int accepted, long lastSeq) implements Result {}
 
-  /** The batch skips a sequence number; nothing was applied. */
+  /** Nothing was applied. */
   public record Gap(long expectedSeq) implements Result {}
 
   private final CaseHistoryRepository cases;
@@ -46,10 +44,10 @@ public class CaseHistoryIngest {
   private final Notifications notifications;
   private final ApplicationEventPublisher publisher;
 
-  /** Published when a batch records an assisted start; handled after the batch commits. */
+  /** Handled after the batch commits. */
   public record AssistedCaseRecorded(String processInstanceId) {}
 
-  /** Published when an unassigned task for a candidate group opens; handled after commit. */
+  /** Handled after the batch commits. */
   public record ReviewStepOpened(
       String processInstanceId, String stepId, String serviceKey, String candidateGroup) {}
 
@@ -68,7 +66,6 @@ public class CaseHistoryIngest {
     this.notifications = notifications;
   }
 
-  /** Expects a batch whose {@link CaseEventBatch#problem()} is empty. */
   @Transactional
   public Result apply(CaseEventBatch batch) {
     String id = clip(batch.processInstanceId());
@@ -197,7 +194,7 @@ public class CaseHistoryIngest {
     }
   }
 
-  /** Judged on the data as it stood when the step opened; submitting the form clears the reason. */
+  /** Uses the data from when the step opened, because submitting the form clears the reason. */
   private static boolean returnsToApplicant(CaseHistory record, ObjectNode data, CaseEvent event) {
     return "user".equals(event.kind())
         && event.assignee() != null
@@ -206,8 +203,8 @@ public class CaseHistoryIngest {
   }
 
   /**
-   * An event for a step the record does not hold is skipped with a warning rather than refused: a
-   * refusal would make the engine resend it forever and stop the whole case.
+   * An unknown step is skipped: a refusal would make the engine resend it forever and stop the
+   * whole case.
    */
   private Optional<CaseHistoryStep> step(String id, String stepId, CaseEvent event) {
     Optional<CaseHistoryStep> step = steps.findByProcessInstanceIdAndStepId(id, stepId);
@@ -224,10 +221,7 @@ public class CaseHistoryIngest {
     return JsonNodeFactory.instance.objectNode();
   }
 
-  /**
-   * Cuts a value to its 255-character column; a variable's full value stays in the case data. A
-   * longer one would fail the insert, and the engine would resend the batch forever.
-   */
+  /** A longer value would fail the insert, and the engine would resend the batch forever. */
   static String clip(String value) {
     return value == null || value.length() <= COLUMN_LENGTH
         ? value

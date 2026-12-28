@@ -4,7 +4,7 @@ import com.openregistry.backend.consent.ConsentCatalog;
 import java.io.IOException;
 import java.util.Map;
 
-/** Test access to the pack's consent descriptors from the documents package. */
+/** Opens the co-signing descriptors to this package's tests. */
 final class ConsentCatalogAccess {
 
   private ConsentCatalogAccess() {}

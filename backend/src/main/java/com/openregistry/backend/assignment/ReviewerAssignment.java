@@ -23,17 +23,14 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Assigns a new review task of a service with automatic assignment to a reviewer, by {@link
- * ReviewerRule}, once the case history has recorded the task, never to the case's own applicant. A
- * task nobody fits, or one the engine would not give to anyone, stays with its candidate group;
- * every decision is recorded with its reason.
+ * Assigns new review tasks to the reviewer {@link ReviewerRule} picks, never to the applicant of
+ * the case. A task nobody can take stays with its group.
  */
 @Service
 public class ReviewerAssignment {
 
   private static final Logger log = LoggerFactory.getLogger(ReviewerAssignment.class);
 
-  /** Reviewers tried in turn when the engine refuses one, for example after leaving the group. */
   static final int MAX_TRIES = 5;
 
   private final AssignmentStore store;
@@ -44,7 +41,7 @@ public class ReviewerAssignment {
   private final int windowDays;
   private final int defaultMaxOpen;
 
-  /** One decision at a time, so two tasks opened together do not both see the same load. */
+  /** So two tasks opened together do not see the same load. */
   private final ReentrantLock deciding = new ReentrantLock();
 
   @Autowired
@@ -161,7 +158,6 @@ public class ReviewerAssignment {
     }
   }
 
-  /** Every known reviewer of the group with their load, pace and settings. */
   public List<ReviewerRule.Reviewer> reviewers() {
     Instant since = clock.instant().minus(Duration.ofDays(windowDays));
     Set<String> names = store.reviewers(reviewerGroup, since);

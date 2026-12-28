@@ -10,9 +10,8 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 /**
- * Delivers the callback over HTTP to {@code app.payment.callback-url}, by default this backend's
- * own {@code /api/public/payments/callback} on localhost. Over the network on purpose: the callback
- * handler sees exactly the request an external provider would send.
+ * Posts the callback over HTTP even to this backend itself, so the receiver sees what a real
+ * provider would send.
  */
 @Component
 public class HttpCallbackSender implements CallbackSender {

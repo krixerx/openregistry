@@ -22,14 +22,8 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Keyword search over the case history records, the backend half of the {@code search_cases} MCP
- * tool. Deliberately not semantic: it narrows by exact {@code service} (process definition key) and
- * {@code status} ({@code running}, {@code completed}, {@code cancelled}), matches keywords in the
- * case number, service and case data, and ranks by keyword overlap; the AI client reading the
- * returned summaries does the meaning-matching. With no parameters it returns the newest cases.
- *
- * <p>An applicant searches only the cases they started and a reviewer every case; that scope is
- * part of the query, not a filter on its answer.
+ * Keyword search over cases for the MCP tool {@code search_cases}; the AI client judges the
+ * meaning. An applicant finds only their own cases.
  */
 @RestController
 @RequestMapping("/api/cases")
@@ -41,7 +35,7 @@ public class CaseSearchController {
   private static final int MAX_SUMMARY_LENGTH = 4000;
   private static final int MAX_QUERY_TOKENS = 20;
 
-  /** Tokens shorter than this carry no signal ("of", "my", "is") and are ignored. */
+  /** Shorter words, such as "of", say nothing. */
   private static final int MIN_TOKEN_LENGTH = 3;
 
   private static final Pattern NON_ALNUM = Pattern.compile("[^\\p{L}\\p{N}]+");
@@ -91,7 +85,7 @@ public class CaseSearchController {
       }
       candidates.add(new ScoredCase(record.getProcessInstanceId(), record.getUpdatedAt(), matched));
     }
-    // The query answers newest first; a stable sort on match count keeps recency as tiebreaker.
+    // A stable sort, so among equal matches the newest stays first.
     candidates.sort(Comparator.comparingInt(ScoredCase::matched).reversed());
 
     List<CaseHit> hits = new ArrayList<>();
@@ -103,7 +97,7 @@ public class CaseSearchController {
     return ResponseEntity.ok(new SearchResponse(q, hits.size(), hits));
   }
 
-  /** Lower-case letter and digit runs only, so a token never carries a LIKE wildcard. */
+  /** Never holds a LIKE wildcard. */
   private static Set<String> tokenize(String text) {
     Set<String> tokens = new LinkedHashSet<>();
     if (text == null || text.isBlank()) return tokens;

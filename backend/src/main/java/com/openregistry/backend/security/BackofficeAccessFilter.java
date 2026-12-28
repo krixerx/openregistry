@@ -17,17 +17,15 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Lets the back-office roles count only through the back office (docs/security.md §14): the token
- * must be issued to the back-office client and the request must carry the internal ingress's token.
- * Anywhere else a caller with those roles is served with them removed, as the applicant they also
- * are.
+ * Lets staff roles count only through the back office (docs/security.md §14). Elsewhere staff are
+ * served as the applicant they also are.
  */
 public class BackofficeAccessFilter extends OncePerRequestFilter {
 
   /** Added by the internal ingress only; every public ingress drops it. */
   public static final String INGRESS_HEADER = "X-Backoffice-Ingress";
 
-  /** Request attribute set when the request proved it came through the back office. */
+  /** Set on a request that proved it came through the back office. */
   public static final String THROUGH_BACKOFFICE =
       BackofficeAccessFilter.class.getName() + ".through";
 

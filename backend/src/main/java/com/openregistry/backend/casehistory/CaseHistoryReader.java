@@ -26,21 +26,17 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
-/**
- * Reads the case history records and turns them into the read API's views. Callers decide who may
- * see what; every query here leaves tombstones (deleted drafts) out.
- */
+/** Reads the case history for the API, without deleted drafts. Callers decide who may see what. */
 @Service
 @Transactional(readOnly = true)
 public class CaseHistoryReader {
 
   public static final int MAX_PAGE_SIZE = 200;
 
-  /** The case statuses a reader may filter on; {@code deleted} is never shown. */
+  /** {@code deleted} is never shown. */
   public static final Set<String> STATUSES =
       Set.of(CaseHistory.RUNNING, CaseHistory.COMPLETED, CaseHistory.CANCELLED);
 
-  /** The outcome of a review step that returned the case to the applicant. */
   private static final String SEND_BACK = "sendback";
 
   private static final Sort NEWEST_FIRST =
@@ -57,7 +53,7 @@ public class CaseHistoryReader {
     this.json = json;
   }
 
-  /** The record with this id, tombstones included, so a caller can tell deleted from unknown. */
+  /** Deleted cases included, so a caller can tell deleted from unknown. */
   public Optional<CaseHistory> find(String processInstanceId) {
     return cases.findById(processInstanceId);
   }
@@ -71,7 +67,7 @@ public class CaseHistoryReader {
     return cases.countStartedBy(username);
   }
 
-  /** Every case, for reviewers; {@code service} and {@code status} narrow it when given. */
+  /** {@code service} and {@code status} may be null. */
   public CasePage all(String service, String status, int page, int size) {
     Specification<CaseHistory> spec =
         (root, query, cb) -> cb.notEqual(root.get("status"), CaseHistory.DELETED);
@@ -85,9 +81,8 @@ public class CaseHistoryReader {
   }
 
   /**
-   * Newest cases, at most {@code limit}, that match every given filter and at least one keyword in
-   * the case number, service or case data. {@code starter} null means every case (a reviewer); the
-   * scope is part of the query. Keywords must be lower-case letters and digits only.
+   * A null {@code starter} means every case. Keywords must be lower-case letters and digits,
+   * because they go into LIKE.
    */
   public List<CaseHistory> search(
       String starter, String service, String status, Set<String> keywords, int limit) {
@@ -174,7 +169,7 @@ public class CaseHistoryReader {
         .findFirst();
   }
 
-  /** The case data as an object; an empty one when the record holds none. */
+  /** Empty when the record holds none. */
   public ObjectNode data(CaseHistory record) {
     if (record.getData() != null && json.readTree(record.getData()) instanceof ObjectNode node) {
       return node;
@@ -229,9 +224,8 @@ public class CaseHistoryReader {
   }
 
   /**
-   * How many distinct tasks are done, from a case's steps in position order. While a step is open,
-   * a task that first appeared after the open one does not count: the case went back, so that task
-   * comes again.
+   * A task that first came after the open one does not count: the case went back, so it comes
+   * again.
    */
   static int stepsDone(List<CaseHistoryStep> recorded) {
     Map<String, CaseHistoryStep> latest = new LinkedHashMap<>();
@@ -257,10 +251,7 @@ public class CaseHistoryReader {
     return done;
   }
 
-  /**
-   * The send-back reason only while the case waits for the applicant's correction: running, with
-   * the open user step back with the starter. An older reason stays in the data after resubmission.
-   */
+  /** Null once the applicant has resubmitted, although the data keeps the reason. */
   private static String sendBackReason(CaseHistory c, CaseStepView open, ObjectNode data) {
     String reason = text(data.get("sendBackReason"));
     boolean waitingForCorrection =
@@ -272,10 +263,7 @@ public class CaseHistoryReader {
     return waitingForCorrection && reason != null ? reason : null;
   }
 
-  /**
-   * The contacts of an assisted case's person as the registry gave them at the start, so the
-   * worklist can show whom to call; {@code null} for a self-started case.
-   */
+  /** As the registry gave them at the start; null for a self-started case. */
   private static JsonNode ownerContacts(CaseHistory c, ObjectNode data) {
     if (c.getAssistedBy() == null) {
       return null;
@@ -284,7 +272,7 @@ public class CaseHistoryReader {
     return contacts.isArray() ? contacts : null;
   }
 
-  /** A plain value as trimmed text; {@code null} when absent, blank or not a plain value. */
+  /** Null when absent, blank or not a plain value. */
   static String text(JsonNode value) {
     if (value == null || !value.isValueNode() || value.isNull()) {
       return null;

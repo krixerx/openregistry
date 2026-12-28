@@ -12,16 +12,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 /**
- * The assignment settings and records, and the reviewer workload read from the case history steps.
- * Each query is scoped to one candidate group or one set of users in SQL.
+ * The settings and decisions of automatic assignment, and the workload of reviewers from the case
+ * history.
  */
 @Repository
 public class AssignmentStore {
 
-  /** An administrator's settings for one reviewer. */
   public record ReviewerSettings(boolean available, int maxOpen) {}
 
-  /** One decided task. */
   public record Decision(
       String stepId,
       String processInstanceId,
@@ -88,8 +86,8 @@ public class AssignmentStore {
   }
 
   /**
-   * Who reviews for the group: anyone who completed or holds one of its tasks since {@code since},
-   * and anyone an administrator has set up.
+   * Anyone who completed or holds a task of the group since {@code since}, or was set up by an
+   * administrator.
    */
   public Set<String> reviewers(String group, Instant since) {
     Set<String> names = new LinkedHashSet<>();
@@ -112,7 +110,6 @@ public class AssignmentStore {
     return names;
   }
 
-  /** Tasks of the group each user completed since {@code since}. */
   public Map<String, Long> completed(String group, Instant since) {
     Map<String, Long> counts = new HashMap<>();
     jdbc.query(
@@ -127,10 +124,7 @@ public class AssignmentStore {
     return counts;
   }
 
-  /**
-   * Open user tasks assigned to each of {@code users}, in any service, including tasks this rule
-   * claimed whose assignment the case history has not received yet.
-   */
+  /** In every service, including tasks just claimed that the case history does not show yet. */
   public Map<String, Integer> open(Set<String> users) {
     Map<String, Integer> counts = new HashMap<>();
     if (users.isEmpty()) {

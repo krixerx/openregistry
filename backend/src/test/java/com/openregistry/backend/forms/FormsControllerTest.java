@@ -44,9 +44,8 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The form gateway through the real filter chain, with the engine and the domain registry faked:
- * who may read, draft, submit and start, what reaches the record and what the engine, and how a
- * retried or half-failed submission ends.
+ * Who may read, draft, submit and start a form, what goes to the record and what to the engine, and
+ * how a failed submission is repeated.
  */
 @SpringBootTest(
     properties = {
@@ -581,7 +580,7 @@ class FormsControllerTest {
 
   @Test
   void anUnknownTaskIsPendingOnSubmitAndNotFoundOnDraft() throws Exception {
-    // The case history may not have the step of a task completed a moment ago yet.
+    // The case history can lag behind the engine.
     mvc.perform(
             post("/api/forms/tasks/{t}", "no-such-task")
                 .with(user(bart))

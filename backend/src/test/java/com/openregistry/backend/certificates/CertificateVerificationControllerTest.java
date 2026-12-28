@@ -33,9 +33,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The anonymous certificate check through the real filter chains, against an in-process registry:
- * only the public fields, one answer for every token that opens nothing, an outage kept apart from
- * it, and no token in the logs.
+ * The public check shows only public fields, gives one answer for every bad token, tells an outage
+ * apart, and logs no token.
  */
 @SpringBootTest
 @AutoConfigureMockMvc

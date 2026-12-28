@@ -5,14 +5,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Deletes a draft case: under the record's row lock, so the ingest cannot apply a completed step
- * between the draft check and the delete, and with the tombstone written in the same transaction as
- * the engine delete, so an engine failure leaves the record as it was.
+ * Deletes a draft case under the lock of its record, so no step can complete meanwhile. If the
+ * engine fails, the record stays as it was.
  */
 @Service
 public class CaseDrafts {
 
-  /** What a delete came to. */
   public enum Outcome {
     DELETED,
     NOT_FOUND,
@@ -27,10 +25,7 @@ public class CaseDrafts {
     this.steps = steps;
   }
 
-  /**
-   * A case the backend holds no record of yet cannot be proven a draft, so it is not found: the
-   * engine may have run its first form already while delivery lags.
-   */
+  /** A case without a record is not found: its first form may be done already. */
   @Transactional
   public Outcome delete(String processInstanceId, String starter, Runnable engineDelete) {
     CaseHistory record = cases.lockById(processInstanceId).orElse(null);

@@ -5,11 +5,8 @@ spring:
   application:
     name: openregistry-backend
 
-  # The default profile runs on an in-memory H2, for tests and `mvn spring-boot:run`,
-  # one per application context; in PostgreSQL mode, for `on conflict do nothing`.
-  # The `postgres` profile (end of this file, switched on by docker-compose) points
-  # at the persistent database. Flyway owns the schema (db/migration); Hibernate only
-  # checks that the entities match it.
+  # Flyway owns the schema in both profiles. The default one runs on an in-memory H2, one
+  # per application context, in PostgreSQL mode for `on conflict do nothing`.
   datasource:
     url: jdbc:h2:mem:${random.uuid};MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
   jpa:
@@ -19,26 +16,16 @@ spring:
 
   security:
     oauth2:
-      # Resource server: validates the SPA's Bearer JWTs on /api/documents/** and /api/cases/**.
-      # Same internal/external Keycloak URL split as the engine:
-      #   jwk-set-uri — internal docker-network URL (the container can't
-      #                 reach the browser-visible localhost:8180),
-      #   issuer-uri  — the public URL Keycloak stamps into `iss`; with
-      #                 jwk-set-uri also set, Boot uses it only for the
-      #                 string-equality issuer check (no OIDC discovery),
-      #   audiences   — must contain openregistry-rest-api, the audience the
-      #                 realm's openregistry-rest-api-audience scope adds.
+      # Bearer tokens on the JWT paths. With jwk-set-uri set, issuer-uri is only compared
+      # with `iss`, never called: the container cannot reach that address.
       resourceserver:
         jwt:
           jwk-set-uri: ${KEYCLOAK_URL:http://localhost:8180}/realms/${KEYCLOAK_REALM:openregistry}/protocol/openid-connect/certs
           issuer-uri: ${KEYCLOAK_ISSUER_URL:http://localhost:8180}/realms/${KEYCLOAK_REALM:openregistry}
           audiences:
             - ${KEYCLOAK_REST_AUDIENCE:openregistry-rest-api}
-      # OAuth2 client: the openregistry-business service account used by EngineClient
-      # for /engine-rest calls (public endpoints have no user token to
-      # forward). Only token-uri is given — declaring issuer-uri here would
-      # trigger OIDC discovery at startup against a URL this container may
-      # not be able to reach.
+      # The service account of EngineClient. No issuer-uri: it would make Spring call
+      # Keycloak's public address at startup.
       client:
         registration:
           engine:
@@ -50,20 +37,18 @@ spring:
           keycloak:
             token-uri: ${KEYCLOAK_URL:http://localhost:8180}/realms/${KEYCLOAK_REALM:openregistry}/protocol/openid-connect/token
 
-# The languages the services are offered in; the first is the default. Every
-# document, form and text ships in each. Must equal the engine's list (cib7) and
-# languages in frontend/public/content/catalog.json (cib7 LanguagesAgreeTest).
+# The first is the default. Must equal the engine's list and languages in
+# frontend/public/content/catalog.json (LanguagesAgreeTest in cib7).
 openregistry:
   languages: [en, es]
 
-# The citizen API's OpenAPI description and Swagger UI (docs/api.md). Public, like every
-# /api/public/** path; only the paths a citizen portal uses are described.
+# docs/api.md. Only the paths a citizen portal uses are described.
 springdoc:
   api-docs:
     path: /api/public/docs/openapi.json
   swagger-ui:
     path: /api/public/docs/index.html
-    # Fixed, because behind the ingress the request does not carry the public scheme and host.
+    # Fixed, because the request behind the ingress does not carry the public address.
     oauth2-redirect-url: ${FRONTEND_BASE_URL:http://localhost:3000}/api/public/docs/swagger-ui/oauth2-redirect.html
     oauth:
       client-id: ${KEYCLOAK_API_DOCS_CLIENT_ID:openregistry-api-docs}
@@ -83,7 +68,7 @@ springdoc:
     - /api/cases/{processInstanceId}
     - /api/cases/{processInstanceId}/**
     - /api/documents/**
-    # Not the stream beside them, which only the portal itself reads.
+    # Not the stream, which only the portal itself reads.
     - /api/notifications
     - /api/notifications/read
   paths-to-exclude:
@@ -91,79 +76,59 @@ springdoc:
     - /api/cases/search
 
 app:
-  # The back office (docs/security.md §14): a caller with one of these realm roles is served only
-  # with a token issued to the back-office client that arrived through the internal ingress, which
-  # adds the ingress token as X-Backoffice-Ingress. CallerEngine passes the token on to the engine
-  # only for a request that brought it, and the engine applies the same rule.
+  # Members of these roles count as staff only through the back office (docs/security.md
+  # §14).
   backoffice:
     client-id: openregistry-backoffice
     roles: civil-servant,openregistry-admin,statistics-viewer
     ingress-token: ${BACKOFFICE_INGRESS_TOKEN:backoffice-ingress-token-change-me}
-  # Automatic reviewer assignment (ReviewerAssignment), switched on per service on the admin
-  # page: the candidate group whose new tasks it assigns, the days a reviewer's pace is
-  # measured over, and the most open tasks a reviewer gets unless the admin sets another.
+  # ReviewerAssignment: whose new tasks it assigns, over how many days a reviewer's pace is
+  # measured, and the default limit of open tasks.
   assignment:
     reviewer-group: civil-servant
     window-days: 14
     default-max-open: 20
-  # The event streams that tell an open portal page which case changed (ChangeStreams). The
-  # heartbeat keeps proxies from closing a quiet stream (nginx waits 60 s); max-age is the
-  # realm's ssoSessionIdleTimeout. Behind nginx a stream takes two of its 1024 worker_connections.
+  # ChangeStreams. The heartbeat must stay under the 60 s after which nginx closes a quiet
+  # stream; max-age equals the realm's ssoSessionIdleTimeout.
   notifications:
     stream:
       heartbeat: 25s
       max-age: 30m
       max-per-user: 10
       max-total: 300
-  # Engine REST base URL (docker-network alias in compose, localhost for a
-  # bare `mvn spring-boot:run` next to a locally running engine).
   engine-url: ${ENGINE_URL:http://localhost:8100}
-  # Shared secret for every /api/internal/** endpoint, which only the engine
-  # calls, directly. The engine sends it as X-Internal-Token on its calls to
-  # /api/internal/ only (OutboundCredentialsInterceptor), so it must equal the
-  # engine's INTERNAL_TASK_TOKEN; SecurityConfig's internal chain compares it.
+  # Must equal the engine's INTERNAL_TASK_TOKEN, which it sends as X-Internal-Token.
   internal-task-token: ${INTERNAL_TASK_TOKEN:internal-task-token-change-me}
-  # Patchbay, reached only for its person-* integrations (PersonDirectory),
-  # with the same X-API-Key the engine sends (Patchbay's INBOUND_API_KEY).
+  # Only for the person-* integrations (PersonDirectory). The key must equal Patchbay's
+  # INBOUND_API_KEY.
   patchbay:
     url: ${PATCHBAY_URL:http://localhost:8103}
     api-key: ${PATCHBAY_API_KEY:patchbay-api-key-change-me}
-  # The domain registry (PostgREST), for the case records the form gateway (/api/forms) drafts,
-  # submits and reads and for checking and withdrawing certificates, as the role registry_backend:
-  # a token signed with REGISTRY_JWT_SECRET (deploy/domain-registry-token.sh --role backend --no-expiry).
-  # RegistryClient sends it only on this origin's /rpc/ paths. The default is signed with the dev secret.
+  # Signed with the domain registry's REGISTRY_JWT_SECRET (deploy/domain-registry-token.sh
+  # --role backend --no-expiry); the default with its dev value.
   registry:
     url: ${REGISTRY_URL:http://localhost:9911}
     backend-token: ${REGISTRY_BACKEND_TOKEN:eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoicmVnaXN0cnlfYmFja2VuZCJ9.wRz5Jm8VzFOOKe1ErztLqe3qu_XwpvK1W5woPHeDRwo}
   persons:
-    # false when the deployment's person registry accepts no writes: a create
-    # or an edit then answers 501 not_supported without calling Patchbay.
+    # With false, creating or editing a person answers 501 not_supported.
     writes: ${PERSONS_WRITES:true}
-  # Verifies the capability links the engine signs into emails (co-owner
-  # confirmation, founder signature, payment); must equal the engine's
-  # LINK_SIGNING_SECRET. See CapabilityLinkVerifier and docs/security.md rule 3.
+  # Must equal the engine's LINK_SIGNING_SECRET, which signs the links (docs/security.md
+  # rule 3).
   links:
     secret: ${LINK_SIGNING_SECRET:link-signing-secret-change-me}
   payment:
-    # Key the payment provider signs its callbacks with (docs/security.md
-    # rule 4). The demo's MockPaymentProvider signs with the same value.
+    # The provider signs its callbacks with it (docs/security.md rule 4).
     provider-secret: ${PAYMENT_PROVIDER_SECRET:payment-provider-secret-change-me}
-    # Where the mock provider delivers its signed callback: this backend's
-    # own public callback endpoint, reached over HTTP like a real provider.
+    # This backend's own callback, called over HTTP like a real provider would.
     callback-url: ${PAYMENT_CALLBACK_URL:http://localhost:${server.port}/api/public/payments/callback}
-  # Centralised logging (Graylog). Only consumed by logback-spring.xml, and only
-  # when the `graylog` Spring profile is active — docker-compose.yml turns that
-  # on, a bare `mvn spring-boot:run` leaves it off and logs to the console only.
+  # Read by logback-spring.xml in the `graylog` profile only (docs/logging.md).
   logging:
-    # Value of the GELF `service` field: which microservice a message came from.
     service-name: ${LOG_SERVICE_NAME:backend}
     graylog:
-      # Docker-network address of the GELF UDP input; see docs/logging.md.
       host: ${GRAYLOG_HOST:graylog}
       port: ${GRAYLOG_GELF_UDP_PORT:12201}
-  # RustFS / S3 storage settings — moved verbatim from the engine module.
-  # endpoint = internal docker network, public-endpoint = what presigned
-  # URLs embed so the browser can reach RustFS directly.
+  # The backend uses endpoint; presigned URLs name public-endpoint, which the browser can
+  # reach.
   s3:
     endpoint:         ${S3_ENDPOINT:http://localhost:9000}
     public-endpoint:  ${S3_PUBLIC_ENDPOINT:http://localhost:9000}
@@ -171,12 +136,10 @@ app:
     access-key:       ${S3_ACCESS_KEY:cib7admin}
     secret-key:       ${S3_SECRET_KEY:cib7admin-secret-change-me}
     region:           ${S3_REGION:us-east-1}
-    # Maximum object size accepted by the upload-url endpoint, enforced
-    # via signed PUT headers so the browser can't smuggle a larger blob.
-    # 10 MiB matches the SPA-side cap.
+    # Signed into the upload URL, so storage refuses a larger file. The portal has the same
+    # limit.
     max-bytes:        10485760
-    # CORS origins allowed on the bucket: both portals, so the browser's
-    # preflight on direct PUT/GET passes.
+    # Both portals upload and download directly.
     cors-allowed-origins: ${FRONTEND_BASE_URL:http://localhost:3000},${BACKOFFICE_BASE_URL:http://localhost:3002}
 
 logging:
@@ -184,9 +147,8 @@ logging:
     org.springframework.security: INFO
 
 ---
-# Persistent Postgres, switched on by docker-compose
-# (SPRING_PROFILES_ACTIVE=graylog,postgres). The database and its role come
-# from deploy/postgres/init/01-databases.sh; the password from .env.
+# Switched on in deploy/docker-compose.yml; deploy/postgres/init/01-databases.sh creates the
+# database and its role.
 spring:
   config:
     activate:

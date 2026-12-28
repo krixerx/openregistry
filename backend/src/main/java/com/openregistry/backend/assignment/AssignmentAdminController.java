@@ -20,9 +20,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The administrator's assignment page: which services assign review tasks automatically, each
- * reviewer's availability, maximum and current pace, and the latest decisions with their reasons.
- * Only the {@code openregistry-admin} role reaches it ({@code SecurityConfig}).
+ * The administrator's page for automatic assignment: services, reviewers and the latest decisions.
  */
 @RestController
 @RequestMapping("/api/admin/assignment")

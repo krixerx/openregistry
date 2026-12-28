@@ -8,8 +8,8 @@ import tools.jackson.databind.node.NullNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Engine typed variables ({@code {"value", "type"}}) and the plain values the value schemas, the
- * case record and the form renderer use, converted the way the engine's own policy filter does.
+ * Converts between the engine's typed variables and plain values, the same way as the engine's own
+ * policy filter.
  */
 final class FormValues {
 
@@ -17,7 +17,7 @@ final class FormValues {
 
   private FormValues() {}
 
-  /** A submission's values as one plain object; refuses what is not a typed variable. */
+  /** Refuses what is not a typed variable. */
   static ObjectNode values(JsonNode typedVariables) {
     ObjectNode values = JSON.createObjectNode();
     if (typedVariables == null || typedVariables.isNull() || typedVariables.isMissingNode()) {
@@ -42,7 +42,7 @@ final class FormValues {
     return values;
   }
 
-  /** The variables a form sees, as plain values; types a form cannot show are left out. */
+  /** Leaves out types a form cannot show. */
   static ObjectNode readable(JsonNode formVariables) {
     ObjectNode values = JSON.createObjectNode();
     for (Map.Entry<String, JsonNode> entry : formVariables.properties()) {
@@ -55,13 +55,12 @@ final class FormValues {
       try {
         values.set(entry.getKey(), plain(entry.getValue()));
       } catch (BadValues e) {
-        // An unparsable Json variable is not shown rather than failing the whole form.
+        // Left out, so one bad value does not fail the whole form.
       }
     }
     return values;
   }
 
-  /** The named variables of a submission, still typed, for the engine. */
   static ObjectNode typedSubset(JsonNode typedVariables, Collection<String> names) {
     ObjectNode subset = JSON.createObjectNode();
     if (typedVariables != null && typedVariables.isObject()) {
@@ -74,7 +73,7 @@ final class FormValues {
     return subset;
   }
 
-  /** The named fields of a plain object, absent ones left out. */
+  /** Absent ones are left out. */
   static ObjectNode subset(ObjectNode values, Collection<String> names) {
     ObjectNode subset = JSON.createObjectNode();
     for (String name : names) {
@@ -100,7 +99,6 @@ final class FormValues {
     return value;
   }
 
-  /** A submission that is not a set of typed variables. */
   static final class BadValues extends RuntimeException {
     BadValues(String message) {
       super(message);

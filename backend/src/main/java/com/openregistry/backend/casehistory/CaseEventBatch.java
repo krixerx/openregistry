@@ -6,10 +6,7 @@ import java.util.Optional;
 import java.util.Set;
 import tools.jackson.databind.JsonNode;
 
-/**
- * One case's batch of case events as the engine posts it (the "Case event contract" in the
- * backend-case-history change's handoffs.md).
- */
+/** The events of one case as the engine posts them (docs/cib7.md, "Case events"). */
 public record CaseEventBatch(String processInstanceId, List<CaseEvent> events) {
 
   public static final String CASE_STARTED = "case-started";
@@ -37,7 +34,7 @@ public record CaseEventBatch(String processInstanceId, List<CaseEvent> events) {
   private static final Set<String> END_STATUSES =
       Set.of(CaseHistory.COMPLETED, CaseHistory.CANCELLED);
 
-  /** One event; which fields are set depends on {@link #type()}. */
+  /** {@link #type()} decides which fields are set. */
   public record CaseEvent(
       String eventId,
       Long seq,
@@ -61,7 +58,7 @@ public record CaseEventBatch(String processInstanceId, List<CaseEvent> events) {
       String reason,
       String completedBy) {
 
-    /** An event without {@code completedBy}, which only a completed step carries. */
+    /** Only a completed step has {@code completedBy}. */
     public CaseEvent(
         String eventId,
         Long seq,
@@ -108,7 +105,7 @@ public record CaseEventBatch(String processInstanceId, List<CaseEvent> events) {
     }
   }
 
-  /** Why the batch is malformed, or empty when every event can be applied as it stands. */
+  /** Empty when every event can be applied. */
   public Optional<String> problem() {
     if (isBlank(processInstanceId)) {
       return Optional.of("processInstanceId is required.");

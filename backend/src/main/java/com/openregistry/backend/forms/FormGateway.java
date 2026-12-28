@@ -28,9 +28,8 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The generic form gateway behind {@code /api/forms}: renders, drafts, submits and starts any
- * service's forms from their descriptors, writing record fields to the case record and engine
- * fields to the engine with the caller's Bearer.
+ * Reads, drafts, submits and starts the forms of any service by their descriptors: record fields go
+ * to the case record, the rest to the engine.
  */
 @Service
 public class FormGateway {
@@ -41,7 +40,7 @@ public class FormGateway {
   private static final Pattern PROCESS_KEY = Pattern.compile("^[A-Za-z][A-Za-z0-9_-]{0,63}$");
   private static final Pattern FORM_ID = Pattern.compile("^[a-z][a-z0-9-]{0,62}$");
 
-  /** A status and the JSON body to answer with; a null body is an empty answer. */
+  /** A null body is an empty answer. */
   public record Answer(int status, Object body) {
     static Answer ok(Object body) {
       return new Answer(200, body);
@@ -86,7 +85,6 @@ public class FormGateway {
     this.steps = steps;
   }
 
-  /** The values a task's form renders with: its engine variables and the record fields it reads. */
   public Answer taskValues(String taskId) {
     String me = caseAccess.callerUsername();
     Optional<TaskInfo> found = visibleTask(taskId);
@@ -129,7 +127,7 @@ public class FormGateway {
     return Answer.ok(answer);
   }
 
-  /** Saves what a form holds so far; record fields to the record's draft, nothing to the engine. */
+  /** Record fields go to the draft; the engine gets nothing. */
   public Answer saveDraft(String taskId, JsonNode body) {
     JsonNode variables = body == null ? null : body.get("variables");
     Optional<TaskInfo> found = writableTask(taskId);
@@ -176,9 +174,8 @@ public class FormGateway {
   }
 
   /**
-   * Submits a task's form: checks the whole form, writes the record (when the form has record
-   * fields), then completes the task with the engine fields only. A completion whose answer was
-   * lost is recognised from the backend's own case history.
+   * Writes the record first, so a failed completion can be repeated. If only the answer was lost,
+   * the case history shows the task done.
    */
   public Answer submit(String taskId, JsonNode body) {
     JsonNode variables = body == null ? null : body.get("variables");
@@ -252,9 +249,8 @@ public class FormGateway {
   }
 
   /**
-   * A task on a case the caller applied for that is not assigned to them: nobody reviews their own
-   * application. An applicant's tasks are always assigned to the applicant, while an assisted case
-   * also offers them to the civil servants' group, so the group cannot tell the two apart.
+   * Nobody reviews their own application. The group cannot tell, because an assisted case offers
+   * the applicant's tasks to civil servants too.
    */
   private boolean reviewsOwnCase(TaskInfo task) {
     return !Objects.equals(caseAccess.callerUsername(), task.assignee())
@@ -271,10 +267,7 @@ public class FormGateway {
         403, "own_case", "A case cannot be reviewed by the person who applied for it.");
   }
 
-  /**
-   * Claims an unassigned group task for the caller, so the case history names who acted. A failed
-   * claim does not stop the submission: the completion decides.
-   */
+  /** So the case history names who acted. A failed claim stops nothing: the completion decides. */
   private void claimBeforeCompleting(String taskId, String me) {
     try {
       engine.claim(bearer(), taskId, me);
@@ -283,7 +276,6 @@ public class FormGateway {
     }
   }
 
-  /** Starts a case with the caller's own Bearer; a descriptor's start fields only. */
   public Answer start(String processKey, JsonNode body, String acceptLanguage) {
     if (processKey == null || !PROCESS_KEY.matcher(processKey).matches()) {
       return notFound();
@@ -324,9 +316,7 @@ public class FormGateway {
     }
   }
 
-  /**
-   * The read-only values of a case: its history data and the submitted record fields a form reads.
-   */
+  /** The history data and the record fields the form reads. */
   public Answer caseValues(String caseId, String formId) {
     if (!validId(caseId) || !caseAccess.canAccessCase(caseId)) {
       log.warn(
@@ -452,10 +442,8 @@ public class FormGateway {
   }
 
   /**
-   * A task the caller may write: its assignee, or a candidate of it, assigned or not, which is the
-   * set the engine lets complete it (an assisted case's applicant task is assigned to the owner and
-   * has the civil-servant group). Seeing a task is not enough, since civil servants may read every
-   * applicant's task.
+   * The assignee or a candidate, as in the engine. Seeing a task is not enough: civil servants may
+   * read every one.
    */
   private Optional<TaskInfo> writableTask(String taskId) {
     String me = caseAccess.callerUsername();
@@ -495,7 +483,7 @@ public class FormGateway {
         task.path("assignee").asString(null));
   }
 
-  /** {@code key:version:uuid}, as the engine names a definition whose key is short enough. */
+  /** The engine leaves the key out of the id when it is too long. */
   private String definitionKey(String definitionId) {
     if (definitionId != null) {
       String[] parts = definitionId.split(":");
@@ -545,7 +533,7 @@ public class FormGateway {
     };
   }
 
-  /** The engine's variable policy refuses a field with 403, as the gateway's own check does. */
+  /** Also 403, like the check of the gateway itself. */
   private static Answer refused(EngineException e) {
     return "VariablePolicyViolation".equals(e.type())
         ? Answer.error(403, "not_writable", e.getMessage())

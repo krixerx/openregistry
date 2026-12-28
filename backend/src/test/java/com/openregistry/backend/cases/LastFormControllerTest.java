@@ -32,11 +32,7 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * The last completed form of a case through the real filter chains: resolved from the case history
- * record, so it works on a case the engine's history no longer holds. The engine mock answers no
- * history call at all.
- */
+/** The last form comes from the case history, so it works for a case the engine has forgotten. */
 @SpringBootTest
 @AutoConfigureMockMvc
 class LastFormControllerTest {

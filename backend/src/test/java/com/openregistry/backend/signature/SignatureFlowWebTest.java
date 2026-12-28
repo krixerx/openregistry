@@ -50,13 +50,8 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The public co-signing endpoints under docs/security.md rule 3: the signed capability token is the
- * only credential, it names the case, the party and the round, and status responses never carry
- * another party's email or any token.
- *
- * <p>Security filters are off: {@code /api/public/**} is permit-all anyway, and the checks under
- * test live in {@link ConsentController}, the reference pack's co-signing descriptors and {@link
- * CapabilityLinkVerifier}.
+ * The signed token alone decides the case, party and round, and no answer holds an email or token
+ * of another party (docs/security.md rule 3).
  */
 @WebMvcTest(controllers = ConsentController.class)
 @AutoConfigureMockMvc(addFilters = false)
@@ -103,10 +98,6 @@ class SignatureFlowWebTest {
     return list;
   }
 
-  // =====================================================================
-  // Owner-confirmation flow (vehicleRegistration)
-  // =====================================================================
-
   @Nested
   class OwnerFlow {
 
@@ -115,7 +106,7 @@ class SignatureFlowWebTest {
     void stubCase(JsonNode confirmations, Boolean rejected, Boolean sent) {
       when(engine.findActiveById(PI)).thenReturn(new ProcessInstanceRef(PI, "vehicleRegistration"));
       when(engine.getRawVariable(PI, "consentRound")).thenReturn(ROUND);
-      // The engine holds only the owners' party ids; names live in the case record.
+      // The names are in the case record.
       ArrayNode ids = json.createArrayNode();
       ids.addObject().put("partyId", "p1");
       ids.addObject().put("partyId", "p2");
@@ -237,8 +228,7 @@ class SignatureFlowWebTest {
     @Test
     void tokenForOneCaseCannotActOnAnother() throws Exception {
       stubCase(applicantOnly(), null, null);
-      // The other case exists and is waiting, but nothing in the request can point at it: the
-      // instance id comes from the signed token only.
+      // The other case waits too, but only the token names a case.
       when(engine.findActiveById(OTHER_PI))
           .thenReturn(new ProcessInstanceRef(OTHER_PI, "vehicleRegistration"));
       when(engine.getRawVariable(OTHER_PI, "consentRound")).thenReturn(ROUND);
@@ -448,23 +438,18 @@ class SignatureFlowWebTest {
     }
   }
 
-  // =====================================================================
-  // Founder-signature flow (businessRegistration)
-  // =====================================================================
-
   @Nested
   class FounderFlow {
 
     static final String BASE = "/api/public/consent/founder";
 
-    /** The case record: the application, the applicant and the founders' names live here. */
     ObjectNode record;
 
     void stubCase(JsonNode signatures) {
       when(engine.findActiveById(PI))
           .thenReturn(new ProcessInstanceRef(PI, "businessRegistration"));
       when(engine.getRawVariable(PI, "consentRound")).thenReturn(ROUND);
-      // The engine holds only the founders' party ids.
+      // The names are in the case record.
       ArrayNode ids = json.createArrayNode();
       ids.addObject().put("partyId", "p1");
       when(engine.getJsonVariable(PI, "additionalFounders")).thenReturn(ids);
@@ -708,7 +693,7 @@ class SignatureFlowWebTest {
     }
   }
 
-  /** What the one message that ended the party's wait carried. */
+  /** What the message that ended the party's wait carried. */
   @SuppressWarnings("unchecked")
   Map<String, Object> messageVariables(String message, String partyId) {
     ArgumentCaptor<Map<String, Object>> variables = ArgumentCaptor.forClass(Map.class);

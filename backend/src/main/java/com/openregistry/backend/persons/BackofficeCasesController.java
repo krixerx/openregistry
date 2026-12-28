@@ -26,9 +26,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The assisted start: a civil servant starts a service for a person, who stays the case owner. The
- * person is read again from the registry, so no name or contact from the browser reaches the case,
- * and the start runs as the service account with the system-owned owner variables.
+ * A civil servant starts a service for a person, who becomes the case owner. The person is read
+ * from the registry again, never taken from the browser.
  */
 @RestController
 @RequestMapping("/api/backoffice/cases")
@@ -58,12 +57,11 @@ public class BackofficeCasesController {
     this.caseAccess = caseAccess;
   }
 
-  /** Any other field of the body, contacts included, is ignored. */
+  /** Other fields, contacts included, are ignored. */
   public record StartRequest(String serviceKey, String personalCode) {}
 
   public record Started(String processInstanceId, String owner) {}
 
-  /** A refusal naming the contacts the person lacks. */
   public record MissingContacts(String code, String message, List<String> missing) {}
 
   @PostMapping

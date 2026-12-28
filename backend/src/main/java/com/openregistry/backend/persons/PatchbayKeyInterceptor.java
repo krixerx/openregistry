@@ -9,10 +9,7 @@ import org.springframework.http.client.ClientHttpRequestExecution;
 import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.http.client.ClientHttpResponse;
 
-/**
- * Adds Patchbay's {@code X-API-Key} to a call to one of its person integrations and removes it from
- * every other call, so the key cannot reach another host or another Patchbay path.
- */
+/** Sends the Patchbay key only to the person integrations and removes it from every other call. */
 class PatchbayKeyInterceptor implements ClientHttpRequestInterceptor {
 
   static final String HEADER = "X-API-Key";

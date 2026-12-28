@@ -13,7 +13,7 @@ import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
-/** The pack's document categories (docs/service-files.md). */
+/** The document categories of the services (docs/service-files.md). */
 class DocumentCategoriesTest {
 
   @Tag("pack")
@@ -23,7 +23,6 @@ class DocumentCategoriesTest {
     assertThat(all).containsEntry(DocumentCategories.CERTIFICATE, By.SYSTEM);
   }
 
-  /** A co-signer may download only an applicant upload the pack declares. */
   @Tag("pack")
   @Test
   void consentDocumentsAreDeclaredApplicantCategories() throws Exception {

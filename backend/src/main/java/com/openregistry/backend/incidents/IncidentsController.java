@@ -22,8 +22,8 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The open engine incidents and their retry, for civil servants in the back office (back-office
- * class), read and changed with the caller's own Bearer so the engine's grants decide.
+ * Lists and retries engine incidents for civil servants with their own Bearer, so the engine's
+ * grants decide.
  */
 @RestController
 @RequestMapping("/api/backoffice/incidents")
@@ -41,10 +41,7 @@ public class IncidentsController {
     this.caseAccess = caseAccess;
   }
 
-  /**
-   * An open incident. {@code retryable} says whether it is a failed job the retry can restart; the
-   * job's id stays on the server.
-   */
+  /** {@code retryable} is true for a failed job. The id of the job is never sent. */
   public record Incident(
       String id,
       String processDefinitionId,
@@ -77,7 +74,7 @@ public class IncidentsController {
     return incidents;
   }
 
-  /** Gives the incident's failed job one more attempt, which resolves the incident if it works. */
+  /** One more attempt; the incident ends if it works. */
   @PostMapping("/{incidentId}/retry")
   public ResponseEntity<ApiError> retry(@PathVariable String incidentId) {
     String me = caseAccess.callerUsername();

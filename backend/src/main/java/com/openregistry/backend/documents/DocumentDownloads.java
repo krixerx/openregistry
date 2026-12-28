@@ -11,9 +11,8 @@ import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignReques
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 
 /**
- * Mints the short-lived presigned GET for one stored document. Shared by the JWT documents API and
- * the public co-founder signing page, so both hand out the same 60-second URL and neither ever
- * returns the storage key. Callers decide who may see the document before calling this.
+ * Makes the short-lived download URL of a document. The caller must already have checked who may
+ * see it.
  */
 @Component
 public class DocumentDownloads {

@@ -13,16 +13,15 @@ import java.time.ZoneOffset;
 import org.junit.jupiter.api.Test;
 
 /**
- * Token checks of docs/security.md rule 3. {@link #TEST_VECTOR} is the engine's own output,
- * repeated verbatim from cib7's {@code CapabilityLinksTest}: if either module changes the format,
- * one of the two builds fails.
+ * The token checks of docs/security.md rule 3. {@link #TEST_VECTOR} is also in {@code
+ * CapabilityLinksTest} of cib7, so the format cannot change on one side only.
  */
 class CapabilityLinkVerifierTest {
 
   static final String SECRET = "test-vector-secret";
   static final String PI = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
-  /** owner link for party p1, round 7, expiring 2026-01-01T00:00:00Z (1767225600). */
+  /** An owner's link for party p1, round 7, expiring 2026-01-01T00:00:00Z. */
   static final String TEST_VECTOR =
       "MGY4ZmFkNWItZDljYi00NjlmLWExNjUtNzA4Njc3Mjg5NTBlfHAxfG93bmVyfDd8MTc2NzIyNTYwMA"
           + ".h8zuf641sJqIleT8wN0KnPWRE3Srm69SxtMLQyeWd-A";
@@ -62,7 +61,7 @@ class CapabilityLinkVerifierTest {
   @Test
   void tamperedPayloadIsRejected() {
     activeVehicleCase(7L);
-    // Same signature, payload re-encoded for party p2.
+    // The signature of p1 on a payload that names p2.
     String forged =
         TestLinks.mint(SECRET, PI, "p2", "owner", 7, 1767225600L).split("[.]")[0]
             + "."

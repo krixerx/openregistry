@@ -17,10 +17,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The back-office person screens: a civil servant finds a person by personal code, creates one the
- * registry lacks and corrects names and contacts. The code travels in the body, never the URL, so
- * it stays out of access logs, and the acting user is always the caller's username, never a value
- * from the body.
+ * Civil servants find, create and correct persons. A personal code travels in the body, so it stays
+ * out of the access logs.
  */
 @RestController
 @RequestMapping("/api/backoffice/persons")
@@ -36,7 +34,7 @@ public class BackofficePersonsController {
     this.caseAccess = caseAccess;
   }
 
-  /** What a civil servant sends; {@code personalCode} is read only on search and create. */
+  /** {@code personalCode} is read only on search and create. */
   public record PersonRequest(
       String personalCode, String givenName, String familyName, List<Person.Contact> contacts) {}
 
@@ -70,7 +68,7 @@ public class BackofficePersonsController {
     return ResponseEntity.status(HttpStatus.CREATED).body(created);
   }
 
-  /** Replaces the whole contact list, so a request without {@code contacts} is refused. */
+  /** Replaces every contact, so a request without {@code contacts} is refused. */
   @PutMapping("/{id}")
   public ResponseEntity<?> update(@PathVariable String id, @RequestBody PersonRequest request) {
     if (!isUuid(id)) {
@@ -92,7 +90,7 @@ public class BackofficePersonsController {
     return ResponseEntity.status(e.status()).body(new ApiError(e.code(), e.text()));
   }
 
-  /** The code the registry would store (trimmed, upper case), or {@code null} if malformed. */
+  /** Null when malformed. */
   static String normalized(String personalCode) {
     if (personalCode == null) {
       return null;

@@ -38,31 +38,8 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequ
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
 /**
- * REST surface for document upload, download, and listing. Moved out of the engine module: metadata
- * that used to live as engine {@code Attachment} rows is now the {@link Document} JPA entity, so
- * the engine carries no document concept at all.
- *
- * <p>Every endpoint here is JWT-authenticated (SPA, mobile, MCP); the uploader is recorded from
- * {@code preferred_username}. The engine's own document calls live in {@link
- * InternalDocumentsController} under {@code /api/internal/documents}.
- *
- * <p>Per-case authorization: every process-scoped read and write runs through {@link
- * CaseAccessService} — reviewers ({@code civil-servant}/{@code openregistry-admin}) see every case,
- * applicants only the cases the engine says they started. Failures surface as 404 so probing for
- * case or attachment ids leaks nothing.
- *
- * <p>Object key layout:
- *
- * <pre>
- *   pending/{userId}/{uuid}/{safeFilename}   — staged uploads, expire in 24h
- *   process/{piId}/{uuid}/{safeFilename}     — process-scoped, kept forever
- * </pre>
- *
- * <p>{@link Document#getS3Key()} stores the S3 key (not a presigned URL, since those expire). The
- * presigned GET is minted on demand by {@code /attachments/{aid}/download-url}; keys of filed
- * documents are never returned to clients. A key a client hands in is accepted only under its own
- * {@code pending/<user>/} prefix or the case's {@code process/<piId>/} prefix (docs/security.md
- * rule 6).
+ * Upload, download and lists of documents. A new file is under {@code pending/<user>/} and deleted
+ * after a day unless a case takes it over, under {@code process/<case>/} (docs/security.md rule 6).
  */
 @RestController
 @RequestMapping("/api/documents")
@@ -96,8 +73,6 @@ public class DocumentsController {
     this.caseAccess = caseAccess;
     this.downloads = downloads;
   }
-
-  // ----------------- JWT-authenticated endpoints (SPA) -----------------
 
   @PostMapping("/upload-url")
   @Operation(
@@ -148,16 +123,11 @@ public class DocumentsController {
       key =
           "process/" + req.scopeId() + "/" + UUID.randomUUID() + "/" + safeFilename(req.filename());
     } else {
-      // Default to pending — anyone authenticated can stage; the key
-      // includes the user id and the lifecycle rule kills abandoned
-      // objects after 24h.
+      // Anyone signed in may stage a file; storage deletes an unused one after a day.
       key = "pending/" + userId + "/" + UUID.randomUUID() + "/" + safeFilename(req.filename());
     }
 
-    // The presigned PUT URL is anchored to specific request headers
-    // (Content-Type, Content-Length). The browser MUST send exactly
-    // those values or the signature check fails on RustFS — this is
-    // the size/type enforcement, no extra server-side check needed.
+    // The URL is signed for this type and size, so storage refuses any other.
     PutObjectRequest putRequest =
         PutObjectRequest.builder()
             .bucket(props.getBucket())
@@ -181,18 +151,8 @@ public class DocumentsController {
   }
 
   /**
-   * MCP-friendly "server-side staging" endpoint. The SPA uses {@link
-   * #mintUploadUrl(UploadUrlRequest)} + a direct presigned PUT so it can render an upload progress
-   * bar; that flow does not work for the MCP sidecar because the presigned URL is anchored to
-   * {@code S3_PUBLIC_ENDPOINT} (which resolves to the host's {@code localhost:9000} — unreachable
-   * from inside the MCP container).
-   *
-   * <p>This endpoint accepts {@code { category, filename, contentType, base64 }} directly, decodes
-   * the base64 server-side, writes the bytes to the {@code pending/} prefix, and returns the
-   * resulting {@code pendingKey}. The caller (an MCP tool, typically) then passes {@code {
-   * pendingKey, filename, contentType }} into {@code complete_task} as the value of {@code
-   * pendingIdDocument}; the BPMN's existing {@code Task_AttachIdDocument} step picks it up and
-   * promotes the object to {@code process/} scope with a {@link Document} row.
+   * For MCP, which cannot reach the public storage address of a presigned URL. The {@code
+   * pendingKey} then goes into the form like that of an upload.
    */
   @PostMapping("/stage")
   @Operation(
@@ -282,9 +242,7 @@ public class DocumentsController {
     if (!caseAccess.canAccessCase(processInstanceId)) {
       return caseNotFound();
     }
-    // The key must be one this caller staged, or one already filed under this case. Any other key
-    // (another user's pending upload, another case's object) gets the same answer as a missing
-    // object, so key probing learns nothing.
+    // Any other key gets the answer of a missing file, so probing learns nothing.
     String userId = currentUserId();
     boolean owned =
         isPendingKeyOf(req.key(), userId) || isProcessKeyOf(req.key(), processInstanceId);
@@ -303,11 +261,7 @@ public class DocumentsController {
     return ResponseEntity.ok(new AttachmentResponse(doc.getId()));
   }
 
-  /**
-   * Every document of every case the caller started, newest first — the applicant's "My files"
-   * page, so a certificate is one click away instead of one per case. Scoped through {@link
-   * CaseAccessService#ownCaseIds()}, never through an id the client passes.
-   */
+  /** Of the cases the caller started, newest first. */
   @GetMapping("/mine")
   @Operation(
       summary = "List the caller's documents",
@@ -380,7 +334,7 @@ public class DocumentsController {
   @ApiResponse(responseCode = "404", description = "No such document, or not the caller's.")
   public ResponseEntity<?> mintDownloadUrl(@PathVariable String attachmentId) {
     Document doc = documents.findById(attachmentId).orElse(null);
-    // Same 404 for "unknown id" and "not your case" — no existence probing.
+    // The same answer for an unknown id and a case of someone else.
     if (doc == null || !caseAccess.canAccessCase(doc.getProcessInstanceId())) {
       return ResponseEntity.status(HttpStatus.NOT_FOUND)
           .body(new ErrorResponse("not_found", "No such attachment."));
@@ -388,9 +342,7 @@ public class DocumentsController {
     return ResponseEntity.ok(downloads.mint(doc));
   }
 
-  // ----------------- helpers -----------------
-
-  /** Keycloak username from the validated Bearer; null on the internal chain. */
+  /** Null without a token. */
   private static String currentUserId() {
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
     if (auth instanceof JwtAuthenticationToken jwt) {
@@ -403,13 +355,11 @@ public class DocumentsController {
     return ResponseEntity.badRequest().body(new ErrorResponse("bad_request", message));
   }
 
-  /** 404 for cases the caller may not access — indistinguishable from a missing case. */
+  /** The same answer as for a missing case. */
   private static ResponseEntity<?> caseNotFound() {
     return ResponseEntity.status(HttpStatus.NOT_FOUND)
         .body(new ErrorResponse("not_found", "No such case."));
   }
-
-  // ----------------- DTOs -----------------
 
   public record UploadUrlRequest(
       String filename, String contentType, long size, String scope, String scopeId) {}
@@ -420,7 +370,7 @@ public class DocumentsController {
   public record AttachmentRegisterRequest(
       String key, String filename, String contentType, String category) {}
 
-  /** Only the id: storage keys stay server-side, downloads go through download-url. */
+  /** Storage keys are never sent to a client. */
   public record AttachmentResponse(String attachmentId) {}
 
   public record DocumentEntry(
@@ -431,7 +381,6 @@ public class DocumentsController {
       String createdAt,
       String uploaderUserId) {}
 
-  /** A document plus the case it belongs to, for the cross-case "My files" list. */
   public record CaseDocumentEntry(
       String id,
       String processInstanceId,

@@ -9,10 +9,8 @@ import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 /**
- * What a case owes, computed on the server from the pack's fee rules ({@link FeeCatalog}) and
- * engine state. The checkout charges this amount, the provider callback must report exactly it
- * (docs/security.md rule 4), and the engine's invoice prints it (through the internal quote);
- * nothing the browser sends changes it.
+ * What a case owes. The invoice, the checkout and the callback all use this amount, never one from
+ * the browser (docs/security.md rule 4).
  */
 @Component
 public class FeeSchedule {
@@ -25,7 +23,6 @@ public class FeeSchedule {
     this.catalog = catalog;
   }
 
-  /** One fee: what it is for, who receives it, how much. */
   public record Charge(
       String processDefinitionKey,
       String serviceName,
@@ -34,18 +31,17 @@ public class FeeSchedule {
       String currency,
       String version) {}
 
-  /** Whether cases of this process definition charge a fee at all. */
   public boolean isPayable(String processDefinitionKey) {
     return catalog.forProcess(processDefinitionKey).isPresent();
   }
 
-  /** Whether the case waits for its fee now; before that the amount is not settled yet. */
+  /** Before the case waits for its fee, the amount is not settled. */
   public boolean isDue(ProcessInstanceRef instance) {
     return isPayable(instance.definitionKey())
         && engine.waitsForMessage(instance.id(), PaymentCallbackController.PAYMENT_MESSAGE);
   }
 
-  /** The fee for an active instance, or empty when its process charges none. */
+  /** Empty when the process has no fee. */
   public Optional<Charge> chargeFor(ProcessInstanceRef instance) {
     return catalog
         .forProcess(instance.definitionKey())
@@ -68,10 +64,7 @@ public class FeeSchedule {
         fee.version());
   }
 
-  /**
-   * Coerces a process variable that should be numeric into a double. Some engine paths surface what
-   * should be a Double as a locale-formatted String like "38,000".
-   */
+  /** The engine can hand a number over as formatted text, like "38,000". */
   static double parseAmount(Object raw) {
     if (raw instanceof Number n) return n.doubleValue();
     if (raw instanceof String s) {

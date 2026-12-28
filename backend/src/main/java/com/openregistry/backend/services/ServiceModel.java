@@ -12,15 +12,12 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.xml.sax.InputSource;
 
-/** The steps and sequence flows of one BPMN process, in document order. */
+/** The steps and flows of a process, in the order of the BPMN. */
 public record ServiceModel(String key, String name, List<Step> steps, List<Flow> flows) {
 
   private static final String BPMN = "http://www.omg.org/spec/BPMN/20100524/MODEL";
 
-  /**
-   * A flow node. {@code subProcess} is the enclosing subprocess, {@code defaultTarget} the target
-   * of its {@code default=} flow.
-   */
+  /** {@code defaultTarget} is where the default flow leads. */
   public record Step(
       String id, String name, String type, String subProcess, String defaultTarget) {}
 

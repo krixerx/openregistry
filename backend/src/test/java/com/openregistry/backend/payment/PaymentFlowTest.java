@@ -40,12 +40,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The payment flow of docs/security.md rule 4 through the real filter chains, JPA store and mock
- * provider: a browser can start a checkout but only a callback signed with the provider secret, for
- * the amount the server computed, makes a case paid.
- *
- * <p>The mock provider's HTTP delivery is replaced by a {@link CallbackSender} that captures the
- * signed request, which the test then posts to the callback endpoint itself.
+ * Only a callback signed by the provider, for the amount the server computed, makes a case paid
+ * (docs/security.md rule 4). The test delivers the callback itself.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -164,12 +160,10 @@ class PaymentFlowTest {
     mvc.perform(post("/api/public/mock-provider/sessions/{id}/pay", sessionId))
         .andExpect(status().isOk());
 
-    // The provider signed with the shared secret; the merchant accepts it.
     assertThat(sentSignature.get()).isEqualTo(sign(PROVIDER_SECRET, sentBody.get()));
     deliver(sentBody.get(), sentSignature.get())
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("PAID"));
-    // A retried delivery is a no-op.
     deliver(sentBody.get(), sentSignature.get()).andExpect(status().isOk());
 
     verify(engine, times(1))

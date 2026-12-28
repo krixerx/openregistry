@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The signed-in person's notifications: whatever their roles, only those of their own cases. */
+/** The caller's notifications; whatever their roles, only of their own cases. */
 @RestController
 @RequestMapping("/api/notifications")
 @Tag(name = "Notifications")
@@ -41,7 +41,6 @@ public class NotificationsController {
     this.caseAccess = caseAccess;
   }
 
-  /** The notifications the caller has seen. */
   public record Seen(
       @Schema(
               description = "1 to 200 notification ids.",

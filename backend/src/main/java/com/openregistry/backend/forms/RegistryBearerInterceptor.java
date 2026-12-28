@@ -11,9 +11,8 @@ import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.http.client.ClientHttpResponse;
 
 /**
- * Adds the backend's domain registry token to a call of one of the registry's functions ({@code
- * /rpc/<name>} on its own origin) and removes any {@code Authorization} from every other call, so
- * the token cannot reach another host or path.
+ * Sends the registry token only to the registry's own functions, and removes {@code Authorization}
+ * from every other call.
  */
 class RegistryBearerInterceptor implements ClientHttpRequestInterceptor {
 

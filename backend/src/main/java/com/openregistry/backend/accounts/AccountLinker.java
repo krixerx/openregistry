@@ -22,10 +22,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.HttpClientErrorException;
 
 /**
- * Links a verified personal code to the account that signed in with it, and moves that person's
- * assisted cases from {@code person:<id>} to the account: {@code initiator}, read grants, open
- * applicant tasks and the case history's owner. Runs once per new link; a failed run is retried on
- * a later request, and every step can be repeated.
+ * Links a personal code to the account that signs in with it and moves that person's assisted cases
+ * to it. A failed run is tried again on a later request.
  */
 @Service
 public class AccountLinker {
@@ -40,7 +38,7 @@ public class AccountLinker {
   private final TransactionTemplate transactions;
   private final ApplicationEventPublisher publisher;
 
-  /** Code and account pairs known to be linked, so most requests touch no table. */
+  /** Saves most requests a query. */
   private final Set<String> settled = ConcurrentHashMap.newKeySet();
 
   private final Set<String> reportedConflicts = ConcurrentHashMap.newKeySet();
@@ -58,7 +56,6 @@ public class AccountLinker {
     this.publisher = publisher;
   }
 
-  /** Called for every request whose token carries a {@code personal_code} claim. */
   public void signedIn(String personalCode, String username) {
     if (personalCode == null
         || username == null
@@ -116,9 +113,8 @@ public class AccountLinker {
   }
 
   /**
-   * Called once the case history holds a new assisted case. A case started for a person whose code
-   * is already linked, but recorded only after their cases were moved, is moved here; if that
-   * fails, the link is reopened so the account's next request moves it.
+   * For a case recorded after its person's cases were moved. If it fails, the next request of the
+   * account moves it.
    */
   public void caseRecorded(String processInstanceId) {
     CaseHistory record = cases.findById(processInstanceId).orElse(null);
@@ -158,7 +154,7 @@ public class AccountLinker {
     return moved;
   }
 
-  /** Moves one case from its {@code person:} owner to the account; false if it has none. */
+  /** False when the case has no {@code person:} owner. */
   private boolean moveCase(String id, String username) {
     CaseHistory record = cases.findById(id).orElse(null);
     if (record == null
@@ -181,7 +177,7 @@ public class AccountLinker {
 
   private void moveRunningCase(String id, String person, String username) {
     try {
-      // A run that failed after this write starts here again, and the engine moves an owner once.
+      // A failed run starts here again, and the engine moves an owner only once.
       if (!username.equals(engine.getStringVariable(id, "initiator"))) {
         engine.setStringVariable(id, "initiator", username);
       }

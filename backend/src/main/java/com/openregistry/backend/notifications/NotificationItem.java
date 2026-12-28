@@ -3,7 +3,7 @@ package com.openregistry.backend.notifications;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 
-/** One notification as its reader gets it; the texts belong to the client, chosen by the kind. */
+/** A notification as its reader gets it; the client chooses the text by kind. */
 public record NotificationItem(
     String id,
     @Schema(
@@ -20,7 +20,7 @@ public record NotificationItem(
     Instant createdAt,
     boolean read) {
 
-  /** Used by the query, which reads the time instead of a flag. */
+  /** For the query, which gives the time it was read instead of a flag. */
   public NotificationItem(
       String id,
       String kind,

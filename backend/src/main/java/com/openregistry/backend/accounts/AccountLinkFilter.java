@@ -13,9 +13,8 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Hands the verified {@code personal_code} claim of an authenticated request to {@link
- * AccountLinker}. The claim comes only from Keycloak, where only an administrator can set it; a
- * linking failure never fails the request.
+ * Hands the {@code personal_code} claim, which only a Keycloak administrator can set, to {@link
+ * AccountLinker}. A failure never fails the request.
  */
 public class AccountLinkFilter extends OncePerRequestFilter {
 

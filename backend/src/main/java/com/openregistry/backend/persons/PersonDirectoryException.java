@@ -4,9 +4,8 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 
 /**
- * A person directory call that did not give a person: a refusal the registry worded with one of the
- * published codes, writes switched off for this deployment, or a failure whose detail stays in the
- * log. The code is always one of {@link #MESSAGES}, never text from the remote system.
+ * A person call that failed or was refused. The code is one of {@link #MESSAGES}, never text from
+ * the registry.
  */
 public class PersonDirectoryException extends RuntimeException {
 

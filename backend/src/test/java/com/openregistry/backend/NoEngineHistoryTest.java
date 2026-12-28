@@ -11,10 +11,7 @@ import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
-/**
- * The backend reads no engine history (engine-history-retention spec): the engine keeps it for a
- * day only, so a reader of it would break for every ended case.
- */
+/** The backend must not read engine history, which the engine keeps for a day only. */
 class NoEngineHistoryTest {
 
   private static final Path MAIN = Path.of("src/main");

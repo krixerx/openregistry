@@ -7,10 +7,7 @@ import java.util.List;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
-/**
- * The JSON shapes of the case history read API (the "Case history read API" entry in the
- * backend-case-history change's handoffs.md), which the SPA, the mobile app and MCP are built on.
- */
+/** The JSON shapes of the case history API. */
 public final class CaseViews {
 
   private CaseViews() {}

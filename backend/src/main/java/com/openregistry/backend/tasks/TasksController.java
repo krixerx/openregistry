@@ -31,8 +31,8 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The caller's open tasks and a task's form (JWT class), read from the engine with the caller's own
- * Bearer, so the engine's grants decide what is listed.
+ * The caller's open tasks and their forms, read with the caller's own Bearer, so the engine's
+ * grants decide.
  */
 @RestController
 @RequestMapping("/api/tasks")
@@ -51,7 +51,6 @@ public class TasksController {
     this.caseAccess = caseAccess;
   }
 
-  /** An open user task the caller may see. */
   public record Task(
       String id,
       String name,
@@ -81,7 +80,7 @@ public class TasksController {
     }
   }
 
-  /** The deployed form a task names: its form id, binding and pinned version. */
+  /** The form a task names, with its binding and version. */
   public record FormRef(String key, String binding, Integer version) {}
 
   @GetMapping
@@ -138,7 +137,7 @@ public class TasksController {
             });
   }
 
-  /** The Camunda form deployed with the task's process; the engine checks the task grant. */
+  /** The engine checks that the caller may see the task. */
   @GetMapping("/{taskId}/form")
   @Operation(
       summary = "Read a task's form",

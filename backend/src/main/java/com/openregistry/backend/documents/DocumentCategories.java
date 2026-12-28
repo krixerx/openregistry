@@ -17,33 +17,24 @@ import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 /**
- * The document categories a case may hold, and who may create a document of each: the applicant (an
- * upload) or the system (a PDF the engine renders and files through the internal endpoints). The
- * services declare their own in {@code documents.json}; the core adds {@link #CERTIFICATE}, the
- * issued certificate the mobile wallet and the approval signal are built around.
- *
- * <p>Who creates a category is the point: a user-facing endpoint accepts only applicant categories,
- * so nobody can file their own PDF as a {@code generated-certificate} and have it shown as issued
- * (docs/security.md, external facts need proof). System categories start with {@code generated-}
- * and applicant ones do not, because the SPA and the mobile app tell them apart by that prefix.
+ * The document categories and who may create each. Only the system makes a {@code generated-} one,
+ * so nobody can pass off their own PDF as issued (docs/security.md rule 4).
  */
 @Component
 public class DocumentCategories {
 
   private static final Logger LOG = LoggerFactory.getLogger(DocumentCategories.class);
 
-  /** The core's own category: the certificate a case issues. */
+  /** The certificate a case issues. */
   public static final String CERTIFICATE = "generated-certificate";
 
   static final String SYSTEM_PREFIX = "generated-";
   private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9-]{0,62}");
 
-  /** The file format version, its {@code platform} key. */
   static final int PLATFORM = 3;
 
   private static final Set<String> ROOT_KEYS = Set.of("$comment", "platform", "categories");
 
-  /** Who creates documents of a category. */
   public enum By {
     APPLICANT,
     SYSTEM
@@ -58,17 +49,14 @@ public class DocumentCategories {
     LOG.info("Document categories: {}", categories);
   }
 
-  /** Whether an applicant may upload a document of this category. */
   public boolean isApplicantUpload(String category) {
     return categories.get(category) == By.APPLICANT;
   }
 
-  /** Whether the engine may file a rendered document under this category. */
   public boolean isSystem(String category) {
     return categories.get(category) == By.SYSTEM;
   }
 
-  /** All categories with their creator. */
   public Map<String, By> all() {
     return categories;
   }
@@ -90,9 +78,7 @@ public class DocumentCategories {
     return Map.copyOf(loaded);
   }
 
-  /**
-   * Checks a parsed {@code documents.json} (JSON, read with the YAML parser like every descriptor).
-   */
+  /** Any unknown key or value is refused. */
   static Map<String, By> parse(Object document) {
     if (!(document instanceof Map<?, ?> root)) {
       throw new IllegalArgumentException("documents.json must be an object");

@@ -25,15 +25,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.HttpClientErrorException;
 
 /**
- * Lets an applicant throw away a case they opened but never submitted. Opening a service starts the
- * process instance right away, so without this every abandoned form stays in "My cases" for good.
- *
- * <p>A case is a draft while its case history record is running and none of its user steps is
- * completed. Only the user who started it may delete it; reviewers read every case but act as the
- * applicant on none. Applicants hold no DELETE grant in the engine, so the delete runs here with
- * the service account after these checks. Non-owners and unknown ids get the same 404, a submitted
- * case gets 409. A service with a case record loses the record's draft row first, so a registry
- * failure leaves the case in place to retry; a record already submitted makes the case no draft.
+ * Lets an applicant delete a case they never submitted. Applicants may not delete in the engine, so
+ * the service account does it after the checks here (docs/security.md rule 6).
  */
 @RestController
 @RequestMapping("/api/cases")
@@ -136,7 +129,7 @@ public class DraftCaseController {
     };
   }
 
-  /** Read before the delete, which clears the history record in the same transaction. */
+  /** Must be read before the delete clears the record. */
   private String recordEntity(String processInstanceId) {
     return records
         .find(processInstanceId)
@@ -153,7 +146,7 @@ public class DraftCaseController {
     }
   }
 
-  /** The case record was submitted although no user step completed yet. */
+  /** The record was submitted although no step is completed yet. */
   private static final class RecordSubmitted extends RuntimeException {}
 
   public record DraftsResponse(List<String> processInstanceIds) {}

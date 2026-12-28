@@ -22,8 +22,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * A service's flow (JWT class): the steps and sequence flows of its latest BPMN, without the
- * expressions, connectors and groups the XML also holds. Read with the caller's own Bearer.
+ * The flow of a service without the expressions, connectors and groups in its BPMN, read with the
+ * caller's own Bearer.
  */
 @RestController
 @Tag(name = "Services")

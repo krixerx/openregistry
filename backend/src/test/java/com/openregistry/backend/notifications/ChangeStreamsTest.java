@@ -23,7 +23,7 @@ import org.springframework.context.SmartLifecycle;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-/** Who a change reaches, the limits, and that a bad connection holds up nobody else. */
+/** Who hears of a change, the limits, and that a bad connection delays nobody else. */
 class ChangeStreamsTest {
 
   private static final Instant T0 = Instant.parse("2026-12-01T08:00:00Z");
@@ -204,7 +204,7 @@ class ChangeStreamsTest {
     }
   }
 
-  /** An emitter that keeps what it is given instead of writing it. */
+  /** Keeps what it is given instead of writing it. */
   private static final class Recorder extends SseEmitter {
     final BlockingQueue<String> sent = new LinkedBlockingQueue<>();
     final CountDownLatch completed = new CountDownLatch(1);

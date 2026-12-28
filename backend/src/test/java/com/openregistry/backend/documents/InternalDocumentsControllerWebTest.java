@@ -45,10 +45,8 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
 /**
- * Web-slice tests for the engine-only document endpoints. Security filters are off here; the {@code
- * X-Internal-Token} gate is covered by {@code ApiEndpointClassesTest}. What matters below is that
- * the engine's input is still checked: a pending key is only moved out of the case initiator's own
- * prefix.
+ * The engine's document endpoints without security filters. The engine's input is still checked: a
+ * pending key must belong to someone who worked on the case.
  */
 @WebMvcTest(controllers = InternalDocumentsController.class)
 @AutoConfigureMockMvc(addFilters = false)
@@ -109,7 +107,6 @@ class InternalDocumentsControllerWebTest {
         + "\"}";
   }
 
-  /** The engine files rendered PDFs as system documents and moves uploads as applicant ones. */
   @Test
   void eachInternalEndpointTakesOnlyItsKindOfCategory() throws Exception {
     givenObjectExists();
@@ -237,7 +234,6 @@ class InternalDocumentsControllerWebTest {
     verify(documents, times(1)).save(any(Document.class));
   }
 
-  /** A civil servant who completed a task of the case (e.g. a registrar) may file their upload. */
   @Test
   void movePendingAcceptsTheUploadOfAUserWhoCompletedATaskOfTheCase() throws Exception {
     givenObjectExists();
@@ -302,7 +298,6 @@ class InternalDocumentsControllerWebTest {
     verify(documents, never()).save(any());
   }
 
-  /** Regression for 92cdb08: the byte cap applies to server-upload, not just stage. */
   @Test
   void serverUploadEnforcesTheSameByteCapAsStage() throws Exception {
     mvc.perform(

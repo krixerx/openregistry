@@ -23,7 +23,7 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
-/** A store step the engine retries files one document per case and system category. */
+/** A repeated store step still files one document per case and category. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestPropertySource(properties = "app.internal-task-token=" + ServerUploadRepeatTest.TOKEN)

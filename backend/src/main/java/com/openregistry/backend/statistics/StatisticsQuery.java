@@ -5,8 +5,7 @@ import java.time.ZoneId;
 import java.util.Set;
 
 /**
- * Filters of one statistics request. Dates are inclusive calendar days in {@code zone}, the
- * caller's own timezone, so "today" means the user's today rather than the server's.
+ * The filters of one request. Both dates are included, and are days in the caller's own time zone.
  */
 public record StatisticsQuery(
     LocalDate from, LocalDate to, ZoneId zone, Set<String> services, Set<String> tasks) {}

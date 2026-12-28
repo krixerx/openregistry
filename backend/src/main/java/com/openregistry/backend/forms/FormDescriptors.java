@@ -24,10 +24,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The generated form descriptors ({@code forms/<service>.yaml}): per process, which fields of each
- * form go to the case record, which are the owner's identity, which go to the engine and which the
- * form reads. Refuses to start on a field in two lists or an engine field the engine's variable
- * policy does not let a client write.
+ * Where each field of a form goes, from {@code forms/<service>.yaml}: the case record, the engine
+ * or the owner's identity. A descriptor that contradicts the variable policy stops the start.
  */
 @Component
 public class FormDescriptors {
@@ -39,7 +37,7 @@ public class FormDescriptors {
   private static final Pattern FORM_ID = Pattern.compile("^[a-z][a-z0-9-]{0,62}$");
   private static final Pattern ENTITY = Pattern.compile("^[a-z][a-z0-9-]{0,62}$");
 
-  /** One process's descriptor; {@code record} is the case record's entity, or null. */
+  /** {@code record} is the case record's entity, or null. */
   public record Descriptor(
       String process, String record, List<String> startEngine, Map<String, Form> forms) {
 
@@ -48,11 +46,9 @@ public class FormDescriptors {
     }
   }
 
-  /** One form's fields by destination. */
   public record Form(
       List<String> record, List<String> identity, List<String> engine, List<String> reads) {
 
-    /** Whether submitting this form writes the case record. */
     public boolean recordBacked() {
       return !record.isEmpty();
     }
@@ -68,7 +64,7 @@ public class FormDescriptors {
     LOG.info("Form descriptors: {}", byProcess.keySet());
   }
 
-  /** The descriptor of a process, or empty when its forms all pass straight to the engine. */
+  /** Empty when every form goes straight to the engine. */
   public Optional<Descriptor> forProcess(String processDefinitionKey) {
     return processDefinitionKey == null
         ? Optional.empty()

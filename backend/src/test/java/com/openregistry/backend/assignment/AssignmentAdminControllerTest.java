@@ -28,7 +28,7 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
-/** The assignment admin endpoints through the real filter chains: administrators only. */
+/** Only administrators reach the assignment settings. */
 @SpringBootTest(properties = "app.assignment.reviewer-group=civil-servant")
 @AutoConfigureMockMvc
 class AssignmentAdminControllerTest {

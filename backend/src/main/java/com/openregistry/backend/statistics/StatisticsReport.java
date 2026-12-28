@@ -4,9 +4,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Everything the statistics page draws, already aggregated. The page never receives individual
- * process instances apart from the failure list, which is what civil servants already see on the
- * incidents page.
+ * What the statistics page shows (docs/statistics.md). Only the failure list names single cases.
  */
 public record StatisticsReport(
     LocalDate from,
@@ -24,14 +22,12 @@ public record StatisticsReport(
     List<TaskStats> taskStats,
     List<Failure> failures) {
 
-  /** Each started service has exactly one status, so the four buckets add up to started. */
+  /** The four statuses add up to {@code started}. */
   public record Counts(int started, int completed, int inProgress, int failed, int cancelled) {}
 
   /**
-   * What happened to the cases, beyond their status. {@code approved} and {@code rejected} split
-   * the completed cases by the end event they finished on; {@code touchless} are completed cases
-   * that never had a back-office task; {@code returned} are cases whose applicant had to do the
-   * same task more than once. {@code avgLeadTimeMs} is start to end of the completed cases.
+   * {@code touchless} cases never had a back-office task; {@code returned} ones sent the applicant
+   * back to a task.
    */
   public record Outcomes(
       int approved,
@@ -41,22 +37,16 @@ public record StatisticsReport(
       int reachedBackOffice,
       Long avgLeadTimeMs) {}
 
-  /** Where the cases of one path stand now; the status buckets with completed split in two. */
   public record PathCounts(int approved, int rejected, int inProgress, int failed, int cancelled) {}
 
-  /** The cases that reached a back-office task and those that have not (or never will). */
   public record Flow(PathCounts backOffice, PathCounts direct) {}
 
-  /**
-   * The back office as a team: user tasks of the selected cases that are not the applicant's own.
-   * Deliberately no per-person figures. {@code oldestWaitingSince} is the engine timestamp of the
-   * longest-waiting open task.
-   */
+  /** Without figures per person. */
   public record BackOffice(int done, int waiting, Long avgTaskMs, String oldestWaitingSince) {}
 
   public record Option(String key, String name) {}
 
-  /** {@code id} is {@code <processDefinitionKey>:<activityId>} of the task's own definition. */
+  /** {@code id} is {@code <processDefinitionKey>:<activityId>}. */
   public record TaskOption(String id, String serviceKey, String name) {}
 
   public record ServiceCounts(String key, String name, Counts counts, Outcomes outcomes) {}

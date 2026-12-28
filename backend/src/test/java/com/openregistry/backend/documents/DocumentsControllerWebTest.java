@@ -49,18 +49,8 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequ
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
 /**
- * Web-slice tests for the documents API: request validation, the 404-not-403 case-access contract
- * (no existence probing), object-key shaping (pending/ vs process/, filename sanitization), the
- * byte cap on the staging endpoint, storage-key ownership, and the S3 call choreography.
- *
- * <p>Security filters are off ({@code addFilters = false}); the JWT identity is planted straight
- * into {@link SecurityContextHolder} (MockMvc dispatches on the calling thread), because {@code
- * currentUserId()} reads the holder directly and the {@code jwt()} request post-processor only
- * takes effect through the security filter chain we disabled.
- *
- * <p>The {@code app.s3.*} test properties matter: {@link S3Properties} is
- * {@code @ConfigurationProperties}-bound, so the binder would otherwise overwrite any values set on
- * the {@code Props} bean with the real application.yaml's 10 MB cap.
+ * The documents API without security filters: validation, case access as 404, storage keys and the
+ * size limit. The caller is set on the security context directly.
  */
 @WebMvcTest(controllers = DocumentsController.class)
 @AutoConfigureMockMvc(addFilters = false)
@@ -73,7 +63,7 @@ class DocumentsControllerWebTest {
   private static final long MAX_BYTES = 1024;
   private static final String UUID_RE = "[0-9a-f-]{36}";
 
-  /** Registers + binds S3Properties from the @TestPropertySource values above. */
+  /** Binds the values of @TestPropertySource, or application.yaml would win. */
   @TestConfiguration
   @EnableConfigurationProperties(S3Properties.class)
   static class Props {}
@@ -99,7 +89,7 @@ class DocumentsControllerWebTest {
     SecurityContextHolder.clearContext();
   }
 
-  /** Drops the planted JWT — the request then runs like the internal (token-filter) chain. */
+  /** Then the request runs like one from the engine. */
   private static void logout() {
     SecurityContextHolder.clearContext();
   }
@@ -117,7 +107,6 @@ class DocumentsControllerWebTest {
     when(documents.save(any(Document.class))).thenAnswer(inv -> inv.getArgument(0));
   }
 
-  /** Object exists in storage from the controller's headObject point of view. */
   private void givenObjectExists() {
     when(s3.headObject(any(HeadObjectRequest.class)))
         .thenReturn(HeadObjectResponse.builder().build());
@@ -126,10 +115,6 @@ class DocumentsControllerWebTest {
   private static String base64Of(int byteCount) {
     return Base64.getEncoder().encodeToString(new byte[byteCount]);
   }
-
-  // =====================================================================
-  // POST /api/documents/upload-url
-  // =====================================================================
 
   @Nested
   class UploadUrl {
@@ -185,8 +170,7 @@ class DocumentsControllerWebTest {
           .andExpect(jsonPath("$.headers['Content-Type']").value("application/pdf"))
           .andExpect(jsonPath("$.expiresIn").value(300));
 
-      // The presigned PUT must anchor the declared type and size — that IS
-      // the enforcement (the storage rejects a mismatching upload).
+      // Storage refuses an upload that differs from what the URL was signed for.
       ArgumentCaptor<PutObjectPresignRequest> presign =
           ArgumentCaptor.forClass(PutObjectPresignRequest.class);
       verify(presigner).presignPutObject(presign.capture());
@@ -253,10 +237,6 @@ class DocumentsControllerWebTest {
     }
   }
 
-  // =====================================================================
-  // POST /api/documents/stage  (MCP server-side staging)
-  // =====================================================================
-
   @Nested
   class Stage {
 
@@ -280,10 +260,6 @@ class DocumentsControllerWebTest {
               jsonPath("$.message").value("category must be one that an applicant may upload."));
     }
 
-    /**
-     * Regression: staging accepted the system categories too, so an applicant could prepare their
-     * own file as a generated-certificate.
-     */
     @Test
     void rejectsASystemCategory() throws Exception {
       mvc.perform(request(body("generated-certificate", base64Of(8))))
@@ -333,10 +309,6 @@ class DocumentsControllerWebTest {
     }
   }
 
-  // =====================================================================
-  // POST /api/documents/{pi}/attachments + GET /api/documents/{pi}
-  // =====================================================================
-
   @Nested
   class RegisterAndList {
 
@@ -356,11 +328,7 @@ class DocumentsControllerWebTest {
       verify(documents, never()).save(any());
     }
 
-    /**
-     * Regression (forged certificate): registering an upload accepted every category, so an
-     * applicant could file their own PDF as the case's generated-certificate, which the mobile
-     * wallet and the approval signal show as issued. Only applicant categories pass now.
-     */
+    /** Otherwise applicants could file their own PDF as the issued certificate. */
     @Test
     void registerRefusesSystemCategoriesAndPersistsNothing() throws Exception {
       when(caseAccess.canAccessCase(PI)).thenReturn(true);
@@ -509,10 +477,6 @@ class DocumentsControllerWebTest {
     }
   }
 
-  // =====================================================================
-  // GET /api/documents/mine
-  // =====================================================================
-
   @Nested
   class Mine {
 
@@ -551,10 +515,6 @@ class DocumentsControllerWebTest {
     }
   }
 
-  // =====================================================================
-  // GET /api/documents/attachments/{aid}/download-url
-  // =====================================================================
-
   @Nested
   class DownloadUrl {
 
@@ -574,7 +534,7 @@ class DocumentsControllerWebTest {
       when(documents.findById(doc.getId())).thenReturn(Optional.of(doc));
       when(caseAccess.canAccessCase(PI)).thenReturn(false);
 
-      // Indistinguishable from the unknown-id answer — no existence probing.
+      // The same answer as for an unknown id.
       mvc.perform(get("/api/documents/attachments/{aid}/download-url", doc.getId()))
           .andExpect(status().isNotFound())
           .andExpect(jsonPath("$.code").value("not_found"))

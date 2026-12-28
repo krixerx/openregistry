@@ -10,12 +10,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 
-/**
- * Adds the Keycloak realm roles ({@code realm_access.roles}) to a JWT's authorities as {@code
- * ROLE_<name>}, next to Spring's default {@code SCOPE_*} ones, so a filter chain can say {@code
- * hasRole("statistics-viewer")}. The roles are read from the token, so granting or revoking a role
- * in Keycloak takes effect with the user's next token and needs no change here.
- */
+/** Turns the realm roles of a token into {@code ROLE_<name>} authorities. */
 public class RealmRoleAuthorities implements Converter<Jwt, Collection<GrantedAuthority>> {
 
   private final JwtGrantedAuthoritiesConverter scopes = new JwtGrantedAuthoritiesConverter();

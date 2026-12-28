@@ -41,8 +41,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The assisted start through the real filter chains: civil servants only, the person re-read from
- * the registry, contacts required, and the owner resolved from the account link.
+ * Only civil servants start a case for someone. The person comes from the registry and must have
+ * contacts, and a linked account becomes the owner.
  */
 @SpringBootTest
 @AutoConfigureMockMvc

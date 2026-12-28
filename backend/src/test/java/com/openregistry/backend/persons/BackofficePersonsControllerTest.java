@@ -31,9 +31,8 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /**
- * The back-office person endpoints through the real filter chains, against an in-process Patchbay:
- * only civil servants, the code checked before the registry is asked, distinct refusal codes, and
- * the caller as the acting user.
+ * Only civil servants reach the person pages, a bad code never reaches the registry, and the caller
+ * is recorded as the one who acted.
  */
 @SpringBootTest
 @AutoConfigureMockMvc

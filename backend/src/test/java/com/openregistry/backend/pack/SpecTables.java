@@ -8,19 +8,14 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Reads the tables of a service spec (markdown) for the pack checks that run a spec's examples.
- * Only the shape the service-builder's spec template uses: a {@code ## Heading} (or {@code ###}),
- * then a pipe table whose first row is the header and second the separator.
- */
+/** Reads the tables of a service spec, in the shape of the service-builder template. */
 public final class SpecTables {
 
   private SpecTables() {}
 
-  /** A table's rows, each a map from header to cell text (backticks kept). */
+  /** Cells keep their backticks. */
   public record Table(List<String> header, List<Map<String, String>> rows) {}
 
-  /** The first table under the heading whose text equals {@code heading}, if there is one. */
   public static Optional<Table> under(String markdown, String heading) {
     String[] lines = markdown.replace("\r\n", "\n").split("\n");
     for (int i = 0; i < lines.length; i++) {
@@ -31,7 +26,6 @@ public final class SpecTables {
     return Optional.empty();
   }
 
-  /** Every heading text that starts with {@code prefix}, in document order. */
   public static List<String> headingsStartingWith(String markdown, String prefix) {
     List<String> out = new ArrayList<>();
     for (String line : markdown.replace("\r\n", "\n").split("\n")) {
@@ -42,14 +36,13 @@ public final class SpecTables {
     return out;
   }
 
-  /** The backticked value of a {@code **Label:** `value`} line. */
+  /** The value of a {@code **Label:** `value`} line. */
   public static Optional<String> field(String markdown, String label) {
     Matcher m =
         Pattern.compile("\\*\\*" + Pattern.quote(label) + ":\\*\\*\\s*`([^`]+)`").matcher(markdown);
     return m.find() ? Optional.of(m.group(1)) : Optional.empty();
   }
 
-  /** A cell without its surrounding backticks. */
   public static String unquote(String cell) {
     String s = cell.strip();
     return s.length() >= 2 && s.startsWith("`") && s.endsWith("`")
@@ -89,7 +82,7 @@ public final class SpecTables {
     return Optional.of(new Table(header, rows));
   }
 
-  /** Splits a table row on unescaped pipes. */
+  /** An escaped pipe stays in its cell. */
   private static List<String> cells(String line) {
     String s = line.strip();
     s = s.substring(1, s.endsWith("|") ? s.length() - 1 : s.length());

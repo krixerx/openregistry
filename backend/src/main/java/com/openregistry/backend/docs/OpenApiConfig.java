@@ -25,11 +25,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/**
- * The OpenAPI description of the citizen API (docs/api.md): its info, the Keycloak sign-in third
- * parties use, the security requirement of every JWT operation and the error envelope of every
- * refusal.
- */
+/** The OpenAPI description of the citizen API (docs/api.md). */
 @Configuration
 public class OpenApiConfig {
 
@@ -108,16 +104,13 @@ public class OpenApiConfig {
     return new Tag().name(name).description(description);
   }
 
-  /**
-   * Security per operation, never at the root, so the public ones stay anonymous; every refusal is
-   * the error envelope.
-   */
+  /** Per operation and not at the root, so the public ones stay anonymous. */
   @Bean
   OpenApiCustomizer citizenApiSecurity() {
     return openApi -> {
       Map<String, Schema> errorSchemas = ModelConverters.getInstance(true).read(ApiError.class);
       errorSchemas.forEach(openApi.getComponents()::addSchemas);
-      // Left behind by the JsonNode fields that carry their own schema; nothing refers to it.
+      // Nothing refers to it: the JsonNode fields have schemas of their own.
       openApi.getComponents().getSchemas().remove("JsonNode");
       openApi.setSecurity(null);
       openApi
@@ -145,11 +138,7 @@ public class OpenApiConfig {
     operation.getResponses().forEach((code, response) -> describe(code, response));
   }
 
-  /**
-   * Springdoc gives every response of a method returning {@code ResponseEntity<?>} a wildcard media
-   * type and a bare object; here a refusal is the error envelope, a 204 has no body, and a body is
-   * JSON.
-   */
+  /** Springdoc describes every {@code ResponseEntity<?>} as a bare object of any media type. */
   private static void describe(String code, ApiResponse response) {
     if (code.charAt(0) >= '4') {
       response.setContent(

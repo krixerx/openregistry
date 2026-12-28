@@ -6,20 +6,17 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Picks the reviewer expected to finish a new task soonest: open tasks plus this one, divided by
- * the tasks they completed per day over the window. Absent reviewers and those at their maximum are
- * skipped; a reviewer with no completions in the window is given the others' average pace.
+ * Ranks reviewers by who would finish a new task first: open tasks plus this one, divided by tasks
+ * done per day. One without a pace gets the average.
  */
 public final class ReviewerRule {
 
-  /** What the rule knows of one reviewer. */
   public record Reviewer(
       String username, int open, long completed, boolean available, int maxOpen) {}
 
-  /** The eligible reviewers best first, and why; empty when nobody fits. */
+  /** Best first; empty when nobody fits. */
   public record Ranking(List<String> ranked, String reason) {}
 
-  /** Pace assumed when nobody completed anything in the window. */
   static final double FALLBACK_PER_DAY = 1.0;
 
   private ReviewerRule() {}

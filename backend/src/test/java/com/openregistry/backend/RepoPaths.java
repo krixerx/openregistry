@@ -11,27 +11,21 @@ import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 /**
- * Where the tests find the service files, relative to this module (Maven runs tests in {@code
- * backend/}). Each path must exist, so a wrong one fails the test instead of leaving it nothing to
- * check.
+ * Where the tests find the service files, from the module folder. A path that does not exist fails
+ * the test.
  */
 public final class RepoPaths {
 
-  /** This module's resources: {@code consent/}, {@code payment/}, ... */
   public static final Path RESOURCES = existing("src/main/resources");
 
-  /** The service specs, {@code docs/business/services/<service>/}. */
   public static final Path SPECS = existing("../docs/business/services");
 
-  /** The services' BPMN and DMN, in the engine module. */
   public static final Path PROCESSES = existing("../cib7/src/main/resources/processes");
 
-  /** The SPA's service texts, {@code <lang>/<namespace>.json}. */
   public static final Path FRONTEND_LOCALES = existing("../frontend/public/content/locales");
 
   private RepoPaths() {}
 
-  /** {@code openregistry.languages} of this module's {@code application.yaml}. */
   public static List<String> languages() {
     try (InputStream in = Files.newInputStream(RESOURCES.resolve("application.yaml"))) {
       Object base =

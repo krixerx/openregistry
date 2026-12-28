@@ -11,12 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * The state fee of a case, for the engine only (directly, {@code X-Internal-Token} on {@code
- * /api/internal/**}). A process asks for it before it renders the invoice, so the invoice prints
- * the amount the checkout will charge: both come from {@link FeeSchedule}, the one place a fee is
- * computed.
- */
+/** Tells the engine the fee before it renders the invoice, so invoice and checkout agree. */
 @RestController
 @RequestMapping("/api/internal/payments")
 public class InternalPaymentController {
@@ -29,7 +24,6 @@ public class InternalPaymentController {
     this.fees = fees;
   }
 
-  /** What the fee is for, who receives it, how much, in which currency. */
   public record Quote(
       String service, String recipient, BigDecimal amount, String currency, String version) {}
 

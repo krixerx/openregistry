@@ -7,7 +7,7 @@ import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-/** Unit test for the engine→backend shared-secret header filter. No Spring context. */
+/** Only the exact shared token passes. */
 class InternalTokenAuthenticationFilterTest {
 
   private static final String SECRET = "s3cret-internal-token";
@@ -64,7 +64,6 @@ class InternalTokenAuthenticationFilterTest {
 
   @Test
   void tokenOfDifferentLengthIs401() throws Exception {
-    // MessageDigest.isEqual compares across lengths without throwing.
     MockHttpServletRequest req = request();
     req.addHeader(InternalTokenAuthenticationFilter.HEADER, SECRET + "-and-more");
     MockHttpServletResponse res = new MockHttpServletResponse();

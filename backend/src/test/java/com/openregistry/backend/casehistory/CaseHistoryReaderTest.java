@@ -94,7 +94,7 @@ class CaseHistoryReaderTest {
     assertStepsDone(1, started());
   }
 
-  /** A case of its own applicant whose submission is completed. */
+  /** A case with its own applicant, already submitted. */
   private CaseFixtures.Case started() {
     return new CaseFixtures(ingest, json)
         .start("pi-" + UUID.randomUUID(), "vehicleRegistration", "bart-" + UUID.randomUUID(), T0)

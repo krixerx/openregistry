@@ -24,8 +24,8 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Statistics read from the case history store: cases the engine forgot long ago still count, and
- * the engine is asked only for its definitions and its open runtime incidents.
+ * Cases the engine has forgotten still count, and the engine is asked only for definitions and open
+ * incidents.
  */
 @SpringBootTest
 class StatisticsServiceTest {

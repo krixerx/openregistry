@@ -28,9 +28,8 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Automatic assignment through the real case event ingest on H2, with the engine mocked: a new
- * unassigned task of an automatic service is claimed for the reviewer expected to finish soonest,
- * and every outcome is recorded with its reason.
+ * A new task goes to the reviewer expected to finish first, and every outcome is recorded with its
+ * reason. The engine is mocked.
  */
 @SpringBootTest(
     properties = {
@@ -67,7 +66,7 @@ class ReviewerAssignmentTest {
     String tag = UUID.randomUUID().toString().substring(0, 8);
     fast = "fast-" + tag;
     slow = "slow-" + tag;
-    // Over the last 14 days fast finished 14 tasks of the group and slow 2; fast holds 2 open.
+    // In 14 days fast finished 14 tasks and slow 2; fast holds 2 open.
     history(fast, 14, 2);
     history(slow, 2, 0);
     otherReviewersAway();
@@ -195,7 +194,7 @@ class ReviewerAssignmentTest {
     return step;
   }
 
-  /** {@code done} tasks of the group completed a day ago and {@code open} still held. */
+  /** {@code done} tasks completed a day ago and {@code open} ones still held. */
   private void history(String reviewer, int done, int open) {
     var c =
         fixtures.start("pi-" + UUID.randomUUID(), MANUAL, "bart", now.minus(Duration.ofDays(2)));
@@ -212,7 +211,7 @@ class ReviewerAssignmentTest {
     c.apply();
   }
 
-  /** Reviewers of earlier tests in the same database must not compete here. */
+  /** The tests share one database. */
   private void otherReviewersAway() {
     for (String name : store.reviewers(GROUP, now.minus(Duration.ofDays(14)))) {
       if (!List.of(fast, slow).contains(name)) {

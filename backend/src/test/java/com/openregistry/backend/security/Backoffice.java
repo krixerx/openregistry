@@ -4,9 +4,8 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
 /**
- * Test requests that come through the back office: a token issued to the back-office client (add
- * {@link #CLIENT} as {@code azp}) and the ingress token the internal ingress adds, read from the
- * running application so a shell variable cannot make it disagree.
+ * Makes test requests look as if they came through the back office. Reads the ingress token from
+ * the running application, so an environment variable cannot break it.
  */
 public final class Backoffice {
 

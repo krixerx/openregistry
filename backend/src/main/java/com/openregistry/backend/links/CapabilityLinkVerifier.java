@@ -18,26 +18,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * Verifies the capability tokens the engine's {@code CapabilityLinks} bean signs into email links
- * (docs/security.md rule 3). The one place in the backend that knows the token format.
- *
- * <p>Token: {@code base64url(payload) + "." + base64url(HMAC-SHA256(secret, encodedPayload))},
- * payload {@code processInstanceId|partyId|purpose|round|expiresAtEpochSeconds}. The token carries
- * the case id, so lookup needs no scan over active instances, and nothing is stored to compare
- * against: a valid signature is the proof that the engine issued it.
- *
- * <p>The backend mints one kind of link itself: {@link #mintPayment}, for the signed-in applicant
- * who opens the payment page from the SPA instead of the email (the SPA never sees the email's
- * token). Same format, same secret.
- *
- * <p>Every failure (malformed, bad signature, expired, wrong purpose, ended case, wrong process,
- * earlier consent round) is reported the same way, as an empty result, so callers answer with one
- * 404 and a caller learns nothing about which check failed.
+ * Checks the tokens the engine signs into links, and signs the applicant's own payment link
+ * (docs/security.md rule 3). Every failure gives the same empty answer.
  */
 @Component
 public class CapabilityLinkVerifier {
 
-  /** Engine variable holding the current consent round; the engine replaces it on resubmission. */
+  /** The engine replaces it on every resubmission. */
   public static final String ROUND_VARIABLE = "consentRound";
 
   private static final String HMAC = "HmacSHA256";
@@ -67,14 +54,10 @@ public class CapabilityLinkVerifier {
     this.clock = clock;
   }
 
-  /** A link that passed every check. */
   public record CapabilityLink(
       String processInstanceId, String partyId, String purpose, long round, long expiresAt) {}
 
-  /**
-   * Signature, expiry and purpose only — no engine call. Use {@link #verifyConsent} for consent
-   * links; payment links are additionally checked against the backend's payment sessions.
-   */
+  /** Without the round, which only {@link #verifyConsent} checks. */
   public Optional<CapabilityLink> verifySignature(String token, String expectedPurpose) {
     if (token == null) {
       return Optional.empty();
@@ -107,11 +90,7 @@ public class CapabilityLinkVerifier {
     return Optional.of(link);
   }
 
-  /**
-   * A consent link (co-owner confirmation, founder signature): valid signature and expiry, the
-   * expected purpose, an active instance of {@code processKey}, and the instance's current consent
-   * round. A resubmission replaces the round, so links from earlier rounds stop here.
-   */
+  /** Also needs a running case of {@code processKey} and its current round. */
   public Optional<CapabilityLink> verifyConsent(
       String token, String expectedPurpose, String processKey) {
     Optional<CapabilityLink> verified = verifySignature(token, expectedPurpose);
@@ -130,7 +109,6 @@ public class CapabilityLinkVerifier {
     return verified;
   }
 
-  /** A payment link for the case's applicant, as the engine puts into the approval email. */
   public String mintPayment(String processInstanceId) {
     if (!FIELD.matcher(processInstanceId).matches()) {
       throw new IllegalArgumentException("unexpected process instance id format");

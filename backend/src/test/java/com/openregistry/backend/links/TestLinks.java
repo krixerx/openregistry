@@ -6,8 +6,8 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * Mints tokens in the engine's format for backend tests. {@code CapabilityLinkVerifierTest} pins
- * this format to the engine's own output through the shared test vector.
+ * Makes tokens in the engine's format, which {@code CapabilityLinkVerifierTest} checks against the
+ * engine's own.
  */
 public final class TestLinks {
 
@@ -31,7 +31,7 @@ public final class TestLinks {
     }
   }
 
-  /** A token valid for an hour, signed with {@link #SECRET}. */
+  /** Valid for an hour. */
   public static String mint(String pi, String partyId, String purpose, long round) {
     return mint(
         SECRET, pi, partyId, purpose, round, java.time.Instant.now().getEpochSecond() + 3600);

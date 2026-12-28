@@ -39,8 +39,8 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Draft listing and deletion through the real filter chains and the case history store: only the
- * starter may delete, only while no user step is completed, and everyone else learns nothing.
+ * Only the applicant may delete a draft, only before the first completed step, and nobody else
+ * learns that it exists.
  */
 @SpringBootTest
 @AutoConfigureMockMvc

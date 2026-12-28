@@ -26,8 +26,8 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The case history read API through the real filter chains and store. Every test gets its own users
- * and service key, because the tests share one database.
+ * The case history API through the real filter chains. Every test has its own users and service,
+ * because the tests share one database.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -78,7 +78,6 @@ class CaseHistoryControllerTest {
     return user("homer", "civil-servant");
   }
 
-  /** A sent-back vehicle case waiting for bart's correction. */
   private String sentBackCase(String starter, Instant at) {
     return fixtures
         .start(id(), service, starter, at)

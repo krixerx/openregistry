@@ -27,16 +27,8 @@ import org.w3c.dom.NodeList;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Reads the case history records of the period and the engine's open incidents, and hands them to
- * {@link StatisticsAggregator}.
- *
- * <p>Engine calls go through {@link EngineClient}, i.e. as the {@code openregistry-business}
- * service account, not with the caller's token. Access to statistics is decided by the {@code
- * statistics-viewer} realm role alone (see {@code SecurityConfig}). The endpoint returns aggregates
- * plus the open-failure list, never case data.
- *
- * <p>The row caps keep one request bounded; a deployment with real volume should aggregate in SQL
- * (docs/statistics.md).
+ * Reads the cases of the period and the open incidents for {@link StatisticsAggregator}. The row
+ * limits keep one request bounded (docs/statistics.md).
  */
 @Service
 @Transactional(readOnly = true)
@@ -127,9 +119,7 @@ public class StatisticsService {
         truncated);
   }
 
-  /**
-   * Activity names by {@code <processDefinitionId>:<activityId>} for the incidents' definitions.
-   */
+  /** Keyed by {@code <processDefinitionId>:<activityId>}. */
   private Map<String, String> activityNames(List<JsonNode> incidents) {
     Set<String> definitionIds = new LinkedHashSet<>();
     for (JsonNode incident : incidents) {
@@ -148,7 +138,6 @@ public class StatisticsService {
     return names;
   }
 
-  /** The {@code name} of every BPMN element that has one, keyed by definition and element id. */
   static Map<String, String> namesIn(String definitionId, String bpmnXml) {
     Map<String, String> names = new HashMap<>();
     try {

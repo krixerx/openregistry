@@ -10,20 +10,14 @@ import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
 
 /**
- * Startup guard against shipping the committed dev-default secrets. The defaults in {@code
- * application.yaml} make {@code docker compose up} work with zero setup — but they are public (this
- * repo is shared), so a deployment that still runs on them is effectively unauthenticated.
- *
- * <p>Behavior: log a WARN whenever a known dev default is in effect; refuse to start when the
- * {@code prod} Spring profile is active or {@code APP_REQUIRE_REAL_SECRETS=true} is set (the prod
- * compose file sets the latter).
+ * Warns about dev default secrets, and refuses to start on them in the {@code prod} profile or with
+ * {@code APP_REQUIRE_REAL_SECRETS=true}.
  */
 @Component
 public class DefaultSecretsGuard implements InitializingBean {
 
   private static final Logger log = LoggerFactory.getLogger(DefaultSecretsGuard.class);
 
-  /** Effective-config property → the committed dev default it must not equal in prod. */
   private static final Map<String, String> DEV_DEFAULTS =
       Map.of(
           "app.internal-task-token", "internal-task-token-change-me",

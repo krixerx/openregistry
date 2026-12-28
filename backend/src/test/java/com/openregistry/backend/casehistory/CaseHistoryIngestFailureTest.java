@@ -15,7 +15,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** A storage failure during ingest is an error status, never the success the engine would drop. */
+/** A storage failure must be an error status, or the engine would drop the events. */
 @WebMvcTest(controllers = CaseHistoryIngestController.class)
 @AutoConfigureMockMvc(addFilters = false)
 class CaseHistoryIngestFailureTest {

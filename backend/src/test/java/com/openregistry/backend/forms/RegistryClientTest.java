@@ -20,8 +20,8 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The backend's registry client against a stub PostgREST: the token goes only to the registry's own
- * functions, redirects are not followed, and refusals stay apart from failures.
+ * The registry token goes only to the registry's own functions, no redirect is followed, and
+ * refusals differ from failures.
  */
 class RegistryClientTest {
 

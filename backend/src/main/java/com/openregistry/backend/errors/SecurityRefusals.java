@@ -5,8 +5,8 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.access.AccessDeniedHandler;
 
 /**
- * Spring Security's refusals with the {@link ApiError} body. The Bearer handlers only set the
- * status and {@code WWW-Authenticate}, so the delegate runs first and the body follows.
+ * Gives Spring Security's refusals the {@link ApiError} body. Its own handler runs first, for the
+ * status and {@code WWW-Authenticate}.
  */
 public final class SecurityRefusals {
 
@@ -26,7 +26,6 @@ public final class SecurityRefusals {
     };
   }
 
-  /** The deny-all chain's answer to every request, signed in or not. */
   public static AuthenticationEntryPoint denied() {
     return (request, response, ex) -> ApiError.write(response, HttpStatus.FORBIDDEN);
   }

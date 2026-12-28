@@ -16,11 +16,8 @@ import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
- * Answers the refusals Spring MVC raises before or instead of a controller (unreadable body,
- * missing or mistyped parameter, wrong method or content type, unmatched path, a bare {@code
- * ResponseStatusException}) and any unexpected failure with {@link ApiError}, instead of the
- * framework's default body. The exception text never reaches the caller, and the log names the
- * route, never the path, because public paths carry capability tokens.
+ * Answers what no controller handles with {@link ApiError}. Logs the route and never the path,
+ * because public paths carry tokens.
  */
 @RestControllerAdvice
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
@@ -47,8 +44,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     if (statusCode.is5xxServerError()) {
       log.error("Request {} failed", route(request), ex);
     } else if (statusCode.value() == HttpStatus.NOT_FOUND.value()) {
-      // Unmatched paths and registry misses, often anonymous: per-request WARN would be a log
-      // flood.
+      // Often anonymous, so a warning for each would flood the log.
       log.debug("Not found {}", route(request));
     } else {
       log.warn(
@@ -60,10 +56,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     return envelope(statusCode, headers);
   }
 
-  /**
-   * The method and the matched route pattern; without a controller match, the path with every
-   * segment after {@code /api/public/<area>} masked, and the area too unless it is a plain word.
-   */
+  /** Without a route, the path with everything after the public area masked. */
   static String route(WebRequest request) {
     if (!(request instanceof ServletWebRequest servlet)) {
       return "(unknown)";

@@ -13,8 +13,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The engine's case event ingest (internal class, {@code X-Internal-Token}). Every refusal or
- * failure is an error status, so the engine keeps the events and sends them again.
+ * Takes the engine's case events. Any failure is an error status, so the engine keeps the events
+ * and sends them again.
  */
 @RestController
 public class CaseHistoryIngestController {

@@ -11,7 +11,7 @@ import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
-/** The closed set a co-signing descriptor must stay inside; anything else stops startup. */
+/** What a co-signing descriptor may not hold; any of it stops the start. */
 class ConsentCatalogTest {
 
   private static final String VALID =
@@ -41,7 +41,6 @@ class ConsentCatalogTest {
         companyName: { variable: companyName, type: string }
       """;
 
-  /** Every co-signing descriptor of the pack parses; load() refuses the first one that does not. */
   @Tag("pack")
   @Test
   void everyConsentDescriptorOfThePackLoads() throws Exception {
@@ -60,7 +59,7 @@ class ConsentCatalogTest {
 
   @Test
   void anythingOutsideTheClosedSetIsRefused() {
-    // A detail type that would put a raw value (personal codes, emails) on the public page.
+    // Would show raw values, such as personal codes, on the public page.
     assertRefused(VALID.replace("type: string", "type: raw"));
     assertRefused(VALID.replace("purpose: owner", "purpose: ../internal"));
     assertRefused(VALID.replace("parties: additionalOwners", "parties: \"x' or 1=1\""));

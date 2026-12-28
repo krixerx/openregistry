@@ -16,7 +16,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
-/** The filter alone: which roles survive, and how a proven request is marked. */
+/** Which roles the filter keeps, and how it marks a proven request. */
 class BackofficeAccessFilterTest {
 
   @AfterEach

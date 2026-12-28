@@ -20,9 +20,8 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The functions the backend may call as {@code registry_backend}: a case record's read, draft,
- * submit and draft deletion, and the certificate register's check, read and withdrawal. Only the
- * registry's published refusals are passed on.
+ * Calls the domain registry as {@code registry_backend}, for case records and certificates. Passes
+ * on only the refusals the registry publishes.
  */
 @Component
 public class RegistryClient {
@@ -51,7 +50,6 @@ public class RegistryClient {
             .build();
   }
 
-  /** The case record, or empty when the registry holds none for this case. */
   public Optional<ObjectNode> get(String entity, String caseId) {
     return found(function("get", entity), Map.of("case_id", caseId));
   }
@@ -70,7 +68,6 @@ public class RegistryClient {
     return call(function("submit", entity), body);
   }
 
-  /** How deleting a draft record came out. */
   public enum Deleted {
     DELETED,
     NONE,
@@ -90,12 +87,12 @@ public class RegistryClient {
     }
   }
 
-  /** What anyone holding a certificate's token may know, or empty when no entry has the token. */
+  /** What anyone with the token may know; empty for an unknown token. */
   public Optional<ObjectNode> verifyCertificate(String token) {
     return found("verify_certificate", Map.of("token", token));
   }
 
-  /** The certificate issued for a case, without its token. */
+  /** Without its token. */
   public Optional<ObjectNode> certificate(String caseId) {
     return found("get_certificate", Map.of("case_id", caseId));
   }
@@ -161,7 +158,7 @@ public class RegistryClient {
       message = body.path("message").asString(null);
       details = body.path("details").asString(null);
     } catch (RuntimeException ignored) {
-      // Not PostgREST's error object: a failure like any other.
+      // Not an error object of PostgREST: a failure like any other.
     }
     if (status == 404 && "not_found".equals(message)) {
       return new RegistryException(RegistryException.Kind.NOT_FOUND, "not_found");

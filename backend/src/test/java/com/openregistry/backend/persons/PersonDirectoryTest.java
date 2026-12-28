@@ -22,9 +22,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 
 /**
- * The backend's client for the Patchbay person integrations against an in-process Patchbay: found,
- * not found and failed kept apart, published refusals passed on, and the key sent only to the
- * person integrations.
+ * Found, not found and failed stay apart, published refusals are passed on, and the key goes only
+ * to the person integrations.
  */
 class PersonDirectoryTest {
 

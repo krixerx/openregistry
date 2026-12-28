@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
 
-/** The guard refuses to start on a committed dev-default secret once real secrets are required. */
+/** The guard refuses a dev default secret once real ones are required. */
 class DefaultSecretsGuardTest {
 
   @Test

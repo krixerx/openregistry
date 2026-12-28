@@ -31,9 +31,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
-/**
- * The task reads through the real filter chain, with the engine faked behind the caller's Bearer.
- */
+/** The task endpoints with the engine faked behind the caller's Bearer. */
 @SpringBootTest
 @AutoConfigureMockMvc
 class TasksControllerTest {

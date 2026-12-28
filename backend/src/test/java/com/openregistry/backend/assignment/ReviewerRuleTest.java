@@ -6,11 +6,12 @@ import com.openregistry.backend.assignment.ReviewerRule.Reviewer;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
+/** Which reviewer the rule ranks first, and why. */
 class ReviewerRuleTest {
 
   @Test
   void theReviewerExpectedToFinishSoonestComesFirst() {
-    // fast: 3 open at 2 a day = 2 days; slow: no open at 1 every 7 days = 7 days.
+    // fast: 3 open at 2 a day = 2 days; slow: none open at 1 in 7 days = 7 days.
     ReviewerRule.Ranking ranking =
         ReviewerRule.rank(
             List.of(new Reviewer("slow", 0, 2, true, 20), new Reviewer("fast", 3, 28, true, 20)),
@@ -48,7 +49,7 @@ class ReviewerRuleTest {
 
   @Test
   void aNewReviewerIsGivenTheOthersAveragePace() {
-    // The others average 1.5 a day; the new reviewer with nothing open beats one with 5 open.
+    // The others average 1.5 a day, so the new reviewer with nothing open beats the one with 5.
     ReviewerRule.Ranking ranking =
         ReviewerRule.rank(
             List.of(

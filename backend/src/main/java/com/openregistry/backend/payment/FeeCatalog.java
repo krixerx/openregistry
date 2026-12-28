@@ -21,16 +21,8 @@ import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 /**
- * Loads the state fees ({@code payment/<service>.yaml}): which processes charge a fee, what it is
- * called, who receives it and how the amount is set. The backend is the only place that computes a
- * fee: the checkout charges it, the provider callback must report exactly it (docs/security.md rule
- * 4), and the engine asks for it through {@code /api/internal/payments/quote/<id>} before it
- * renders the invoice, so invoice and checkout cannot disagree.
- *
- * <p>An amount is flat, or tiered by one numeric case variable: the first tier whose {@code limit}
- * the value is below, else {@code otherwise}. The variable must be one the engine sets (a connector
- * output), never one a client may write; the engine's tests hold the fee rules to that. Strict like
- * every service file format: an unknown key or value stops the start.
+ * The state fees, {@code payment/<service>.yaml}: a flat amount or tiers of a variable only the
+ * engine sets (docs/security.md rule 4). Any unknown key stops the start.
  */
 @Component
 public class FeeCatalog {
@@ -44,8 +36,7 @@ public class FeeCatalog {
   private static final Pattern VERSION = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,39}");
   private static final int MAX_TEXT = 120;
 
-  /** One process's fee as its file declares it. */
-  /** One service's fee; {@code version} names the fee rule, so a recorded fee says which one. */
+  /** {@code version} names the rule a recorded fee came from. */
   public record Fee(
       String process,
       String service,
@@ -54,10 +45,10 @@ public class FeeCatalog {
       Amount amount,
       String version) {}
 
-  /** How the amount is set: {@code flat}, or {@code tiers} over {@code variable}. */
+  /** {@code flat}, or {@code tiers} over {@code variable}. */
   public record Amount(BigDecimal flat, String variable, List<Tier> tiers, BigDecimal otherwise) {
 
-    /** The amount for a case whose tier variable has {@code value} (ignored when flat). */
+    /** {@code value} is ignored when the fee is flat. */
     public BigDecimal forValue(double value) {
       if (flat != null) {
         return flat;
@@ -71,7 +62,6 @@ public class FeeCatalog {
     }
   }
 
-  /** Values below {@code limit} pay {@code amount}. */
   public record Tier(BigDecimal limit, BigDecimal amount) {}
 
   private final Map<String, Fee> fees;
@@ -82,7 +72,6 @@ public class FeeCatalog {
     LOG.info("State fees for: {}", fees.keySet());
   }
 
-  /** The fee of a process definition, if it charges one. */
   public Optional<Fee> forProcess(String processDefinitionKey) {
     return Optional.ofNullable(fees.get(processDefinitionKey));
   }

@@ -19,11 +19,7 @@ import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
-/**
- * Every declared co-signing purpose has its wording on the SPA's one consent page ({@code
- * /consent/<purpose>/<token>}): the page's texts per purpose, and a label for each detail and
- * document the descriptor shows. Without them a co-signer would see text keys.
- */
+/** The portal has every text the co-signing page needs, or a co-signer would see text keys. */
 @Tag("pack")
 class ConsentTextsTest {
 

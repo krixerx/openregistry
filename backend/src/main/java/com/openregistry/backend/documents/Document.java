@@ -8,15 +8,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * Metadata for one stored document — the business-side replacement for the engine {@code
- * Attachment} rows the old in-engine controller created via {@code TaskService}. The bytes live in
- * RustFS under {@link #s3Key}; this row carries everything the SPA's Documents sidebar renders.
- *
- * <p>Keyed by a UUID string (the old attachment id was opaque too, so the SPA contract is
- * unchanged). {@code processInstanceId} links the document to its case; the engine itself no longer
- * knows documents exist.
- */
+/** A stored document of a case; its bytes are in RustFS under {@link #s3Key}. */
 @Entity
 @Table(
     name = "documents",
@@ -28,7 +20,6 @@ public class Document {
   @Column(nullable = false)
   private String processInstanceId;
 
-  /** A category from {@link DocumentCategories}, e.g. applicant-id-document. */
   @Column(nullable = false)
   private String category;
 
@@ -38,25 +29,22 @@ public class Document {
   @Column(nullable = false)
   private String contentType;
 
-  /** Object key in the RustFS bucket (process/{piId}/{uuid}/{filename}). */
   @Column(nullable = false, length = 1024)
   private String s3Key;
 
-  /** Keycloak username of the uploader; null for engine-generated documents. */
+  /** Null for a document the engine made. */
   private String uploaderUserId;
 
   /**
-   * The category again for an engine-generated document, else null: unique per case, so a store
-   * step the engine retries files one document.
+   * The category again for a document the engine made, else null. Unique per case, so a retried
+   * step files one document.
    */
   private String systemCategory;
 
   @Column(nullable = false)
   private Instant createdAt;
 
-  protected Document() {
-    // JPA
-  }
+  protected Document() {}
 
   public Document(
       String processInstanceId,

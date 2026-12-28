@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** An in-process Patchbay that answers each integration path with a canned status and body. */
+/** A Patchbay with one fixed answer per integration. */
 final class StubPatchbay implements AutoCloseable {
 
   record Call(String path, String apiKey, String body) {}
@@ -30,7 +30,7 @@ final class StubPatchbay implements AutoCloseable {
   static final String EXISTS =
       "{\"code\":\"PT409\",\"details\":null,\"hint\":null,\"message\":\"person_exists\"}";
 
-  /** Patchbay's own answer for an integration it does not have. */
+  /** What Patchbay answers for an integration it does not have. */
   static final String SPRING_404 =
       "{\"timestamp\":\"2026-12-18T15:16:24.551Z\",\"status\":404,\"error\":\"Not Found\","
           + "\"path\":\"/api/v1/integrations/person-find\"}";

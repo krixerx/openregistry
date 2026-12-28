@@ -16,7 +16,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-/** The engine calls the form gateway makes with the caller's own Bearer. */
+/** The engine calls made with the caller's own Bearer. */
 class CallerEngineTest {
 
   private HttpServer server;

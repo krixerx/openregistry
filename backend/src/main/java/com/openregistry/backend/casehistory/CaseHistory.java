@@ -7,8 +7,8 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 
 /**
- * The backend's lasting record of one top-level case, built from the engine's case events: who
- * started which service, how it ended, the last applied event sequence and the final case data.
+ * The lasting record of a case, built from the engine's events; the engine keeps its own history
+ * for a day only.
  */
 @Entity
 @Table(name = "case_history")
@@ -55,9 +55,7 @@ public class CaseHistory {
   @Column(nullable = false)
   private Instant updatedAt;
 
-  protected CaseHistory() {
-    // JPA
-  }
+  protected CaseHistory() {}
 
   CaseHistory(String processInstanceId, Instant firstEventAt) {
     this.processInstanceId = processInstanceId;
@@ -93,14 +91,14 @@ public class CaseHistory {
     this.caseLanguage = caseLanguage;
   }
 
-  /** Moves a case owned by a person without an account to the account they signed in with. */
+  /** Only when the owner has no account yet. */
   public void linkTo(String username) {
     if (startedBy != null && startedBy.startsWith("person:")) {
       this.startedBy = username;
     }
   }
 
-  /** The owner of an assisted case replaces the account that started it. */
+  /** The owner of an assisted case, instead of the account that started it. */
   void setStartedBy(String startedBy) {
     this.startedBy = startedBy;
   }
@@ -125,9 +123,8 @@ public class CaseHistory {
   }
 
   /**
-   * Turns the record into a tombstone: status {@code deleted} and nothing else of the case. The
-   * caller removes the steps; the row stays so a late event for the case is dropped instead of
-   * recreating it.
+   * Keeps an empty row, so a late event does not create the case again. The caller removes the
+   * steps.
    */
   public void markDeleted(Instant at) {
     this.status = DELETED;
@@ -202,7 +199,7 @@ public class CaseHistory {
     return endedAt;
   }
 
-  /** The case data as JSON object text; {@code null} on a tombstone. */
+  /** JSON text; null for a deleted case. */
   public String getData() {
     return data;
   }

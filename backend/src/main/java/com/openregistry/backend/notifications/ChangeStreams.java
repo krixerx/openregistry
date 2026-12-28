@@ -22,13 +22,13 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
- * The open change streams of this instance, by username. Every write runs on its own virtual
- * thread, so a slow or dead connection delays neither the caller nor another stream.
+ * The open streams of this instance by user. Each write has its own thread, so a slow connection
+ * delays nobody else.
  */
 @Component
 public class ChangeStreams {
 
-  /** Raised when the instance holds as many streams as it may, or is stopping. */
+  /** The instance is full or stopping. */
   public static class FullException extends RuntimeException {}
 
   private static final Logger log = LoggerFactory.getLogger(ChangeStreams.class);
@@ -52,7 +52,7 @@ public class ChangeStreams {
     this.clock = clock;
   }
 
-  /** Opens a stream; the user's oldest one makes room when they hold as many as they may. */
+  /** A user at the limit loses their oldest stream. */
   public SseEmitter open(String username) {
     return open(username, new SseEmitter(0L));
   }
@@ -84,17 +84,13 @@ public class ChangeStreams {
     return emitter;
   }
 
-  /** Tells every open stream of this user that one of their cases changed. */
   public void changed(String username, String processInstanceId) {
     for (Stream stream : of(username)) {
       write(stream, SseEmitter.event().name("changed").data(processInstanceId));
     }
   }
 
-  /**
-   * Keeps proxies from closing quiet streams, finds the dead ones, and ends a stream that would
-   * pass its greatest age before the next round.
-   */
+  /** Finds dead streams too, and ends one that would get too old before the next round. */
   @Scheduled(fixedRateString = "${app.notifications.stream.heartbeat}")
   void heartbeat() {
     Instant tooOld = clock.instant().plus(settings.heartbeat()).minus(settings.maxAge());
@@ -115,8 +111,8 @@ public class ChangeStreams {
   }
 
   /**
-   * Ends every stream before the web server stops: its graceful shutdown waits for open responses,
-   * so one open page would hold up every restart.
+   * The web server waits for open responses when it stops, so one open page would hold up a
+   * restart.
    */
   @EventListener(ContextClosedEvent.class)
   void close() {

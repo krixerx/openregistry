@@ -16,8 +16,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * A service with a state fee waits for it in {@code Task_WaitForPayment}, the name the payment
- * notification and the portal go by, and no other service uses that name.
+ * Services with a fee, and only they, wait in {@code Task_WaitForPayment}, the name the
+ * notification and the portal rely on.
  */
 class PaymentStepTest {
 

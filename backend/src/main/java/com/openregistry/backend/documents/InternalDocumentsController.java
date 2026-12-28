@@ -28,14 +28,8 @@ import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 /**
- * Document endpoints only the engine calls, directly, authenticated by {@code X-Internal-Token} on
- * {@code /api/internal/**} (see {@link com.openregistry.backend.security.SecurityConfig}).
- *
- * <p>{@code move-pending} still treats its input as untrusted: the pending key comes from a process
- * variable a form wrote, so it is only moved when it lies under the {@code pending/<user>/} prefix
- * of the case initiator or of a user who completed one of the case's tasks (a civil servant
- * attaching a document in a review step). Otherwise a user could name another user's staged upload
- * and have the engine adopt it into a case.
+ * The document endpoints of the engine. A pending key comes from a form, so it must belong to
+ * someone who worked on the case.
  */
 @RestController
 @RequestMapping("/api/internal/documents")
@@ -88,7 +82,7 @@ public class InternalDocumentsController {
           "pendingKey must live under the pending/ prefix of the case initiator, the civil servant"
               + " who started it for its owner, or a user who completed one of its tasks.");
     }
-    // Named after the pending key, so a retried move finds the document its first attempt filed.
+    // Named after the pending key, so a retry finds the document already filed.
     String destKey =
         "process/"
             + req.processInstanceId()
@@ -132,11 +126,8 @@ public class InternalDocumentsController {
   }
 
   /**
-   * Whose staged upload this is, if it may be filed on the case: the case initiator's, that of the
-   * civil servant who started an assisted case, or that of a user who completed one of the case's
-   * tasks (a reviewer, or a civil servant filling an owner's form); all from the case history
-   * record. The operator is known from the start, so their upload never waits for the completed
-   * step to reach the record. Null for any other prefix, an unknown case, or a malformed key.
+   * The case owner, the civil servant who started the case, or a user who completed one of its
+   * tasks. Null for anyone else.
    */
   private String pendingKeyOwner(String pendingKey, String processInstanceId) {
     String initiator = caseAccess.starterOf(processInstanceId);
@@ -178,8 +169,7 @@ public class InternalDocumentsController {
     } catch (IllegalArgumentException e) {
       return badRequest("base64 was not decodable.");
     }
-    // Same cap as /stage: the caller is the trusted engine, but a runaway
-    // FreeMarker payload must not buffer unbounded bytes in memory.
+    // A faulty template must not fill the memory.
     if (bytes.length == 0 || bytes.length > props.getMaxBytes()) {
       return badRequest("decoded size must be between 1 and " + props.getMaxBytes() + " bytes.");
     }
@@ -225,8 +215,8 @@ public class InternalDocumentsController {
               });
       return ResponseEntity.ok(new AttachmentResponse(id));
     } catch (DataIntegrityViolationException e) {
-      // A parallel retry filed it first: keep its document, drop this copy. The violated
-      // constraint ended the transaction, so what follows must stay outside it.
+      // A parallel retry filed it first. The violated constraint ended the transaction, so what
+      // follows must stay outside it.
       s3.deleteObject(DeleteObjectRequest.builder().bucket(props.getBucket()).key(key).build());
       return documents
           .findByProcessInstanceIdAndSystemCategory(req.processInstanceId(), req.category())
@@ -235,7 +225,7 @@ public class InternalDocumentsController {
     }
   }
 
-  /** A repeated call also fills in a notification the first one left missing. */
+  /** Also adds a notification the first call left missing. */
   private ResponseEntity<?> alreadyFiled(Document doc) {
     transactions.executeWithoutResult(
         status -> {

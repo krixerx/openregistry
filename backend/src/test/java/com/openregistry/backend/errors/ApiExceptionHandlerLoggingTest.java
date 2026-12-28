@@ -16,6 +16,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.server.ResponseStatusException;
 
+/** What the handler logs for a refusal or failure. */
 class ApiExceptionHandlerLoggingTest {
 
   private final ApiExceptionHandler handler = new ApiExceptionHandler();

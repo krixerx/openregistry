@@ -5,10 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema.AdditionalPropertiesValue;
 import java.util.List;
 import java.util.Map;
 
-/**
- * The JSON shapes of citizen API answers and bodies that their controllers build as maps or JSON
- * nodes, so the OpenAPI description can name them. Used only in the description.
- */
+/** The JSON shapes that controllers build as maps, named only for the OpenAPI description. */
 public final class ApiShapes {
 
   private ApiShapes() {}

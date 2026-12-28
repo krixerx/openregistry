@@ -30,11 +30,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
-/**
- * Who may read statistics, through the real filter chains: the {@code statistics-viewer} realm role
- * and nothing else. The role arrives in the token, so these tests map authorities with the same
- * {@link RealmRoleAuthorities} converter the chain uses.
- */
+/** Only the {@code statistics-viewer} role opens the statistics. */
 @SpringBootTest
 @AutoConfigureMockMvc
 class StatisticsAccessTest {
@@ -76,7 +72,7 @@ class StatisticsAccessTest {
 
   @Test
   void civilServantRoleAloneIs403() throws Exception {
-    // Statistics hang on their own role, so taking it away in Keycloak works even for a reviewer.
+    // A reviewer without the role is refused.
     mvc.perform(
             get("/api/statistics")
                 .param("from", "2026-10-01")

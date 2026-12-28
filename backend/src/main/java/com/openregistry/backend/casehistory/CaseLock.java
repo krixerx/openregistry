@@ -6,13 +6,13 @@ import java.util.function.Supplier;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Runs work on one case at a time, by holding the lock on its case history record. */
+/** Runs work on one case at a time. */
 @Component
 public class CaseLock {
 
   /**
-   * The work calls the engine while it keeps a database connection, so a hung engine may take at
-   * most this many from the pool of ten.
+   * Each holds a database connection while it calls the engine, so a hung engine may take at most
+   * this many of the ten.
    */
   static final int MAX_HELD = 4;
 
@@ -27,7 +27,7 @@ public class CaseLock {
     this.transactions = transactions;
   }
 
-  /** A case whose record has not arrived from the engine yet is worked on without a lock. */
+  /** Without a lock when the case has no record yet. */
   public <T> T hold(String processInstanceId, Supplier<T> work) {
     if (!takeSlot()) {
       throw new CaseBusyException();

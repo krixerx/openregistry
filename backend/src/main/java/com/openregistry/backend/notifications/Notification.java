@@ -7,8 +7,8 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 
 /**
- * One event the applicant of a case is told about. It names the case, never the reader: whoever is
- * the case's applicant now sees it. Written only by {@link NotificationRepository#insert}.
+ * Something the applicant of a case is told. It names the case and not the reader, so it follows
+ * the case to a new owner.
  */
 @Entity
 @Table(name = "notifications")
@@ -32,7 +32,5 @@ public class Notification {
 
   private Instant readAt;
 
-  protected Notification() {
-    // JPA
-  }
+  protected Notification() {}
 }

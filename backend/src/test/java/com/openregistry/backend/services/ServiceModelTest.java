@@ -7,7 +7,7 @@ import com.openregistry.backend.services.ServiceModel.Flow;
 import com.openregistry.backend.services.ServiceModel.Step;
 import org.junit.jupiter.api.Test;
 
-/** The flow read out of a BPMN: steps and flows kept, everything else left behind. */
+/** Steps and flows are read from the BPMN and everything else is left out. */
 class ServiceModelTest {
 
   private static final String XML =

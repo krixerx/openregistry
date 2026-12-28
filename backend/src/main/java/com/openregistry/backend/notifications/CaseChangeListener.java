@@ -12,9 +12,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Passes a committed change of a case on to its applicant's open streams. The applicant is looked
- * up on a thread of its own: after the commit the request still holds its database connection, and
- * waiting for a second one there could exhaust the pool.
+ * Tells the applicant's open streams about a stored change. On its own thread, because the request
+ * still holds a database connection and a second one could exhaust the pool.
  */
 @Component
 class CaseChangeListener {
@@ -30,7 +29,7 @@ class CaseChangeListener {
     this.streams = streams;
   }
 
-  /** The change is already stored, so a failure here must not fail the request that stored it. */
+  /** The change is stored, so a failure here must not fail the request. */
   @TransactionalEventListener(fallbackExecution = true)
   public void onCaseChanged(CaseChanged change) {
     if (streams.openCount() == 0) {

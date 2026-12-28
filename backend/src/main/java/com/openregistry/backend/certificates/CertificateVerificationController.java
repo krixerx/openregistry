@@ -23,9 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
 /**
- * What the page behind a certificate's QR code shows, to anyone: the register's answer at this
- * moment, without a person's name, the reason of a withdrawal or who made it. The token from the QR
- * code only grants this reading (docs/security.md rule 3).
+ * The public page behind a certificate's QR code, without names or reasons (docs/security.md rule
+ * 3).
  */
 @RestController
 @RequestMapping("/api/public/certificates")
@@ -40,7 +39,6 @@ public class CertificateVerificationController {
     this.registry = registry;
   }
 
-  /** The register entry as the public may see it. */
   public record VerifiedCertificate(
       @Schema(allowableValues = {"valid", "withdrawn"}) String status,
       @Schema(description = "The key of the service that issued it.") String serviceKey,

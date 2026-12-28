@@ -31,8 +31,8 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The case search over the case history store: keyword ranking, the service and status filters, the
- * parameterless "newest cases" mode, and the caller's scope inside the query.
+ * Ranking, filters and the newest cases without keywords, each only over the cases the caller may
+ * see.
  */
 @SpringBootTest
 @AutoConfigureMockMvc

@@ -24,11 +24,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
-/**
- * Plain Mockito unit test for the per-case access rule: the case history record decides, and only
- * an id without a record falls back to the engine's runtime. The engine mock answers no history
- * call, because the service has none.
- */
+/** The case history decides who may see a case; only a case without a record asks the engine. */
 class CaseAccessServiceTest {
 
   private static final String PI = "pi-1";

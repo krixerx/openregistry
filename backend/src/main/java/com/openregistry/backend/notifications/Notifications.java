@@ -14,10 +14,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * What the applicants are told about their cases: recorded beside the fact it reports, in the same
- * transaction, and read by whoever is the case's applicant.
- */
+/** Records what applicants are told, in the transaction of the event itself. */
 @Service
 public class Notifications {
 
@@ -26,16 +23,16 @@ public class Notifications {
   public static final String PAYMENT_DUE = "payment_due";
   public static final String CERTIFICATE_WITHDRAWN = "certificate_withdrawn";
 
-  /** The source of a withdrawal: a certificate is withdrawn once, so it needs no id. */
+  /** A certificate is withdrawn only once, so this needs no id. */
   public static final String WITHDRAWAL = "withdrawal";
 
   static final Duration KEPT = Duration.ofDays(90);
   static final int MAX_PAGE_SIZE = 200;
 
-  /** Far beyond any real list; a larger page would overflow the query's offset. */
+  /** A larger page would overflow the offset of the query. */
   private static final int MAX_PAGE = 1_000_000;
 
-  /** The kinds that ask the applicant to do something, over when their step ends. */
+  /** Read automatically when their step ends. */
   private static final List<String> TO_DO = List.of(SENT_BACK, PAYMENT_DUE);
 
   private static final Logger log = LoggerFactory.getLogger(Notifications.class);
@@ -46,11 +43,11 @@ public class Notifications {
     this.notifications = notifications;
   }
 
-  /** One page of a person's notifications, and their unread ones over all cases. */
+  /** {@code unread} counts over all cases. */
   public record NotificationPage(
       List<NotificationItem> items, long total, long unread, int page, int size) {}
 
-  /** {@code false} when this event of the case is already recorded. */
+  /** False when the event is already recorded. */
   @Transactional
   public boolean add(String processInstanceId, String kind, String sourceId) {
     return notifications.insert(
@@ -58,7 +55,7 @@ public class Notifications {
         == 1;
   }
 
-  /** What the step asked for is done or no longer needed, so its notification is read. */
+  /** What the step asked for is over, so its notification counts as read. */
   @Transactional
   public void stepEnded(String processInstanceId, String stepId) {
     notifications.markDone(processInstanceId, TO_DO, stepId, now());
@@ -85,7 +82,7 @@ public class Notifications {
         found.getSize());
   }
 
-  /** Marks the person's own among {@code ids}; answers how many are left unread. */
+  /** Answers how many stay unread. */
   @Transactional
   public long markRead(String username, Collection<UUID> ids) {
     notifications.markRead(username, ids.stream().map(UUID::toString).toList(), now());

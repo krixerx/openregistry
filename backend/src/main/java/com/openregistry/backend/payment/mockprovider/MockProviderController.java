@@ -11,10 +11,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * The demo bank's own API behind the SPA's {@code /mock-bank/:sessionId} page. In production the
- * payer is on the provider's site at this point and none of this exists in the backend.
- */
+/** The API of the demo bank page; with a real provider the payer would be on its site instead. */
 @RestController
 @RequestMapping("/api/public/mock-provider/sessions")
 public class MockProviderController {

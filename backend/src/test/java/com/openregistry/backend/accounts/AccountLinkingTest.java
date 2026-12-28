@@ -48,8 +48,8 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * A person's assisted cases move to their account on the first request whose token carries their
- * verified personal code, once, and never to a second account with the same code.
+ * A person's assisted cases move to their account at the first sign-in with their personal code,
+ * once, and never to a second account.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
