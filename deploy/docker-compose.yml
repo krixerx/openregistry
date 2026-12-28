@@ -702,7 +702,7 @@ services:
   opensearch:
     # Graylog uses OpenSearch directly, because Graylog Data Node waits in a setup UI
     # that someone has to click through.
-    image: opensearchproject/opensearch:2.19.6
+    image: opensearchproject/opensearch:3.10.1
     container_name: openregistry-opensearch
     restart: unless-stopped
     networks: [logstore]
