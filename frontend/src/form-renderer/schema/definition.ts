@@ -295,7 +295,7 @@ export interface Field {
     pickSingle?: true;
   };
   file?: {
-    /** One of the applicant categories in the backend's `documents.json`. */
+    /** One of the applicant categories in the document service's `documents.json`. */
     category: string;
     accept: string;
     maxBytes: number;

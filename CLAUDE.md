@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 OpenRegistry (POC): a CIB seven 3.0 process engine that runs
 BPMN e-government services, a React SPA that renders each human task, a business
-backend, an integration service (Patchbay), a person registry and a domain registry (both PostgREST), a Flutter applicant app
+backend, a document service, an integration service (Patchbay), a person registry and a domain registry (both PostgREST), a Flutter applicant app
 and an MCP sidecar. Auth is
 Keycloak OIDC throughout; the same deployment is also driveable over MCP.
 
@@ -43,6 +43,7 @@ cd cib7 && mvn spring-boot:run        # engine on :8100 (auto-deploys BPMN/DMN)
 cd backend && mvn spring-boot:run     # business API on :8101
 cd frontend && npm install && npm run dev   # Vite on :5173, proxies /api
 cd mcp && npm run dev                 # MCP sidecar
+cd document-service && mvn spring-boot:run   # documents on :8104 (in no compose file yet)
 ```
 
 Quality gates (the full set of `.github/workflows/quality.yml`; CI runs only the
@@ -53,6 +54,7 @@ run from the repo root so `.mvn/jvm.config` applies, google-java-format needs it
 ```bash
 mvn -B -f cib7/pom.xml verify         # spotless:check + tests
 mvn -B -f backend/pom.xml verify
+mvn -B -f document-service/pom.xml verify
 mvn -f cib7/pom.xml spotless:apply    # reformat to Google Java Style
 cd frontend && npm run format:check && npm run lint && npm run typecheck && npm test -- --run && npm run build
 cd mcp && npm run format:check && npm run lint && npm run typecheck && npm test -- --run
@@ -73,7 +75,7 @@ cd e2e && npm install && npx playwright install chromium && npm test
 
 `npm run typecheck` is the cheapest correctness check after a TypeScript change.
 Node 24 for `frontend` (npm 10 crashes resolving vitest 4's peers, so write
-locks with npm 11), Node 24 for `mcp`, JDK 25 for both Java
+locks with npm 11), Node 24 for `mcp`, JDK 25 for the Java
 modules (enforced: the poms refuse another JDK, so point `JAVA_HOME` at a JDK 25).
 
 Only the checks of the service files (tagged `pack`):
@@ -146,6 +148,10 @@ Module responsibilities are strict and worth preserving:
   in the form gateway, with the caller's Bearer, and calls
   Patchbay only for the `person-*` integrations (`PersonDirectory`, over
   `persons-integration`; the exception is in `docs/security.md` §9).
+- **`document-service/` owns document records, files and categories.** The engine and the
+  backend call it with a secret each, and it calls neither (`document-service/README.md`).
+  Nothing calls it yet: until the change `add-document-service` switches them over, the
+  backend serves documents with its own copy of this code.
 - **The engine reaches external systems only through Patchbay integrations,
   the backend only at its own address, and the platform's own domain data
   directly in the domain registry; it calls nothing else.** Mailpit, the
@@ -234,7 +240,7 @@ Generated from the spec:
   grants) from `data/<entity>.md`
 - `backend/src/main/resources/consent/<purpose>.yaml` from `consent.md`
 - `backend/src/main/resources/payment/<service>.yaml` from the README's State fee
-- `backend/src/main/resources/documents.json` and the `documents.*` catalog texts from the READMEs' Documents sections
+- `document-service/src/main/resources/documents.json` and the `documents.*` catalog texts from the READMEs' Documents sections
 - `cib7/src/main/resources/processes/<service>/<form-id>.form` (the Camunda
   form with its texts in every language, deployed with the BPMN), and the
   service's other texts in `frontend/public/content/locales/<lang>/` and `catalog.json`

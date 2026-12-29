@@ -134,7 +134,8 @@
 
   <build>
     <!-- The parent's two entries, plus the engine's form schemas and variable
-         policies, which the form gateway checks submissions against. -->
+         policies, which the form gateway checks submissions against, and the document
+         categories. -->
     <resources>
       <resource>
         <directory>${basedir}/src/main/resources</directory>
@@ -166,6 +167,12 @@
         <targetPath>schemas</targetPath>
         <includes>
           <include>core-v1.json</include>
+        </includes>
+      </resource>
+      <resource>
+        <directory>${project.basedir}/../document-service/src/main/resources</directory>
+        <includes>
+          <include>documents.json</include>
         </includes>
       </resource>
     </resources>

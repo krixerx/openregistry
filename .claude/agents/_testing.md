@@ -2,7 +2,7 @@
 
 ## Test types
 
-- **Java:** JUnit in `cib7/` and `backend/`, H2 through the same Flyway migrations. The checks of the service files are tagged `pack`.
+- **Java:** JUnit in `cib7/`, `backend/` and `document-service/`, H2 through the same Flyway migrations. `document-service/` also has one class on Postgres with Testcontainers. The checks of the service files are tagged `pack`.
 - **Service examples:** examples in the spec run as tests; `process-testing` has the table.
 - **Frontend and MCP:** Vitest beside the code.
 - **Mobile:** `flutter test`, one file, not in CI.

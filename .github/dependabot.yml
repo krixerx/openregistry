@@ -3,7 +3,7 @@ version: 2
 
 updates:
   - package-ecosystem: maven
-    directories: ["/cib7", "/backend"]
+    directories: ["/cib7", "/backend", "/document-service"]
     schedule:
       interval: weekly
     groups:
@@ -30,6 +30,7 @@ updates:
     directories:
       - "/cib7"
       - "/backend"
+      - "/document-service"
       - "/frontend"
       - "/mobile"
       - "/mcp"

@@ -292,10 +292,10 @@ class PackConformanceTest {
     }
   }
 
-  /** The backend refuses an undeclared one, and the case stops with an incident. */
+  /** The document service refuses an undeclared one, and the case stops with an incident. */
   @Test
   void templatesFileOnlyDeclaredCategories() throws Exception {
-    Path declaration = RepoPaths.BACKEND.resolve("documents.json");
+    Path declaration = RepoPaths.DOCUMENT_SERVICE.resolve("documents.json");
     Set<String> declared = new TreeSet<>(Set.of("generated-certificate"));
     Map<?, ?> root =
         new Yaml(new SafeConstructor(new LoaderOptions())).load(Files.readString(declaration));

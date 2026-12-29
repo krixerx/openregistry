@@ -30,7 +30,7 @@ is and how to install it) and [`deployment.md`](deployment.md)
 | [`deploy.yml`](../.github/workflows/deploy.yml) | after every green `docker-publish.yml` run of a push to `main`, or by hand (`workflow_dispatch`) | Ships the `deploy/` bundle to the VM over SSH and runs the host's `deploy.sh`. Builds nothing. |
 
 [`dependabot.yml`](../.github/dependabot.yml) opens weekly update PRs for
-Maven (`cib7`, `backend`), npm (`frontend`, `mcp`, `scripts`,
+Maven (`cib7`, `backend`, `document-service`), npm (`frontend`, `mcp`, `scripts`,
 `pdf-renderer`), the Dockerfiles' base images, the images pinned in both
 compose files, and the GitHub Actions themselves. Minor and patch bumps come
 grouped; majors one at a time. MUI majors, Node majors and Java majors are
@@ -62,10 +62,10 @@ a manual build deploys nothing.
 
 Each quality job runs only when a changed file is one it reads.
 [`.github/ci/paths.json`](../.github/ci/paths.json) holds the filter of every
-job, one per matrix leg for `java` (cib7, backend), plus a list of paths no check reads. An entry is a
+job, one per matrix leg for `java` (cib7, backend, document-service), plus a list of paths no check reads. An entry is a
 folder ending in `/` or an exact file; there are no globs. The filters follow
 what each job's code reads, not folder names: a spec under
-`docs/business/services/` runs both Java legs, the frontend and mcp, and
+`docs/business/services/` runs the cib7 and backend legs, the frontend and mcp, and
 `deploy/docker-compose.yml` runs the cib7 leg (`RealmFilesTest` reads it) and
 the persistence check, which starts it.
 [`.github/ci/select.mjs`](../.github/ci/select.mjs) applies the file in the

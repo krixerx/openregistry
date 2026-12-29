@@ -352,7 +352,7 @@ uses `MockPaymentProvider` as that authority.
 
 The same holds for documents: an issued document is a fact only the engine
 can state. Every document category says who may create it
-(`backend/documents.json`, `DocumentCategories`): the user-facing endpoints
+(`documents.json`, `DocumentCategories`): the user-facing endpoints
 (`/api/documents/upload-url` flow, `/stage`, `/{case}/attachments`) accept only
 `by: applicant` categories, and `server-upload` only `by: system` ones. Before
 this, a signed-in applicant could file their own PDF as their case's
@@ -618,6 +618,19 @@ query or user info, and it follows no redirect (`RegistryClientTest`); the
 engine's `records` bean reads through the http-connector, so the engine's
 rule applies to it (`CaseRecordsTest`).
 
+### The document service
+
+`document-service/` has no public route and no users. Its callers are the
+engine and the backend, each with its own secret (`DOCUMENTS_ENGINE_TOKEN`,
+`DOCUMENTS_BACKEND_TOKEN`) as `Authorization: Bearer`. The secret decides who
+is calling, so a caller named in the body is refused with every other unknown
+field, and the service does not start when a secret is empty or both are
+equal. The engine may only file a staged upload; everything else under `/v1`
+is the backend's, and any other path but health is refused
+(`CallerAccessTest`, `CallerTokensTest`). It enforces the categories of rule 4
+itself: an upload takes only `by: applicant` ones, and only the backend's
+`store` files a `by: system` one (`UploadsTest`, `LegacyTest`).
+
 ## 6. Object references need an ownership check
 
 Every id or key a caller passes (process instance, document id, S3 key, case
@@ -627,6 +640,14 @@ deleted draft for nobody; only for an id without a record yet, the running
 instance's `initiator` variable, never engine history), storage keys by
 prefix (`pending/<user>/`, `process/<case>/`). Unknown and forbidden look the
 same (404).
+
+The document service does not know who may see a document: the backend checks
+the caller before it asks for a record or a link. What the service does check
+is that a staged key has exactly the shape `pending/<user>/<uuid>/<file>`,
+without `..` or empty segments, and it takes the uploader's name from that key.
+An owner id must be usable as one segment of a storage key, and a person is
+named only by the person registry's UUID. Storage keys never leave the service
+(`StorageKeysTest`, `UploadsTest`, `DocumentsTest`).
 
 Deleting a draft case is the one place an applicant removes engine state.
 Applicants hold no DELETE grant, so `DELETE /api/cases/{id}`
@@ -658,6 +679,8 @@ caller's grant on the task.
   validated (VIN, civil id) and encoded. A connector URL carries no query
   (`PackIntegrationTest`).
 - React: no `dangerouslySetInnerHTML` with user data.
+- Storage: a file name is reduced to `[A-Za-z0-9._-]` in the key and in the
+  download's `Content-Disposition` (`StorageKeysTest`, `S3FileStoreTest`).
 
 ## 8. Ingress
 
@@ -779,6 +802,8 @@ caller's grant on the task.
   the paths `docs/service-files.md` lists. A URL carries no query, fragment
   or escape, and never names a `person-*` integration, which are reserved
   for the backend (`PackIntegrationTest`).
+- The document service calls only its database and RustFS, and never the
+  engine or the backend. Its networks come with its compose service.
 - Gotenberg renders with JavaScript disabled and a deny list covering every
   internal host.
 
@@ -838,7 +863,9 @@ caller's grant on the task.
 - `deploy/backup.sh` is the only thing that takes them off it, with the
   documents and `.env`, encrypted by restic with the password in `backup.env`.
   The container that uploads joins no network of the stack.
-- Secrets are compared in constant time and never logged.
+- Secrets are compared in constant time and never logged. In the document
+  service the settings that hold one also print without it
+  (`CallerTokensTest`).
 
 ## 13. Every security rule has a test
 
@@ -862,8 +889,14 @@ The tests that hold the outbound boundary and the trust in the service files:
 | 5 | `CaseHistoryIngestControllerTest` | a case event batch without the token, with a wrong one or with a user JWT; nothing is stored |
 | 5, 6 | `CaseHistoryControllerTest` | the case reads without a token, another applicant's case (same 404 as an unknown id), the reviewers' list for an applicant (403) |
 | 6 | `CaseAccessServiceTest` | another user's case from the record or from the runtime fallback, a deleted draft, identity by `sub` instead of the username |
+| 5 | `CallerAccessTest` (document service) | any call without a token, with an unknown one or outside a `Bearer` header; the engine on every call but filing an upload; a caller named in the body; an actuator endpoint other than health |
+| 5, 12 | `CallerTokensTest` (document service) | starting with an empty secret or the same one for both callers; a secret in the settings' text |
+| 4, 6 | `UploadsTest` (document service) | a system category for an upload; a key that is not a staged file's, `..` included; a username that is no single segment; a person named by a username or a personal code; a type or size outside the limits |
+| 4 | `LegacyTest` (document service) | an applicant category filed as a system document; an import changing a record that exists |
+| 6 | `DocumentsTest` (document service) | the storage key in an answer; documents of an owner the search did not name |
+| 6, 7 | `StorageKeysTest`, `S3FileStoreTest` (document service) | keys of any other shape; a file name that leaves its place or breaks the download header |
 | 6 | `DraftCaseControllerTest` | a draft delete by another applicant or a reviewer, of a submitted case, and a late event bringing a deleted draft back |
-| 12 | `DefaultSecretsGuardTest` (engine and backend) | starting with a `-change-me` default when real secrets are required |
+| 12 | `DefaultSecretsGuardTest` (engine, backend and document service) | starting with a `-change-me` default when real secrets are required |
 | 14 | `BackofficeAccessFilterTest` (engine), `BackofficeAccessTest` (backend) | a staff role with a citizen-portal, MCP or client-less token, or without, with an empty or with a wrong ingress token, counts for nothing; a staff member's own review task cannot be completed from outside; an administrator who is no applicant is refused |
 | 14 | `FormsControllerTest`, `ReviewerAssignmentTest` | a civil servant drafting or submitting the review of a case they applied for; automatic assignment of a case to its own applicant |
 | 3 | `TransientTokenDocumentTest` | a token mapped through `pdf.transientName` in any table of the engine's database |

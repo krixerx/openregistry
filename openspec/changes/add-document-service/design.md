@@ -182,3 +182,12 @@ The order of the words is right only in Xpdf, for Amiri and Chromium alike. The 
 | Source Sans 3, Noto fonts, Amiri, Libertinus | SIL Open Font License 1.1 | each project's licence file |
 
 The trial's "7 dependencies without a licence" were GitHub Actions of the project's build, which are not in the image. Nothing here prevents publishing our image.
+
+## Results of task group 2 (2026-12-29)
+
+- Until task 3.1 the backend enforces categories too. Its build and its `Dockerfile` take `documents.json` from `document-service/`; 3.1 removes that together with the backend's copy of the storage code.
+- The service's checks already run in CI, and `dependabot.yml` covers it, because the path filters had to change with the moved file. Task 3.6 still adds the image and its scan.
+- A repeated or parallel request answers 200 with the first document's id, a new one 201. Parallel repeats of one upload share a storage key, so the one that loses deletes its file only when its key differs.
+- An imported record whose request key is taken gets its own id as the key, with a warning in the log.
+- The host port outside Docker is 8104, the container's is 8086.
+- Checked with Podman: the image runs as uid 10001 and answers its health call; the module passes in a container without Docker, and with `CI=true` it fails there. The backend's image does not build with Podman, before or after this change, because Podman reads its `Dockerfile.dockerignore` differently; with a plain ignore file the changed `Dockerfile` builds.

@@ -20,6 +20,7 @@ or deployment unit; when debugging "who calls whom" questions.
 
 **Repo shape: one repository.** This repository holds the CIB seven
 engine module (`cib7/`), the business microservice (`backend/`), the
+document service (`document-service/`), the
 frontend (`frontend/`), the mobile app (`mobile/`), the MCP sidecar
 (`mcp/`), the Patchbay image and packages (`patchbay/`), the Keycloak realm
 and login theme (`deploy/keycloak/`), Docker orchestration and the docs, so one
@@ -154,6 +155,12 @@ The runtime pieces:
   with the `openregistry-business` Keycloak service account (client_credentials; the
   service account is in `/openregistry-business`, whose engine grants and
   `BusinessAccountFilter` allow only the calls the backend makes).
+- **Document service (`document-service/`)**: Spring Boot 4, an internal API
+  that owns the document records, their files in RustFS and the document
+  categories. The engine and the backend call it with a secret each; it calls
+  neither ([README](../document-service/README.md)). It is in no compose file
+  yet, and until the change `add-document-service` switches the callers over,
+  the backend serves documents itself, as described here.
 - **RustFS** — S3-compatible object storage for applicant uploads and
   engine-generated PDFs. The backend mints presigned PUT/GET URLs so the
   browser moves bytes directly; port `9000` stays host-published because S3
@@ -211,6 +218,7 @@ The runtime pieces:
 | Dev server | Vite | `frontend/vite.config.ts` | Serves SPA in dev, proxies `/api` to `localhost:8101`, the only gateway to the engine. (Vite-dev does not use Traefik.) |
 | Engine app | Spring Boot 4, CIB seven 3.0 starters | `cib7/` | Embedded engine + REST API; no business endpoints |
 | Business microservice | Spring Boot 4 (webmvc + data-jpa + security) | `backend/` | All `/api/**`: public confirmation/payment links, documents (JPA `Document` metadata + S3 presigner), case history (JPA `CaseHistory` and `CaseHistoryStep`, one record per case from the engine's case events; the case lists, case pages, access checks, statistics and the keyword search behind the `search_cases` MCP tool read it); engine access via `/engine-rest` with the `openregistry-business` service account |
+| Document service | Spring Boot 4 (webmvc + data-jpa + security) | `document-service/` | Internal `/v1` API: uploads, document records by owner (case, person or company), download links. Not called yet |
 | Object storage | RustFS (S3-compatible) | compose service | Applicant uploads + generated PDFs under `process/{piId}/…`; presigned URLs minted by the backend |
 | Process engine | CIB seven 3.0 (Camunda 7 fork) | starter dep | Executes BPMN, exposes `/engine-rest` |
 | Connect plugin | `cibseven-engine-plugin-connect` | registered by the CIB seven Spring Boot starter | Enables `<camunda:connector>` service tasks |
@@ -228,7 +236,7 @@ The runtime pieces:
 | Per-service MCP manifests | `docs/business/services/<svc>/build/mcp-service.json` (generated) | `/service-builder` skill | Variable schemas + audience metadata; loaded by the MCP sidecar at startup |
 | Aggregated MCP index | `docs/business/services/build/services.json` (generated) | `/service-builder` skill | Top-level catalog of MCP-callable services |
 | Centralised logging | Graylog 7.1 + OpenSearch 2.19 + MongoDB 7 | `deploy/docker-compose.yml` (`graylog`, `opensearch`, `graylog-mongodb`, `graylog-init`) | GELF sink for every service we write. Each message carries `service`, `level` + `level_name`, and `user_id` where a Keycloak user is attributable. Web UI bound to `127.0.0.1:9900` only (SSH tunnel); GELF inputs unpublished. Inputs are provisioned by the one-shot `graylog-init` curl sidecar. See [`logging.md`](logging.md) |
-| Log shippers | `logback-gelf` (cib7, backend) · hand-rolled GELF UDP module (mcp, pdf-renderer) | `*/logback-spring.xml`, `mcp/src/logging/gelf.ts`, `pdf-renderer/gelf.js` | Two mechanisms because the runtimes differ; one field contract. JVM services carry `user_id` from the SLF4J MDC, populated by `MdcUserFilter` after Spring Security's chain. Patchbay logs to stdout only (json-file rotation) |
+| Log shippers | `logback-gelf` (cib7, backend, document-service) · hand-rolled GELF UDP module (mcp, pdf-renderer) | `*/logback-spring.xml`, `mcp/src/logging/gelf.ts`, `pdf-renderer/gelf.js` | Two mechanisms because the runtimes differ; one field contract. JVM services carry `user_id` from the SLF4J MDC, populated by `MdcUserFilter` after Spring Security's chain. Patchbay logs to stdout only (json-file rotation) |
 | Container orchestration | Docker Compose | `deploy/docker-compose.yml`, with `docker-compose.dev.yml` on top for the local stack | Application services: `traefik`, `keycloak`, `keycloak-config` (one-shot), `postgres`, `postgres-setup` (one-shot), `cib7`, `backend`, `frontend`, `mobile`, `mailpit` (+ `mailpit-ui` in the `dev` profile), `gotenberg`, `pdf-renderer`, `rustfs`, `mcp`, `patchbay`, `person-registry-migrate` (one-shot), `person-registry`. Observability: `graylog`, `opensearch`, `graylog-mongodb`, `graylog-init` |
 
 Detailed file-level wiring lives in [`frontend.md`](frontend.md) and
@@ -404,7 +412,7 @@ so it reaches the compose Patchbay through that loopback binding.
 | Range | What |
 |---|---|
 | 30xx, web apps | 3000 public portal, 3001 mobile app, 3002 back office, 3003 Traefik (local, `--profile traefik`; sign in to Swagger UI on 3000, its login returns there) |
-| 81xx, services | 8100 engine, 8101 backend and 8102 MCP when run outside Docker, 8103 Patchbay console, 8180 Keycloak |
+| 81xx, services | 8100 engine, 8101 backend and 8102 MCP when run outside Docker, 8103 Patchbay console, 8104 document service when run outside Docker, 8180 Keycloak |
 | 9xxx, data and tools | 9000 RustFS, 9900 Graylog, 9901 Mailpit, 9910 person registry, 9911 domain registry |
 
 A new host port goes in its range. The ports inside the containers are separate and do not

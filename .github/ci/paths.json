@@ -8,6 +8,7 @@
           ".mvn/",
           "docs/business/services/",
           "backend/src/main/resources/",
+          "document-service/src/main/resources/",
           "frontend/public/content/",
           "frontend/public/branding/",
           "frontend/src/i18n/locales/",
@@ -24,8 +25,10 @@
           "cib7/src/main/resources/processes/",
           "cib7/src/main/resources/schemas/",
           "docs/business/services/",
+          "document-service/src/main/resources/",
           "frontend/public/content/locales/"
-        ]
+        ],
+        "document-service": ["document-service/", ".mvn/"]
       }
     },
     "frontend": {
@@ -35,7 +38,7 @@
         ".editorconfig",
         "docs/business/services/",
         "cib7/src/main/resources/processes/",
-        "backend/src/main/resources/documents.json"
+        "document-service/src/main/resources/documents.json"
       ]
     },
     "mcp": {

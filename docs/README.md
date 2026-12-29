@@ -6,7 +6,7 @@ entry point; these docs add the deeper, structured detail an AI needs to make
 correct changes without re-deriving everything from source.
 
 **Repo shape — one repository.** The CIB seven engine module (Spring Boot, `cib7/`),
-the backend, the frontend (React + Vite, `frontend/`), the mobile app, the MCP
+the backend, the document service, the frontend (React + Vite, `frontend/`), the mobile app, the MCP
 sidecar, the integration service (`patchbay/`), the Keycloak realm (`deploy/keycloak/`), Docker orchestration
 (`docker-compose.yml`, `deploy/`) and these docs (`docs/`). Each module builds one
 complete image. The services are files in the modules that read them,

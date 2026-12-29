@@ -255,7 +255,8 @@ callback must report exactly that amount.
 ## Documents
 
 The document categories this service files (see the vehicle registration
-README for the rules). Generated into the pack's `backend/documents.json`;
+README for the rules). Generated into
+`document-service/src/main/resources/documents.json`;
 the name of the issued certificate becomes `certificates.businessRegistration`
 in the `catalog` texts.
 

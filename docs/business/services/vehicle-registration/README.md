@@ -372,7 +372,8 @@ process variable; the engine holds only the facts below.
 ## Documents
 
 The document categories this service files. Generated, together with the
-other services' categories, into the pack's `backend/documents.json`; labels
+other services' categories, into
+`document-service/src/main/resources/documents.json`; labels
 go into the `catalog` texts as `documents.<category>`. `by: applicant` may be
 uploaded by a signed-in user; `by: system` is filed only by the engine
 through the internal endpoints (its name starts with `generated-`). The

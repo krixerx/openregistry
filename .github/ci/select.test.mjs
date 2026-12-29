@@ -16,7 +16,7 @@ const NONE = {
   persistence: false,
 };
 const ALL = {
-  java: ['cib7', 'backend'],
+  java: ['cib7', 'backend', 'document-service'],
   frontend: true,
   mcp: true,
   person_registry: true,
@@ -53,7 +53,7 @@ describe('selection', () => {
     });
   });
 
-  test('a service spec runs both Java legs, the frontend and mcp', () => {
+  test('a service spec runs java cib7 and backend, the frontend and mcp', () => {
     assert.deepEqual(pr('docs/business/services/vehicle-registration/README.md').outputs, {
       ...NONE,
       java: ['cib7', 'backend'],

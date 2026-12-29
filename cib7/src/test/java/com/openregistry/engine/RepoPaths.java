@@ -21,6 +21,8 @@ public final class RepoPaths {
 
   public static final Path BACKEND = existing("../backend/src/main/resources");
 
+  public static final Path DOCUMENT_SERVICE = existing("../document-service/src/main/resources");
+
   public static final Path DOMAIN_REGISTRY = existing("../domain-registry/db/migration");
 
   public static final Path FRONTEND_CONTENT = existing("../frontend/public/content");

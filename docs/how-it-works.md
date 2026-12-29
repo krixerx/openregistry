@@ -270,8 +270,9 @@ openregistry/
 │       │   ├── documents/                    Document JPA entity + repository + /api/documents
 │       │   ├── consent/                      /api/public/consent/<purpose> (co-signing)
 │       │   └── payment/                      /api/public/payments
-│       └── resources/                        application.yaml; consent/, payment/,
-│                                             documents.json (generated service files)
+│       └── resources/                        application.yaml; consent/, payment/
+│                                             (generated service files)
+├── document-service/               Spring Boot: document records and files; documents.json (generated)
 ├── domain-registry/                PostgREST registries: db/migration (V1 baseline + one
 │                                   generated V1.<n>__<entity>.sql each), test/run-tests.sh
 ├── pdf-renderer/                   Node sidecar (JSON-in/JSON-out over Gotenberg)

@@ -18,7 +18,7 @@ const CORE_SCHEMA_FILE =
 export const MANIFEST_VERSION = 2;
 
 export interface RequiredDocumentDescriptor {
-  /** An applicant category of the backend's `documents.json`. */
+  /** An applicant category of the document service's `documents.json`. */
   category: string;
   /** The variable that takes the answer of upload_document. */
   writeTo: string;

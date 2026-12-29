@@ -1,11 +1,11 @@
 ---
 name: backend-conventions
-description: Rules for writing, changing or reviewing Java code in cib7/ (engine and plugins) and backend/ (business API): identity, ownership, untrusted variables, error handling and logging, registry integrations, write races, configuration, and Spring Boot 4 tests. Use before changing a controller, filter, security config, entity, migration, delegate, application*.yaml or a Java test, and when running /review.
+description: Rules for writing, changing or reviewing Java code in cib7/ (engine and plugins), backend/ (business API) and document-service/: identity, ownership, untrusted variables, error handling and logging, registry integrations, write races, configuration, and Spring Boot 4 tests. Use before changing a controller, filter, security config, entity, migration, delegate, application*.yaml or a Java test, and when running /review.
 ---
 
 # Backend conventions
 
-The rule table for Java changes in `cib7/` and `backend/`. Where a rule is already written down in
+The rule table for Java changes in `cib7/`, `backend/` and `document-service/`. Where a rule is already written down in
 `CLAUDE.md` or `docs/security.md`, the table points there and this file does not repeat it; read the
 pointed section when your change touches the rule. Rules with a Details section below are lessons
 from a sibling project (roppoc) and the team's harid backend practices that this repository had not
@@ -40,6 +40,25 @@ to skip. **INFO** is advice. `/review` uses these levels.
 | B19 | WARNING | A lookup before a form is advisory; the process decides | [B19](#b19) |
 | B20 | BLOCKER P3 | Fixture dates that a validity period is measured against are relative | [B20](#b20) |
 | B21 | BLOCKER P3 | `MdcUserFilter` stays after Spring Security; a new profile lists `graylog` beside it | [B21](#b21) |
+
+## The document service
+
+`document-service/` follows the rules above and the `spring-boot-template` plugin's `conventions`
+skill. Where they differ, this holds there and nowhere else:
+
+| Subject | In `document-service/` |
+|---|---|
+| Beans in tests | constructor parameters, through `junit-platform.properties`; no `@Autowired` anywhere |
+| Test client | `RestTestClient` on a real port; `ApiTest` is the base class |
+| Errors | Problem Details with a `code`, made only in the `errors` package; the text names fields, never values |
+| Settings | records with `@ConfigurationProperties`; one that holds a secret overrides `toString` |
+| B4, B13 | the callers are systems: `SecurityConfig` lists the calls of each and ends deny-all; a new call gets a test without a token and with the engine's |
+| B16 | the exception is `PostgresTest`, skipped without Docker; `PostgresRunsInCiTest` fails in CI when it would be |
+| Ids | UUIDs given by the application; records never change, so no `@Version` |
+| Database constraints | named: `pk_`, `uk_`, `ck_`, `ix_` |
+
+Not taken from the plugin: its group id and version, packages by layer, identity columns, `PagedModel`,
+OpenAPI, Kubernetes and CircleCI.
 
 ## Details
 

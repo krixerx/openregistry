@@ -13,7 +13,8 @@ format. A new service is a new folder here.
 | `docs/business/services/<service>/` | the specs, and `build/` (MCP manifests) |
 | `cib7/src/main/resources/processes/`, `templates/`, `documents/` | BPMN, DMN, variable policies, form schemas, payload templates, PDF and email documents |
 | `domain-registry/db/migration/V1.<n>__<entity>.sql` | the registries: table, seed, API functions and grants |
-| `backend/src/main/resources/consent/`, `payment/`, `documents.json` | co-signing, fees, document categories |
+| `backend/src/main/resources/consent/`, `payment/` | co-signing, fees |
+| `document-service/src/main/resources/documents.json` | document categories |
 | `frontend/public/content/` | catalog, form definitions, texts in every language |
 | `frontend/public/branding/` | logo, colours, portal name |
 | `deploy/keycloak/openregistry-users-0.json` | the realm's users (they join the realm's groups) |

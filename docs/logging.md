@@ -30,7 +30,8 @@ deployment host's loopback interface and reached over an SSH tunnel.
 
 ```
 cib7          ──GELF/UDP 12201──┐
-backend       ──GELF/UDP 12201──┼──▶ graylog ──▶ opensearch   (message store)
+backend       ──GELF/UDP 12201──┤
+document-service ─GELF/UDP 12201┼──▶ graylog ──▶ opensearch   (message store)
 mcp           ──GELF/UDP 12201──┤        │
 pdf-renderer  ──GELF/UDP 12201──┘        └────▶ graylog-mongodb (config store)
 
@@ -71,7 +72,7 @@ dashboards should be built on them:
 
 | Field | Example | Where it comes from |
 |---|---|---|
-| `service` | `cib7`, `backend`, `mcp`, `pdf-renderer` | static per service, overridable with `LOG_SERVICE_NAME` |
+| `service` | `cib7`, `backend`, `document-service`, `mcp`, `pdf-renderer` | static per service, overridable with `LOG_SERVICE_NAME` |
 | `level` | `3` (error), `6` (info) | GELF numeric **syslog severity**, not a log4j ordinal |
 | `level_name` | `ERROR`, `INFO` | the readable level, so a search can say `level_name:ERROR` |
 | `user_id` | `bart`, `homer` | Keycloak `preferred_username` of the caller — **present only when a user is attributable** |
@@ -82,7 +83,8 @@ dashboards should be built on them:
 `user_id` is absent, not empty, when there is no user behind a request. That is
 the honest answer for the `pdf-renderer` facade, the backend's
 `/api/public/**` token-link endpoints (the URL token is the credential, there is
-no session) and the engine→backend calls authenticated with `X-Internal-Token`.
+no session) the engine→backend calls authenticated with `X-Internal-Token` and every call to
+the document service, whose callers are the engine and the backend.
 For a service-account token the value is the client id
 (e.g. `service-account-openregistry-business`), which is still the most useful thing
 that can be said about the caller.
@@ -128,10 +130,10 @@ For a local `docker compose up` on your own machine no tunnel is needed:
 
 ## Per-service wiring
 
-Two mechanisms, because the two runtimes have different constraints. All four
+Two mechanisms, because the two runtimes have different constraints. All five
 services produce the same fields.
 
-### cib7 and backend (Spring Boot)
+### cib7, backend and document-service (Spring Boot)
 
 `de.siegmar:logback-gelf` provides the appender;
 `src/main/resources/logback-spring.xml` configures it. Spring Boot can *format*
@@ -148,8 +150,8 @@ UDP rather than TCP: logback-gelf chunks and gzips datagrams itself, so long
 stack traces survive, and a fire-and-forget socket cannot stall a request
 thread when Graylog is wedged.
 
-`user_id` comes from the SLF4J **MDC**. `MdcUserFilter` (one per module, under
-`…/logging/`) reads the authenticated principal and puts the username in the MDC
+`user_id` comes from the SLF4J **MDC**. `MdcUserFilter` (one each in cib7 and backend,
+under `…/logging/`; the document service has no users) reads the authenticated principal and puts the username in the MDC
 for the duration of the request; the GELF encoder copies MDC entries into
 additional fields. The filter is registered at servlet order `-99`, one step
 **after** Spring Security's filter chain at `-100`, which is what guarantees the
@@ -183,7 +185,7 @@ Nothing special — use the module's normal logger and it gets the fields for
 free:
 
 ```java
-// cib7 / backend
+// cib7 / backend / document-service
 private static final Logger LOG = LoggerFactory.getLogger(Foo.class);
 LOG.info("Moved {} documents to process instance {}", count, processInstanceId);
 ```

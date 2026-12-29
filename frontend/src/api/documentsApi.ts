@@ -37,7 +37,7 @@ export interface AttachmentResponse {
   attachmentId: string;
 }
 
-/** One of the backend's `documents.json`; only the system makes a `generated-` one. */
+/** One of the document service's `documents.json`; only the system makes a `generated-` one. */
 export type DocumentCategory = string;
 
 export interface DocumentEntry {

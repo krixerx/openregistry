@@ -6,7 +6,7 @@ paths:
   - "domain-registry/db/migration/V1.*"
   - "backend/src/main/resources/consent/**"
   - "backend/src/main/resources/payment/**"
-  - "backend/src/main/resources/documents.json"
+  - "document-service/src/main/resources/documents.json"
   - "frontend/public/content/**"
 ---
 
