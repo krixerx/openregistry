@@ -3,9 +3,11 @@ package com.openregistry.documents.legacy;
 import com.openregistry.documents.config.Caller;
 import com.openregistry.documents.records.FiledResponse;
 import com.openregistry.documents.records.Owner;
+import com.openregistry.documents.uploads.UploadsController;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import org.springframework.http.ResponseEntity;
@@ -40,7 +42,8 @@ public class LegacyController {
   public record StoreRequest(
       @NotNull @Valid Owner owner,
       @NotNull String category,
-      @NotBlank @Size(max = 255) String filename,
+      @NotBlank @Size(max = 255) @Pattern(regexp = UploadsController.NO_CONTROL_CHARACTERS)
+          String filename,
       @NotBlank @Size(max = 255) String contentType,
       @NotNull String base64) {}
 

@@ -72,7 +72,16 @@ public class LegacyService {
           request.id(),
           request.owner().type(),
           request.owner().id());
+      return saveUnderOwnId(request);
+    }
+  }
+
+  /** A parallel repeat may have saved it first. */
+  private Filed saveUnderOwnId(ImportRequest request) {
+    try {
       return new Filed(documents.saveAndFlush(record(request, request.id())), true);
+    } catch (DataIntegrityViolationException e) {
+      return new Filed(documents.findById(request.id()).orElseThrow(() -> e), false);
     }
   }
 

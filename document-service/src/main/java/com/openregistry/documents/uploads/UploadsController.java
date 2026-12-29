@@ -7,6 +7,7 @@ import com.openregistry.documents.uploads.UploadService.StagedLink;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.Map;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +21,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/v1/uploads")
 public class UploadsController {
+
+  /** Postgres stores no NUL in a text. */
+  public static final String NO_CONTROL_CHARACTERS = "\\P{Cc}*";
 
   private final UploadService service;
 
@@ -51,7 +55,7 @@ public class UploadsController {
 
   public record LinkRequest(
       @UserSegment String userId,
-      @NotBlank @Size(max = 255) String filename,
+      @NotBlank @Size(max = 255) @Pattern(regexp = NO_CONTROL_CHARACTERS) String filename,
       @NotNull String contentType,
       long size) {}
 
@@ -60,7 +64,7 @@ public class UploadsController {
 
   public record StageRequest(
       @UserSegment String userId,
-      @NotBlank @Size(max = 255) String filename,
+      @NotBlank @Size(max = 255) @Pattern(regexp = NO_CONTROL_CHARACTERS) String filename,
       @NotNull String contentType,
       @NotNull String category,
       @NotNull String base64) {}
@@ -71,6 +75,6 @@ public class UploadsController {
       @NotNull @Valid Owner owner,
       @NotNull String pendingKey,
       @NotNull String category,
-      @NotBlank @Size(max = 255) String filename,
+      @NotBlank @Size(max = 255) @Pattern(regexp = NO_CONTROL_CHARACTERS) String filename,
       @NotNull String contentType) {}
 }

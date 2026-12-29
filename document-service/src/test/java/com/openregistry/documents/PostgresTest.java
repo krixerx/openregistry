@@ -98,6 +98,31 @@ class PostgresTest extends ApiTest {
     assertThat(files.keys()).hasSize(ROUNDS);
   }
 
+  @Test
+  void parallelImportsOfARecordWhoseRequestKeyIsTakenAllSucceed() throws Exception {
+    for (int round = 0; round < ROUNDS; round++) {
+      String caseId = "c-" + round;
+      post(BACKEND, "/v1/documents/import", old("first-" + round, caseId))
+          .expectStatus()
+          .isCreated();
+      Map<String, Object> second = old("second-" + round, caseId);
+      assertThat(inParallel(() -> id(post(BACKEND, "/v1/documents/import", second))))
+          .containsExactly("second-" + round);
+    }
+    assertThat(documents.count()).isEqualTo(2 * ROUNDS);
+  }
+
+  private static Map<String, Object> old(String id, String caseId) {
+    return Map.of(
+        "id", id,
+        "owner", owner("case", caseId),
+        "category", "applicant-id-document",
+        "filename", "id.pdf",
+        "contentType", "application/pdf",
+        "s3Key", "process/" + caseId + "/7/id.pdf",
+        "createdAt", "2026-12-28T10:15:30Z");
+  }
+
   /** The different answers. */
   private static List<String> inParallel(Callable<String> request) throws Exception {
     try (ExecutorService pool = Executors.newFixedThreadPool(REQUESTS)) {

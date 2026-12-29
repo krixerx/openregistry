@@ -34,6 +34,8 @@ class UploadsTest extends ApiTest {
         .expectBody()
         .jsonPath("$.pendingKey")
         .value(String.class, key -> assertThat(key).matches("pending/bart/[0-9a-f-]{36}/id.pdf"))
+        .jsonPath("$.url")
+        .value(String.class, url -> assertThat(url).endsWith("/id.pdf?application/pdf,1000"))
         .jsonPath("$.expiresIn")
         .isEqualTo(300);
   }
@@ -102,6 +104,7 @@ class UploadsTest extends ApiTest {
     files.put(STAGED, "application/pdf", new byte[] {1});
     post(ENGINE, "/v1/uploads/file", file(type, id)).expectStatus().isCreated();
     assertThat(files.keys()).singleElement().asString().startsWith(prefix).endsWith("/id.pdf");
+    assertThat(files.content(files.keys().iterator().next())).containsExactly(1);
     Document filed = documents.findAll().getFirst();
     assertThat(filed.getUploaderUserId()).isEqualTo("bart");
     assertThat(filed.getCreatedBy()).isEqualTo(Caller.ENGINE);
@@ -122,6 +125,25 @@ class UploadsTest extends ApiTest {
     files.put(STAGED, "application/pdf", new byte[] {1});
     refused(post(ENGINE, "/v1/uploads/file", file("person", id)), "owner.id");
     assertThat(documents.count()).isZero();
+  }
+
+  @Test
+  void aFiledDocumentIsAnsweredAlsoWhenTheStagedFileCannotBeDeleted() {
+    files.put(STAGED, "application/pdf", new byte[] {1});
+    files.failDeletes();
+    String first =
+        id(post(ENGINE, "/v1/uploads/file", file("case", "c-1")).expectStatus().isCreated());
+    String second = id(post(ENGINE, "/v1/uploads/file", file("case", "c-1")).expectStatus().isOk());
+    assertThat(second).isEqualTo(first);
+  }
+
+  @Test
+  void aFileNameWithAControlCharacterIsRefusedBeforeAnythingIsCopied() {
+    files.put(STAGED, "application/pdf", new byte[] {1});
+    Map<String, Object> request = new HashMap<>(file("case", "c-1"));
+    request.put("filename", "a\u0000.pdf");
+    refused(post(ENGINE, "/v1/uploads/file", request), "filename");
+    assertThat(files.keys()).containsExactly(STAGED);
   }
 
   @Test

@@ -58,7 +58,7 @@ public class UploadService {
     String requestKey = StorageKeys.uuidFor(pendingKey);
     Optional<Document> filed = filing.find(owner, requestKey);
     if (filed.isPresent()) {
-      files.delete(pendingKey);
+      filing.discard(pendingKey);
       return new Filed(filed.get(), false);
     }
     Document document =
@@ -78,7 +78,7 @@ public class UploadService {
           .orElseThrow(() -> Refusal.badRequest("No such staged upload. Did the upload finish?"));
     }
     Filed result = filing.file(document);
-    files.delete(pendingKey);
+    filing.discard(pendingKey);
     return result;
   }
 

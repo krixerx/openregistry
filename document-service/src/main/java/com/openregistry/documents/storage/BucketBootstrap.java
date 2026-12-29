@@ -3,8 +3,7 @@ package com.openregistry.documents.storage;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.BucketLifecycleConfiguration;
@@ -23,7 +22,7 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
 
 /**
  * Creates the bucket, its CORS rules and the rule that deletes unused {@code pending/} files after
- * a day. A failure is only logged, because storage may still be starting.
+ * a day. Repeated until it succeeds, because storage may still be starting.
  */
 @Component
 public class BucketBootstrap {
@@ -32,24 +31,33 @@ public class BucketBootstrap {
 
   private final S3Client s3;
   private final S3Properties props;
+  private volatile boolean done;
 
   public BucketBootstrap(S3Client s3, S3Properties props) {
     this.s3 = s3;
     this.props = props;
   }
 
-  @EventListener(ApplicationReadyEvent.class)
+  @Scheduled(fixedDelayString = "PT30S")
   public void bootstrap() {
+    if (done) {
+      return;
+    }
     try {
       ensureBucketExists();
       applyCors();
       applyLifecycle();
+      done = true;
       LOG.info(
           "RustFS bucket '{}' ready (CORS allowed origins: {})",
           props.bucket(),
           props.corsAllowedOrigins());
     } catch (Exception e) {
-      LOG.error("Failed to bootstrap RustFS bucket '{}': {}", props.bucket(), e.getMessage(), e);
+      LOG.error(
+          "Failed to bootstrap RustFS bucket '{}', trying again: {}",
+          props.bucket(),
+          e.getMessage(),
+          e);
     }
   }
 

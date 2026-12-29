@@ -6,6 +6,7 @@ import com.openregistry.documents.ApiTest;
 import com.openregistry.documents.MemoryFileStore;
 import com.openregistry.documents.config.Caller;
 import com.openregistry.documents.records.DocumentsController.SearchResponse;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
@@ -41,7 +42,7 @@ class DocumentsTest extends ApiTest {
         .isOk()
         .expectBody()
         .jsonPath("$.url")
-        .isEqualTo("https://files.test/" + document.getS3Key())
+        .isEqualTo("https://files.test/" + document.getS3Key() + "?a.pdf")
         .jsonPath("$.expiresIn")
         .isEqualTo(60);
   }
@@ -82,6 +83,19 @@ class DocumentsTest extends ApiTest {
   }
 
   @Test
+  void aSearchAnswersTheOldestFirst() {
+    documents.save(dated("a", "2026-12-03T00:00:00Z"));
+    documents.save(dated("b", "2026-12-01T00:00:00Z"));
+    documents.save(dated("c", "2026-12-02T00:00:00Z"));
+    SearchResponse found =
+        post(BACKEND, "/v1/documents/search", Map.of("owners", List.of(owner("case", "c-1"))))
+            .expectBody(SearchResponse.class)
+            .returnResult()
+            .getResponseBody();
+    assertThat(found.documents()).extracting(d -> d.id()).containsExactly("b", "c", "a");
+  }
+
+  @Test
   void aSearchNeedsOneToAThousandOwners() {
     List<Map<String, Object>> tooMany =
         IntStream.range(0, 1001).mapToObj(i -> owner("case", "c-" + i)).toList();
@@ -93,6 +107,17 @@ class DocumentsTest extends ApiTest {
           .jsonPath("$.detail")
           .isEqualTo("Missing or invalid: owners.");
     }
+  }
+
+  private static Document dated(String id, String createdAt) {
+    return Document.imported(
+        id,
+        new Owner(OwnerType.CASE, "c-1"),
+        id,
+        "applicant-id-document",
+        new Document.FileInfo("a.pdf", "application/pdf", "process/c-1/" + id + "/a.pdf"),
+        "bart",
+        Instant.parse(createdAt));
   }
 
   private static Document invoice(String caseId) {

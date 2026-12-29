@@ -34,6 +34,7 @@ public class S3FileStore implements FileStore {
         RequestBody.fromBytes(content));
   }
 
+  /** A missing bucket is a 404 too, but a failure. */
   @Override
   public boolean copy(String from, String to) {
     try {
@@ -41,7 +42,9 @@ public class S3FileStore implements FileStore {
           r -> r.sourceBucket(bucket).sourceKey(from).destinationBucket(bucket).destinationKey(to));
       return true;
     } catch (S3Exception e) {
-      if (e.statusCode() == HttpStatus.NOT_FOUND.value()) {
+      boolean noBucket =
+          e.awsErrorDetails() != null && "NoSuchBucket".equals(e.awsErrorDetails().errorCode());
+      if (e.statusCode() == HttpStatus.NOT_FOUND.value() && !noBucket) {
         return false;
       }
       throw e;
