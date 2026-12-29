@@ -6,9 +6,9 @@ Java code for `document-service/` is written with the `spring-boot-template` plu
 
 ## 1. Settle the unknowns first
 
-- [ ] 1.1 With `pdfgenrs` at the version to be pinned, prove what the design assumes: an SVG passed as text in the data becomes an image; passages can carry a second language; the added fonts print Chinese and a monospace number; what a missing character answers. Find out why the trial's Arabic name did not extract as entered. Verify each with a small PDF, veraPDF and `pdftotext`, and write the results into the design. Stop and revise it if one fails.
-- [ ] 1.2 Look up the licence of the 7 dependencies of `pdfgenrs` that state none, and of the fonts to be added. Verify the list names a source for each; ask the maintainer about any that is not a permissive licence.
-- [ ] 1.3 List every path on which a client's value can reach a process variable or a case record through the backend. Verify that design D6 covers each, or extend it.
+- [x] 1.1 With `pdfgenrs` at the version to be pinned, prove what the design assumes: an SVG passed as text in the data becomes an image; passages can carry a second language; the added fonts print Chinese and a monospace number; what a missing character answers. Find out why the trial's Arabic name did not extract as entered. Verify each with a small PDF, veraPDF and `pdftotext`, and write the results into the design. Stop and revise it if one fails.
+- [x] 1.2 Look up the licence of the 7 dependencies of `pdfgenrs` that state none, and of the fonts to be added. Verify the list names a source for each; ask the maintainer about any that is not a permissive licence.
+- [x] 1.3 List every path on which a client's value can reach a process variable or a case record through the backend. Verify that design D6 covers each, or extend it.
 
 ## 2. The document service: records and files (phase A)
 
@@ -23,7 +23,7 @@ Java code for `document-service/` is written with the `spring-boot-template` plu
 
 - [ ] 3.1 Add the service's client to the backend and use it in `DocumentsController`, `InternalDocumentsController` and `ConsentController`. Remove the storage client and its credentials, `POST /api/documents/{case}/attachments`, the scope `process` and their unused client code in `documentsApi.ts`. Update `OpenApiDocsTest`, `docs/api.md` and `docs/security.md` rule 6. Verify the other web tests pass with the same answers, and with tests that a service that is down gives 503 and a foreign document 404.
 - [ ] 3.2 Let `server-upload` and `move-pending` forward, keeping the notification, the case change and the participants' check. Verify with tests: a repeated call after a lost answer gives one document and one notification, also when the notification was missing.
-- [ ] 3.3 Refuse foreign staged uploads in the form gateway (design D6). Verify with negative tests for submit, draft and start, and a passing one for an assisted case.
+- [ ] 3.3 Refuse foreign staged uploads in the form gateway (design D6). Verify with negative tests for submit, draft and start, for a key inside a list, for a form without a descriptor, and with a passing one for an assisted case.
 - [ ] 3.4 Add `moved_at` in a new migration and copy the unmarked records before the backend's port opens. Verify with tests: ids, dates and uploaders are kept; a second start makes no call; a row added later is copied; the backend does not start while unmarked rows cannot be copied, and starts with the service down when all are marked.
 - [ ] 3.5 Add the service to both compose files: networks (design D16, `gelf-documents` included), health check, secrets, the hand-written secrets list for local runs in `deploy.sh`, database and role in `01-databases.sh`, the database lists in `deploy.sh` and `backup.sh`, `.env.example`, `deploy/README.md`, `docs/deployment.md`. Verify that a fresh stack and one with existing data both start, that a restored backup holds the new database, and with a test like `EngineNetworkTest` that no ingress reaches the service.
 - [ ] 3.6 Add the image to `docker-publish.yml`, `security.yml`, `dependabot.yml` and `paths.json`, whose filters include the branding from phase B on, and to `docs/ci-cd.md`. Verify the Postgres test runs in CI and is not skipped, `.github/ci/select.test.mjs` passes and a change in the module selects its checks.
@@ -32,7 +32,7 @@ Java code for `document-service/` is written with the `spring-boot-template` plu
 
 ## 4. PDFs from pdfgenrs (phase B)
 
-- [ ] 4.1 Create `document-renderer/`: the pinned base image, fonts with their licences, `_layout.typ`, and a test script that renders every template in every language with short and long examples. Verify it runs veraPDF for PDF/UA-1 and PDF/A-2a, compares texts with `pdftotext`, and fails on a template without a descriptor and the other way round.
+- [ ] 4.1 Create `document-renderer/`: the pinned base image, Amiri, Noto Sans CJK SC and Noto Sans Mono with their licences, a list of the Rust packages and their licences, `_layout.typ`, and a test script that renders every template in every language with short and long examples. Verify it runs veraPDF for PDF/UA-1 and PDF/A-2a, compares texts with `pdftotext` (Arabic word by word), and fails on a template without a descriptor and the other way round.
 - [ ] 4.2 Copy the QR code and rosette code and the colour check to the service, and add the branding to its build (design D10, D20). The engine's own stay. Verify the QR code reads back from the finished PDF and the points match the shared file.
 - [ ] 4.3 Add descriptors, schemas and `POST /v1/documents` (design D3, D8, D14). Verify with tests: a caller who may not use a template 403, an `html` field 400, a missing field named without its value, a wrong owner type, an unknown language, a file name from data with `/`, `"` and line breaks, the renderer's 408, 503 and 500, and that no log line holds data or a token.
 - [ ] 4.4 Write the vehicle certificate and invoice in Typst, in `en` and `es`. Verify the script of 4.1, one page with two co-owners, and the same facts and amounts as today's PDF from the same data.

@@ -46,7 +46,17 @@ In the engine, `${documentsBaseUrl}` is a new reserved bean and `OutboundCredent
 
 **D5. The service trusts the backend on access, and checks the rest itself.** Who may see a case stays with `CaseAccessService`. The service checks the caller, the template, the owner type, the category, sizes and key shapes. It does not know users' rights, and says so in its documentation.
 
-**D6. Who staged an upload is checked when the form is sent.** Today the backend checks a pending key against the case's participants while the engine waits, which needs the call this change removes. Instead the form gateway refuses any value with a `pendingKey` outside `pending/<caller>/`, on submit, on draft save and on start. That is stricter: only the caller's own upload passes, not that of another participant. Only the backend reaches the engine, so no form value can go around it. The service also checks the key's shape, that the file exists and that the category is an applicant's, and records the uploader from the key. The participants' check in `move-pending` stays until phase C, because forms sent before phase A never passed the new one.
+**D6. Who staged an upload is checked when the form is sent.** Today the backend checks a pending key against the case's participants while the engine waits, which needs the call this change removes. Instead the form gateway refuses any value with a `pendingKey` outside `pending/<caller>/`, on submit, on draft save and on start. That is stricter: only the caller's own upload passes, not that of another participant. Only the backend reaches the engine, so no form value can go around it. Every path of a client's value was checked on 2026-12-29:
+
+| Path | What a client can send | Checked by |
+|---|---|---|
+| `FormGateway.submit`, `saveDraft`, `start` | form values, to the engine and the case record | the new check |
+| Co-signing (`ConsentFlow`) | a decision and a reason, stored as text | not needed: no template reads them as an upload |
+| Payment callback, assisted start, account link | nothing; the backend builds the values | not needed |
+| Certificate withdrawal | a reason, stored as text in the register | not needed |
+| `move-pending` from the engine | the value a form stored | its own participants' check, until phase C |
+
+The check runs once on the decoded values, before the gateway branches, because a form without a descriptor or without a case record skips the later checks. It looks at every depth, so a key inside a list or a record field is found too, and values that cannot be decoded are refused. Corrections of a sent-back case still work: the portal shows an earlier file by its document id and sends no `pendingKey` for it. The service also checks the key's shape, that the file exists and that the category is an applicant's, and records the uploader from the key. The participants' check in `move-pending` stays until phase C, because forms sent before phase A never passed the new one.
 
 **D7. The record.** Table `documents`: `id`, `owner_type`, `owner_id`, `category`, `filename`, `content_type`, `s3_key`, `uploader_user_id`, `template`, `created_by` (engine or backend), `requested_by`, `request_key`, `created_at`. Unique on `(owner_type, owner_id, request_key)`. The request's data is not stored.
 
@@ -72,7 +82,7 @@ The last row matters because today's code can hold two records of one file, and 
 
 **D8. A template is approved by a descriptor.** `document-service/src/main/resources/documents/<name>.yaml` names the category, callers, owner types, the colour of the marks and the file name in each language. The file name is a pattern over fields of the data, such as `certificate-{plateNumber}.pdf`; the result goes through the same `safeFilename` as uploads. It is not logged, because it can hold a name. `<name>.schema.json` describes the data, with every field listed and unknown ones refused. The service validates before rendering, so a missing field is a 400 naming the field, not the value. HTML is not a field, and markup inside a text prints as text. The descriptors are hand-written with the template, like the PDF documents today. A test in the renderer's build checks that every descriptor has a template in every language and the other way round.
 
-**D9. Templates.** `document-renderer/templates/openregistry/<name>.typ`, with `<name>_<lang>.typ` for other languages and `_layout.typ` shared, imported by absolute path. The service picks the variant, adds `brand` (name in that language, colour, logo) and passes formatted input only where Typst cannot format it. A request without a language uses the default; an unknown one, or a template without that variant, is refused and never falls back. The four PDFs keep their content. The two certificates also keep their second language; the invoices have none.
+**D9. Templates.** `document-renderer/templates/openregistry/<name>.typ`, with `<name>_<lang>.typ` for other languages and `_layout.typ` shared, imported by absolute path. The layout must be inside the app's folder: `pdfgenrs` does not start with a `.typ` file directly under `templates/`. The service picks the variant, adds `brand` (name in that language, colour, logo) and passes formatted input only where Typst cannot format it. A request without a language uses the default; an unknown one, or a template without that variant, is refused and never falls back. The four PDFs keep their content. The two certificates also keep their second language; the invoices have none.
 
 **D10. The document service draws the QR code and the rosette.** `DocumentMarks`, `RosettePaths` and their tests are copied there and give SVG text, which the template turns into an image. The engine keeps its own until phase C, because old cases draw their certificates with it. `rosette-vectors.json` stays in the frontend, and the tests of all three read it. Drawing them in Typst was rejected: it would be a third copy of the rosette's geometry. The alternative texts come from the template, because PDF/UA needs them.
 
@@ -82,7 +92,7 @@ The last row matters because today's code can hold two records of one file, and 
 
 **D13. The invoice link.** `links.invoice(execution)` signs a capability link with the new purpose `invoice`, round 0 and 30 days. `GET /api/public/invoices/{token}` answers the service, file name and date, and `POST /api/public/invoices/{token}/download` a link valid for 60 seconds. The page `/invoice/:token` shows a button, so a mail scanner that opens the address downloads nothing. The link names the case, and the backend takes the category from a new key `invoice` in `payment/<service>.yaml`, generated from the README's State fee table (the file's `platform` becomes 4). Unknown, expired and wrong-purpose links get the same 404. Reusing the payment link was rejected: it stops working once the fee is paid, which is when many people want the invoice.
 
-**D14. Errors.** The service answers the renderer's 408 and 503 as 503. Any other render failure is a 502 `render_failed` without detail. Its log holds the template, owner and the renderer's error type. The engine retries and then raises an incident, as today. A character that no font has stops the document, so the image adds Noto fonts for Latin, Cyrillic, Greek, Arabic and Chinese, Japanese and Korean, and a monospace one. The renderer's own log can contain a piece of a name; it goes to stdout only and not to Graylog.
+**D14. Errors.** The service answers the renderer's 408 and 503 as 503. Any other render failure is a 502 `render_failed` without detail. Its log holds the template, owner and the renderer's error type. The engine retries and then raises an incident, as today. A character that no font has stops the document, so the image adds Amiri for Arabic, Noto Sans CJK SC for Chinese, Japanese and Korean, and Noto Sans Mono. The bundled Source Sans 3 covers Latin, Cyrillic and Greek. Each text style names all of them in this order, Amiri before the bundled Noto Sans Arabic. A Japanese or Korean name prints with the Chinese shapes of shared characters. The renderer's own log can contain a piece of a name; it goes to stdout only and not to Graylog.
 
 **D15. New names for everything old cases still use.** New steps use new payload template and email document names, so the old files stay untouched until phase C: PDF payloads, `server-upload-*`, `move-pending*`, `approval-email`, `business-approval-email`, and the two email texts that say the invoice is attached. The engine's `documents/pdf/*.ftlh`, `_brand.ftlh`, `DocumentMarks`, `RosettePaths` and `documents.html` stay as well. The pack checks get a list of these legacy files, which phase C empties.
 
@@ -117,12 +127,12 @@ A contributor without the plugin finds the same rules in this repository, becaus
 ## Risks / Trade-offs
 
 - [`pdfgenrs` is young and has one maintainer organisation] → pinned by digest, used behind one class, templates portable to the Typst compiler (D17).
-- [7 of its dependencies state no licence] → checked before the first image is published (task 1.2). An unacceptable one stops phase B, not phase A.
+- [Licences of what is in the image] → checked, see "Results". The image needs the licence texts of its fonts and a list of the Rust packages (task 4.1).
 - [Another Java service needs memory] → removing Gotenberg and `pdf-renderer` saves about 2.3 GB of images, but memory may not go down. On 2026-12-29 the VM had 10 GB available, and Gotenberg and `pdf-renderer` used about 500 MB. Measured again in task 5.7.
 - [The document service is down] → uploads, downloads and PDF steps fail; engine steps retry. The rest of the portal works, and the backend can restart (migration step 2).
 - [Phases B and C may lie weeks apart, because a case can wait for its applicant] → both paths are tested until then; the drain check in the plan decides.
 - [Automatic checks do not prove accessibility] → a person reads each document type with a screen reader once (task 4.7).
-- [An Arabic name did not extract correctly from the trial's PDF] → settled in task 1.1. The portal hides Arabic today.
+- [Some PDF readers give the words of an Arabic name in reverse order when text is copied] → every word is right with Amiri, and today's Chromium has the same problem. The portal hides Arabic today. Task 4.7 includes an Arabic name.
 - [A forwarded email gives away the invoice] → as with the attachment today, but the link ends after 30 days.
 
 ## Migration Plan
@@ -133,3 +143,42 @@ A contributor without the plugin finds the same rules in this repository, becaus
 4. **Phase C** starts when the engine has no running instance of an earlier version of either process. If one remains, the maintainer decides whether to wait or to end it. The backend's `documents` table is dropped by a new migration.
 
 **Rollback.** Phase A: deploy the previous commit, which ignores the new column. Documents filed since then are missing from the old table, but their files and records stay in the service. What is filed during the rollback has no `moved_at` and is copied when phase A is deployed again. Phase B: the same, and cases already on the new version stop with incidents, and invoice links in emails already sent do not open, until the fix is deployed. Phase C: from the backup made before each deployment.
+
+## Results of task group 1 (2026-12-29)
+
+`pdfgenrs` 1.0.66, image `sha256:7a0c54bd6b8be6ba7dba0227cd0f06b43626a9325b66f3001b6c158aa404c7fd` for amd64, with three added font families, read-only and without capabilities. The renderer can be built as designed.
+
+| Question | Result |
+|---|---|
+| SVG as text in the data | becomes an image with `image(bytes(..), format: "svg", alt: ..)`; the QR code reads back from the PDF |
+| A passage in a second language | `text(lang: "es")` is marked in the PDF |
+| Scripts | Latin, Cyrillic, Greek, Vietnamese, Chinese, Japanese and Korean print and extract as entered, in five readers; the monospace number too |
+| Markup in a name | prints as text |
+| A character no font has | 500 `generation-failed`; the answer and the log hold the character itself, so neither is passed on (D14) |
+| veraPDF, PDF/UA-1 and PDF/A-2a | pass for all documents |
+| Size and memory | the test image 144 MB; about 200 MB of memory after a few documents, more than the trial's 96 MB because of the CJK fonts |
+
+**Arabic.** The bundled Noto Sans Arabic draws a dotted letter as a base and a dot, and both extract as text, so letters are doubled. Six words of three names, in three readers:
+
+| Font | MuPDF | PDFium | Xpdf |
+|---|---|---|---|
+| Noto Sans Arabic | 2 | 4 | 2 |
+| Noto Naskh Arabic, Noto Kufi Arabic | 3 | 4 | 2 |
+| IBM Plex Sans Arabic | 5 | 5 | 6 |
+| **Amiri** | **6** | **6** | **6** |
+| Chromium with Times New Roman | 5 | 2 | 6 |
+
+The order of the words is right only in Xpdf, for Amiri and Chromium alike. The check of task 4.1 therefore compares Arabic word by word.
+
+**Licences.** Read from the published package of each of the 589 dependencies in `Cargo.lock`, not from a summary.
+
+| What | Licence | Source |
+|---|---|---|
+| `pdfgenrs` | MIT | its `LICENSE` |
+| 581 packages | permissive, or a choice that includes a permissive one | each `Cargo.toml` on crates.io |
+| `cssparser`, `cssparser-color`, `cssparser-macros`, `dtoa-short`, `lightningcss`, `lightningcss-derive`, `parcel_selectors` | MPL-2.0, used unchanged | the same; the source is public, which the licence asks for |
+| `citationberg` | MIT or Apache-2.0; taken from git, so package lists show none | its `Cargo.toml` at the locked commit |
+| Colour profiles in `krilla` | CC0 | its `icc/LICENSE` |
+| Source Sans 3, Noto fonts, Amiri, Libertinus | SIL Open Font License 1.1 | each project's licence file |
+
+The trial's "7 dependencies without a licence" were GitHub Actions of the project's build, which are not in the image. Nothing here prevents publishing our image.
