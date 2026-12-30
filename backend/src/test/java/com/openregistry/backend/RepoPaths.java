@@ -22,6 +22,9 @@ public final class RepoPaths {
 
   public static final Path PROCESSES = existing("../cib7/src/main/resources/processes");
 
+  public static final Path DOCUMENT_CATEGORIES =
+      existing("../document-service/src/main/resources/documents.json");
+
   public static final Path FRONTEND_LOCALES = existing("../frontend/public/content/locales");
 
   private RepoPaths() {}

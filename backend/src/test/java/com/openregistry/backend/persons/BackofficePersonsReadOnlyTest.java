@@ -19,8 +19,6 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /**
  * Creating and editing answer 501 when the registry takes no writes. Nothing listens on the
@@ -37,8 +35,6 @@ class BackofficePersonsReadOnlyTest {
 
   @Autowired MockMvc mvc;
   @MockitoBean EngineClient engine;
-  @MockitoBean S3Client s3Client;
-  @MockitoBean S3Presigner s3Presigner;
 
   private static final RequestPostProcessor HOMER =
       Backoffice.through(

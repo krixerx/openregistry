@@ -26,8 +26,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /**
  * Refusals that no controller words also answer {@code {code, message}}, with the codes the portal
@@ -38,8 +36,6 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 class ApiErrorEnvelopeTest {
 
   @Autowired MockMvc mvc;
-  @MockitoBean S3Client s3Client;
-  @MockitoBean S3Presigner s3Presigner;
   @MockitoBean EngineClient engine;
 
   private static RequestPostProcessor user(String... roles) {

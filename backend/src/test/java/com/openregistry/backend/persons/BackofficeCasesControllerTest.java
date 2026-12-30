@@ -35,8 +35,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -54,8 +52,6 @@ class BackofficeCasesControllerTest {
   @Autowired MockMvc mvc;
   @Autowired JdbcTemplate jdbc;
   @MockitoBean EngineClient engine;
-  @MockitoBean S3Client s3Client;
-  @MockitoBean S3Presigner s3Presigner;
 
   private final ObjectMapper json = new ObjectMapper();
 

@@ -9,6 +9,7 @@ set -eu
 psql -v ON_ERROR_STOP=1 --username "${POSTGRES_USER:-postgres}" --dbname postgres \
   -v engine_pw="$ENGINE_DB_PASSWORD" \
   -v backend_pw="$BACKEND_DB_PASSWORD" \
+  -v documents_pw="$DOCUMENTS_DB_PASSWORD" \
   -v keycloak_pw="$KEYCLOAK_DB_PASSWORD" \
   -v persons_pw="$PERSONS_DB_PASSWORD" \
   -v persons_authenticator_pw="$PERSONS_AUTHENTICATOR_PASSWORD" \
@@ -25,6 +26,12 @@ SELECT format('CREATE ROLE backend LOGIN PASSWORD %L', :'backend_pw')
 SELECT 'CREATE DATABASE openregistry_backend OWNER backend'
   WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'openregistry_backend') \gexec
 REVOKE ALL ON DATABASE openregistry_backend FROM PUBLIC;
+
+SELECT format('CREATE ROLE documents LOGIN PASSWORD %L', :'documents_pw')
+  WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'documents') \gexec
+SELECT 'CREATE DATABASE openregistry_documents OWNER documents'
+  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'openregistry_documents') \gexec
+REVOKE ALL ON DATABASE openregistry_documents FROM PUBLIC;
 
 SELECT format('CREATE ROLE keycloak LOGIN PASSWORD %L', :'keycloak_pw')
   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'keycloak') \gexec

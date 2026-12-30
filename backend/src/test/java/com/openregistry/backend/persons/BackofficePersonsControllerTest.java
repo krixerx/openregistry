@@ -27,8 +27,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /**
  * Only civil servants reach the person pages, a bad code never reaches the registry, and the caller
@@ -47,8 +45,6 @@ class BackofficePersonsControllerTest {
 
   @Autowired MockMvc mvc;
   @MockitoBean EngineClient engine;
-  @MockitoBean S3Client s3Client;
-  @MockitoBean S3Presigner s3Presigner;
 
   private static StubPatchbay start() {
     try {

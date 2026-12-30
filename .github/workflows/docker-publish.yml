@@ -46,6 +46,9 @@ jobs:
           - image: openregistry-backend
             context: .
             dockerfile: ./backend/Dockerfile
+          - image: openregistry-document-service
+            context: .
+            dockerfile: ./document-service/Dockerfile
           - image: openregistry-mcp
             context: .
             dockerfile: ./mcp/Dockerfile

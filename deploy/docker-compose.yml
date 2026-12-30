@@ -313,11 +313,12 @@ services:
     # One server, with a database and a login role for each owner (postgres/init/01-databases.sh).
     image: postgres:17.11-alpine3.24
     container_name: openregistry-postgres
-    networks: [db, idp-db, persons-db, registry-db]
+    networks: [db, idp-db, persons-db, registry-db, documents-db]
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres-change-me}
       ENGINE_DB_PASSWORD: ${ENGINE_DB_PASSWORD:-cib7-db-change-me}
       BACKEND_DB_PASSWORD: ${BACKEND_DB_PASSWORD:-backend-db-change-me}
+      DOCUMENTS_DB_PASSWORD: ${DOCUMENTS_DB_PASSWORD:-documents-db-change-me}
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak-db-change-me}
       PERSONS_DB_PASSWORD: ${PERSONS_DB_PASSWORD:-persons-db-change-me}
       PERSONS_AUTHENTICATOR_PASSWORD: ${PERSONS_AUTHENTICATOR_PASSWORD:-persons-authenticator-change-me}
@@ -348,6 +349,7 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:-postgres-change-me}
       ENGINE_DB_PASSWORD: ${ENGINE_DB_PASSWORD:-cib7-db-change-me}
       BACKEND_DB_PASSWORD: ${BACKEND_DB_PASSWORD:-backend-db-change-me}
+      DOCUMENTS_DB_PASSWORD: ${DOCUMENTS_DB_PASSWORD:-documents-db-change-me}
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak-db-change-me}
       PERSONS_DB_PASSWORD: ${PERSONS_DB_PASSWORD:-persons-db-change-me}
       PERSONS_AUTHENTICATOR_PASSWORD: ${PERSONS_AUTHENTICATOR_PASSWORD:-persons-authenticator-change-me}
@@ -444,12 +446,62 @@ services:
       domain-registry-migrate:
         condition: service_completed_successfully
 
+  document-service:
+    # The documents' records and files. No published port and no route at any ingress.
+    image: ${IMAGE_PREFIX:-docker.io/krixerx/openregistry}-document-service:${TAG:-latest}
+    container_name: openregistry-document-service
+    restart: unless-stopped
+    networks: [documents-backend, documents-db, storage, gelf-documents]
+    expose:
+      - "8086"
+    environment:
+      # As for the engine: refuses to start on a dev default secret.
+      APP_REQUIRE_REAL_SECRETS: ${APP_REQUIRE_REAL_SECRETS:-true}
+      # One secret for each caller; the two must differ.
+      DOCUMENTS_ENGINE_TOKEN: ${DOCUMENTS_ENGINE_TOKEN:-documents-engine-token-change-me}
+      DOCUMENTS_BACKEND_TOKEN: ${DOCUMENTS_BACKEND_TOKEN:-documents-backend-token-change-me}
+      # The public one goes into presigned URLs, so it must be the URL browsers use.
+      S3_ENDPOINT: http://rustfs:9000
+      S3_PUBLIC_ENDPOINT: ${PUBLIC_S3_URL:-http://localhost:9000}
+      S3_BUCKET: openregistry-documents
+      S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-cib7admin}
+      S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:-cib7admin-secret-change-me}
+      S3_REGION: us-east-1
+      # Origins allowed in the bucket's CORS policy.
+      FRONTEND_BASE_URL: ${PUBLIC_FRONTEND_URL:-http://localhost:3000}
+      BACKOFFICE_BASE_URL: ${PUBLIC_BACKOFFICE_URL:-http://localhost:3002}
+      # `graylog` turns on log shipping (docs/logging.md).
+      SPRING_PROFILES_ACTIVE: graylog,postgres
+      DOCUMENTS_DB_PASSWORD: ${DOCUMENTS_DB_PASSWORD:-documents-db-change-me}
+      GRAYLOG_HOST: graylog
+      GRAYLOG_GELF_UDP_PORT: "12201"
+      LOG_SERVICE_NAME: document-service
+    healthcheck:
+      # The image has no curl or wget.
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/8086 &&
+          printf 'GET /actuator/health/readiness HTTP/1.0\r\n\r\n' >&3 &&
+          head -n 1 <&3 | grep -q ' 200'
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    depends_on:
+      postgres-setup:
+        condition: service_completed_successfully
+      rustfs:
+        condition: service_healthy
+
   backend:
     # The business API: every /api/** path.
     image: ${IMAGE_PREFIX:-docker.io/krixerx/openregistry}-backend:${TAG:-latest}
     container_name: openregistry-backend
     restart: unless-stopped
-    networks: [edge, app, storage, gelf-backend, db, persons-integration, registry-backend]
+    networks: [edge, app, gelf-backend, db, persons-integration, registry-backend, documents-backend]
     expose:
       - "8085"
     environment:
@@ -471,13 +523,9 @@ services:
       # --no-expiry.
       REGISTRY_URL: http://domain-registry:3000
       REGISTRY_BACKEND_TOKEN: ${REGISTRY_BACKEND_TOKEN:-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoicmVnaXN0cnlfYmFja2VuZCJ9.wRz5Jm8VzFOOKe1ErztLqe3qu_XwpvK1W5woPHeDRwo}
-      # The public one goes into presigned URLs, so it must be the URL browsers use.
-      S3_ENDPOINT: http://rustfs:9000
-      S3_PUBLIC_ENDPOINT: ${PUBLIC_S3_URL:-http://localhost:9000}
-      S3_BUCKET: openregistry-documents
-      S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-cib7admin}
-      S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:-cib7admin-secret-change-me}
-      S3_REGION: us-east-1
+      # The token must equal the document service's.
+      DOCUMENTS_URL: http://document-service:8086
+      DOCUMENTS_BACKEND_TOKEN: ${DOCUMENTS_BACKEND_TOKEN:-documents-backend-token-change-me}
       INTERNAL_TASK_TOKEN: ${INTERNAL_TASK_TOKEN:-internal-task-token-change-me}
       # Proves a staff request came through the back-office ingress (docs/security.md §14).
       BACKOFFICE_INGRESS_TOKEN: ${BACKOFFICE_INGRESS_TOKEN:-backoffice-ingress-token-change-me}
@@ -485,9 +533,8 @@ services:
       LINK_SIGNING_SECRET: ${LINK_SIGNING_SECRET:-link-signing-secret-change-me}
       # Checks the payment provider's signed callbacks.
       PAYMENT_PROVIDER_SECRET: ${PAYMENT_PROVIDER_SECRET:-payment-provider-secret-change-me}
-      # Origins allowed in the bucket's CORS policy.
+      # The Swagger UI's login returns there.
       FRONTEND_BASE_URL: ${PUBLIC_FRONTEND_URL:-http://localhost:3000}
-      BACKOFFICE_BASE_URL: ${PUBLIC_BACKOFFICE_URL:-http://localhost:3002}
       # `graylog` turns on log shipping (docs/logging.md).
       SPRING_PROFILES_ACTIVE: graylog,postgres
       BACKEND_DB_PASSWORD: ${BACKEND_DB_PASSWORD:-backend-db-change-me}
@@ -501,7 +548,7 @@ services:
         condition: service_healthy
       keycloak:
         condition: service_healthy
-      rustfs:
+      document-service:
         condition: service_healthy
       cib7:
         condition: service_started
@@ -736,7 +783,7 @@ services:
     restart: unless-stopped
     # One gelf network per shipper, so logging does not connect the shippers, and none
     # of Patchbay's: it could call Graylog's API there.
-    networks: [logstore, gelf-cib7, gelf-backend, gelf-pdf, gelf-mcp]
+    networks: [logstore, gelf-cib7, gelf-backend, gelf-documents, gelf-pdf, gelf-mcp]
     environment:
       # At least 16 characters; must not change once data exists.
       GRAYLOG_PASSWORD_SECRET: ${GRAYLOG_PASSWORD_SECRET:-openregistry-graylog-password-secret-change-me}
@@ -811,7 +858,13 @@ networks:
   idp-mcp:      # mcp -> keycloak; internal: no route off the host
     name: openregistry-idp-mcp
     internal: true
-  storage:      # backend -> rustfs
+  documents-backend:  # backend -> document-service; internal: no route off the host
+    name: openregistry-documents-backend
+    internal: true
+  documents-db: # document-service -> postgres; internal: no route off the host
+    name: openregistry-documents-db
+    internal: true
+  storage:      # document-service -> rustfs
     name: openregistry-storage
   persons-integration:  # backend -> patchbay, for the person-* integrations only; internal: no route off the host
     name: openregistry-persons-integration
@@ -829,6 +882,8 @@ networks:
     name: openregistry-gelf-cib7
   gelf-backend: # backend -> graylog
     name: openregistry-gelf-backend
+  gelf-documents:  # document-service -> graylog
+    name: openregistry-gelf-documents
   gelf-pdf:     # pdf-renderer -> graylog
     name: openregistry-gelf-pdf
   gelf-mcp:     # mcp -> graylog

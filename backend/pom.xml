@@ -24,7 +24,6 @@
   <properties>
     <java.version>25</java.version>
     <logback-gelf.version>6.1.2</logback-gelf.version>
-    <awssdk.version>2.60.1</awssdk.version>
   </properties>
 
   <dependencies>
@@ -87,12 +86,6 @@
       <artifactId>spring-boot-starter-security-oauth2-client</artifactId>
     </dependency>
 
-    <!-- Reads and writes RustFS and signs its URLs. -->
-    <dependency>
-      <groupId>software.amazon.awssdk</groupId>
-      <artifactId>s3</artifactId>
-      <version>${awssdk.version}</version>
-    </dependency>
 
     <!-- The description of the citizen API and its Swagger UI (docs/api.md). -->
     <dependency>
@@ -134,8 +127,7 @@
 
   <build>
     <!-- The parent's two entries, plus the engine's form schemas and variable
-         policies, which the form gateway checks submissions against, and the document
-         categories. -->
+         policies, which the form gateway checks submissions against. -->
     <resources>
       <resource>
         <directory>${basedir}/src/main/resources</directory>
@@ -167,12 +159,6 @@
         <targetPath>schemas</targetPath>
         <includes>
           <include>core-v1.json</include>
-        </includes>
-      </resource>
-      <resource>
-        <directory>${project.basedir}/../document-service/src/main/resources</directory>
-        <includes>
-          <include>documents.json</include>
         </includes>
       </resource>
     </resources>

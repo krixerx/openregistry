@@ -27,8 +27,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
 /** The draft row of the case record goes first, and if it cannot be deleted the case stays. */
@@ -49,8 +47,6 @@ class DraftCaseRecordTest {
   @Autowired ObjectMapper json;
   @MockitoBean EngineClient engine;
   @MockitoBean RegistryClient registry;
-  @MockitoBean S3Client s3Client;
-  @MockitoBean S3Presigner s3Presigner;
 
   private String bart;
   private String draft;

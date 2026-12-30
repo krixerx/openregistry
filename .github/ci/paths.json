@@ -28,7 +28,7 @@
           "document-service/src/main/resources/",
           "frontend/public/content/locales/"
         ],
-        "document-service": ["document-service/", ".mvn/"]
+        "document-service": ["document-service/", ".mvn/", "deploy/docker-compose.yml"]
       }
     },
     "frontend": {

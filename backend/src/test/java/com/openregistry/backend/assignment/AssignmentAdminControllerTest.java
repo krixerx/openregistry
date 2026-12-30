@@ -24,8 +24,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
 /** Only administrators reach the assignment settings. */
@@ -38,8 +36,6 @@ class AssignmentAdminControllerTest {
   @Autowired ObjectMapper json;
   @Autowired AssignmentStore store;
   @MockitoBean EngineClient engine;
-  @MockitoBean S3Client s3Client;
-  @MockitoBean S3Presigner s3Presigner;
 
   @BeforeEach
   void setUp() {

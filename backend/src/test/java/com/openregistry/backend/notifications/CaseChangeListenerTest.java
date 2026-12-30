@@ -27,8 +27,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -49,8 +47,6 @@ class CaseChangeListenerTest {
   @Autowired ApplicationEventPublisher publisher;
   @MockitoBean ChangeStreams streams;
   @MockitoBean EngineClient engine;
-  @MockitoBean S3Client s3Client;
-  @MockitoBean S3Presigner s3Presigner;
 
   private final String bart = "bart-" + UUID.randomUUID();
   private final String pi = "pi-" + UUID.randomUUID();

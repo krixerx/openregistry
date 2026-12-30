@@ -20,8 +20,6 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /** The ingest endpoint through the real security chains and the real store. */
 @SpringBootTest
@@ -36,8 +34,6 @@ class CaseHistoryIngestControllerTest {
   @Autowired MockMvc mvc;
   @Autowired CaseHistoryRepository cases;
   @Autowired CaseHistoryStepRepository steps;
-  @MockitoBean S3Client s3Client;
-  @MockitoBean S3Presigner s3Presigner;
   @MockitoBean EngineClient engine;
 
   private String pi;

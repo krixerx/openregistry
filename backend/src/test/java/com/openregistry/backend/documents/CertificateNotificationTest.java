@@ -2,9 +2,6 @@ package com.openregistry.backend.documents;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -17,26 +14,21 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
-import software.amazon.awssdk.core.sync.RequestBody;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
-import software.amazon.awssdk.services.s3.model.PutObjectRequest;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 /** The applicant is told of a certificate once, however often it is filed, also in parallel. */
@@ -53,12 +45,17 @@ class CertificateNotificationTest {
   @Autowired JdbcTemplate jdbc;
   @Autowired ObjectMapper json;
   @Autowired ApplicationEvents events;
-  @MockitoSpyBean DocumentRepository documents;
+  @MockitoBean DocumentServiceClient documents;
   @MockitoBean EngineClient engine;
-  @MockitoBean S3Client s3;
-  @MockitoBean S3Presigner presigner;
 
   private final String pi = "pi-" + UUID.randomUUID();
+
+  /** The service answers a repeat with the document it has. */
+  @BeforeEach
+  void oneDocumentPerCaseAndCategory() {
+    when(documents.store(any(), any(), any(), any(), any()))
+        .thenAnswer(call -> "doc-" + call.getArgument(1) + "-" + call.getArgument(0));
+  }
 
   private MockHttpServletResponse send(String category) throws Exception {
     return mvc.perform(
@@ -98,32 +95,25 @@ class CertificateNotificationTest {
     assertThat(upload(CERTIFICATE)).isEqualTo(id);
 
     assertThat(notifications()).containsExactly("certificate_issued " + id);
-    assertThat(changes()).isEqualTo(1);
   }
 
   @Test
-  void aParallelUploadGivesOneDocumentAndOneNotification() throws Exception {
-    CountDownLatch bothStoring = new CountDownLatch(2);
-    when(s3.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
+  void aParallelUploadGivesOneNotification() throws Exception {
+    CountDownLatch bothStored = new CountDownLatch(2);
+    when(documents.store(any(), any(), any(), any(), any()))
         .thenAnswer(
             call -> {
-              bothStoring.countDown();
-              assertThat(bothStoring.await(5, TimeUnit.SECONDS)).isTrue();
-              return null;
+              bothStored.countDown();
+              assertThat(bothStored.await(5, TimeUnit.SECONDS)).isTrue();
+              return "doc-1";
             });
-    String one;
-    String two;
     try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
       Future<String> first = pool.submit(() -> upload(CERTIFICATE));
       Future<String> second = pool.submit(() -> upload(CERTIFICATE));
-      one = first.get();
-      two = second.get();
+      assertThat(first.get()).isEqualTo(second.get());
     }
 
-    assertThat(one).isEqualTo(two);
-    assertThat(documents.findByProcessInstanceIdOrderByCreatedAtAsc(pi)).hasSize(1);
-    assertThat(notifications()).containsExactly("certificate_issued " + one);
-    verify(s3, times(1)).deleteObject(any(DeleteObjectRequest.class));
+    assertThat(notifications()).containsExactly("certificate_issued doc-1");
   }
 
   @Test
@@ -135,19 +125,18 @@ class CertificateNotificationTest {
   }
 
   @Test
-  void aFailedDocumentInsertLeavesNoNotification() throws Exception {
-    doThrow(new DataAccessResourceFailureException("db down"))
-        .when(documents)
-        .saveAndFlush(any(Document.class));
+  void aServiceThatIsDownLeavesNoNotification() throws Exception {
+    when(documents.store(any(), any(), any(), any(), any()))
+        .thenThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE));
 
-    assertThat(send(CERTIFICATE).getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.value());
+    assertThat(send(CERTIFICATE).getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
 
     assertThat(notifications()).isEmpty();
     assertThat(changes()).isZero();
   }
 
   @Test
-  void aRetryFillsInAMissingNotification() throws Exception {
+  void aRepeatFillsInAMissingNotificationAndTellsTheOpenPages() throws Exception {
     String id = upload(CERTIFICATE);
     assertThat(jdbc.update("delete from notifications where process_instance_id = ?", pi))
         .isEqualTo(1);

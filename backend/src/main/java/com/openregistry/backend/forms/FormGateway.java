@@ -141,6 +141,7 @@ public class FormGateway {
     Optional<Descriptor> descriptor = descriptors.forProcess(task.processKey());
     Optional<Form> form = descriptor.flatMap(d -> d.form(task.formId()));
     try {
+      Uploads.requireOwn(FormValues.values(variables), caseAccess.callerUsername());
       if (form.isEmpty() || !form.get().recordBacked()) {
         if (variables != null && variables.isObject() && !variables.isEmpty()) {
           engine.saveLocal(bearer(), task.taskId(), (ObjectNode) variables);
@@ -200,6 +201,7 @@ public class FormGateway {
     Optional<Form> form = descriptor.flatMap(d -> d.form(task.formId()));
     ObjectNode engineFields;
     try {
+      Uploads.requireOwn(FormValues.values(variables), me);
       if (form.isEmpty()) {
         engineFields =
             variables != null && variables.isObject()
@@ -287,6 +289,7 @@ public class FormGateway {
             : json.createObjectNode();
     try {
       ObjectNode values = FormValues.values(typed);
+      Uploads.requireOwn(values, caseAccess.callerUsername());
       Optional<Descriptor> descriptor = descriptors.forProcess(processKey);
       if (descriptor.isPresent()) {
         for (String name : names(values)) {

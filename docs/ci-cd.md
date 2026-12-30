@@ -23,10 +23,10 @@ is and how to install it) and [`deployment.md`](deployment.md)
 
 | Workflow | Runs when | Does |
 |---|---|---|
-| [`quality.yml`](../.github/workflows/quality.yml) | every PR; on `main` as the first job of `docker-publish.yml` (reusable workflow); Mondays 04:41 UTC; by hand | A first job, `changes`, picks the jobs a change's files can affect (see [CI path filters](#ci-path-filters)); a scheduled or manual run, a tag and any doubt run all of them. The jobs: `mvn verify` for `cib7` + `backend` (Spotless included), format/lint/typecheck/test/build for `frontend` and `mcp` (these include the checks of the service files), the person registry's SQL checks (`person-registry/test/run-tests.sh`), the domain registry's SQL and HTTP checks (`domain-registry/test/run-tests.sh`, run when `domain-registry/`, `deploy/postgres/init/` or its token script changes) and the Keycloak persistence check. The same commands as the ones in `CLAUDE.md`, so a green local run means a green CI run. `ci-ok` is the one result to read: green when `changes` succeeded and every other job passed or was skipped. The Playwright suite in `e2e/` does not run in CI (`e2e/README.md`); only `e2e/persistence/check.sh` does. |
-| [`docker-publish.yml`](../.github/workflows/docker-publish.yml) | every push to `main`, a `v<x.y.z>` tag, or by hand | Runs `quality.yml`, and only if it passes builds the nine images, one complete image per module (`krixerx/openregistry-<module>` for frontend, mobile, engine, backend, mcp, pdf-renderer, patchbay, person-registry and domain-registry; patchbay is the pinned Patchbay release with the integration packages), scans each with Trivy (fails on a fixable HIGH or CRITICAL vulnerability, before anything is pushed) and pushes them, each tagged `latest` and the commit's 7-character SHA, and on a `v<x.y.z>` tag also `<x.y.z>`. |
+| [`quality.yml`](../.github/workflows/quality.yml) | every PR; on `main` as the first job of `docker-publish.yml` (reusable workflow); Mondays 04:41 UTC; by hand | A first job, `changes`, picks the jobs a change's files can affect (see [CI path filters](#ci-path-filters)); a scheduled or manual run, a tag and any doubt run all of them. The jobs: `mvn verify` for `cib7`, `backend` and `document-service` (Spotless included), format/lint/typecheck/test/build for `frontend` and `mcp` (these include the checks of the service files), the person registry's SQL checks (`person-registry/test/run-tests.sh`), the domain registry's SQL and HTTP checks (`domain-registry/test/run-tests.sh`, run when `domain-registry/`, `deploy/postgres/init/` or its token script changes) and the Keycloak persistence check. The same commands as the ones in `CLAUDE.md`, so a green local run means a green CI run. `ci-ok` is the one result to read: green when `changes` succeeded and every other job passed or was skipped. The Playwright suite in `e2e/` does not run in CI (`e2e/README.md`); only `e2e/persistence/check.sh` does. |
+| [`docker-publish.yml`](../.github/workflows/docker-publish.yml) | every push to `main`, a `v<x.y.z>` tag, or by hand | Runs `quality.yml`, and only if it passes builds the eleven images, one complete image per module (`krixerx/openregistry-<module>` for frontend, backoffice, mobile, engine, backend, document-service, mcp, pdf-renderer, patchbay, person-registry and domain-registry; patchbay is the pinned Patchbay release with the integration packages), scans each with Trivy (fails on a fixable HIGH or CRITICAL vulnerability, before anything is pushed) and pushes them, each tagged `latest` and the commit's 7-character SHA, and on a `v<x.y.z>` tag also `<x.y.z>`. |
 | [`security.yml`](../.github/workflows/security.yml) | every PR, every push to `main`, Mondays 05:17 UTC | `npm audit --audit-level=high` for `frontend`, `mcp`, `scripts` and `pdf-renderer`, and a Trivy filesystem scan (Maven poms, npm locks, committed secrets; HIGH and CRITICAL with a fix). Not a publish gate, so a new advisory turns it red without blocking unrelated merges. |
-| [`codeql.yml`](../.github/workflows/codeql.yml) | **only when you ask** (`workflow_dispatch`) | CodeQL static analysis with the `security-extended` queries for `java-kotlin` (`cib7`, `backend`), `javascript-typescript` (`frontend`, `mcp`, `pdf-renderer`, `scripts`) and `actions`, all in build-mode none. Findings go to Security > Code scanning. Fails only if the analysis itself fails, not on findings. |
+| [`codeql.yml`](../.github/workflows/codeql.yml) | **only when you ask** (`workflow_dispatch`) | CodeQL static analysis with the `security-extended` queries for `java-kotlin` (`cib7`, `backend`, `document-service`), `javascript-typescript` (`frontend`, `mcp`, `pdf-renderer`, `scripts`) and `actions`, all in build-mode none. Findings go to Security > Code scanning. Fails only if the analysis itself fails, not on findings. |
 | [`deploy.yml`](../.github/workflows/deploy.yml) | after every green `docker-publish.yml` run of a push to `main`, or by hand (`workflow_dispatch`) | Ships the `deploy/` bundle to the VM over SSH and runs the host's `deploy.sh`. Builds nothing. |
 
 [`dependabot.yml`](../.github/dependabot.yml) opens weekly update PRs for
@@ -66,7 +66,7 @@ job, one per matrix leg for `java` (cib7, backend, document-service), plus a lis
 folder ending in `/` or an exact file; there are no globs. The filters follow
 what each job's code reads, not folder names: a spec under
 `docs/business/services/` runs the cib7 and backend legs, the frontend and mcp, and
-`deploy/docker-compose.yml` runs the cib7 leg (`RealmFilesTest` reads it) and
+`deploy/docker-compose.yml` runs the cib7 and document-service legs (their tests read it) and
 the persistence check, which starts it.
 [`.github/ci/select.mjs`](../.github/ci/select.mjs) applies the file in the
 `changes` job and writes the selection, and the rule that decided it, to the
@@ -312,10 +312,10 @@ schema a newer image already migrated is not rolled back, see below.
 ## Gotchas
 
 - **A deploy can migrate the live database.** Cases survive a deploy in
-  Postgres, but the engine and backend run their pending Flyway migrations
+  Postgres, but the engine, the backend and the document service run their pending Flyway migrations
   when the new image starts, and a CIB seven upgrade migrates the `ACT_*`
   tables, and a Keycloak upgrade migrates Keycloak's. `deploy.sh` takes a
-  `pg_dump` of all five databases first; restoring one is in
+  `pg_dump` of all six databases first; restoring one is in
   docs/deployment.md, Day-2 operations.
   The first deploy that brings Postgres starts with empty databases: the
   cases that were in the old in-memory H2 are gone.
@@ -333,7 +333,7 @@ schema a newer image already migrated is not rolled back, see below.
   user added to it later does not appear on an existing host.
 - **Accounts, cases, persons and documents survive**: accounts in the `openregistry_keycloak`
   database, cases in `openregistry_cib7` and `openregistry_backend`, persons in
-  `openregistry_persons`, registries in `openregistry_registry`, documents in the `rustfs-data` volume. `deploy.sh` dumps the five databases and tars the volume into
+  `openregistry_persons`, registries in `openregistry_registry`, document records in `openregistry_documents`, their files in the `rustfs-data` volume. `deploy.sh` dumps the six databases and tars the volume into
   the deploy directory before touching anything unless you pass
   `skip_backup`, and fails the deploy if the realm holds fewer accounts
   afterwards. A good deploy keeps the five newest backups and removes this

@@ -5,15 +5,12 @@ FROM maven:3.10.2-eclipse-temurin-25 AS build
 WORKDIR /build/backend
 COPY cib7/src/main/resources/processes/ /build/cib7/src/main/resources/processes/
 COPY cib7/src/main/resources/schemas/ /build/cib7/src/main/resources/schemas/
-COPY document-service/src/main/resources/documents.json /build/document-service/src/main/resources/
 COPY backend/ .
-# The form gateway refuses to start without the engine's schemas; without the categories
-# every upload would be refused.
+# The form gateway refuses to start without the engine's schemas.
 RUN mvn -B -DskipTests clean package \
  && jar tf target/*.jar > /tmp/jar-content \
  && grep -q '^BOOT-INF/classes/schemas/core-v1.json$' /tmp/jar-content \
- && grep -q '^BOOT-INF/classes/processes/.*/schemas/' /tmp/jar-content \
- && grep -q '^BOOT-INF/classes/documents.json$' /tmp/jar-content
+ && grep -q '^BOOT-INF/classes/processes/.*/schemas/' /tmp/jar-content
 
 FROM eclipse-temurin:25.0.5.1_2-jre
 # Unprivileged, and the jar is read-only to it (docs/security.md rule 11). Pebble goes

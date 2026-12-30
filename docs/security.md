@@ -352,12 +352,11 @@ uses `MockPaymentProvider` as that authority.
 
 The same holds for documents: an issued document is a fact only the engine
 can state. Every document category says who may create it
-(`documents.json`, `DocumentCategories`): the user-facing endpoints
-(`/api/documents/upload-url` flow, `/stage`, `/{case}/attachments`) accept only
-`by: applicant` categories, and `server-upload` only `by: system` ones. Before
-this, a signed-in applicant could file their own PDF as their case's
-`generated-certificate`, which the mobile wallet and the approval signal show
-as issued (`DocumentsControllerWebTest.registerRefusesSystemCategoriesAndPersistsNothing`).
+(`documents.json`, `DocumentCategories` in the document service): an upload
+is staged and filed only under a `by: applicant` category, and `server-upload`
+files only `by: system` ones. Otherwise a signed-in applicant could file their
+own PDF as their case's `generated-certificate`, which the mobile wallet and
+the approval signal show as issued (`UploadsTest`, `LegacyTest`).
 
 How it is built: `POST /api/public/payments/{token}/checkout` only creates a
 `PaymentSession` (random session id, amount from `FeeSchedule`, which
@@ -638,8 +637,11 @@ reference) is checked against the caller before use: case access through
 `CaseAccessService` (the case history record's starter or a reviewer role; a
 deleted draft for nobody; only for an id without a record yet, the running
 instance's `initiator` variable, never engine history), storage keys by
-prefix (`pending/<user>/`, `process/<case>/`). Unknown and forbidden look the
-same (404).
+prefix (`pending/<user>/`). Unknown and forbidden look the same (404).
+
+A staged upload named in a form belongs to the person who submits it: the
+form gateway refuses a draft, a submit or a start whose values name another
+user's key, also inside a list (`FormsControllerTest`, `PendingKeysTest`).
 
 The document service does not know who may see a document: the backend checks
 the caller before it asks for a record or a link. What the service does check
@@ -766,8 +768,8 @@ caller's grant on the task.
 - Patchbay shares no network with Keycloak, Postgres, RustFS or Graylog. Its
   console's Test button and an integration can call any host Patchbay
   reaches, so what it cannot reach is the bound. Graylog therefore gets each
-  GELF shipper on its own network (`gelf-cib7`, `gelf-backend`, `gelf-pdf`,
-  `gelf-mcp`) and sits on none of Patchbay's.
+  GELF shipper on its own network (`gelf-cib7`, `gelf-backend`, `gelf-documents`,
+  `gelf-pdf`, `gelf-mcp`) and sits on none of Patchbay's.
 - The backend's person calls are a deliberate exception to "the backend
   does not call Patchbay": a civil servant finds and corrects a person before
   any case exists, so the engine cannot make the call, and going through
@@ -802,8 +804,10 @@ caller's grant on the task.
   the paths `docs/service-files.md` lists. A URL carries no query, fragment
   or escape, and never names a `person-*` integration, which are reserved
   for the backend (`PackIntegrationTest`).
-- The document service calls only its database and RustFS, and never the
-  engine or the backend. Its networks come with its compose service.
+- The document service calls only its database (`documents-db`) and RustFS
+  (`storage`), and never the engine or the backend. Only the backend reaches
+  it, over `documents-backend`, and the backend does not reach RustFS
+  (`NetworkTest` in the document service).
 - Gotenberg renders with JavaScript disabled and a deny list covering every
   internal host.
 
@@ -895,6 +899,8 @@ The tests that hold the outbound boundary and the trust in the service files:
 | 4 | `LegacyTest` (document service) | an applicant category filed as a system document; an import changing a record that exists |
 | 6 | `DocumentsTest` (document service) | the storage key in an answer; documents of an owner the search did not name |
 | 6, 7 | `StorageKeysTest`, `S3FileStoreTest` (document service) | keys of any other shape; a file name that leaves its place or breaks the download header |
+| 6 | `FormsControllerTest`, `PendingKeysTest` (backend) | a draft, submit or start naming another user's staged upload, also inside a list |
+| 9 | `NetworkTest` (document service) | any container but the backend, Postgres, RustFS and Graylog on a network of the document service; the backend on the storage network |
 | 6 | `DraftCaseControllerTest` | a draft delete by another applicant or a reviewer, of a submitted case, and a late event bringing a deleted draft back |
 | 12 | `DefaultSecretsGuardTest` (engine, backend and document service) | starting with a `-change-me` default when real secrets are required |
 | 14 | `BackofficeAccessFilterTest` (engine), `BackofficeAccessTest` (backend) | a staff role with a citizen-portal, MCP or client-less token, or without, with an empty or with a wrong ingress token, counts for nothing; a staff member's own review task cannot be completed from outside; an administrator who is no applicant is refused |

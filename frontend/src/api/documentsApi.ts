@@ -13,9 +13,6 @@ export interface UploadUrlInput {
   filename: string;
   contentType: string;
   size: number;
-  scope: 'pending' | 'process';
-  /** Required when `scope` is `process`. */
-  scopeId?: string;
 }
 
 export interface UploadUrlResponse {
@@ -24,17 +21,6 @@ export interface UploadUrlResponse {
   headers: Record<string, string>;
   /** In seconds. */
   expiresIn: number;
-}
-
-export interface AttachmentRegisterInput {
-  key: string;
-  filename: string;
-  contentType: string;
-  category: DocumentCategory;
-}
-
-export interface AttachmentResponse {
-  attachmentId: string;
 }
 
 /** One of the document service's `documents.json`; only the system makes a `generated-` one. */
@@ -83,16 +69,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function requestUploadUrl(input: UploadUrlInput): Promise<UploadUrlResponse> {
   return request('/upload-url', { method: 'POST', body: JSON.stringify(input) });
-}
-
-export function confirmAttachment(
-  processInstanceId: string,
-  body: AttachmentRegisterInput,
-): Promise<AttachmentResponse> {
-  return request(`/${encodeURIComponent(processInstanceId)}/attachments`, {
-    method: 'POST',
-    body: JSON.stringify(body),
-  });
 }
 
 export function listAttachments(processInstanceId: string): Promise<DocumentEntry[]> {

@@ -34,8 +34,6 @@ import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequ
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.client.HttpServerErrorException;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -55,8 +53,6 @@ class DraftCaseControllerTest {
   @Autowired ObjectMapper json;
   @MockitoBean EngineClient engine;
   @MockitoBean RegistryClient registry;
-  @MockitoBean S3Client s3Client;
-  @MockitoBean S3Presigner s3Presigner;
 
   private CaseFixtures fixtures;
   private String bart;

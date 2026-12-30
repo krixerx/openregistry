@@ -18,8 +18,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -58,7 +56,6 @@ class OpenApiDocsTest {
           "POST /api/notifications/read",
           "POST /api/documents/upload-url",
           "POST /api/documents/stage",
-          "POST /api/documents/{processInstanceId}/attachments",
           "GET /api/documents/{processInstanceId}",
           "GET /api/documents/mine",
           "GET /api/documents/attachments/{attachmentId}/download-url",
@@ -86,8 +83,6 @@ class OpenApiDocsTest {
 
   @Autowired MockMvc mvc;
   @MockitoBean EngineClient engineClient;
-  @MockitoBean S3Client s3Client;
-  @MockitoBean S3Presigner s3Presigner;
 
   private JsonNode spec;
 

@@ -42,8 +42,6 @@ import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -72,8 +70,6 @@ class BackofficeCertificateControllerTest {
   @Autowired ApplicationEvents events;
   @MockitoSpyBean CaseLock lock;
   @MockitoBean EngineClient engine;
-  @MockitoBean S3Client s3Client;
-  @MockitoBean S3Presigner s3Presigner;
 
   private final ObjectMapper json = new ObjectMapper();
   private CaseFixtures fixtures;

@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 umask 077
 
 RESTIC_IMAGE=restic/restic:0.20.0
-DATABASES="openregistry_cib7 openregistry_backend openregistry_keycloak openregistry_persons openregistry_registry"
+DATABASES="openregistry_cib7 openregistry_backend openregistry_documents openregistry_keycloak openregistry_persons openregistry_registry"
 KEEP=(--keep-daily 7 --keep-weekly 5 --keep-monthly 12)
 WORK=""
 TEST_DB=""

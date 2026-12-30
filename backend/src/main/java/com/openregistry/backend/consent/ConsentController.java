@@ -8,9 +8,8 @@ import com.openregistry.backend.consent.ConsentCatalog.DocumentRef;
 import com.openregistry.backend.consent.ConsentFlow.Outcome;
 import com.openregistry.backend.consent.ConsentFlow.Party;
 import com.openregistry.backend.consent.ConsentFlow.Snapshot;
-import com.openregistry.backend.documents.Document;
-import com.openregistry.backend.documents.DocumentDownloads;
-import com.openregistry.backend.documents.DocumentRepository;
+import com.openregistry.backend.documents.DocumentServiceClient;
+import com.openregistry.backend.documents.StoredDocument;
 import com.openregistry.backend.engine.EngineClient;
 import com.openregistry.backend.forms.RegistryClient;
 import com.openregistry.backend.forms.RegistryException;
@@ -53,8 +52,7 @@ public class ConsentController {
   private final ConsentCatalog catalog;
   private final EngineClient engine;
   private final CapabilityLinkVerifier verifier;
-  private final DocumentRepository documents;
-  private final DocumentDownloads downloads;
+  private final DocumentServiceClient documents;
   private final RegistryClient registry;
   private final CaseLock locks;
   private final Map<String, ConsentFlow> flows = new ConcurrentHashMap<>();
@@ -63,8 +61,7 @@ public class ConsentController {
       ConsentCatalog catalog,
       EngineClient engine,
       CapabilityLinkVerifier verifier,
-      DocumentRepository documents,
-      DocumentDownloads downloads,
+      DocumentServiceClient documents,
       RegistryClient registry,
       CaseLock locks) {
     this.locks = locks;
@@ -73,7 +70,6 @@ public class ConsentController {
     this.engine = engine;
     this.verifier = verifier;
     this.documents = documents;
-    this.downloads = downloads;
   }
 
   @GetMapping("/status")
@@ -197,7 +193,8 @@ public class ConsentController {
   @ApiResponse(
       responseCode = "200",
       description = "Where to download.",
-      content = @Content(schema = @Schema(implementation = DocumentDownloads.DownloadUrl.class)))
+      content =
+          @Content(schema = @Schema(implementation = DocumentServiceClient.DownloadUrl.class)))
   @ApiResponse(
       responseCode = "404",
       description =
@@ -225,7 +222,8 @@ public class ConsentController {
     DocumentRef ref = d.documents().get(name);
     return Optional.ofNullable(ref)
         .flatMap(r -> document(outcome.snapshot().processInstanceId(), r))
-        .<ResponseEntity<?>>map(doc -> ResponseEntity.ok(downloads.mint(doc)))
+        .flatMap(doc -> documents.downloadLink(doc.id()))
+        .<ResponseEntity<?>>map(ResponseEntity::ok)
         .orElseGet(
             () ->
                 ResponseEntity.status(404)
@@ -259,7 +257,7 @@ public class ConsentController {
     d.documents()
         .forEach(
             (name, ref) ->
-                files.put(name, document(pi, ref).map(Document::getFilename).orElse(null)));
+                files.put(name, document(pi, ref).map(StoredDocument::filename).orElse(null)));
     return ResponseEntity.ok(
         new ConsentStatus(
             pi,
@@ -332,15 +330,15 @@ public class ConsentController {
     return out;
   }
 
-  private Optional<Document> document(String pi, DocumentRef ref) {
+  private Optional<StoredDocument> document(String pi, DocumentRef ref) {
     String id = engine.getStringVariable(pi, ref.variable());
     if (id == null || id.isBlank()) {
       return Optional.empty();
     }
     return documents
-        .findById(id)
-        .filter(doc -> pi.equals(doc.getProcessInstanceId()))
-        .filter(doc -> ref.category().equals(doc.getCategory()));
+        .find(id)
+        .filter(doc -> pi.equals(doc.caseId()))
+        .filter(doc -> ref.category().equals(doc.category()));
   }
 
   private static ResponseEntity<?> refusal(Outcome outcome) {

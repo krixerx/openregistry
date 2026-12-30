@@ -1,12 +1,9 @@
 package com.openregistry.backend.documents;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -14,35 +11,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.openregistry.backend.notifications.Notifications;
 import com.openregistry.backend.security.CaseAccessService;
-import com.openregistry.backend.storage.S3Properties;
-import java.util.Base64;
-import java.util.Optional;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import software.amazon.awssdk.core.sync.RequestBody;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
-import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
-import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
-import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
-import software.amazon.awssdk.services.s3.model.PutObjectRequest;
-import software.amazon.awssdk.services.s3.model.S3Exception;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The engine's document endpoints without security filters. The engine's input is still checked: a
@@ -50,21 +36,18 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
  */
 @WebMvcTest(controllers = InternalDocumentsController.class)
 @AutoConfigureMockMvc(addFilters = false)
-@Import({InternalDocumentsControllerWebTest.Props.class, DocumentCategories.class})
-@TestPropertySource(properties = {"app.s3.bucket=test-bucket", "app.s3.max-bytes=1024"})
+@Import(InternalDocumentsControllerWebTest.Transactions.class)
 class InternalDocumentsControllerWebTest {
 
   private static final String PI = "pi-42";
-  private static final String INITIATOR = "lisa";
-  private static final String UUID_RE = "[0-9a-f-]{36}";
 
   private static final String REFUSAL =
       "pendingKey must live under the pending/ prefix of the case initiator, the civil servant who"
           + " started it for its owner, or a user who completed one of its tasks.";
 
+  /** The web slice has no database. */
   @TestConfiguration
-  @EnableConfigurationProperties(S3Properties.class)
-  static class Props {
+  static class Transactions {
     @Bean
     TransactionTemplate transactions() {
       return new TransactionTemplate(mock(PlatformTransactionManager.class));
@@ -72,261 +55,108 @@ class InternalDocumentsControllerWebTest {
   }
 
   @Autowired MockMvc mvc;
-  @MockitoBean S3Client s3;
-  @MockitoBean DocumentRepository documents;
+  @MockitoBean DocumentServiceClient documents;
   @MockitoBean CaseAccessService caseAccess;
   @MockitoBean Notifications notifications;
 
   @BeforeEach
-  void stubCollaborators() {
-    when(documents.save(any(Document.class))).thenAnswer(inv -> inv.getArgument(0));
-    when(documents.saveAndFlush(any(Document.class))).thenAnswer(inv -> inv.getArgument(0));
-    when(caseAccess.starterOf(PI)).thenReturn(INITIATOR);
+  void lisaStartedTheCase() {
+    when(caseAccess.starterOf(PI)).thenReturn("lisa");
+    when(documents.fileUpload(any(), any(), any(), any(), any())).thenReturn("doc-1");
   }
 
-  private void givenObjectExists() {
-    when(s3.headObject(any(HeadObjectRequest.class)))
-        .thenReturn(HeadObjectResponse.builder().build());
+  private ResultActions move(String pendingKey) throws Exception {
+    return mvc.perform(
+        post("/api/internal/documents/move-pending")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(
+                """
+                {"pendingKey":"%s","processInstanceId":"%s","filename":"id.png",
+                 "contentType":"image/png","category":"applicant-id-document"}
+                """
+                    .formatted(pendingKey, PI)));
   }
 
-  private static String moveBody(String pendingKey) {
-    return "{\"pendingKey\":\""
-        + pendingKey
-        + "\",\"processInstanceId\":\""
-        + PI
-        + "\",\"filename\":\"id.png\",\"contentType\":\"image/png\","
-        + "\"category\":\"applicant-id-document\"}";
+  private ResultActions upload() throws Exception {
+    return mvc.perform(
+        post("/api/internal/documents/server-upload")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(
+                """
+                {"processInstanceId":"%s","filename":"approval.pdf",
+                 "contentType":"application/pdf","category":"generated-approval-pdf",
+                 "base64":"AAAA"}
+                """
+                    .formatted(PI)));
   }
 
-  private static String uploadBody(int byteCount) {
-    return "{\"processInstanceId\":\""
-        + PI
-        + "\",\"filename\":\"approval.pdf\",\"contentType\":\"application/pdf\","
-        + "\"category\":\"generated-approval-pdf\",\"base64\":\""
-        + Base64.getEncoder().encodeToString(new byte[byteCount])
-        + "\"}";
+  private void assertFiled(String pendingKey) throws Exception {
+    move(pendingKey)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.attachmentId").value("doc-1"));
+    verify(documents).fileUpload(PI, pendingKey, "applicant-id-document", "id.png", "image/png");
   }
 
-  @Test
-  void eachInternalEndpointTakesOnlyItsKindOfCategory() throws Exception {
-    givenObjectExists();
-    mvc.perform(
-            post("/api/internal/documents/server-upload")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(uploadBody(8).replace("generated-approval-pdf", "applicant-id-document")))
-        .andExpect(status().isBadRequest());
-    mvc.perform(
-            post("/api/internal/documents/move-pending")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    moveBody("pending/lisa/u/id.png")
-                        .replace("applicant-id-document", "generated-certificate")))
-        .andExpect(status().isBadRequest());
-    verify(documents, never()).save(any());
-  }
-
-  @Test
-  void movePendingRefusesKeysOutsideThePendingPrefix() throws Exception {
-    givenObjectExists();
-
-    mvc.perform(
-            post("/api/internal/documents/move-pending")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(moveBody("process/pi-1/u/sneaky.png")))
+  private void assertRefused(String pendingKey) throws Exception {
+    move(pendingKey)
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.message").value(REFUSAL));
-    verify(s3, never()).copyObject(any(CopyObjectRequest.class));
+    verifyNoInteractions(documents);
   }
 
   @Test
-  void movePendingRefusesAnotherUsersPendingKey() throws Exception {
-    givenObjectExists();
-
-    mvc.perform(
-            post("/api/internal/documents/move-pending")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(moveBody("pending/bart/u/id.png")))
-        .andExpect(status().isBadRequest());
-
-    verify(s3, never()).copyObject(any(CopyObjectRequest.class));
-    verify(documents, never()).save(any());
+  void theInitiatorsUploadIsFiledOnTheCase() throws Exception {
+    assertFiled("pending/lisa/u-1/id.png");
   }
 
   @Test
-  void movePendingOnAnUnknownCaseIsRefused() throws Exception {
-    givenObjectExists();
-    when(caseAccess.starterOf(PI)).thenReturn(null);
-
-    mvc.perform(
-            post("/api/internal/documents/move-pending")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(moveBody("pending/lisa/u/id.png")))
-        .andExpect(status().isBadRequest());
-
-    verify(s3, never()).copyObject(any(CopyObjectRequest.class));
-  }
-
-  @Test
-  void movePendingWithAMissingObjectIs400() throws Exception {
-    when(s3.headObject(any(HeadObjectRequest.class)))
-        .thenThrow(S3Exception.builder().statusCode(404).build());
-
-    mvc.perform(
-            post("/api/internal/documents/move-pending")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(moveBody("pending/lisa/u/id.png")))
-        .andExpect(status().isBadRequest())
-        .andExpect(
-            jsonPath("$.message")
-                .value("Pending object not found — already migrated or never uploaded?"));
-  }
-
-  @Test
-  void movePendingCopiesThenDeletesAndRecordsTheInitiator() throws Exception {
-    givenObjectExists();
-
-    mvc.perform(
-            post("/api/internal/documents/move-pending")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(moveBody("pending/lisa/some-uuid/id.png")))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.attachmentId").isNotEmpty())
-        .andExpect(jsonPath("$.key").doesNotExist());
-
-    InOrder order = inOrder(s3);
-    ArgumentCaptor<CopyObjectRequest> copy = ArgumentCaptor.forClass(CopyObjectRequest.class);
-    ArgumentCaptor<DeleteObjectRequest> delete = ArgumentCaptor.forClass(DeleteObjectRequest.class);
-    order.verify(s3).copyObject(copy.capture());
-    order.verify(s3).deleteObject(delete.capture());
-    assertThat(copy.getValue().sourceKey()).isEqualTo("pending/lisa/some-uuid/id.png");
-    assertThat(copy.getValue().destinationKey())
-        .matches("process/" + PI + "/" + UUID_RE + "/id\\.png");
-    assertThat(delete.getValue().key()).isEqualTo("pending/lisa/some-uuid/id.png");
-
-    ArgumentCaptor<Document> saved = ArgumentCaptor.forClass(Document.class);
-    verify(documents).save(saved.capture());
-    assertThat(saved.getValue().getUploaderUserId()).isEqualTo(INITIATOR);
-  }
-
-  @Test
-  void aRetriedMoveAnswersTheDocumentItsFirstAttemptFiled() throws Exception {
-    givenObjectExists();
-    mvc.perform(
-            post("/api/internal/documents/move-pending")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(moveBody("pending/lisa/retried/id.png")))
-        .andExpect(status().isOk());
-    ArgumentCaptor<Document> first = ArgumentCaptor.forClass(Document.class);
-    verify(documents).save(first.capture());
-    when(documents.findByProcessInstanceIdAndS3Key(PI, first.getValue().getS3Key()))
-        .thenReturn(Optional.of(first.getValue()));
-    when(s3.headObject(any(HeadObjectRequest.class)))
-        .thenThrow(S3Exception.builder().statusCode(404).build());
-
-    mvc.perform(
-            post("/api/internal/documents/move-pending")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(moveBody("pending/lisa/retried/id.png")))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.attachmentId").value(first.getValue().getId()));
-
-    verify(s3, times(1)).copyObject(any(CopyObjectRequest.class));
-    verify(documents, times(1)).save(any(Document.class));
-  }
-
-  @Test
-  void movePendingAcceptsTheUploadOfAUserWhoCompletedATaskOfTheCase() throws Exception {
-    givenObjectExists();
+  void theUploadOfAUserWhoCompletedATaskIsFiled() throws Exception {
     when(caseAccess.completedStepAssignees(PI)).thenReturn(Set.of("homer"));
-
-    mvc.perform(
-            post("/api/internal/documents/move-pending")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(moveBody("pending/homer/some-uuid/id.png")))
-        .andExpect(status().isOk());
-
-    ArgumentCaptor<Document> saved = ArgumentCaptor.forClass(Document.class);
-    verify(documents).save(saved.capture());
-    assertThat(saved.getValue().getUploaderUserId()).isEqualTo("homer");
+    assertFiled("pending/homer/u-1/id.png");
   }
 
   @Test
-  void movePendingRefusesTheUploadOfAUserWhoNeverActedOnTheCase() throws Exception {
-    givenObjectExists();
-    when(caseAccess.completedStepAssignees(PI)).thenReturn(Set.of("homer"));
-
-    mvc.perform(
-            post("/api/internal/documents/move-pending")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(moveBody("pending/marge/some-uuid/id.png")))
-        .andExpect(status().isBadRequest());
-
-    verify(s3, never()).copyObject(any(CopyObjectRequest.class));
-    verify(documents, never()).save(any());
-  }
-
-  @Test
-  void movePendingAcceptsTheUploadOfTheCivilServantWhoStartedAnAssistedCase() throws Exception {
-    givenObjectExists();
+  void theUploadOfTheCivilServantWhoStartedAnAssistedCaseIsFiled() throws Exception {
     when(caseAccess.assistedByOf(PI)).thenReturn("homer");
-
-    mvc.perform(
-            post("/api/internal/documents/move-pending")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(moveBody("pending/homer/some-uuid/id.png")))
-        .andExpect(status().isOk());
-
-    ArgumentCaptor<Document> saved = ArgumentCaptor.forClass(Document.class);
-    verify(documents).save(saved.capture());
-    assertThat(saved.getValue().getUploaderUserId()).isEqualTo("homer");
+    assertFiled("pending/homer/u-1/id.png");
   }
 
   @Test
-  void movePendingRefusesACivilServantsUploadOnACaseTheApplicantStartedThemselves()
-      throws Exception {
-    givenObjectExists();
-    when(caseAccess.assistedByOf(PI)).thenReturn(null);
+  void theUploadOfAUserWhoNeverActedOnTheCaseIsRefused() throws Exception {
+    when(caseAccess.completedStepAssignees(PI)).thenReturn(Set.of("homer"));
+    for (String key :
+        List.of(
+            "pending/marge/u-1/id.png",
+            "pending/lisa/../marge/id.png",
+            "process/pi-1/u-1/id.png")) {
+      assertRefused(key);
+    }
+  }
 
-    mvc.perform(
-            post("/api/internal/documents/move-pending")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(moveBody("pending/homer/some-uuid/id.png")))
+  @Test
+  void anUnknownCaseIsRefused() throws Exception {
+    when(caseAccess.starterOf(PI)).thenReturn(null);
+    assertRefused("pending/lisa/u-1/id.png");
+  }
+
+  @Test
+  void aGeneratedDocumentIsStoredOnTheCase() throws Exception {
+    when(documents.store(PI, "generated-approval-pdf", "approval.pdf", "application/pdf", "AAAA"))
+        .thenReturn("doc-2");
+    upload().andExpect(status().isOk()).andExpect(jsonPath("$.attachmentId").value("doc-2"));
+  }
+
+  /** The engine repeats a 5xx, and makes an incident of a 400. */
+  @Test
+  void aRefusalIs400AndAFailureIs503() throws Exception {
+    when(documents.fileUpload(any(), any(), any(), any(), any()))
+        .thenThrow(new DocumentRefusedException("No such upload."));
+    when(documents.store(any(), any(), any(), any(), any()))
+        .thenThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE));
+
+    move("pending/lisa/u-1/id.png")
         .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.message").value(REFUSAL));
-
-    verify(s3, never()).copyObject(any(CopyObjectRequest.class));
-    verify(documents, never()).save(any());
-  }
-
-  @Test
-  void serverUploadEnforcesTheSameByteCapAsStage() throws Exception {
-    mvc.perform(
-            post("/api/internal/documents/server-upload")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(uploadBody(1025)))
-        .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.message").value("decoded size must be between 1 and 1024 bytes."));
-
-    verify(s3, never()).putObject(any(PutObjectRequest.class), any(RequestBody.class));
-    verify(documents, never()).save(any());
-  }
-
-  @Test
-  void serverUploadStoresEngineGeneratedDocumentsWithoutAnUploader() throws Exception {
-    mvc.perform(
-            post("/api/internal/documents/server-upload")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(uploadBody(32)))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.attachmentId").isNotEmpty());
-
-    ArgumentCaptor<PutObjectRequest> put = ArgumentCaptor.forClass(PutObjectRequest.class);
-    verify(s3).putObject(put.capture(), any(RequestBody.class));
-    assertThat(put.getValue().key()).matches("process/" + PI + "/" + UUID_RE + "/approval\\.pdf");
-
-    ArgumentCaptor<Document> saved = ArgumentCaptor.forClass(Document.class);
-    verify(documents).saveAndFlush(saved.capture());
-    assertThat(saved.getValue().getUploaderUserId()).isNull();
-    assertThat(saved.getValue().getCategory()).isEqualTo("generated-approval-pdf");
+        .andExpect(jsonPath("$.message").value("No such upload."));
+    upload().andExpect(status().isServiceUnavailable());
   }
 }

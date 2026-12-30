@@ -72,7 +72,7 @@ frontend/src/
 │   ├── caseHistoryApi.ts          — /api/cases and /api/review/cases client: the case history (summaries, steps, case data)
 │   ├── worklist.ts                — civil-servant worklist: review cases joined with the open tasks (/api/tasks) and incidents
 │   ├── bpmn.ts                    — over a service model (/api/services/{key}/model): activity names, flow graph + nextSteps()
-│   ├── documentsApi.ts            — /api/documents client (upload-url, attachments, mine, download-url)
+│   ├── documentsApi.ts            — /api/documents client (upload-url, mine, download-url)
 │   ├── paymentsApi.ts             — /api/public/payments client (pay page: status + checkout)
 │   ├── paymentLinkApi.ts          — /api/cases/{id}/payment-link (pay link for the signed-in applicant)
 │   ├── draftCaseApi.ts            — /api/cases/drafts + DELETE /api/cases/{id} (applicant's unsubmitted cases)

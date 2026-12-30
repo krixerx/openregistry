@@ -266,8 +266,7 @@ openregistry/
 │       │   ├── BackendApplication.java
 │       │   ├── engine/                       EngineClient (REST) + OAuth2 client-credentials wiring
 │       │   ├── security/                     public / internal-token / JWT chains
-│       │   ├── storage/                      S3 client + presigner + bucket bootstrap (RustFS)
-│       │   ├── documents/                    Document JPA entity + repository + /api/documents
+│       │   ├── documents/                    /api/documents and the document service's client
 │       │   ├── consent/                      /api/public/consent/<purpose> (co-signing)
 │       │   └── payment/                      /api/public/payments
 │       └── resources/                        application.yaml; consent/, payment/

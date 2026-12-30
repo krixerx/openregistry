@@ -17,8 +17,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -33,8 +31,6 @@ class CaseHistoryIngestTest {
   @Autowired CaseHistoryStepRepository steps;
   @Autowired ObjectMapper json;
   @Autowired TransactionTemplate transactions;
-  @MockitoBean S3Client s3Client;
-  @MockitoBean S3Presigner s3Presigner;
   @MockitoBean EngineClient engine;
 
   private String pi;

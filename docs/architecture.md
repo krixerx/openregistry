@@ -33,7 +33,7 @@ listed with their formats in [`service-files.md`](service-files.md).
 **Module split.** `cib7/` is a *clean engine*: CIB seven 3.0 + plugins +
 connectors + BPMN/DMN/FreeMarker resources, no business endpoints. Every
 `/api/**` surface (public owner-confirmation / founder-signature / payment
-links, document storage) lives in `backend/`,
+links, documents) lives in `backend/`,
 a separate Spring Boot 4 microservice that reaches the engine exclusively
 over `/engine-rest`, with the `openregistry-business` Keycloak service account
 or the caller's own Bearer. The engine has no public route: browsers reach it
@@ -90,7 +90,8 @@ front of it.
    │
    └─ /api/... ───────▶  backend — business microservice  (backend/, Spring Boot 4)
                           │  public confirmations / payments,
-                          │  documents (JPA metadata + S3 presigned URLs),
+                          │  documents (who may see one; the document service
+                          │  keeps them),
                           │  case history (JPA; one record per case from the
                           │  engine's case events; every case list, case page,
                           │  access check and statistic reads it)
@@ -100,12 +101,14 @@ front of it.
                           │                   or the caller's Bearer for the above)
                           ├──▶ domain registry /rpc/ (registry_backend: case records,
                           │                              certificates)
-                          └──▶ RustFS (S3)   ◀── browser presigned PUT/GET
+                          └──▶ document service /v1 (document-service/, Bearer secret)
+                                 ├──▶ Postgres openregistry_documents
+                                 └──▶ RustFS (S3)   ◀── browser presigned PUT/GET
 
                        mcp sidecar ◀── Claude Desktop / Cursor / Codex
                        (Bearer-proxy → backend /api, the caller's own token)
 
-  cib7 · backend · mcp · pdf-renderer ──GELF 12201──▶ graylog
+  cib7 · backend · document-service · mcp · pdf-renderer ──GELF 12201──▶ graylog
                                                      (loopback-only UI,
                                                       SSH tunnel to reach it)
   patchbay ──stdout──▶ docker compose logs patchbay  (console on loopback :8103)
@@ -132,9 +135,9 @@ The runtime pieces:
   (`/api/public/consent/<purpose>` for co-owner confirmation and co-founder
   signature, configured per purpose by `backend/src/main/resources/consent/<purpose>.yaml`,
   `/api/public/payments`), the anonymous service list
-  (`/api/public/services`, read from the engine), `/api/documents` (S3 presigned upload /
-  download against RustFS; metadata as a JPA `Document` entity in its own
-  Postgres database), the case history read API (`/api/cases`,
+  (`/api/public/services`, read from the engine), `/api/documents` (checks who may
+  upload or see a document, then asks the document service for the presigned
+  link), the case history read API (`/api/cases`,
   `/api/cases/count`, `/api/cases/{id}/history`, `/api/cases/search`,
   `/api/cases/drafts`, and every case for reviewers at `/api/review/cases`),
   `/api/cases/{id}/last-form` (the Camunda form of a case's last completed
@@ -157,12 +160,13 @@ The runtime pieces:
   `BusinessAccountFilter` allow only the calls the backend makes).
 - **Document service (`document-service/`)**: Spring Boot 4, an internal API
   that owns the document records, their files in RustFS and the document
-  categories. The engine and the backend call it with a secret each; it calls
-  neither ([README](../document-service/README.md)). It is in no compose file
-  yet, and until the change `add-document-service` switches the callers over,
-  the backend serves documents itself, as described here.
+  categories. The backend calls it with its own secret, for itself and for the
+  engine's document tasks (`/api/internal/documents/**`); it calls neither
+  ([README](../document-service/README.md)). At its start the backend copies
+  the document records it still holds from before the service existed, and does
+  not start until they are copied (`OldRecordsMove`).
 - **RustFS** — S3-compatible object storage for applicant uploads and
-  engine-generated PDFs. The backend mints presigned PUT/GET URLs so the
+  engine-generated PDFs. The document service mints presigned PUT/GET URLs so the
   browser moves bytes directly; port `9000` stays host-published because S3
   signature v4 hashes the host header.
 - **Mailpit** — local SMTP+HTTP test server. Notifications (reminder,
@@ -219,7 +223,7 @@ The runtime pieces:
 | Engine app | Spring Boot 4, CIB seven 3.0 starters | `cib7/` | Embedded engine + REST API; no business endpoints |
 | Business microservice | Spring Boot 4 (webmvc + data-jpa + security) | `backend/` | All `/api/**`: public confirmation/payment links, documents (JPA `Document` metadata + S3 presigner), case history (JPA `CaseHistory` and `CaseHistoryStep`, one record per case from the engine's case events; the case lists, case pages, access checks, statistics and the keyword search behind the `search_cases` MCP tool read it); engine access via `/engine-rest` with the `openregistry-business` service account |
 | Document service | Spring Boot 4 (webmvc + data-jpa + security) | `document-service/` | Internal `/v1` API: uploads, document records by owner (case, person or company), download links. Not called yet |
-| Object storage | RustFS (S3-compatible) | compose service | Applicant uploads + generated PDFs under `process/{piId}/…`; presigned URLs minted by the backend |
+| Object storage | RustFS (S3-compatible) | compose service | Applicant uploads + generated PDFs under `process/{piId}/…`; presigned URLs minted by the document service |
 | Process engine | CIB seven 3.0 (Camunda 7 fork) | starter dep | Executes BPMN, exposes `/engine-rest` |
 | Connect plugin | `cibseven-engine-plugin-connect` | registered by the CIB seven Spring Boot starter | Enables `<camunda:connector>` service tasks |
 | Connector | `cibseven-connect-http-client` (official `http-connector`) | declared in `cib7/pom.xml` | HTTP request via Apache HttpClient 5; response body parsed inline with Spin. Every call targets `${patchbayBaseUrl}/api/v1/integrations/<slug>` or `${backendBaseUrl}/api/...`; `OutboundCredentialsInterceptor` adds `X-API-Key` or `X-Internal-Token` by destination and strips both everywhere else |
@@ -237,7 +241,7 @@ The runtime pieces:
 | Aggregated MCP index | `docs/business/services/build/services.json` (generated) | `/service-builder` skill | Top-level catalog of MCP-callable services |
 | Centralised logging | Graylog 7.1 + OpenSearch 2.19 + MongoDB 7 | `deploy/docker-compose.yml` (`graylog`, `opensearch`, `graylog-mongodb`, `graylog-init`) | GELF sink for every service we write. Each message carries `service`, `level` + `level_name`, and `user_id` where a Keycloak user is attributable. Web UI bound to `127.0.0.1:9900` only (SSH tunnel); GELF inputs unpublished. Inputs are provisioned by the one-shot `graylog-init` curl sidecar. See [`logging.md`](logging.md) |
 | Log shippers | `logback-gelf` (cib7, backend, document-service) · hand-rolled GELF UDP module (mcp, pdf-renderer) | `*/logback-spring.xml`, `mcp/src/logging/gelf.ts`, `pdf-renderer/gelf.js` | Two mechanisms because the runtimes differ; one field contract. JVM services carry `user_id` from the SLF4J MDC, populated by `MdcUserFilter` after Spring Security's chain. Patchbay logs to stdout only (json-file rotation) |
-| Container orchestration | Docker Compose | `deploy/docker-compose.yml`, with `docker-compose.dev.yml` on top for the local stack | Application services: `traefik`, `keycloak`, `keycloak-config` (one-shot), `postgres`, `postgres-setup` (one-shot), `cib7`, `backend`, `frontend`, `mobile`, `mailpit` (+ `mailpit-ui` in the `dev` profile), `gotenberg`, `pdf-renderer`, `rustfs`, `mcp`, `patchbay`, `person-registry-migrate` (one-shot), `person-registry`. Observability: `graylog`, `opensearch`, `graylog-mongodb`, `graylog-init` |
+| Container orchestration | Docker Compose | `deploy/docker-compose.yml`, with `docker-compose.dev.yml` on top for the local stack | Application services: `traefik`, `keycloak`, `keycloak-config` (one-shot), `postgres`, `postgres-setup` (one-shot), `cib7`, `document-service`, `backend`, `frontend`, `mobile`, `mailpit` (+ `mailpit-ui` in the `dev` profile), `gotenberg`, `pdf-renderer`, `rustfs`, `mcp`, `patchbay`, `person-registry-migrate` (one-shot), `person-registry`. Observability: `graylog`, `opensearch`, `graylog-mongodb`, `graylog-init` |
 
 Detailed file-level wiring lives in [`frontend.md`](frontend.md) and
 [`cib7.md`](cib7.md).
@@ -259,8 +263,9 @@ A single "Vehicle Registration" process instance:
      SPA → GET /api/tasks/{taskId}/form            (owner-vehicle.form, with its texts)
 4. The form fetches the vehicle dropdown (browser → domain registry, anonymous)
      SPA → GET /registry/vehicles        (ingress → PostgREST /rpc/list_vehicles)
-   and stages the ID upload (browser → backend → RustFS)
-     SPA → POST /api/documents/upload-url → presigned PUT direct to RustFS
+   and stages the ID upload
+     SPA → POST /api/documents/upload-url → backend → document service (presigned link)
+     SPA → PUT direct to RustFS
 5. User submits → SPA submits the typed variables through the form gateway
      SPA → POST /api/forms/tasks/{taskId}
      Backend → (record-backed forms only) POST {registry}/rpc/submit_<entity>, then
@@ -424,6 +429,7 @@ change with these, because a server's own `routes.yml` names them.
 |---|---|---|
 | Graylog web UI | central log store; holds user ids and message content | published on `127.0.0.1:9900` only — `ssh -N -L 9900:127.0.0.1:9900 <user>@<host>` |
 | Graylog GELF inputs (`12201` UDP) | shippers are sibling containers | docker networks only (one `gelf-<shipper>` network each, see [Networks](#networks)), no host port |
+| Document service API | every document's record and links | the backend over `documents-backend`, with `DOCUMENTS_BACKEND_TOKEN` |
 | Backend `/api/internal/**` | engine-only endpoints, called by the engine with `X-Internal-Token` | the `app` network, token checked in constant time; nginx and Traefik answer 404 |
 | Patchbay console and admin API | HTTP Basic, no lockout; the Test button calls any host Patchbay reaches | published on `127.0.0.1:8103` only (`PATCHBAY_HTTP_PORT`) — `ssh -N -L 8103:127.0.0.1:8103 <user>@<host>` |
 | Domain registry API (PostgREST) | the platform's registries; only public lists are routed (`GET /registry/<entity>`, anonymous) | the engine over `registry` with `REGISTRY_TOKEN`, the backend over `registry-backend` with `REGISTRY_BACKEND_TOKEN` (case records and the certificate register only); administrators on `127.0.0.1:9911` only (`REGISTRY_PORT`), with a one-hour token from `deploy/domain-registry-token.sh` |
@@ -468,7 +474,7 @@ The application services are listed below, plus the
 - **postgres-setup**: one-shot on the `postgres` image, run on every `up`
   once Postgres accepts TCP connections. Runs
   `deploy/postgres/init/01-databases.sh`, which creates any missing role and
-  database of `cib7`, `backend` and `keycloak` (databases prefixed
+  database of `cib7`, `backend`, `documents`, `keycloak`, `persons` and `registry` (databases prefixed
   `openregistry_`) and changes nothing that
   exists, so a volume made before a database was added gets it without a
   wipe. Keycloak waits for it.
@@ -492,14 +498,17 @@ The application services are listed below, plus the
 - **backend** — built from `backend/Dockerfile`. Network-internal on port
   `8085`; Traefik (and the frontend nginx fallback) route `/api` to it.
   Owns the `/api/**` business surface; depends on `keycloak` (healthy),
-  `rustfs` (healthy), and `cib7` (started). Authenticates its
+  `document-service` (healthy), and `cib7` (started). Authenticates its
   `/engine-rest` calls with the `openregistry-business` service account and shares
   `INTERNAL_TASK_TOKEN` with the engine, which sends the `X-Internal-Token`
   header on the BPMN-called `/api/internal/**` endpoints.
+- **document-service**: built from `document-service/Dockerfile`.
+  Network-internal on port `8086`, with no route at any ingress. Depends on
+  `postgres-setup` (completed) and `rustfs` (healthy).
 - **rustfs** — S3-compatible object storage, host-published on `:9000` (the
   browser hits it directly with presigned URLs; S3 signature v4 hashes the
   host header, so it stays off the proxy). Bucket, CORS, and a 24h
-  `pending/` lifecycle rule are bootstrapped by the backend on startup.
+  `pending/` lifecycle rule are bootstrapped by the document service on startup.
 - **frontend** — built from `frontend/Dockerfile` (multi-stage: Vite
   build → `nginx-unprivileged`, uid 101); the build output includes
   `public/content/` and `public/branding/`, served at `/content/` and
@@ -613,13 +622,15 @@ networks have explicit names (`openregistry-<name>`), so
 | `registry-public` | frontend, traefik, domain-registry | the ingress's public lists (`GET /registry/<entity>`); not internal, because Docker publishes no port of a container whose networks are all internal |
 | `persons` | patchbay, person-registry | Patchbay's person integrations calling PostgREST; not internal, because Docker publishes no port of a container whose networks are all internal |
 | `idp-mail` (internal) | keycloak, mailpit | Keycloak's account mail (password reset) to Mailpit's SMTP while no relay is set; no route off the host |
-| `storage` | backend, rustfs | the backend's S3 client |
+| `documents-backend` (internal) | backend, document-service | the backend's document calls, with `DOCUMENTS_BACKEND_TOKEN`; no route off the host |
+| `documents-db` (internal) | postgres, document-service | the document service's database; no route off the host |
+| `storage` | document-service, rustfs | the document service's S3 client |
 | `integration` | cib7, patchbay | the engine calling Patchbay integrations |
 | `persons-integration` (internal) | backend, patchbay | the backend calling the `person-*` integrations only; no route off the host |
 | `mail` | patchbay, mailpit, mailpit-ui (and mailpit-auth in `deploy/`) | outbound email |
 | `pdf` | patchbay, pdf-renderer | PDF rendering requests |
 | `render` (internal) | pdf-renderer, gotenberg | HTML → PDF; no route off the host |
-| `gelf-cib7`, `gelf-backend`, `gelf-pdf`, `gelf-mcp` | each shipper with graylog | GELF from cib7, backend, pdf-renderer and mcp |
+| `gelf-cib7`, `gelf-backend`, `gelf-documents`, `gelf-pdf`, `gelf-mcp` | each shipper with graylog | GELF from cib7, backend, document-service, pdf-renderer and mcp |
 | `logstore` (internal) | graylog, opensearch, graylog-mongodb, graylog-init | Graylog's own stores and its input provisioning |
 | `ingress-idp`, `ingress-s3` (`deploy/`) | traefik + keycloak / rustfs | only used when `routes.yml` routes the Keycloak or S3 hostname |
 
@@ -676,9 +687,9 @@ URL), `KEYCLOAK_URL` (engine + backend, internal URL), and
 
 ## Data persistence
 
-- **One Postgres container, five databases.** `postgres` (17, alpine) holds
+- **One Postgres container, six databases.** `postgres` (17, alpine) holds
   `openregistry_cib7` for the engine, `openregistry_backend` for the business
-  service, `openregistry_keycloak` for Keycloak (every account, its credentials
+  service, `openregistry_documents` for the document service, `openregistry_keycloak` for Keycloak (every account, its credentials
   and groups, and the realm's configuration), `openregistry_persons` for the
   person registry and `openregistry_registry` for the domain registry, each owned by its own login role that cannot connect to
   the others' databases. The persons database has two more roles:

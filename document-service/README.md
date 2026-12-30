@@ -1,11 +1,8 @@
 # document-service
 
 Owns the documents: their records (its own database), their files (RustFS) and which categories an
-applicant may upload. The engine and the backend call it; it calls neither. Whether a user may see a
+applicant may upload. The backend calls it, also for the engine's document tasks; it calls neither. Whether a user may see a
 document is the backend's decision, made before it asks for a link.
-
-It is not in the compose files yet and nothing calls it: the backend still serves documents itself
-(`openspec/changes/add-document-service`, task group 3).
 
 ## The calls
 

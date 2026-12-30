@@ -37,9 +37,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -66,8 +65,6 @@ class FormsControllerTest {
   @MockitoBean CallerEngine engine;
   @MockitoBean RegistryClient registry;
   @MockitoBean EngineClient engineClient;
-  @MockitoBean S3Client s3Client;
-  @MockitoBean S3Presigner s3Presigner;
 
   private final Map<String, ObjectNode> tasks = new ConcurrentHashMap<>();
   private final Map<String, ObjectNode> rows = new ConcurrentHashMap<>();
@@ -740,6 +737,114 @@ class FormsControllerTest {
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("not_writable"));
     verify(engine, never()).start(anyString(), anyString(), any(), any());
+  }
+
+  // --- staged uploads, docs/security.md rule 6
+
+  private static String upload(String owner, String filename) {
+    return "{\"pendingKey\": \"pending/%s/u-1/id.png\", \"filename\": \"%s\", \"contentType\": \"image/png\"}"
+        .formatted(owner, filename);
+  }
+
+  /** The body of a form whose one variable holds the JSON as text, as the portal sends it. */
+  private String variable(String name, String type, String value) {
+    ObjectNode body = json.createObjectNode();
+    body.putObject("variables").putObject(name).put("type", type).put("value", value);
+    return body.toString();
+  }
+
+  private void refusedAsInvalid(MockHttpServletRequestBuilder request, String body)
+      throws Exception {
+    mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(body))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("invalid_values"));
+    verify(engine, never()).complete(anyString(), anyString(), any());
+    verify(engine, never()).saveLocal(anyString(), anyString(), any());
+    verify(engine, never()).start(anyString(), anyString(), any(), any());
+    verify(registry, never()).submit(anyString(), anyString(), anyString(), any(), any());
+    verify(registry, never()).saveDraft(anyString(), anyString(), any());
+  }
+
+  @Test
+  void aStagedUploadOfSomebodyElseIsRefusedOnSubmitDraftAndStart() throws Exception {
+    String foreign = variable("pendingDoc", "Json", upload(lisa, "id.png"));
+
+    refusedAsInvalid(post("/api/forms/tasks/{t}", taskId).with(user(bart)), foreign);
+    refusedAsInvalid(put("/api/forms/tasks/{t}/draft", taskId).with(user(bart)), foreign);
+    refusedAsInvalid(post("/api/forms/processes/{k}/start", "testCases").with(user(bart)), foreign);
+  }
+
+  @Test
+  void aForeignUploadIsFoundInAListInAListAndInText() throws Exception {
+    String nested = "[{\"files\": [" + upload(lisa, "id.png") + "]}]";
+    for (String type : List.of("Json", "String")) {
+      refusedAsInvalid(
+          put("/api/forms/tasks/{t}/draft", taskId).with(user(bart)),
+          variable("members", type, nested));
+    }
+  }
+
+  @Test
+  void aForeignUploadIsRefusedOnAFormWithoutADescriptor() throws Exception {
+    String other = "other-" + UUID.randomUUID();
+    ObjectNode task = task(other, caseId, "plain-form", bart);
+    task.put("processDefinitionId", "undescribed:1:def-9");
+    tasks.put(other, task);
+
+    refusedAsInvalid(
+        post("/api/forms/tasks/{t}", other).with(user(bart)),
+        variable("file", "Json", upload(lisa, "id.png")));
+    refusedAsInvalid(
+        put("/api/forms/tasks/{t}/draft", other).with(user(bart)),
+        variable("file", "Json", upload(lisa, "id.png")));
+  }
+
+  @Test
+  void aKeyThatLeavesTheCallersPrefixAndAnUnusableFileNameAreRefused() throws Exception {
+    for (String value :
+        List.of(
+            "{\"pendingKey\": \"pending/" + bart + "/../" + lisa + "/id.png\"}",
+            "{\"pendingKey\": \"process/pi-1/u-1/id.png\"}",
+            "{\"pendingKey\": 7}",
+            upload(bart, "a".repeat(256)),
+            upload(bart, "id\\n.png"),
+            upload(lisa, "id.png") + " trailing")) {
+      refusedAsInvalid(
+          put("/api/forms/tasks/{t}/draft", taskId).with(user(bart)),
+          variable("pendingDoc", "Json", value));
+      refusedAsInvalid(
+          put("/api/forms/tasks/{t}/draft", taskId).with(user(bart)),
+          variable("title", "String", value));
+    }
+  }
+
+  @Test
+  void theCallersOwnUploadAndTextThatOnlyLooksLikeJsonPass() throws Exception {
+    mvc.perform(
+            put("/api/forms/tasks/{t}/draft", taskId)
+                .with(user(bart))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(variable("pendingDoc", "Json", upload(bart, "id.png"))))
+        .andExpect(status().isNoContent());
+    mvc.perform(
+            put("/api/forms/tasks/{t}/draft", taskId)
+                .with(user(bart))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(variable("title", "String", "[draft] my car")))
+        .andExpect(status().isNoContent());
+  }
+
+  @Test
+  void aCivilServantFilesTheirOwnUploadOnACaseTheyAssist() throws Exception {
+    when(engine.isCandidate(anyString(), eq(taskId), eq("homer"))).thenReturn(true);
+
+    mvc.perform(
+            put("/api/forms/tasks/{t}/draft", taskId)
+                .with(homer())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(variable("pendingDoc", "Json", upload("homer", "id.png"))))
+        .andExpect(status().isNoContent());
+    verify(engine).saveLocal(anyString(), eq(taskId), any());
   }
 
   // --- GET /api/forms/cases/{caseId}

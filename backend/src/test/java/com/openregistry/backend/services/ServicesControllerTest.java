@@ -13,8 +13,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -26,8 +24,6 @@ class ServicesControllerTest {
   private static final ObjectMapper JSON = new ObjectMapper();
 
   @Autowired MockMvc mvc;
-  @MockitoBean S3Client s3Client;
-  @MockitoBean S3Presigner s3Presigner;
   @MockitoBean EngineClient engine;
 
   @Test

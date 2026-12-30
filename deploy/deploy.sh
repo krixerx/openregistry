@@ -176,7 +176,7 @@ host_checks() {
   case "$public" in
     ""|*://localhost*|*://127.0.0.1*)
       echo "ok    secrets not enforced: PUBLIC_FRONTEND_URL is '${public:-unset}', a local run"
-      # The engine itself still refuses dev defaults, and would restart forever.
+      # The services themselves still refuse dev defaults, and would restart forever.
       case "$(env_get APP_REQUIRE_REAL_SECRETS)" in
         [Ff][Aa][Ll][Ss][Ee]) ;;
         *) local v
@@ -184,10 +184,11 @@ host_checks() {
            for v in PATCHBAY_API_KEY INTERNAL_TASK_TOKEN BACKOFFICE_INGRESS_TOKEN REGISTRY_TOKEN REGISTRY_BACKEND_TOKEN \
                     LINK_SIGNING_SECRET ENGINE_DB_PASSWORD WEBCLIENT_JWT_SECRET \
                     KEYCLOAK_BACKEND_CLIENT_SECRET KEYCLOAK_WEBAPPS_CLIENT_SECRET \
-                    KEYCLOAK_BUSINESS_CLIENT_SECRET BACKEND_DB_PASSWORD RUSTFS_SECRET_KEY PAYMENT_PROVIDER_SECRET; do
+                    KEYCLOAK_BUSINESS_CLIENT_SECRET BACKEND_DB_PASSWORD RUSTFS_SECRET_KEY PAYMENT_PROVIDER_SECRET \
+                    DOCUMENTS_ENGINE_TOKEN DOCUMENTS_BACKEND_TOKEN DOCUMENTS_DB_PASSWORD; do
              case "$(env_get "$v")" in
                ""|*change-me*|"$(grep -oE "\\\$\\{$v:-[^}]*\\}" docker-compose.yml | head -n 1 | sed 's/^[^-]*-//; s/}$//')")
-                 echo "FAIL  $v is unset or its dev default, and the engine or backend refuses that; set it in .env,"
+                 echo "FAIL  $v is unset or its dev default, and the engine, backend or document service refuses that; set it in .env,"
                  echo "      or put APP_REQUIRE_REAL_SECRETS=false there for a local evaluation"
                  bad=1 ;;
              esac
@@ -430,7 +431,7 @@ kc_dump=""
 if [ "$DO_BACKUP" = 1 ]; then
   stamp=$(date +%Y%m%d-%H%M%S)
   if [ -n "$(docker compose "${PROFILES[@]}" ps -q postgres 2>/dev/null || true)" ]; then
-    for db in openregistry_cib7 openregistry_backend openregistry_keycloak openregistry_persons openregistry_registry; do
+    for db in openregistry_cib7 openregistry_backend openregistry_documents openregistry_keycloak openregistry_persons openregistry_registry; do
       if [ "$(docker compose "${PROFILES[@]}" exec -T postgres psql -U postgres -d postgres -tAc \
             "SELECT 1 FROM pg_database WHERE datname = '$db'")" != 1 ]; then
         echo "no $db database yet: nothing to dump"; continue
@@ -717,7 +718,7 @@ prune_backups() {
   done
 }
 say "pruning old backups and images"
-for db in openregistry_cib7 openregistry_backend openregistry_keycloak openregistry_persons openregistry_registry; do
+for db in openregistry_cib7 openregistry_backend openregistry_documents openregistry_keycloak openregistry_persons openregistry_registry; do
   prune_backups "pg-$db-" .dump
 done
 prune_backups rustfs-backup- .tgz

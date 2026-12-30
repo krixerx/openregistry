@@ -1,77 +1,43 @@
 package com.openregistry.backend.documents;
 
-import static com.openregistry.backend.documents.DocumentStorage.ALLOWED_CONTENT_TYPES;
-import static com.openregistry.backend.documents.DocumentStorage.isPendingKeyOf;
-import static com.openregistry.backend.documents.DocumentStorage.isProcessKeyOf;
-import static com.openregistry.backend.documents.DocumentStorage.objectExists;
-import static com.openregistry.backend.documents.DocumentStorage.safeFilename;
-
+import com.openregistry.backend.documents.DocumentServiceClient.DownloadUrl;
+import com.openregistry.backend.documents.DocumentServiceClient.UploadLink;
 import com.openregistry.backend.security.CaseAccessService;
-import com.openregistry.backend.storage.S3Properties;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import java.time.Duration;
 import java.time.format.DateTimeFormatter;
-import java.util.Base64;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
+import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.PutObjectRequest;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
-import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
-import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
 /**
- * Upload, download and lists of documents. A new file is under {@code pending/<user>/} and deleted
- * after a day unless a case takes it over, under {@code process/<case>/} (docs/security.md rule 6).
+ * Upload, download and lists of documents, from the document service. This class decides who may
+ * see what (docs/security.md rule 6).
  */
 @RestController
 @RequestMapping("/api/documents")
 @Tag(name = "Documents")
 public class DocumentsController {
 
-  private static final Duration PUT_TTL = Duration.ofMinutes(5);
-
-  private final S3Client s3;
-  private final S3Presigner presigner;
-  private final S3Properties props;
-  private final DocumentRepository documents;
+  private final DocumentServiceClient documents;
   private final CaseAccessService caseAccess;
-  private final DocumentDownloads downloads;
 
-  private final DocumentCategories categories;
-
-  public DocumentsController(
-      S3Client s3,
-      S3Presigner presigner,
-      S3Properties props,
-      DocumentRepository documents,
-      CaseAccessService caseAccess,
-      DocumentDownloads downloads,
-      DocumentCategories categories) {
-    this.categories = categories;
-    this.s3 = s3;
-    this.presigner = presigner;
-    this.props = props;
+  public DocumentsController(DocumentServiceClient documents, CaseAccessService caseAccess) {
     this.documents = documents;
     this.caseAccess = caseAccess;
-    this.downloads = downloads;
   }
 
   @PostMapping("/upload-url")
@@ -80,10 +46,9 @@ public class DocumentsController {
       description =
           "A presigned URL to PUT one file straight to storage, valid for five "
               + "minutes. Send exactly the returned headers and the declared size, or "
-              + "storage refuses the upload. Scope pending (the default) stages a "
-              + "file for a form field; scope process with scopeId files it under one "
-              + "of the caller's cases. Accepted types: application/pdf, image/jpeg, "
-              + "image/png.")
+              + "storage refuses the upload. Pass the returned key, as pendingKey with "
+              + "filename and contentType, as the value of the form's file field. "
+              + "Accepted types: application/pdf, image/jpeg, image/png.")
   @ApiResponse(
       responseCode = "200",
       description = "Where and how to upload.",
@@ -93,61 +58,17 @@ public class DocumentsController {
       description =
           "A field is missing, the type is not accepted, or the size is out of "
               + "range (bad_request).")
-  @ApiResponse(responseCode = "404", description = "No such case, or not the caller's.")
   public ResponseEntity<?> mintUploadUrl(@RequestBody UploadUrlRequest req) {
     if (req == null || req.filename() == null || req.contentType() == null) {
       return badRequest("filename and contentType are required.");
     }
-    if (!ALLOWED_CONTENT_TYPES.contains(req.contentType())) {
-      return badRequest("contentType must be one of " + ALLOWED_CONTENT_TYPES);
-    }
-    if (req.size() <= 0 || req.size() > props.getMaxBytes()) {
-      return badRequest("size must be between 1 and " + props.getMaxBytes() + " bytes.");
-    }
-    String scope = req.scope() == null ? "pending" : req.scope();
-
-    String userId = currentUserId();
+    String userId = caseAccess.callerUsername();
     if (userId == null) {
-      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-          .body(new ErrorResponse("no_user", "No authenticated user."));
+      return noUser();
     }
-
-    String key;
-    if ("process".equals(scope)) {
-      if (req.scopeId() == null || req.scopeId().isBlank()) {
-        return badRequest("scopeId (process instance id) is required for scope=process.");
-      }
-      if (!caseAccess.canAccessCase(req.scopeId())) {
-        return caseNotFound();
-      }
-      key =
-          "process/" + req.scopeId() + "/" + UUID.randomUUID() + "/" + safeFilename(req.filename());
-    } else {
-      // Anyone signed in may stage a file; storage deletes an unused one after a day.
-      key = "pending/" + userId + "/" + UUID.randomUUID() + "/" + safeFilename(req.filename());
-    }
-
-    // The URL is signed for this type and size, so storage refuses any other.
-    PutObjectRequest putRequest =
-        PutObjectRequest.builder()
-            .bucket(props.getBucket())
-            .key(key)
-            .contentType(req.contentType())
-            .contentLength(req.size())
-            .build();
-    PresignedPutObjectRequest presigned =
-        presigner.presignPutObject(
-            PutObjectPresignRequest.builder()
-                .signatureDuration(PUT_TTL)
-                .putObjectRequest(putRequest)
-                .build());
-
+    UploadLink link = documents.uploadLink(userId, req.filename(), req.contentType(), req.size());
     return ResponseEntity.ok(
-        new UploadUrlResponse(
-            key,
-            presigned.url().toString(),
-            Map.of("Content-Type", req.contentType()),
-            PUT_TTL.toSeconds()));
+        new UploadUrlResponse(link.pendingKey(), link.url(), link.headers(), link.expiresIn()));
   }
 
   /**
@@ -178,87 +99,13 @@ public class DocumentsController {
         || req.base64() == null) {
       return badRequest("filename, contentType, category, and base64 are required.");
     }
-    if (!ALLOWED_CONTENT_TYPES.contains(req.contentType())) {
-      return badRequest("contentType must be one of " + ALLOWED_CONTENT_TYPES);
-    }
-    if (!categories.isApplicantUpload(req.category())) {
-      return badRequest("category must be one that an applicant may upload.");
-    }
-    byte[] bytes;
-    try {
-      bytes = Base64.getDecoder().decode(req.base64());
-    } catch (IllegalArgumentException e) {
-      return badRequest("base64 was not decodable.");
-    }
-    if (bytes.length == 0 || bytes.length > props.getMaxBytes()) {
-      return badRequest("decoded size must be between 1 and " + props.getMaxBytes() + " bytes.");
-    }
-    String userId = currentUserId();
+    String userId = caseAccess.callerUsername();
     if (userId == null) {
-      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-          .body(new ErrorResponse("no_user", "No authenticated user."));
+      return noUser();
     }
-    String key = "pending/" + userId + "/" + UUID.randomUUID() + "/" + safeFilename(req.filename());
-    s3.putObject(
-        PutObjectRequest.builder()
-            .bucket(props.getBucket())
-            .key(key)
-            .contentType(req.contentType())
-            .contentLength((long) bytes.length)
-            .build(),
-        software.amazon.awssdk.core.sync.RequestBody.fromBytes(bytes));
+    String key =
+        documents.stage(userId, req.filename(), req.contentType(), req.category(), req.base64());
     return ResponseEntity.ok(new StagePendingResponse(key, req.filename(), req.contentType()));
-  }
-
-  @PostMapping("/{processInstanceId}/attachments")
-  @Operation(
-      summary = "File an uploaded file under a case",
-      description =
-          "Records a file the caller uploaded (a key from upload-url or stage) "
-              + "as a document of one of the caller's cases, in a category an "
-              + "applicant may upload.")
-  @ApiResponse(
-      responseCode = "200",
-      description = "The new document's id.",
-      content = @Content(schema = @Schema(implementation = AttachmentResponse.class)))
-  @ApiResponse(
-      responseCode = "400",
-      description =
-          "A field is missing, the category is not accepted, or no such upload "
-              + "of the caller's (bad_request).")
-  @ApiResponse(responseCode = "404", description = "No such case, or not the caller's.")
-  public ResponseEntity<?> registerAttachment(
-      @PathVariable String processInstanceId, @RequestBody AttachmentRegisterRequest req) {
-    if (req == null
-        || req.key() == null
-        || req.filename() == null
-        || req.contentType() == null
-        || req.category() == null) {
-      return badRequest("key, filename, contentType, and category are required.");
-    }
-    if (!categories.isApplicantUpload(req.category())) {
-      return badRequest("category must be one that an applicant may upload.");
-    }
-    if (!caseAccess.canAccessCase(processInstanceId)) {
-      return caseNotFound();
-    }
-    // Any other key gets the answer of a missing file, so probing learns nothing.
-    String userId = currentUserId();
-    boolean owned =
-        isPendingKeyOf(req.key(), userId) || isProcessKeyOf(req.key(), processInstanceId);
-    if (!owned || !objectExists(s3, props.getBucket(), req.key())) {
-      return badRequest("Object not found in storage. Did the upload complete?");
-    }
-    Document doc =
-        documents.save(
-            new Document(
-                processInstanceId,
-                req.category(),
-                req.filename(),
-                req.contentType(),
-                req.key(),
-                userId));
-    return ResponseEntity.ok(new AttachmentResponse(doc.getId()));
   }
 
   /** Of the cases the caller started, newest first. */
@@ -278,16 +125,17 @@ public class DocumentsController {
       return ResponseEntity.ok(List.of());
     }
     List<CaseDocumentEntry> out =
-        documents.findByProcessInstanceIdInOrderByCreatedAtDesc(caseIds).stream()
+        documents.ofCases(caseIds).stream()
+            .sorted(Comparator.comparing(StoredDocument::createdAt).reversed())
             .map(
                 d ->
                     new CaseDocumentEntry(
-                        d.getId(),
-                        d.getProcessInstanceId(),
-                        d.getCategory(),
-                        d.getFilename(),
-                        d.getContentType(),
-                        DateTimeFormatter.ISO_INSTANT.format(d.getCreatedAt())))
+                        d.id(),
+                        d.caseId(),
+                        d.category(),
+                        d.filename(),
+                        d.contentType(),
+                        DateTimeFormatter.ISO_INSTANT.format(d.createdAt())))
             .toList();
     return ResponseEntity.ok(out);
   }
@@ -307,16 +155,16 @@ public class DocumentsController {
       return caseNotFound();
     }
     List<DocumentEntry> out =
-        documents.findByProcessInstanceIdOrderByCreatedAtAsc(processInstanceId).stream()
+        documents.ofCases(List.of(processInstanceId)).stream()
             .map(
                 d ->
                     new DocumentEntry(
-                        d.getId(),
-                        d.getCategory(),
-                        d.getFilename(),
-                        d.getContentType(),
-                        DateTimeFormatter.ISO_INSTANT.format(d.getCreatedAt()),
-                        d.getUploaderUserId()))
+                        d.id(),
+                        d.category(),
+                        d.filename(),
+                        d.contentType(),
+                        DateTimeFormatter.ISO_INSTANT.format(d.createdAt()),
+                        d.uploaderUserId()))
             .toList();
     return ResponseEntity.ok(out);
   }
@@ -330,25 +178,25 @@ public class DocumentsController {
   @ApiResponse(
       responseCode = "200",
       description = "Where to download.",
-      content = @Content(schema = @Schema(implementation = DocumentDownloads.DownloadUrl.class)))
+      content = @Content(schema = @Schema(implementation = DownloadUrl.class)))
   @ApiResponse(responseCode = "404", description = "No such document, or not the caller's.")
   public ResponseEntity<?> mintDownloadUrl(@PathVariable String attachmentId) {
-    Document doc = documents.findById(attachmentId).orElse(null);
     // The same answer for an unknown id and a case of someone else.
-    if (doc == null || !caseAccess.canAccessCase(doc.getProcessInstanceId())) {
-      return ResponseEntity.status(HttpStatus.NOT_FOUND)
-          .body(new ErrorResponse("not_found", "No such attachment."));
-    }
-    return ResponseEntity.ok(downloads.mint(doc));
+    Optional<DownloadUrl> link =
+        documents
+            .find(attachmentId)
+            .filter(d -> d.caseId() != null && caseAccess.canAccessCase(d.caseId()))
+            .flatMap(d -> documents.downloadLink(d.id()));
+    return link.<ResponseEntity<?>>map(ResponseEntity::ok)
+        .orElseGet(
+            () ->
+                ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(new ErrorResponse("not_found", "No such attachment.")));
   }
 
-  /** Null without a token. */
-  private static String currentUserId() {
-    Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-    if (auth instanceof JwtAuthenticationToken jwt) {
-      return jwt.getToken().getClaimAsString("preferred_username");
-    }
-    return null;
+  private static ResponseEntity<?> noUser() {
+    return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+        .body(new ErrorResponse("no_user", "No authenticated user."));
   }
 
   private static ResponseEntity<?> badRequest(String message) {
@@ -361,14 +209,10 @@ public class DocumentsController {
         .body(new ErrorResponse("not_found", "No such case."));
   }
 
-  public record UploadUrlRequest(
-      String filename, String contentType, long size, String scope, String scopeId) {}
+  public record UploadUrlRequest(String filename, String contentType, long size) {}
 
   public record UploadUrlResponse(
       String key, String url, Map<String, String> headers, long expiresIn) {}
-
-  public record AttachmentRegisterRequest(
-      String key, String filename, String contentType, String category) {}
 
   /** Storage keys are never sent to a client. */
   public record AttachmentResponse(String attachmentId) {}

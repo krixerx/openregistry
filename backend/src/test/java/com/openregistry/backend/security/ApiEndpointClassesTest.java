@@ -19,8 +19,6 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /** Each class of paths takes only its own credential (docs/security.md rule 5). */
 @SpringBootTest
@@ -36,8 +34,6 @@ class ApiEndpointClassesTest {
           + "\"serviceKey\":\"s\",\"processDefinitionId\":\"s:1:d\",\"startedBy\":\"bart\"}]}";
 
   @Autowired MockMvc mvc;
-  @MockitoBean S3Client s3Client;
-  @MockitoBean S3Presigner s3Presigner;
   @MockitoBean EngineClient engine;
 
   @Test

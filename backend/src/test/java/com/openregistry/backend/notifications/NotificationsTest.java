@@ -9,8 +9,6 @@ import static org.assertj.core.api.Assertions.tuple;
 import com.openregistry.backend.casehistory.CaseFixtures;
 import com.openregistry.backend.casehistory.CaseHistoryIngest;
 import com.openregistry.backend.casehistory.CaseHistoryRepository;
-import com.openregistry.backend.documents.Document;
-import com.openregistry.backend.documents.DocumentRepository;
 import com.openregistry.backend.engine.EngineClient;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -29,8 +27,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
 /** Which events become a notification, once each, and how long it is kept. */
@@ -42,13 +38,10 @@ class NotificationsTest {
   @Autowired Notifications notifications;
   @Autowired CaseHistoryIngest ingest;
   @Autowired CaseHistoryRepository cases;
-  @Autowired DocumentRepository documents;
   @Autowired ObjectMapper json;
   @Autowired JdbcTemplate jdbc;
   @Autowired TransactionTemplate transactions;
   @MockitoBean EngineClient engine;
-  @MockitoBean S3Client s3Client;
-  @MockitoBean S3Presigner s3Presigner;
 
   private final String bart = "bart-" + UUID.randomUUID();
   private final String pi = "pi-" + UUID.randomUUID();
@@ -220,9 +213,6 @@ class NotificationsTest {
   @Test
   void aNotificationIsKeptForNinetyDaysAndNothingElseIsDeletedWithIt() {
     bartsCase.apply();
-    Document certificate =
-        documents.save(
-            new Document(pi, "generated-certificate", "c.pdf", "application/pdf", "k", null));
     notifications.add(pi, CERTIFICATE_ISSUED, "old");
     notifications.add(pi, SENT_BACK, "young");
     age("old", 91);
@@ -237,7 +227,6 @@ class NotificationsTest {
 
     assertThat(rows()).isEqualTo(1);
     assertThat(kinds()).containsExactly(SENT_BACK);
-    assertThat(documents.findById(certificate.getId())).isPresent();
     assertThat(cases.findById(pi)).isPresent();
   }
 

@@ -51,7 +51,7 @@ public class UploadRules {
     try {
       content = Base64.getDecoder().decode(base64);
     } catch (IllegalArgumentException e) {
-      throw Refusal.badRequest("base64 cannot be decoded.");
+      throw Refusal.badRequest("base64 was not decodable.");
     }
     requireSize(content.length);
     return content;

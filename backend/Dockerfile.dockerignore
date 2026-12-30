@@ -4,7 +4,6 @@
 !cib7/src/main/resources/processes/*/schemas
 !cib7/src/main/resources/processes/*/variable-policy.json
 !cib7/src/main/resources/schemas
-!document-service/src/main/resources/documents.json
 backend/target
 backend/.idea
 backend/*.iml

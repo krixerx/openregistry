@@ -34,8 +34,6 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -60,8 +58,6 @@ class PaymentFlowTest {
   @Autowired PaymentSessionRepository sessions;
   @MockitoBean EngineClient engine;
   @MockitoBean CallbackSender sender;
-  @MockitoBean S3Client s3Client;
-  @MockitoBean S3Presigner s3Presigner;
 
   private final ObjectMapper json = new ObjectMapper();
   private final AtomicReference<byte[]> sentBody = new AtomicReference<>();

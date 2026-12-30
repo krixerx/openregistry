@@ -28,8 +28,6 @@ import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequ
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
 /** The last form comes from the case history, so it works for a case the engine has forgotten. */
@@ -46,8 +44,6 @@ class LastFormControllerTest {
   @Autowired CaseHistoryIngest ingest;
   @Autowired ObjectMapper json;
   @MockitoBean EngineClient engine;
-  @MockitoBean S3Client s3Client;
-  @MockitoBean S3Presigner s3Presigner;
 
   private CaseFixtures fixtures;
   private String bart;

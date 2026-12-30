@@ -129,7 +129,7 @@ docker compose up -d        # recreates only the affected containers
 
 | Variable | Default | What it does |
 |---|---|---|
-| `IMAGE_PREFIX` | `docker.io/krixerx/openregistry` | The images: `<prefix>-frontend`, `-engine`, `-backend`, `-mcp`, `-mobile`, `-patchbay`, `-pdf-renderer`, `-person-registry`, `-domain-registry`. |
+| `IMAGE_PREFIX` | `docker.io/krixerx/openregistry` | The images: `<prefix>-frontend`, `-engine`, `-backend`, `-document-service`, `-mcp`, `-mobile`, `-patchbay`, `-pdf-renderer`, `-person-registry`, `-domain-registry`. |
 | `TAG` | `latest` | The image tag (the deployed commit's 7-char SHA; the Deploy to VM workflow pins it). |
 | `PUBLIC_KEYCLOAK_URL` | `http://localhost:8180` | Browser-visible Keycloak URL. Stamped into every JWT — must match the address bar exactly. |
 | `PUBLIC_FRONTEND_URL` | `http://localhost:3000` | Browser-visible app URL. Embedded in confirmation-email links. |
@@ -142,7 +142,7 @@ docker compose up -d        # recreates only the affected containers
 | `BACKOFFICE_HTTP_PORT` | `127.0.0.1:3002` | The back office's `ip:port` binding. An internal interface only, never the internet (`docs/security.md` §14). |
 | `KEYCLOAK_HTTP_PORT` / `RUSTFS_HTTP_PORT` | `8180` / `9000` | Direct doors of Keycloak and the object storage. Bind them to loopback when Traefik or another TLS terminator serves them. |
 | `KEYCLOAK_ADMIN` / `KEYCLOAK_ADMIN_PASSWORD` | `admin` / `admin` | Keycloak's master admin. Created only when Keycloak's database has none, so a later change here changes nothing in Keycloak; `keycloak-config` and `deploy.sh` log in with these values, so change the password in Keycloak and here together. |
-| `POSTGRES_PASSWORD`, `ENGINE_DB_PASSWORD`, `BACKEND_DB_PASSWORD`, `KEYCLOAK_DB_PASSWORD`, `PERSONS_DB_PASSWORD`, `PERSONS_AUTHENTICATOR_PASSWORD`, `REGISTRY_DB_PASSWORD`, `REGISTRY_AUTHENTICATOR_PASSWORD` | dev values | The Postgres superuser and the `cib7`, `backend`, `keycloak`, `persons`, `persons_authenticator`, `registry` and `registry_authenticator` (the two PostgRESTs') login roles. Each role's password is set only when the role is created; a later change also needs `ALTER ROLE` in Postgres. |
+| `POSTGRES_PASSWORD`, `ENGINE_DB_PASSWORD`, `BACKEND_DB_PASSWORD`, `DOCUMENTS_DB_PASSWORD`, `KEYCLOAK_DB_PASSWORD`, `PERSONS_DB_PASSWORD`, `PERSONS_AUTHENTICATOR_PASSWORD`, `REGISTRY_DB_PASSWORD`, `REGISTRY_AUTHENTICATOR_PASSWORD` | dev values | The Postgres superuser and the `cib7`, `backend`, `documents`, `keycloak`, `persons`, `persons_authenticator`, `registry` and `registry_authenticator` (the two PostgRESTs') login roles. Each role's password is set only when the role is created; a later change also needs `ALTER ROLE` in Postgres. |
 | `KEYCLOAK_BACKEND_CLIENT_SECRET` | dev value | OAuth client secret. Written into the realm on every `up` by `keycloak-config`, so this file is its only home. |
 | `KEYCLOAK_WEBAPPS_CLIENT_SECRET` | dev value | Same, for the Cockpit/Tasklist SSO client. |
 | `WEBCLIENT_JWT_SECRET` | dev value | Signs the session of the engine's own web client, which has no public route. Longer than the others, or the engine does not start: `openssl rand -hex 64`. |
@@ -151,11 +151,12 @@ docker compose up -d        # recreates only the affected containers
 | `KEYCLOAK_SMTP_HOST`, `_PORT`, `_STARTTLS`, `_SSL`, `_AUTH`, `_USER`, `_PASSWORD`, `_FROM`, `_FROM_NAME` | Mailpit (`mailpit`, `1025`, no TLS, no login) | Where Keycloak sends account mail (password reset). Mailpit's inbox needs a login on a TLS host, so a locked-out user cannot read a reset there: set a relay. Gmail: `smtp.gmail.com`, `587`, `STARTTLS=true`, `AUTH=true`, the address as `USER` and `FROM`, an app password. Applied by `keycloak-config` on the next `up -d`. |
 | `MAILPIT_PROXY_COOKIE_SECRET` | dev value | Encrypts `mailpit-auth`'s session cookie. Exactly 32 characters: `openssl rand -hex 16`. |
 | `RUSTFS_ACCESS_KEY` / `RUSTFS_SECRET_KEY` | dev values | Object-storage root credentials. |
+| `DOCUMENTS_BACKEND_TOKEN`, `DOCUMENTS_ENGINE_TOKEN` | dev values | The backend's and the engine's secrets for the document service. They must differ, or it does not start. |
 | `INTERNAL_TASK_TOKEN` | dev value | Shared secret for the backend's `/api/internal/**` calls; the engine sends it as `X-Internal-Token` on those paths only, the backend verifies it. |
 | `BACKOFFICE_INGRESS_TOKEN` | dev value | Shared secret the back-office ingress sends as `X-Backoffice-Ingress`; the backend and engine honour a staff role only with it (`docs/security.md` §14). |
 | `LINK_SIGNING_SECRET` | dev value | Signs the capability links in emails (co-signing, payment). Rotating it invalidates every link already sent. |
 | `PAYMENT_PROVIDER_SECRET` | dev value | The key the payment provider signs its callbacks with; the backend verifies it. |
-| `APP_REQUIRE_REAL_SECRETS` | `true` | The engine refuses to start while one of its secrets is its dev default (`deploy.sh --check` names them). `false` only for a single-machine evaluation. |
+| `APP_REQUIRE_REAL_SECRETS` | `true` | The engine, the backend and the document service refuse to start while one of their secrets is its dev default (`deploy.sh --check` names them). `false` only for a single-machine evaluation. |
 | `PATCHBAY_API_KEY` | dev value | The key the engine and the backend send as `X-API-Key` to Patchbay's integrations; Patchbay's `INBOUND_API_KEY`. |
 | `PATCHBAY_ADMIN_USER` / `PATCHBAY_ADMIN_PASSWORD` | `admin` / dev value | Patchbay console and admin API login (HTTP Basic, no lockout). `deploy.sh` wants at least 20 characters on a public host. |
 | `PATCHBAY_CALL_LOG` | `off` | `on` keeps the last payloads per integration in memory for the console's Calls view: names, addresses, capability links, whole PDFs. Only while debugging. |
@@ -253,7 +254,8 @@ cp .env.example .env
 Set **all** of: `PUBLIC_KEYCLOAK_URL`, `PUBLIC_FRONTEND_URL`,
 `PUBLIC_S3_URL`, `KEYCLOAK_ADMIN_PASSWORD`, the three
 `KEYCLOAK_*_CLIENT_SECRET` values, `RUSTFS_ACCESS_KEY`,
-`RUSTFS_SECRET_KEY`, `INTERNAL_TASK_TOKEN`. Also bind the plain-HTTP port
+`RUSTFS_SECRET_KEY`, `INTERNAL_TASK_TOKEN`,
+`DOCUMENTS_BACKEND_TOKEN`, `DOCUMENTS_ENGINE_TOKEN`. Also bind the plain-HTTP port
 to loopback so only Traefik is internet-facing:
 
 ```
@@ -570,7 +572,8 @@ appear.
 |---|---|---|
 | Uploaded documents + generated PDFs | named volume `rustfs-data` | **yes** |
 | Process instances, tasks, history | `cib7` database, volume `postgres-data` | **yes** |
-| Document metadata, payments, case cards | `backend` database, volume `postgres-data` | **yes** |
+| Document records | `documents` database, volume `postgres-data` | **yes** |
+| Payments, case cards | `backend` database, volume `postgres-data` | **yes** |
 | Keycloak accounts, passwords, groups | `keycloak` database, volume `postgres-data` | **yes** (also across a Keycloak recreate and image bump) |
 | Emails | Mailpit (in-memory) | no |
 | Changes made in the Patchbay console | Patchbay's `tmpfs` `/config` | **no** (packages re-imported from the image) |

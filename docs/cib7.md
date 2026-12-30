@@ -961,7 +961,8 @@ It is wired inline inside every integration service task across the two
 BPMNs: registry lookup (`Task_GetPrice`), document promotion and storage
 (`Task_AttachIdDocument` / `Task_AttachAoaDocument` → backend
 `/api/internal/documents/move-pending`; the `Task_Store*Pdf` tasks → backend
-`/api/internal/documents/server-upload`), email sends (Patchbay `mail-send`),
+`/api/internal/documents/server-upload`; the backend passes both on to the
+document service), email sends (Patchbay `mail-send`),
 and PDF renders (Patchbay `pdf-render`). For `Task_GetPrice` the response body is parsed with Spin
 (bundled with the CIB seven engine). `price` has no fallback: the engine fails any
 answer of 300 or above, so a missing VIN (404), a refused token or an outage

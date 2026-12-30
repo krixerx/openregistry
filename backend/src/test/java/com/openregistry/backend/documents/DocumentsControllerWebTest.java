@@ -1,123 +1,79 @@
 package com.openregistry.backend.documents;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.openregistry.backend.documents.DocumentServiceClient.DownloadUrl;
+import com.openregistry.backend.documents.DocumentServiceClient.UploadLink;
+import com.openregistry.backend.documents.StoredDocument.Owner;
 import com.openregistry.backend.security.CaseAccessService;
-import com.openregistry.backend.storage.S3Properties;
-import java.net.URI;
-import java.util.Base64;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import software.amazon.awssdk.core.sync.RequestBody;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
-import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
-import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
-import software.amazon.awssdk.services.s3.model.PutObjectRequest;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
-import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
-import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
-import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
-import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
- * The documents API without security filters: validation, case access as 404, storage keys and the
- * size limit. The caller is set on the security context directly.
+ * The documents API without security filters: whose documents a caller gets, and how refusals and
+ * failures of the document service are answered.
  */
 @WebMvcTest(controllers = DocumentsController.class)
 @AutoConfigureMockMvc(addFilters = false)
-@Import({DocumentsControllerWebTest.Props.class, DocumentDownloads.class, DocumentCategories.class})
-@TestPropertySource(properties = {"app.s3.bucket=test-bucket", "app.s3.max-bytes=1024"})
 class DocumentsControllerWebTest {
 
   private static final String PI = "pi-42";
   private static final String USER = "lisa";
-  private static final long MAX_BYTES = 1024;
-  private static final String UUID_RE = "[0-9a-f-]{36}";
-
-  /** Binds the values of @TestPropertySource, or application.yaml would win. */
-  @TestConfiguration
-  @EnableConfigurationProperties(S3Properties.class)
-  static class Props {}
+  private static final Instant T0 = Instant.parse("2026-11-01T08:00:00Z");
 
   @Autowired MockMvc mvc;
-  @MockitoBean S3Client s3;
-  @MockitoBean S3Presigner presigner;
-  @MockitoBean DocumentRepository documents;
+  @MockitoBean DocumentServiceClient documents;
   @MockitoBean CaseAccessService caseAccess;
 
   @BeforeEach
-  void authenticateAsLisa() {
-    Jwt jwt =
-        Jwt.withTokenValue("test-token")
-            .header("alg", "RS256")
-            .claim("preferred_username", USER)
-            .build();
-    SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
+  void signIn() {
+    when(caseAccess.callerUsername()).thenReturn(USER);
   }
 
-  @AfterEach
-  void clearAuthentication() {
-    SecurityContextHolder.clearContext();
+  private static StoredDocument document(String id, String pi, Instant createdAt) {
+    return new StoredDocument(
+        id,
+        new Owner("case", pi),
+        "applicant-id-document",
+        id + ".png",
+        "image/png",
+        USER,
+        createdAt);
   }
 
-  /** Then the request runs like one from the engine. */
-  private static void logout() {
-    SecurityContextHolder.clearContext();
-  }
-
-  @BeforeEach
-  void stubCollaborators() throws Exception {
-    PresignedPutObjectRequest put = mock(PresignedPutObjectRequest.class);
-    when(put.url()).thenReturn(URI.create("http://localhost:9000/signed-put").toURL());
-    when(presigner.presignPutObject(any(PutObjectPresignRequest.class))).thenReturn(put);
-
-    PresignedGetObjectRequest got = mock(PresignedGetObjectRequest.class);
-    when(got.url()).thenReturn(URI.create("http://localhost:9000/signed-get").toURL());
-    when(presigner.presignGetObject(any(GetObjectPresignRequest.class))).thenReturn(got);
-
-    when(documents.save(any(Document.class))).thenAnswer(inv -> inv.getArgument(0));
-  }
-
-  private void givenObjectExists() {
-    when(s3.headObject(any(HeadObjectRequest.class)))
-        .thenReturn(HeadObjectResponse.builder().build());
-  }
-
-  private static String base64Of(int byteCount) {
-    return Base64.getEncoder().encodeToString(new byte[byteCount]);
+  private static ResponseStatusException serviceDown() {
+    return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
   }
 
   @Nested
   class UploadUrl {
+
+    private static final String BODY =
+        "{\"filename\":\"cv.pdf\",\"contentType\":\"application/pdf\",\"size\":10}";
 
     private MockHttpServletRequestBuilder request(String body) {
       return post("/api/documents/upload-url")
@@ -126,446 +82,229 @@ class DocumentsControllerWebTest {
     }
 
     @Test
-    void rejectsDisallowedContentType() throws Exception {
-      mvc.perform(
-              request("{\"filename\":\"cv.exe\",\"contentType\":\"application/exe\",\"size\":10}"))
-          .andExpect(status().isBadRequest())
-          .andExpect(jsonPath("$.code").value("bad_request"));
+    void theLinkIsForTheCaller() throws Exception {
+      when(documents.uploadLink(USER, "cv.pdf", "application/pdf", 10))
+          .thenReturn(
+              new UploadLink(
+                  "pending/lisa/u-1/cv.pdf",
+                  "http://localhost:9000/signed-put",
+                  Map.of("Content-Type", "application/pdf"),
+                  300));
+
+      mvc.perform(request(BODY))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.key").value("pending/lisa/u-1/cv.pdf"))
+          .andExpect(jsonPath("$.url").value("http://localhost:9000/signed-put"))
+          .andExpect(jsonPath("$.headers['Content-Type']").value("application/pdf"))
+          .andExpect(jsonPath("$.expiresIn").value(300));
+    }
+
+    /** A page opened before a deployment still sends it. */
+    @Test
+    void theScopeOfAnOlderPortalIsIgnored() throws Exception {
+      when(documents.uploadLink(USER, "cv.pdf", "application/pdf", 10))
+          .thenReturn(new UploadLink("k", "http://localhost:9000/signed-put", Map.of(), 300));
+
+      mvc.perform(request(BODY.replace("}", ",\"scope\":\"pending\"}"))).andExpect(status().isOk());
     }
 
     @Test
-    void rejectsSizeOutsideTheCap() throws Exception {
-      mvc.perform(
-              request("{\"filename\":\"cv.pdf\",\"contentType\":\"application/pdf\",\"size\":0}"))
-          .andExpect(status().isBadRequest());
-      mvc.perform(
-              request(
-                  "{\"filename\":\"cv.pdf\",\"contentType\":\"application/pdf\",\"size\":"
-                      + (MAX_BYTES + 1)
-                      + "}"))
+    void aMissingFieldIs400() throws Exception {
+      mvc.perform(request("{\"contentType\":\"application/pdf\",\"size\":10}"))
           .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.message").value("filename and contentType are required."));
+      verifyNoInteractions(documents);
+    }
+
+    @Test
+    void theServicesRefusalIsPassedOn() throws Exception {
+      when(documents.uploadLink(anyString(), anyString(), anyString(), anyLong()))
+          .thenThrow(new DocumentRefusedException("size must be between 1 and 1024 bytes."));
+
+      mvc.perform(request(BODY))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.code").value("bad_request"))
           .andExpect(jsonPath("$.message").value("size must be between 1 and 1024 bytes."));
     }
 
     @Test
     void unauthenticatedCallerIs401() throws Exception {
-      logout();
-      mvc.perform(
-              request("{\"filename\":\"cv.pdf\",\"contentType\":\"application/pdf\",\"size\":10}"))
+      when(caseAccess.callerUsername()).thenReturn(null);
+      mvc.perform(request(BODY))
           .andExpect(status().isUnauthorized())
           .andExpect(jsonPath("$.code").value("no_user"));
-    }
-
-    @Test
-    void defaultScopeStagesUnderPendingWithTheCallersUserId() throws Exception {
-      mvc.perform(
-              request("{\"filename\":\"cv.pdf\",\"contentType\":\"application/pdf\",\"size\":10}"))
-          .andExpect(status().isOk())
-          .andExpect(
-              jsonPath("$.key")
-                  .value(
-                      org.hamcrest.Matchers.matchesPattern(
-                          "pending/" + USER + "/" + UUID_RE + "/cv\\.pdf")))
-          .andExpect(jsonPath("$.url").value("http://localhost:9000/signed-put"))
-          .andExpect(jsonPath("$.headers['Content-Type']").value("application/pdf"))
-          .andExpect(jsonPath("$.expiresIn").value(300));
-
-      // Storage refuses an upload that differs from what the URL was signed for.
-      ArgumentCaptor<PutObjectPresignRequest> presign =
-          ArgumentCaptor.forClass(PutObjectPresignRequest.class);
-      verify(presigner).presignPutObject(presign.capture());
-      PutObjectRequest anchored = presign.getValue().putObjectRequest();
-      assertThat(anchored.contentType()).isEqualTo("application/pdf");
-      assertThat(anchored.contentLength()).isEqualTo(10L);
-      assertThat(anchored.bucket()).isEqualTo("test-bucket");
-    }
-
-    @Test
-    void processScopeWithoutScopeIdIs400() throws Exception {
-      mvc.perform(
-              request(
-                  "{\"filename\":\"cv.pdf\",\"contentType\":\"application/pdf\",\"size\":10,"
-                      + "\"scope\":\"process\"}"))
-          .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    void processScopeOnAForeignCaseIs404NotForbidden() throws Exception {
-      when(caseAccess.canAccessCase(PI)).thenReturn(false);
-
-      mvc.perform(
-              request(
-                  "{\"filename\":\"cv.pdf\",\"contentType\":\"application/pdf\",\"size\":10,"
-                      + "\"scope\":\"process\",\"scopeId\":\""
-                      + PI
-                      + "\"}"))
-          .andExpect(status().isNotFound())
-          .andExpect(jsonPath("$.code").value("not_found"))
-          .andExpect(jsonPath("$.message").value("No such case."));
-    }
-
-    @Test
-    void processScopeOnAnAccessibleCaseKeysUnderTheProcessPrefix() throws Exception {
-      when(caseAccess.canAccessCase(PI)).thenReturn(true);
-
-      mvc.perform(
-              request(
-                  "{\"filename\":\"cv.pdf\",\"contentType\":\"application/pdf\",\"size\":10,"
-                      + "\"scope\":\"process\",\"scopeId\":\""
-                      + PI
-                      + "\"}"))
-          .andExpect(status().isOk())
-          .andExpect(
-              jsonPath("$.key")
-                  .value(
-                      org.hamcrest.Matchers.matchesPattern(
-                          "process/" + PI + "/" + UUID_RE + "/cv\\.pdf")));
-    }
-
-    @Test
-    void sanitizesPathTraversalAndOddCharactersOutOfTheFilename() throws Exception {
-      mvc.perform(
-              request(
-                  "{\"filename\":\"../../etc passwd.pdf\",\"contentType\":\"application/pdf\","
-                      + "\"size\":10}"))
-          .andExpect(status().isOk())
-          .andExpect(
-              jsonPath("$.key")
-                  .value(
-                      org.hamcrest.Matchers.matchesPattern(
-                          "pending/" + USER + "/" + UUID_RE + "/\\.\\._\\.\\._etc_passwd\\.pdf")));
+      verifyNoInteractions(documents);
     }
   }
 
   @Nested
   class Stage {
 
+    private static final String BODY =
+        "{\"filename\":\"id.png\",\"contentType\":\"image/png\","
+            + "\"category\":\"applicant-id-document\",\"base64\":\"AAAA\"}";
+
     private MockHttpServletRequestBuilder request(String body) {
       return post("/api/documents/stage").contentType(MediaType.APPLICATION_JSON).content(body);
     }
 
-    private String body(String category, String base64) {
-      return "{\"filename\":\"id.png\",\"contentType\":\"image/png\",\"category\":\""
-          + category
-          + "\",\"base64\":\""
-          + base64
-          + "\"}";
+    @Test
+    void theFileIsStagedForTheCaller() throws Exception {
+      when(documents.stage(USER, "id.png", "image/png", "applicant-id-document", "AAAA"))
+          .thenReturn("pending/lisa/u-1/id.png");
+
+      mvc.perform(request(BODY))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.pendingKey").value("pending/lisa/u-1/id.png"))
+          .andExpect(jsonPath("$.filename").value("id.png"))
+          .andExpect(jsonPath("$.contentType").value("image/png"));
     }
 
     @Test
-    void rejectsUnknownCategory() throws Exception {
-      mvc.perform(request(body("malware-dropper", base64Of(8))))
+    void theServicesRefusalIsPassedOn() throws Exception {
+      when(documents.stage(any(), any(), any(), any(), any()))
+          .thenThrow(
+              new DocumentRefusedException("category must be one that an applicant may upload."));
+
+      mvc.perform(request(BODY))
           .andExpect(status().isBadRequest())
           .andExpect(
               jsonPath("$.message").value("category must be one that an applicant may upload."));
     }
 
     @Test
-    void rejectsASystemCategory() throws Exception {
-      mvc.perform(request(body("generated-certificate", base64Of(8))))
-          .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    void rejectsUndecodableBase64() throws Exception {
-      mvc.perform(request(body("applicant-id-document", "%%%not-base64%%%")))
-          .andExpect(status().isBadRequest())
-          .andExpect(jsonPath("$.message").value("base64 was not decodable."));
-    }
-
-    @Test
-    void enforcesTheDecodedByteCapAndRejectsEmptyPayloads() throws Exception {
-      mvc.perform(request(body("applicant-id-document", base64Of((int) MAX_BYTES + 1))))
-          .andExpect(status().isBadRequest())
-          .andExpect(jsonPath("$.message").value("decoded size must be between 1 and 1024 bytes."));
-      mvc.perform(request(body("applicant-id-document", ""))).andExpect(status().isBadRequest());
-      verify(s3, never()).putObject(any(PutObjectRequest.class), any(RequestBody.class));
-    }
-
-    @Test
     void unauthenticatedCallerIs401() throws Exception {
-      logout();
-      mvc.perform(request(body("applicant-id-document", base64Of(8))))
+      when(caseAccess.callerUsername()).thenReturn(null);
+      mvc.perform(request(BODY))
           .andExpect(status().isUnauthorized())
           .andExpect(jsonPath("$.code").value("no_user"));
-    }
-
-    @Test
-    void decodesAndStoresUnderTheCallersPendingPrefix() throws Exception {
-      mvc.perform(request(body("applicant-id-document", base64Of(16))))
-          .andExpect(status().isOk())
-          .andExpect(
-              jsonPath("$.pendingKey")
-                  .value(
-                      org.hamcrest.Matchers.matchesPattern(
-                          "pending/" + USER + "/" + UUID_RE + "/id\\.png")))
-          .andExpect(jsonPath("$.filename").value("id.png"))
-          .andExpect(jsonPath("$.contentType").value("image/png"));
-
-      ArgumentCaptor<PutObjectRequest> putReq = ArgumentCaptor.forClass(PutObjectRequest.class);
-      verify(s3).putObject(putReq.capture(), any(RequestBody.class));
-      assertThat(putReq.getValue().contentLength()).isEqualTo(16L);
-      assertThat(putReq.getValue().contentType()).isEqualTo("image/png");
+      verifyNoInteractions(documents);
     }
   }
 
   @Nested
-  class RegisterAndList {
+  class Lists {
 
     @Test
-    void registerOnAForeignCaseIs404AndPersistsNothing() throws Exception {
-      when(caseAccess.canAccessCase(PI)).thenReturn(false);
-
-      mvc.perform(
-              post("/api/documents/{pi}/attachments", PI)
-                  .contentType(MediaType.APPLICATION_JSON)
-                  .content(
-                      "{\"key\":\"pending/lisa/u/id.png\",\"filename\":\"id.png\","
-                          + "\"contentType\":\"image/png\",\"category\":\"applicant-id-document\"}"))
-          .andExpect(status().isNotFound())
-          .andExpect(jsonPath("$.code").value("not_found"));
-
-      verify(documents, never()).save(any());
-    }
-
-    /** Otherwise applicants could file their own PDF as the issued certificate. */
-    @Test
-    void registerRefusesSystemCategoriesAndPersistsNothing() throws Exception {
-      when(caseAccess.canAccessCase(PI)).thenReturn(true);
-
-      for (String category : new String[] {"generated-certificate", "generated-approval-pdf"}) {
-        mvc.perform(
-                post("/api/documents/{pi}/attachments", PI)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(
-                        "{\"key\":\"pending/lisa/u/fake.pdf\",\"filename\":\"fake.pdf\","
-                            + "\"contentType\":\"application/pdf\",\"category\":\""
-                            + category
-                            + "\"}"))
-            .andExpect(status().isBadRequest());
-      }
-      verify(documents, never()).save(any());
-    }
-
-    @Test
-    void registerWithoutACompletedUploadIs400() throws Exception {
-      when(caseAccess.canAccessCase(PI)).thenReturn(true);
-      when(s3.headObject(any(HeadObjectRequest.class)))
-          .thenThrow(NoSuchKeyException.builder().build());
-
-      mvc.perform(
-              post("/api/documents/{pi}/attachments", PI)
-                  .contentType(MediaType.APPLICATION_JSON)
-                  .content(
-                      "{\"key\":\"pending/lisa/u/id.png\",\"filename\":\"id.png\","
-                          + "\"contentType\":\"image/png\",\"category\":\"applicant-id-document\"}"))
-          .andExpect(status().isBadRequest())
-          .andExpect(
-              jsonPath("$.message").value("Object not found in storage. Did the upload complete?"));
-    }
-
-    @Test
-    void registerRecordsTheCallerAsUploader() throws Exception {
-      when(caseAccess.canAccessCase(PI)).thenReturn(true);
-      givenObjectExists();
-
-      mvc.perform(
-              post("/api/documents/{pi}/attachments", PI)
-                  .contentType(MediaType.APPLICATION_JSON)
-                  .content(
-                      "{\"key\":\"pending/lisa/u/id.png\",\"filename\":\"id.png\","
-                          + "\"contentType\":\"image/png\",\"category\":\"applicant-id-document\"}"))
-          .andExpect(status().isOk())
-          .andExpect(jsonPath("$.attachmentId").isNotEmpty())
-          .andExpect(jsonPath("$.key").doesNotExist());
-
-      ArgumentCaptor<Document> saved = ArgumentCaptor.forClass(Document.class);
-      verify(documents).save(saved.capture());
-      assertThat(saved.getValue().getUploaderUserId()).isEqualTo(USER);
-      assertThat(saved.getValue().getProcessInstanceId()).isEqualTo(PI);
-    }
-
-    private String registerBody(String key) {
-      return "{\"key\":\""
-          + key
-          + "\",\"filename\":\"id.png\","
-          + "\"contentType\":\"image/png\",\"category\":\"applicant-id-document\"}";
-    }
-
-    @Test
-    void registerRefusesAnotherUsersPendingKey() throws Exception {
-      when(caseAccess.canAccessCase(PI)).thenReturn(true);
-      givenObjectExists();
-
-      mvc.perform(
-              post("/api/documents/{pi}/attachments", PI)
-                  .contentType(MediaType.APPLICATION_JSON)
-                  .content(registerBody("pending/bart/u/id.png")))
-          .andExpect(status().isBadRequest())
-          .andExpect(
-              jsonPath("$.message").value("Object not found in storage. Did the upload complete?"));
-
-      verify(documents, never()).save(any());
-      verify(s3, never()).headObject(any(HeadObjectRequest.class));
-    }
-
-    @Test
-    void registerRefusesAnotherCasesProcessKey() throws Exception {
-      when(caseAccess.canAccessCase(PI)).thenReturn(true);
-      givenObjectExists();
-
-      mvc.perform(
-              post("/api/documents/{pi}/attachments", PI)
-                  .contentType(MediaType.APPLICATION_JSON)
-                  .content(registerBody("process/pi-other/u/id.png")))
-          .andExpect(status().isBadRequest());
-
-      verify(documents, never()).save(any());
-    }
-
-    @Test
-    void registerRefusesTraversalOutOfTheCallersPrefix() throws Exception {
-      when(caseAccess.canAccessCase(PI)).thenReturn(true);
-      givenObjectExists();
-
-      mvc.perform(
-              post("/api/documents/{pi}/attachments", PI)
-                  .contentType(MediaType.APPLICATION_JSON)
-                  .content(registerBody("pending/lisa/../bart/id.png")))
-          .andExpect(status().isBadRequest());
-
-      verify(documents, never()).save(any());
-    }
-
-    @Test
-    void registerAcceptsAKeyAlreadyFiledUnderThisCase() throws Exception {
-      when(caseAccess.canAccessCase(PI)).thenReturn(true);
-      givenObjectExists();
-
-      mvc.perform(
-              post("/api/documents/{pi}/attachments", PI)
-                  .contentType(MediaType.APPLICATION_JSON)
-                  .content(registerBody("process/" + PI + "/u/id.png")))
-          .andExpect(status().isOk());
-    }
-
-    @Test
-    void listOnAForeignCaseIs404() throws Exception {
+    void aForeignCaseIs404() throws Exception {
       when(caseAccess.canAccessCase(PI)).thenReturn(false);
 
       mvc.perform(get("/api/documents/{pi}", PI))
           .andExpect(status().isNotFound())
-          .andExpect(jsonPath("$.code").value("not_found"));
+          .andExpect(jsonPath("$.code").value("not_found"))
+          .andExpect(jsonPath("$.message").value("No such case."));
+      verifyNoInteractions(documents);
     }
 
     @Test
-    void listMapsDocumentRowsToEntries() throws Exception {
+    void aCasesDocumentsKeepTheServicesOrder() throws Exception {
       when(caseAccess.canAccessCase(PI)).thenReturn(true);
-      Document doc =
-          new Document(
-              PI, "applicant-id-document", "id.png", "image/png", "process/pi-42/u/id.png", USER);
-      when(documents.findByProcessInstanceIdOrderByCreatedAtAsc(PI)).thenReturn(List.of(doc));
+      when(documents.ofCases(List.of(PI)))
+          .thenReturn(List.of(document("a", PI, T0), document("b", PI, T0.plusSeconds(1))));
 
       mvc.perform(get("/api/documents/{pi}", PI))
           .andExpect(status().isOk())
-          .andExpect(jsonPath("$.length()").value(1))
-          .andExpect(jsonPath("$[0].id").value(doc.getId()))
+          .andExpect(jsonPath("$.length()").value(2))
+          .andExpect(jsonPath("$[0].id").value("a"))
           .andExpect(jsonPath("$[0].category").value("applicant-id-document"))
           .andExpect(jsonPath("$[0].uploaderUserId").value(USER))
-          .andExpect(jsonPath("$[0].key").doesNotExist())
-          .andExpect(jsonPath("$[0].createdAt").isNotEmpty());
+          .andExpect(jsonPath("$[0].createdAt").value("2026-11-01T08:00:00Z"))
+          .andExpect(jsonPath("$[1].id").value("b"));
     }
-  }
-
-  @Nested
-  class Mine {
 
     @Test
-    void listsDocumentsOfTheCallersOwnCasesOnly() throws Exception {
+    void theCallersDocumentsAreThoseOfTheirCasesNewestFirst() throws Exception {
       when(caseAccess.ownCaseIds()).thenReturn(List.of(PI, "pi-43"));
-      Document cert =
-          new Document(
-              "pi-43",
-              "generated-certificate",
-              "certificate.pdf",
-              "application/pdf",
-              "process/pi-43/u/certificate.pdf",
-              null);
-      when(documents.findByProcessInstanceIdInOrderByCreatedAtDesc(List.of(PI, "pi-43")))
-          .thenReturn(List.of(cert));
+      when(documents.ofCases(List.of(PI, "pi-43")))
+          .thenReturn(
+              List.of(document("old", PI, T0), document("new", "pi-43", T0.plusSeconds(1))));
 
       mvc.perform(get("/api/documents/mine"))
           .andExpect(status().isOk())
-          .andExpect(jsonPath("$.length()").value(1))
-          .andExpect(jsonPath("$[0].id").value(cert.getId()))
+          .andExpect(jsonPath("$.length()").value(2))
+          .andExpect(jsonPath("$[0].id").value("new"))
           .andExpect(jsonPath("$[0].processInstanceId").value("pi-43"))
-          .andExpect(jsonPath("$[0].category").value("generated-certificate"))
-          .andExpect(jsonPath("$[0].s3Key").doesNotExist())
-          .andExpect(jsonPath("$[0].createdAt").isNotEmpty());
+          .andExpect(jsonPath("$[1].id").value("old"));
     }
 
     @Test
-    void callerWithoutCasesGetsAnEmptyListAndNoQuery() throws Exception {
+    void aCallerWithoutCasesGetsAnEmptyListAndNoQuery() throws Exception {
       when(caseAccess.ownCaseIds()).thenReturn(List.of());
 
       mvc.perform(get("/api/documents/mine"))
           .andExpect(status().isOk())
           .andExpect(jsonPath("$.length()").value(0));
-      verify(documents, never()).findByProcessInstanceIdInOrderByCreatedAtDesc(any());
+      verifyNoInteractions(documents);
+    }
+
+    @Test
+    void aServiceThatIsDownIs503AndNoEmptyList() throws Exception {
+      when(caseAccess.canAccessCase(PI)).thenReturn(true);
+      when(caseAccess.ownCaseIds()).thenReturn(List.of(PI));
+      when(documents.ofCases(any())).thenThrow(serviceDown());
+
+      for (String path : List.of("/api/documents/" + PI, "/api/documents/mine")) {
+        mvc.perform(get(path))
+            .andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.code").value("service_unavailable"));
+      }
     }
   }
 
   @Nested
-  class DownloadUrl {
+  class Download {
+
+    private static final String PATH = "/api/documents/attachments/{aid}/download-url";
 
     @Test
-    void unknownAttachmentIdIs404() throws Exception {
-      when(documents.findById("nope")).thenReturn(Optional.empty());
+    void anUnknownAForeignAndACaselessDocumentAnswerTheSame404() throws Exception {
+      when(documents.find("nope")).thenReturn(Optional.empty());
+      when(documents.find("foreign")).thenReturn(Optional.of(document("foreign", PI, T0)));
+      when(documents.find("personal"))
+          .thenReturn(
+              Optional.of(
+                  new StoredDocument(
+                      "personal", new Owner("person", PI), "c", "f", "image/png", null, T0)));
 
-      mvc.perform(get("/api/documents/attachments/{aid}/download-url", "nope"))
-          .andExpect(status().isNotFound())
-          .andExpect(jsonPath("$.code").value("not_found"))
-          .andExpect(jsonPath("$.message").value("No such attachment."));
+      for (String id : List.of("nope", "foreign", "personal")) {
+        mvc.perform(get(PATH, id))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.code").value("not_found"))
+            .andExpect(jsonPath("$.message").value("No such attachment."));
+      }
+      verify(documents, never()).downloadLink(any());
     }
 
     @Test
-    void attachmentOnAForeignCaseIs404WithTheIdenticalBody() throws Exception {
-      Document doc = new Document(PI, "applicant-id-document", "id.png", "image/png", "k", USER);
-      when(documents.findById(doc.getId())).thenReturn(Optional.of(doc));
-      when(caseAccess.canAccessCase(PI)).thenReturn(false);
+    void aDocumentOfAPersonIsNotOpenedByARightToACaseWithThatId() throws Exception {
+      when(caseAccess.canAccessCase(any())).thenReturn(true);
+      when(documents.find("personal"))
+          .thenReturn(
+              Optional.of(
+                  new StoredDocument(
+                      "personal", new Owner("person", PI), "c", "f", "image/png", null, T0)));
 
-      // The same answer as for an unknown id.
-      mvc.perform(get("/api/documents/attachments/{aid}/download-url", doc.getId()))
-          .andExpect(status().isNotFound())
-          .andExpect(jsonPath("$.code").value("not_found"))
-          .andExpect(jsonPath("$.message").value("No such attachment."));
+      mvc.perform(get(PATH, "personal")).andExpect(status().isNotFound());
+      verify(documents, never()).downloadLink(any());
     }
 
     @Test
-    void mintsAShortLivedGetUrlWithASanitizedDispositionFilename() throws Exception {
-      Document doc =
-          new Document(
-              PI,
-              "applicant-id-document",
-              "naughty file.png",
-              "image/png",
-              "process/pi-42/u/naughty_file.png",
-              USER);
-      when(documents.findById(doc.getId())).thenReturn(Optional.of(doc));
+    void theOwnersDocumentGetsALink() throws Exception {
       when(caseAccess.canAccessCase(PI)).thenReturn(true);
+      when(documents.find("a")).thenReturn(Optional.of(document("a", PI, T0)));
+      when(documents.downloadLink("a"))
+          .thenReturn(Optional.of(new DownloadUrl("http://localhost:9000/signed-get", 60)));
 
-      mvc.perform(get("/api/documents/attachments/{aid}/download-url", doc.getId()))
+      mvc.perform(get(PATH, "a"))
           .andExpect(status().isOk())
           .andExpect(jsonPath("$.url").value("http://localhost:9000/signed-get"))
           .andExpect(jsonPath("$.expiresIn").value(60));
+    }
 
-      ArgumentCaptor<GetObjectPresignRequest> presign =
-          ArgumentCaptor.forClass(GetObjectPresignRequest.class);
-      verify(presigner).presignGetObject(presign.capture());
-      assertThat(presign.getValue().getObjectRequest().responseContentDisposition())
-          .isEqualTo("attachment; filename=\"naughty_file.png\"");
-      assertThat(presign.getValue().getObjectRequest().key())
-          .isEqualTo("process/pi-42/u/naughty_file.png");
+    @Test
+    void aServiceThatIsDownIs503AndNotNotFound() throws Exception {
+      when(documents.find("a")).thenThrow(serviceDown());
+      mvc.perform(get(PATH, "a")).andExpect(status().isServiceUnavailable());
     }
   }
 }

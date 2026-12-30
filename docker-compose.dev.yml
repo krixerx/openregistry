@@ -113,6 +113,17 @@ services:
       traefik.http.middlewares.registry-list.replacepathregex.replacement: "/rpc/list_$$1"
       traefik.http.services.domain-registry.loadbalancer.server.port: "3000"
 
+  document-service:
+    image: !reset null
+    build:
+      context: ..
+      dockerfile: document-service/Dockerfile
+    restart: !reset null
+    environment:
+      APP_REQUIRE_REAL_SECRETS: "false"
+      # Both portals and the dev Traefik.
+      APP_S3_CORSALLOWEDORIGINS: ${PUBLIC_FRONTEND_URL:-http://localhost:3000},${PUBLIC_BACKOFFICE_URL:-http://localhost:3002},http://localhost:3003
+
   backend:
     image: !reset null
     build:
@@ -121,8 +132,6 @@ services:
     restart: !reset null
     environment:
       APP_REQUIRE_REAL_SECRETS: "false"
-      # Both portals and the dev Traefik.
-      APP_S3_CORSALLOWEDORIGINS: ${PUBLIC_FRONTEND_URL:-http://localhost:3000},${PUBLIC_BACKOFFICE_URL:-http://localhost:3002},http://localhost:3003
     labels:
       traefik.enable: "true"
       # Paths left out here fall to the frontend nginx, which answers 404: /api/internal is

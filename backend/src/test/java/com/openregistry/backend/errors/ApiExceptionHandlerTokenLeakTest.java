@@ -28,8 +28,6 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /** Refusals on capability paths are logged by route, so the token in the path stays out of logs. */
 @SpringBootTest
@@ -39,8 +37,6 @@ class ApiExceptionHandlerTokenLeakTest {
   private static final String TOKEN = "eyJsZWFrIjoidG9rZW4ifQ.c2lnbmF0dXJlLXNlY3JldA";
 
   @Autowired MockMvc mvc;
-  @MockitoBean S3Client s3Client;
-  @MockitoBean S3Presigner s3Presigner;
   @MockitoBean EngineClient engine;
   @MockitoBean CapabilityLinkVerifier verifier;
 

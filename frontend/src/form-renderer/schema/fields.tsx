@@ -537,7 +537,6 @@ function FileField({ field, value, onChange, readOnly, t, message }: InputProps)
       <FileUpload
         accept={file.accept}
         maxBytes={file.maxBytes}
-        scope="pending"
         category={file.category}
         value={value as UploadValue | null}
         onChange={(v) => onChange(v)}

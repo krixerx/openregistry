@@ -62,10 +62,10 @@ describe('selection', () => {
     });
   });
 
-  test('the deploy compose file runs java cib7 and the persistence check', () => {
+  test('the deploy compose file runs java cib7 and document-service, and the persistence check', () => {
     assert.deepEqual(pr('deploy/docker-compose.yml').outputs, {
       ...NONE,
-      java: ['cib7'],
+      java: ['cib7', 'document-service'],
       persistence: true,
     });
   });

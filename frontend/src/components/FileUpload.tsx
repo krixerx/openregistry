@@ -23,8 +23,6 @@ export interface FileUploadValue {
 interface Props {
   accept: string;
   maxBytes: number;
-  scope: 'pending' | 'process';
-  scopeId?: string;
   category: DocumentCategory;
   value: FileUploadValue | null;
   onChange: (value: FileUploadValue | null) => void;
@@ -39,8 +37,6 @@ interface Props {
 export default function FileUpload({
   accept,
   maxBytes,
-  scope,
-  scopeId,
   category: _category,
   value,
   onChange,
@@ -107,8 +103,6 @@ export default function FileUpload({
         filename: file.name,
         contentType: file.type,
         size: file.size,
-        scope,
-        scopeId,
       });
       await uploadToPresigned(u.url, u.headers, file, setProgress);
       onChange({

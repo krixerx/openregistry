@@ -26,7 +26,7 @@ public class DefaultSecretsGuard implements InitializingBean {
           "app.registry.backend-token",
               "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoicmVnaXN0cnlfYmFja2VuZCJ9"
                   + ".wRz5Jm8VzFOOKe1ErztLqe3qu_XwpvK1W5woPHeDRwo",
-          "app.s3.secret-key", "cib7admin-secret-change-me",
+          "app.documents.token", "documents-backend-token-change-me",
           "app.links.secret", "link-signing-secret-change-me",
           "app.payment.provider-secret", "payment-provider-secret-change-me",
           "spring.datasource.password", "backend-db-change-me",

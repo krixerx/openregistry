@@ -23,8 +23,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /** Staff roles count only with a back-office token through the internal ingress. */
 @SpringBootTest(properties = "app.backoffice.ingress-token=test-ingress-token")
@@ -34,8 +32,6 @@ class BackofficeAccessTest {
   private static final String INGRESS = "test-ingress-token";
 
   @Autowired MockMvc mvc;
-  @MockitoBean S3Client s3Client;
-  @MockitoBean S3Presigner s3Presigner;
   @MockitoBean EngineClient engine;
   @MockitoBean StatisticsService statistics;
 

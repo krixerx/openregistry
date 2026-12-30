@@ -16,10 +16,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.openregistry.backend.casehistory.CaseLock;
 import com.openregistry.backend.consent.ConsentCatalog;
 import com.openregistry.backend.consent.ConsentController;
-import com.openregistry.backend.documents.Document;
-import com.openregistry.backend.documents.DocumentDownloads;
-import com.openregistry.backend.documents.DocumentDownloads.DownloadUrl;
-import com.openregistry.backend.documents.DocumentRepository;
+import com.openregistry.backend.documents.DocumentServiceClient;
+import com.openregistry.backend.documents.DocumentServiceClient.DownloadUrl;
+import com.openregistry.backend.documents.StoredDocument;
 import com.openregistry.backend.engine.EngineClient;
 import com.openregistry.backend.engine.EngineClient.ProcessInstanceRef;
 import com.openregistry.backend.forms.RegistryClient;
@@ -68,8 +67,7 @@ class SignatureFlowWebTest {
 
   @Autowired MockMvc mvc;
   @MockitoBean EngineClient engine;
-  @MockitoBean DocumentRepository documents;
-  @MockitoBean DocumentDownloads downloads;
+  @MockitoBean DocumentServiceClient documents;
   @MockitoBean RegistryClient registry;
   @MockitoBean CaseLock locks;
 
@@ -569,7 +567,7 @@ class SignatureFlowWebTest {
           .andExpect(jsonPath("$.code").value(NOT_FOUND_BODY));
     }
 
-    void stubFoundingDetails(Document articles) {
+    void stubFoundingDetails(StoredDocument articles) {
       ArrayNode board = json.createArrayNode();
       ObjectNode member = board.addObject();
       member.put("firstName", "Mari");
@@ -577,13 +575,19 @@ class SignatureFlowWebTest {
       member.put("personalCode", "49001010000");
       record.put("shareCapital", 2500.0);
       record.set("boardMembers", board);
-      when(engine.getStringVariable(PI, "aoaDocumentAttachmentId")).thenReturn(articles.getId());
-      when(documents.findById(articles.getId())).thenReturn(Optional.of(articles));
+      when(engine.getStringVariable(PI, "aoaDocumentAttachmentId")).thenReturn(articles.id());
+      when(documents.find(articles.id())).thenReturn(Optional.of(articles));
     }
 
-    Document articlesOf(String pi, String category) {
-      return new Document(
-          pi, category, "pohikiri.pdf", "application/pdf", "process/" + pi + "/u/x.pdf", "bart");
+    StoredDocument articlesOf(String pi, String category) {
+      return new StoredDocument(
+          "doc-1",
+          new StoredDocument.Owner("case", pi),
+          category,
+          "pohikiri.pdf",
+          "application/pdf",
+          "bart",
+          Instant.now());
     }
 
     @Test
@@ -608,9 +612,10 @@ class SignatureFlowWebTest {
     @Test
     void articlesDownloadIsMintedForTheCaseInTheToken() throws Exception {
       stubCase(json.createObjectNode());
-      Document articles = articlesOf(PI, ARTICLES);
+      StoredDocument articles = articlesOf(PI, ARTICLES);
       stubFoundingDetails(articles);
-      when(downloads.mint(articles)).thenReturn(new DownloadUrl("https://s3/presigned", 60));
+      when(documents.downloadLink(articles.id()))
+          .thenReturn(Optional.of(new DownloadUrl("https://s3/presigned", 60)));
 
       mvc.perform(
               get(
@@ -630,7 +635,7 @@ class SignatureFlowWebTest {
                   BASE + "/{token}/documents/articles/download-url",
                   TestLinks.mint(PI, "p1", "founder", ROUND)))
           .andExpect(status().isNotFound());
-      verify(downloads, never()).mint(any());
+      verify(documents, never()).downloadLink(any());
     }
 
     @Test
@@ -645,7 +650,7 @@ class SignatureFlowWebTest {
           .andExpect(status().isNotFound())
           .andExpect(jsonPath("$.code").value("not_found"))
           .andExpect(jsonPath("$.message").value("No such document on file."));
-      verify(downloads, never()).mint(any());
+      verify(documents, never()).downloadLink(any());
     }
 
     @Test
@@ -664,7 +669,7 @@ class SignatureFlowWebTest {
                   BASE + "/{token}/documents/articles/download-url",
                   TestLinks.mint(PI, "p1", "founder", ROUND - 1)))
           .andExpect(status().isNotFound());
-      verify(downloads, never()).mint(any());
+      verify(documents, never()).downloadLink(any());
     }
 
     @Test
@@ -677,7 +682,7 @@ class SignatureFlowWebTest {
                   BASE + "/{token}/documents/id-card/download-url",
                   TestLinks.mint(PI, "p1", "founder", ROUND)))
           .andExpect(status().isNotFound());
-      verify(downloads, never()).mint(any());
+      verify(documents, never()).downloadLink(any());
     }
 
     @Test

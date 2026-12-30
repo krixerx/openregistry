@@ -27,8 +27,6 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /** Only the {@code statistics-viewer} role opens the statistics. */
 @SpringBootTest
@@ -36,8 +34,6 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 class StatisticsAccessTest {
 
   @Autowired MockMvc mvc;
-  @MockitoBean S3Client s3Client;
-  @MockitoBean S3Presigner s3Presigner;
   @MockitoBean EngineClient engine;
   @MockitoBean StatisticsService statistics;
 

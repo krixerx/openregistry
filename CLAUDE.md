@@ -43,7 +43,7 @@ cd cib7 && mvn spring-boot:run        # engine on :8100 (auto-deploys BPMN/DMN)
 cd backend && mvn spring-boot:run     # business API on :8101
 cd frontend && npm install && npm run dev   # Vite on :5173, proxies /api
 cd mcp && npm run dev                 # MCP sidecar
-cd document-service && mvn spring-boot:run   # documents on :8104 (in no compose file yet)
+cd document-service && mvn spring-boot:run   # documents on :8104
 ```
 
 Quality gates (the full set of `.github/workflows/quality.yml`; CI runs only the
@@ -117,9 +117,10 @@ cib7 engine ─┬─ X-API-Key ──▶ patchbay/ (Patchbay: mail-send, pdf-re
              ├─ X-Internal-Token on /api/internal/ ──▶ backend (documents, payments, case index)
              └─ Bearer registry_engine on /rpc/ ──▶ domain-registry/ (PostgREST, registries, case records)
 backend ─┬─ X-API-Key, person-* only ──▶ patchbay ──▶ person-registry/
+         ├─ Bearer secret on /v1/ ──▶ document-service/ ──▶ RustFS, its own database
          └─ Bearer registry_backend on /rpc/ ──▶ domain-registry/ (case records: draft, submit)
 
-cib7 · backend · mcp · pdf-renderer ──GELF 12201──▶ graylog (+ opensearch, mongodb)
+cib7 · backend · document-service · mcp · pdf-renderer ──GELF 12201──▶ graylog (+ opensearch, mongodb)
 patchbay ──stdout──▶ docker compose logs patchbay
 ```
 
@@ -139,7 +140,7 @@ Module responsibilities are strict and worth preserving:
   `src/main/resources/consent/<purpose>.yaml`, payments), the anonymous service list
   (`/api/public/services`), the caller's tasks, task forms and a service's flow model
   (`/api/tasks/**`, `/api/services/{key}/model`) and
-  document metadata plus RustFS S3 presigned URLs, and the generic form gateway
+  documents (who may see one; the document service holds them), and the generic form gateway
   `/api/forms/**`, which knows no service: from the generated descriptor
   `src/main/resources/forms/<service>.yaml` it writes a form's record fields to the
   case record in the domain registry (role `registry_backend`, network `registry-backend`)
@@ -148,10 +149,9 @@ Module responsibilities are strict and worth preserving:
   in the form gateway, with the caller's Bearer, and calls
   Patchbay only for the `person-*` integrations (`PersonDirectory`, over
   `persons-integration`; the exception is in `docs/security.md` §9).
-- **`document-service/` owns document records, files and categories.** The engine and the
-  backend call it with a secret each, and it calls neither (`document-service/README.md`).
-  Nothing calls it yet: until the change `add-document-service` switches them over, the
-  backend serves documents with its own copy of this code.
+- **`document-service/` owns document records, files and categories.** The backend
+  calls it with its own secret, also for the engine's document tasks, and it calls neither
+  (`document-service/README.md`).
 - **The engine reaches external systems only through Patchbay integrations,
   the backend only at its own address, and the platform's own domain data
   directly in the domain registry; it calls nothing else.** Mailpit, the
@@ -167,8 +167,8 @@ Module responsibilities are strict and worth preserving:
   system's address; its integrations are packages in git, imported at every
   start (`/config` is a tmpfs, so console changes are lost on restart). A new
   integration is a new package, not a new config class in the engine.
-- **Logs go to Graylog, not just stdout.** The four services we write (cib7,
-  backend, mcp, pdf-renderer) ship structured GELF to `graylog:12201`; see
+- **Logs go to Graylog, not just stdout.** The five services we write (cib7,
+  backend, document-service, mcp, pdf-renderer) ship structured GELF to `graylog:12201`; see
   `docs/logging.md`. Patchbay is the exception and logs to stdout only. Graylog
   is bound to `127.0.0.1:9900` on the host (SSH tunnel to reach it on a server)
   and its GELF input is unpublished; Patchbay's console is on `127.0.0.1:8103`
@@ -184,14 +184,14 @@ The SPA always calls same-origin paths (`/api/...`), so there
 is no CORS config on either Java service. The only cross-origin browser call is
 document upload/download straight to RustFS with presigned URLs.
 
-Both Java modules, Keycloak and the two registries keep their state in **Postgres** (one `postgres`
-container, a login role each (`cib7`, `backend`, `keycloak`, `persons`, `registry`) owning a database
+All three Java modules, Keycloak and the two registries keep their state in **Postgres** (one `postgres`
+container, a login role each (`cib7`, `backend`, `documents`, `keycloak`, `persons`, `registry`) owning a database
 with the `openregistry_` prefix (`openregistry_cib7` and so on),
 created if missing by `deploy/postgres/init/01-databases.sh` on a fresh volume and by
 the `postgres-setup` one-shot on every `up`; volume `postgres-data`). Flyway
-owns the two Java schemas, Keycloak its own: the engine's `ACT_*` tables
+owns the three Java schemas, Keycloak its own: the engine's `ACT_*` tables
 through `V1__Baseline`, which runs the CIB seven jar's own create
-scripts, and the backend's through `db/migration/V*__*.sql`, with Hibernate
+scripts, and the other two through `db/migration/V*__*.sql`, with Hibernate
 only validating. Tests and `mvn spring-boot:run` use in-memory H2 through the
 same migrations. The person registry is SQL only: its model and API functions are
 `person-registry/db/migration`, applied by a Flyway one-shot and served by PostgREST on
@@ -205,7 +205,7 @@ functions, and checks in `sh domain-registry/test/run-tests.sh`. `docker compose
 ## Images and deployment
 
 **Images.** Every push to `main` publishes `openregistry-<module>`
-(`frontend`, `backoffice`, `mobile`, `engine`, `backend`, `mcp`, `pdf-renderer`,
+(`frontend`, `backoffice`, `mobile`, `engine`, `backend`, `document-service`, `mcp`, `pdf-renderer`,
 `patchbay`, `person-registry`, `domain-registry`), tagged with the commit's short SHA (`docker-publish.yml`). An
 image whose scan failed is not pushed, so a commit with a red publish run
 cannot be deployed.
