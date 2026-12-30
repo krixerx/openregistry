@@ -170,7 +170,7 @@ Module responsibilities are strict and worth preserving:
   integration is a new package, not a new config class in the engine.
 - **Logs go to Graylog, not just stdout.** The five services we write (cib7,
   backend, document-service, mcp, pdf-renderer) ship structured GELF to `graylog:12201`; see
-  `docs/logging.md`. Patchbay is the exception and logs to stdout only. Graylog
+  `docs/logging.md`. Patchbay and `document-renderer` log to stdout only. Graylog
   is bound to `127.0.0.1:9900` on the host (SSH tunnel to reach it on a server)
   and its GELF input is unpublished; Patchbay's console is on `127.0.0.1:8103`
   the same way. The field contract is `service`, `level` + `level_name`, and

@@ -35,7 +35,8 @@
           "document-renderer/templates/",
           "frontend/public/branding/",
           "frontend/public/content/catalog.json",
-          "frontend/src/components/rosette-vectors.json"
+          "frontend/src/components/rosette-vectors.json",
+          "frontend/src/styles/tokens.css"
         ]
       }
     },

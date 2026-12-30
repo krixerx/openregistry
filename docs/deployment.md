@@ -259,9 +259,9 @@ tail -F traefik/logs/access.log
 tail -F traefik/logs/traefik.log
 ```
 
-**Centralised logs.** `cib7`, `backend`, `mcp` and `pdf-renderer`
-all ship structured GELF to the in-stack Graylog (Patchbay is the exception:
-it logs to stdout, read with `docker compose logs patchbay`), tagged with the service
+**Centralised logs.** `cib7`, `backend`, `document-service`, `mcp` and `pdf-renderer`
+all ship structured GELF to the in-stack Graylog (Patchbay and
+`document-renderer` log to stdout, read with `docker compose logs <service>`), tagged with the service
 name, the log level and the Keycloak user id behind the request. Graylog is
 published on `127.0.0.1:9900` on the host only, and its GELF inputs are not
 published at all — reach the UI over an SSH tunnel, never through Traefik:

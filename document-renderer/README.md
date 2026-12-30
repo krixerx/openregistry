@@ -30,6 +30,6 @@ What the check cannot see is a person's to judge: the look on paper, and how a s
 ## Updating pdfgenrs or a font
 
 Change the version and digest in the `Dockerfile` (or a font's commit and checksum), run
-`python scripts/list-renderer-licences.py`, which rewrites `licences/rust-packages.md`, and run the
+`python scripts/list-renderer-licences.py > document-renderer/licences/rust-packages.md`, and run the
 check, which fails when that list is for another version. A package with a new kind of licence needs a
 decision.

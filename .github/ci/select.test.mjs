@@ -61,10 +61,10 @@ describe('selection', () => {
     assert.ok(r.outputs.java.includes('document-service'));
   });
 
-  test('the category colours certificates repeat run java cib7 and the frontend', () => {
+  test('the category colours certificates repeat run java cib7 and document-service, and the frontend', () => {
     assert.deepEqual(pr('frontend/src/styles/tokens.css').outputs, {
       ...NONE,
-      java: ['cib7'],
+      java: ['cib7', 'document-service'],
       frontend: true,
     });
   });

@@ -243,6 +243,28 @@ class GenerationTest extends ApiTest {
     assertThat(files.keys()).isEmpty();
   }
 
+  @Test
+  void aRendererThatDoesNotAnswerIsUnavailableAndNothingIsFiled(CapturedOutput log)
+      throws IOException {
+    RENDERER.cut();
+    post(ENGINE, PATH, request("vehicle-certificate.short"))
+        .expectStatus()
+        .isEqualTo(503)
+        .expectBody(String.class)
+        .value(body -> assertThat(body).contains("renderer_unavailable"));
+    assertThat(log).contains("failed: no-answer").doesNotContain("Bart Simpson", TOKEN);
+    assertThat(documents.count()).isZero();
+    assertThat(files.keys()).isEmpty();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"2026-13-01", "2026-12-32", "2026-00-10", "23.12.2026"})
+  void aDateThatDoesNotExistIsRefused(String date) throws IOException {
+    ObjectNode request = request("vehicle-certificate.short");
+    ((ObjectNode) request.at("/data/certificate")).put("issuedOn", date);
+    assertRefused(post(ENGINE, PATH, request), 400, "certificate.issuedOn");
+  }
+
   @ParameterizedTest
   @ValueSource(strings = {"", "%PD", "<html>no pdf</html>"})
   void anAnswerThatIsNoPdfIsNotFiled(String answer) throws IOException {
@@ -257,6 +279,8 @@ class GenerationTest extends ApiTest {
     request.put("template", "test-letter");
     request.put("owner", owner("person", PERSON));
     request.put("requestedBy", "bart");
+    request.put("language", null);
+    request.put("requestKey", null);
     request.put("data", Map.of("subject", "Hello"));
 
     String id = id(post(BACKEND, PATH, request).expectStatus().isCreated());

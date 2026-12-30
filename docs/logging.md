@@ -8,8 +8,8 @@ contract that searches and dashboards are built on.
 Every service we write writes its logs twice: to stdout, so
 `docker compose logs -f <service>` keeps working, and to **Graylog** as a
 structured **GELF** message carrying the service name, the log level and — where
-a request is attributable to a person — the Keycloak user id. The one exception
-is Patchbay, which logs to stdout only (see
+a request is attributable to a person — the Keycloak user id. The exceptions
+are Patchbay and `document-renderer`, which log to stdout only (see
 [What is not shipped](#what-is-not-shipped)). Graylog itself is
 not reachable from any network but the docker one; the web UI is bound to the
 deployment host's loopback interface and reached over an SSH tunnel.
@@ -216,6 +216,9 @@ civil ids and scanned identity documents.
 
 ## What is not shipped
 
+- **document-renderer** (`pdfgenrs`) writes to stdout only, on purpose: an
+  error in its log can hold a piece of a person's name. The document service
+  logs the error type with the template and the owner.
 - **Patchbay** (`patchbay`, the integration service) writes one plain stdout
   line per call and has no GELF transport. Read it with
   `docker compose logs -f patchbay`; compose rotates it with the json-file

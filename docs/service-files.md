@@ -60,7 +60,7 @@ the same list in the same order (first entry the default), from `en`, `ar`,
 Formats read by the SPA carry `"version": 1` (a form's `openregistry` object, the catalog,
 `brand.json`, `tokens.json`) and backend descriptors a `platform` number
 (`platform: 3`, consent descriptors with a case record `platform: 4`, form
-descriptors `platform: 1`); a file
+descriptors and those of [PDF documents](#pdf-documents) `platform: 1`); a file
 with another value is refused whole. Every format is **strict**: an unknown
 key or a value outside its pattern refuses the file (or the start), never half
 of it.
@@ -216,6 +216,7 @@ To add a document:
 1. Write the descriptor `document-service/src/main/resources/documents/<name>.yaml`:
 
    ```yaml
+   platform: 1
    category: generated-approval-pdf   # a `by: system` category of documents.json
    callers: [engine]                  # engine, backend
    owners: [case]                     # case, person, company
@@ -228,7 +229,8 @@ To add a document:
 
 2. Describe the data in `<name>.schema.json` (JSON Schema 2020-12), every field listed and
    `additionalProperties: false`. The caller sends facts: numbers as numbers, dates as `YYYY-MM-DD`.
-   A certificate has `certificate {number, issuedOn, token}`.
+   A certificate has `certificate {number, issuedOn, token}`; `marks` and the token go together, or
+   the service does not start.
 3. Write `document-renderer/templates/openregistry/<name>.typ` in English and `<name>_<lang>.typ` for
    every other language of the portal. Import `_layout.typ` and read the data from
    `/data/openregistry/<file name>.json`. The template gets `data`, `reference` (the owner's id),

@@ -29,6 +29,7 @@ import org.springframework.stereotype.Component;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Reads the approved templates' descriptors, {@code documents/<name>.yaml}, and their schemas. */
@@ -39,7 +40,7 @@ public class DocumentTemplates {
   private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9-]{0,62}");
   private static final Pattern LANGUAGE = Pattern.compile("[a-z]{2}");
   private static final Set<String> KEYS =
-      Set.of("category", "callers", "owners", "marks", "filename");
+      Set.of("platform", "category", "callers", "owners", "marks", "filename");
 
   private final Map<String, DocumentTemplate> templates = new TreeMap<>();
   private final DocumentCategories categories;
@@ -84,16 +85,23 @@ public class DocumentTemplates {
     for (Object key : root.keySet()) {
       require(KEYS.contains(String.valueOf(key)), "unknown key '" + key + "'");
     }
+    require(Integer.valueOf(1).equals(root.get("platform")), "platform is not 1");
     String category = String.valueOf(root.get("category"));
     require(categories.isSystem(category), "category is no system category of documents.json");
+    String markColour = markColour(root);
+    JsonNode data;
+    try (InputStream in = resource.createRelative(name + ".schema.json").getInputStream()) {
+      data = json.readTree(in);
+    }
+    requireTokenOnlyForMarks(data, markColour != null);
     return new DocumentTemplate(
         name,
         category,
         values(root, "callers", v -> Caller.valueOf(v.toUpperCase(Locale.ROOT))),
         values(root, "owners", v -> OwnerType.valueOf(v.toUpperCase(Locale.ROOT))),
-        markColour(root),
+        markColour,
         filenames(root),
-        schema(resource.createRelative(name + ".schema.json")));
+        schema(data));
   }
 
   private static String markColour(Map<?, ?> root) {
@@ -116,18 +124,35 @@ public class DocumentTemplates {
         (language, pattern) -> {
           require(LANGUAGE.matcher(language).matches(), "filename." + language + " is no language");
           require(pattern.endsWith(".pdf"), "filename." + language + " does not end with .pdf");
+          String fixed = DocumentTemplate.FIELD.matcher(pattern).replaceAll("");
+          require(
+              !fixed.contains("{") && !fixed.contains("}"),
+              "filename." + language + " has a field that is no name");
         });
     return Map.copyOf(filenames);
   }
 
-  private Schema schema(Resource resource) throws IOException {
-    try (InputStream in = resource.getInputStream()) {
-      Schema schema =
-          SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
-              .getSchema(json.readTree(in));
-      schema.initializeValidators();
-      return schema;
-    }
+  private static Schema schema(JsonNode data) {
+    Schema schema =
+        SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12).getSchema(data);
+    schema.initializeValidators();
+    return schema;
+  }
+
+  /** The QR code needs the token, and nothing else may ask for it. */
+  private static void requireTokenOnlyForMarks(JsonNode data, boolean marks) {
+    JsonNode certificate = data.at("/properties/certificate");
+    boolean known = certificate.at("/properties/token").isObject();
+    boolean required =
+        lists(data.get("required"), "certificate") && lists(certificate.get("required"), "token");
+    require(
+        marks ? known && required : !known,
+        marks ? "marks need a required certificate.token" : "certificate.token needs marks");
+  }
+
+  private static boolean lists(JsonNode required, String name) {
+    return required != null
+        && required.valueStream().anyMatch(value -> name.equals(value.asString()));
   }
 
   private static <T> Set<T> values(Map<?, ?> root, String key, Function<String, T> parse) {

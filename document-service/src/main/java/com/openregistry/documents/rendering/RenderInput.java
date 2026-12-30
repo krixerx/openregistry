@@ -33,6 +33,10 @@ public class RenderInput {
   public ObjectNode build(String reference, String language, String markColour, JsonNode data) {
     ObjectNode input = json.createObjectNode();
     JsonNode shown = data.deepCopy();
+    JsonNode token =
+        shown.get("certificate") instanceof ObjectNode certificate
+            ? certificate.remove("token")
+            : null;
     input.set("data", shown);
     input.put("reference", reference);
     input.put("portal", portal);
@@ -50,11 +54,11 @@ public class RenderInput {
       }
     }
     if (markColour != null) {
-      String token = ((ObjectNode) shown.path("certificate")).remove("token").asString();
       ObjectNode marks = input.putObject("marks");
       marks.put(
           "qr",
-          DocumentMarks.qr(portal + "/verify/" + URLEncoder.encode(token, StandardCharsets.UTF_8)));
+          DocumentMarks.qr(
+              portal + "/verify/" + URLEncoder.encode(token.asString(), StandardCharsets.UTF_8)));
       marks.put("rosette", DocumentMarks.rosette(reference, markColour));
     }
     return input;

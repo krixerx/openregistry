@@ -18,6 +18,7 @@ public final class RendererStub {
   private final HttpServer server;
   private volatile int status;
   private volatile String answer;
+  private volatile boolean cut;
 
   public RendererStub() {
     try {
@@ -30,6 +31,10 @@ public final class RendererStub {
         ex -> {
           paths.add(ex.getRequestURI().getRawPath());
           bodies.add(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+          if (cut) {
+            ex.close();
+            return;
+          }
           byte[] body = answer.getBytes(StandardCharsets.UTF_8);
           ex.sendResponseHeaders(status, body.length);
           ex.getResponseBody().write(body);
@@ -42,12 +47,18 @@ public final class RendererStub {
   public void reset() {
     paths.clear();
     bodies.clear();
+    cut = false;
     answer(200, PDF);
   }
 
   public void answer(int status, String body) {
     this.status = status;
     this.answer = body;
+  }
+
+  /** Closes every connection without an answer. */
+  public void cut() {
+    cut = true;
   }
 
   public void register(DynamicPropertyRegistry properties) {

@@ -1,3 +1,4 @@
+platform: 1
 category: generated-business-fee-invoice
 callers: [engine]
 owners: [case]

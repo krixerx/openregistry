@@ -26,6 +26,7 @@ class DocumentTemplatesTest {
   private static final Path CATALOG = Path.of("../frontend/public/content/catalog.json");
   private static final String VALID =
       """
+      platform: 1
       category: generated-approval-pdf
       callers: [engine]
       owners: [case]
@@ -104,12 +105,14 @@ class DocumentTemplatesTest {
       delimiter = '|',
       textBlock =
           """
+          platform: 1                      | platform: 2                     | platform is not 1
           category: generated-approval-pdf | category: applicant-id-document | no system category
           callers: [engine]                | callers: [anyone]               | invalid
           callers: [engine]                | callers: []                     | callers is no list
           owners: [case]                   | owners: [planet]                | invalid
           owners: [case]                   | html: x                         | unknown key 'html'
           en: "x-{a}.pdf"                  | es: "x.pdf"                     | filename has no en
+          en: "x-{a}.pdf"                  | en: "x-{a_b}.pdf"                | has a field that is no name
           en: "x-{a}.pdf"                  | en: "x.html"                    | does not end with .pdf
           owners: [case]                   | 'owners: [case]\nmarks: {colour: red}' | not #rrggbb
           """)
@@ -124,6 +127,57 @@ class DocumentTemplatesTest {
     assertThatThrownBy(() -> load(folder))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining(message);
+  }
+
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      textBlock =
+          """
+          false | "certificate"       | "token" | certificate.token needs marks
+          true  | "certificate"       |         | marks need a required certificate.token
+          true  |                     | "token" | marks need a required certificate.token
+          """)
+  void aTokenWithoutMarksAndMarksWithoutATokenStopTheStart(
+      boolean marks, String required, String requiredToken, String message) throws IOException {
+    String schema =
+        """
+        {"type": "object", "required": [%s], "properties": {"certificate":
+          {"type": "object", "required": [%s], "properties": {"token": {"type": "string"}}}}}
+        """;
+    String descriptor = VALID + (marks ? "marks: {colour: \"#1f6b45\"}\n" : "");
+    Files.writeString(folder.resolve("x.yaml"), descriptor);
+    Files.writeString(
+        folder.resolve("x.schema.json"),
+        schema.formatted(
+            required == null ? "" : required, requiredToken == null ? "" : requiredToken));
+    assertThatThrownBy(() -> load(folder)).hasMessageContaining(message);
+  }
+
+  @Test
+  void everyObjectOfEverySchemaRefusesUnknownFields() throws IOException {
+    int objects = 0;
+    try (Stream<Path> files = Files.list(Path.of("src/main/resources/documents"))) {
+      for (Path file : files.filter(f -> f.toString().endsWith(".schema.json")).toList()) {
+        for (JsonNode type : new JsonMapper().readTree(file).findParents("type")) {
+          if ("object".equals(type.path("type").asString(""))) {
+            assertThat(type.path("additionalProperties").asBoolean(true)).as("%s", file).isFalse();
+            objects++;
+          }
+        }
+      }
+    }
+    assertThat(objects).isGreaterThan(4);
+  }
+
+  /** The verification page draws the rosette in the service's category colour. */
+  @ParameterizedTest
+  @CsvSource({"vehicle-certificate, travel", "bcard-extract, business"})
+  void theMarksHaveTheColourOfTheVerificationPage(String template, String category)
+      throws IOException {
+    assertThat(Files.readString(Path.of("../frontend/src/styles/tokens.css")))
+        .contains(
+            "--cat-" + category + ": " + ours().find(template).orElseThrow().markColour() + ";");
   }
 
   @Test

@@ -65,7 +65,7 @@ public class DocumentFiling {
   /** The file stays, because a lost connection can hide a record that was saved. */
   private static void logUnfiled(Document document) {
     LOG.warn(
-        "Not filed for {} {}; without a repeat the file {} stays unused",
+        "Not filed for {} {}; the file {} may stay unused",
         document.getOwner().type(),
         document.getOwner().id(),
         StorageKeys.uuidOf(document.getS3Key()).orElse("?"));

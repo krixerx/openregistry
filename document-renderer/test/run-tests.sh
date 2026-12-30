@@ -7,8 +7,9 @@ module=$(cd "$(dirname "$0")/.." && pwd)
 image=openregistry-document-renderer:test
 
 version=$(sed -n 's/^FROM .*pdfgenrs:\([0-9.]*\)@.*/\1/p' "$module/Dockerfile")
-grep -qF "$version" "$module/licences/rust-packages.md" || {
-  echo "licences/rust-packages.md is not for pdfgenrs $version; run scripts/list-renderer-licences.py"
+grep -qxF "# Rust packages in pdfgenrs $version" "$module/licences/rust-packages.md" || {
+  echo "licences/rust-packages.md is not for pdfgenrs $version; run"
+  echo "python scripts/list-renderer-licences.py > document-renderer/licences/rust-packages.md"
   exit 1
 }
 

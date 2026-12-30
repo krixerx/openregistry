@@ -1,3 +1,4 @@
+platform: 1
 category: generated-certificate
 callers: [engine]
 owners: [case]

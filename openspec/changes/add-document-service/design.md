@@ -207,6 +207,7 @@ The four documents are made in `en` and `es`. For the same data, in 20 combinati
 - The check of 4.1 is a test class of the document service, tagged `renderer` and started by `document-renderer/test/run-tests.sh`. It renders with the input the service really builds, so the two cannot drift apart. It reads the PDFs with PDFBox instead of `pdftotext`, because it also reads the title, the language, the alternative texts and the QR code.
 - The added fonts are not in git. The build downloads them from pinned commits and compares checksums.
 - Typst repeats a hyphen at a line break in Spanish, so a long double name was printed with two hyphens. Values from the data therefore carry no language and are not hyphenated (`entered`, rule DR4).
-- An owner who is to have both certificates would need two request keys, because the two share the category `generated-certificate`. No case has both.
+- Open: two templates with the same category share the default request key, so an owner who asks for the second gets the first document. The two certificates share `generated-certificate`. No case has both today, so D7 stays as it is until the user decides.
 - The backend's `create` and the service's answer for a person are each tested on their own side with the same request, not together.
+- `docs/service-files.md` lists no document service destination for a BPMN yet; that comes with the engine's new connector destination (group 5).
 - `documents-render` is one of the two new networks, so nothing of this is pushed before the VM's address ranges are widened (task 4.8).
