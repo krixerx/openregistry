@@ -6,33 +6,49 @@
 **Connector:** `http-connector`
 **Async-before:** `true`
 
-Renders the state fee invoice for an approved registration.
+Creates the state fee invoice for an approved registration as a case document (category `generated-business-fee-invoice`).
 
 ## Request
 
 | Field | Value |
 |---|---|
 | Method | `POST` |
-| URL | `${patchbayBaseUrl}/api/v1/integrations/pdf-render` |
+| URL | `${documentsBaseUrl}/v1/documents` |
 | Headers | `Content-Type: application/json` |
 
-Downstream: Patchbay integration `pdf-render` (v1), which hands the HTML to the pdf-renderer (Gotenberg).
+Downstream: the document service, which makes the PDF from its template `business-fee-invoice` and files it as a case document (the engine adds its own token on `/v1/`).
 
 ## Payload (request body)
 
 ```
-payload-template: business-fee-invoice-pdf.json.ftl
+payload-template: create-business-fee-invoice.json.ftl
 ```
 
-**Document:** `documents/pdf/business-fee-invoice.ftlh`, hand-designed and owned by the pack, not generated. The template only wraps it.
+**Template:** `business-fee-invoice`, `document-renderer/templates/openregistry/business-fee-invoice.typ` with its data schema `document-service/src/main/resources/documents/business-fee-invoice.schema.json`. Hand-designed, not generated. `TemplateExamplesTest` checks the examples against the schema.
 
 ```ftl
-<#-- pdf-render payload for Task_GenerateFeeInvoicePdf (business-registration.bpmn); the
-     document is documents/pdf/business-fee-invoice.ftlh. -->
+<#-- POST /v1/documents for Task_GenerateFeeInvoicePdf (business-registration.bpmn). -->
 <#assign record = records.get(execution)>
+<#assign fullName = ((record.applicantFirstName!"") + " " + (record.applicantLastName!""))?trim>
 {
-  "html": "${documents.html("business-fee-invoice", execution)?json_string}",
-  "filename": "state-fee-invoice-${(record.companyName!"OU")?json_string}.pdf"
+  "template": "business-fee-invoice",
+  "owner": { "type": "case", "id": "${execution.processInstanceId?json_string}" },
+<#if caseLanguage?has_content>
+  "language": "${caseLanguage?json_string}",
+</#if>
+  "data": {
+    "founder": {
+<#if (record.applicantEmail!"")?has_content>
+      "email": "${record.applicantEmail?json_string}",
+</#if>
+      "fullName": "${fullName?has_content?then(fullName, "-")?json_string}"
+    },
+    "company": {
+      "name": "${(record.companyName!"")?json_string}",
+      "shareCapital": ${record.shareCapital?c}
+    },
+    "stateFee": ${stateFee?c}
+  }
 }
 ```
 
@@ -71,6 +87,13 @@ Rendered with these case variables by the core's pack checks
 }
 ```
 
+| Path | Expected |
+|---|---|
+| `/template` | `"business-fee-invoice"` |
+| `/owner/id` | `"a1b2c3d4-e5f6-7890-abcd-ef1234567890"` |
+| `/data/founder/email` | `"ants@example.com"` |
+| `/data/stateFee` | `75` |
+
 ## Example: the quoted fee
 
 ```json
@@ -104,7 +127,7 @@ Rendered with these case variables by the core's pack checks
 
 | Path | Expected |
 |---|---|
-| `/html` | `contains "&euro;123.50"` |
+| `/data/stateFee` | `123.5` |
 
 ## Example: share capital with decimals
 
@@ -112,7 +135,7 @@ Rendered with these case variables by the core's pack checks
 {
   "$record": {
     "companyName": "Näidis OÜ",
-    "shareCapital": 2500.0,
+    "shareCapital": 2500.5,
     "applicantAge": 34,
     "applicantResidency": "e-resident",
     "boardMembers": [
@@ -139,16 +162,53 @@ Rendered with these case variables by the core's pack checks
 
 | Path | Expected |
 |---|---|
-| `/html` | `contains "2500.00"` |
+| `/data/company/shareCapital` | `2500.5` |
+
+## Example: an account without a name
+
+```json
+{
+  "$record": {
+    "companyName": "Näidis OÜ",
+    "shareCapital": 2500,
+    "applicantAge": 34,
+    "applicantResidency": "e-resident",
+    "boardMembers": [
+      {
+        "firstName": "Mari",
+        "lastName": "Maasikas",
+        "personalCode": "48001010000"
+      }
+    ],
+    "additionalFounders": [
+      {
+        "name": "Karl Kaasasutaja",
+        "email": "karl@example.com",
+        "partyId": "p1"
+      }
+    ],
+    "applicantFirstName": null,
+    "applicantLastName": null,
+    "applicantEmail": "ants@example.com"
+  },
+  "stateFee": 75.0
+}
+```
+
+| Path | Expected |
+|---|---|
+| `/data/founder/fullName` | `"-"` |
 
 ## Response mapping
 
 | Output process variable | Type | Expression |
 |---|---|---|
-| `feeInvoicePdfBytes` | transient `byte[]` | `${pdf.transientBytes(S(response).prop('base64').stringValue())}` |
-| `feeInvoicePdfFilename` | transient `String` | `${pdf.transientName(S(response).prop('filename').stringValue())}` |
+| `invoiceDocumentId` | `String` | `${S(response).prop('id').stringValue()}` |
 
 ## Notes
 
 - The amount is `stateFee`, quoted by [`quote-business-state-fee`](quote-business-state-fee.md) just before.
-- Both outputs are transient: they live only in this transaction, through `Task_StoreFeeInvoicePdf` and `Task_SendApprovalEmail`, and never reach the database. A retry renders the PDF again.
+- The engine holds only the document's id. The applicant gets the invoice through the link in [`send-business-approval-email`](send-business-approval-email.md) and in the portal.
+- The document service keeps one document per case and category for the same template, so a retry gets the first one back.
+- `language` is the case's language; without one the service uses its default.
+- An account without a name gives `-`, because the template requires a name.

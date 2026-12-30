@@ -257,7 +257,7 @@ services:
     image: ${IMAGE_PREFIX:-docker.io/krixerx/openregistry}-engine:${TAG:-latest}
     container_name: openregistry-cib7
     restart: unless-stopped
-    networks: [app, integration, registry, gelf-cib7, db]
+    networks: [app, integration, registry, documents-engine, gelf-cib7, db]
     expose:
       - "8080"
     environment:
@@ -273,14 +273,16 @@ services:
       KEYCLOAK_REST_AUDIENCE: openregistry-rest-api
       # Signs the session of the engine's own web client; base64.
       CIBSEVEN_WEBCLIENT_AUTHENTICATION_JWTSECRET: ${WEBCLIENT_JWT_SECRET:-p4TUOTKAYU00fo3ifIvjrwDDMttUAdgrWcVHpy9u/3Bt1+ZKu41MHSJgT3eAdOnL1hTZlUjkJikIG4g1BTq1jGcI7d4uOtAJ5/6wdNAHYBMnaRf2neKmbHEzIbiTPdnO9H0IIdZR/ZuMgkS1jsi/2fwGaemn}
-      # The only three addresses the engine calls (OutboundConfiguration).
+      # The only four addresses the engine calls (OutboundConfiguration).
       PATCHBAY_URL: http://patchbay:8080
       BACKEND_URL: http://backend:8085
       REGISTRY_URL: http://domain-registry:3000
+      DOCUMENTS_URL: http://document-service:8086
       # Each is sent only to its own destination (OutboundCredentialsInterceptor) and
       # must equal the receiver's value.
       PATCHBAY_API_KEY: ${PATCHBAY_API_KEY:-patchbay-api-key-change-me}
       INTERNAL_TASK_TOKEN: ${INTERNAL_TASK_TOKEN:-internal-task-token-change-me}
+      DOCUMENTS_ENGINE_TOKEN: ${DOCUMENTS_ENGINE_TOKEN:-documents-engine-token-change-me}
       # Proves a staff request came through the back-office ingress (docs/security.md §14).
       BACKOFFICE_INGRESS_TOKEN: ${BACKOFFICE_INGRESS_TOKEN:-backoffice-ingress-token-change-me}
       # A registry_engine token from ./domain-registry-token.sh --no-expiry; the default
@@ -463,7 +465,7 @@ services:
     image: ${IMAGE_PREFIX:-docker.io/krixerx/openregistry}-document-service:${TAG:-latest}
     container_name: openregistry-document-service
     restart: unless-stopped
-    networks: [documents-backend, documents-db, documents-render, storage, gelf-documents]
+    networks: [documents-engine, documents-backend, documents-db, documents-render, storage, gelf-documents]
     expose:
       - "8086"
     environment:
@@ -870,6 +872,9 @@ networks:
     name: openregistry-app
   idp-mcp:      # mcp -> keycloak; internal: no route off the host
     name: openregistry-idp-mcp
+    internal: true
+  documents-engine:   # cib7 -> document-service; internal: no route off the host
+    name: openregistry-documents-engine
     internal: true
   documents-backend:  # backend -> document-service; internal: no route off the host
     name: openregistry-documents-backend

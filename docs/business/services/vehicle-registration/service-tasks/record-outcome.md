@@ -57,4 +57,4 @@ Rendered with these case variables by the core's pack checks
 
 ## Notes
 
-- Asynchronous, after `Task_StoreCertificatePdf`: a registry outage retries this step alone, and the certificate is not stored twice.
+- Asynchronous, after `Task_GenerateCertificatePdf`: a registry outage retries this step alone, and the certificate is not created again.

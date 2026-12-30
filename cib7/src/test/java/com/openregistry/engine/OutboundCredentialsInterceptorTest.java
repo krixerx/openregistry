@@ -22,6 +22,7 @@ class OutboundCredentialsInterceptorTest {
   private static final String KEY = "patchbay-key";
   private static final String TOKEN = "internal-token";
   private static final String REGISTRY_TOKEN = "registry-token";
+  private static final String DOCUMENTS_TOKEN = "documents-token";
   private static final String BEARER = "Bearer " + REGISTRY_TOKEN;
 
   private final OutboundCredentialsInterceptor interceptor =
@@ -29,9 +30,11 @@ class OutboundCredentialsInterceptorTest {
           "http://patchbay:8080",
           "http://backend:8085",
           "http://domain-registry:3000",
+          "http://document-service:8086",
           KEY,
           TOKEN,
-          REGISTRY_TOKEN);
+          REGISTRY_TOKEN,
+          DOCUMENTS_TOKEN);
 
   @Test
   void keyOnlyOnPatchbayIntegrations() throws Exception {
@@ -56,6 +59,20 @@ class OutboundCredentialsInterceptorTest {
     BasicClassicHttpRequest request =
         send("POST", "http://domain-registry:3000/rpc/lookup_vehicles");
     assertEquals(BEARER, request.getFirstHeader(AUTHORIZATION_HEADER).getValue());
+    assertNull(request.getFirstHeader(API_KEY_HEADER));
+    assertNull(request.getFirstHeader(INTERNAL_TOKEN_HEADER));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"/v1/documents", "/v1/uploads/file"})
+  void theDocumentsSecretOnlyOnTheDocumentService(String path) throws Exception {
+    BasicClassicHttpRequest request =
+        new BasicClassicHttpRequest("POST", "http://document-service:8086" + path);
+    request.addHeader(AUTHORIZATION_HEADER, "Bearer forged");
+    interceptor.handleInvocation(invocation(request));
+    assertEquals(1, request.getHeaders(AUTHORIZATION_HEADER).length);
+    assertEquals(
+        "Bearer " + DOCUMENTS_TOKEN, request.getFirstHeader(AUTHORIZATION_HEADER).getValue());
     assertNull(request.getFirstHeader(API_KEY_HEADER));
     assertNull(request.getFirstHeader(INTERNAL_TOKEN_HEADER));
   }
@@ -85,9 +102,11 @@ class OutboundCredentialsInterceptorTest {
             "http://patchbay",
             "http://backend:8085",
             "http://domain-registry:3000",
+            "http://document-service:8086",
             KEY,
             TOKEN,
-            "r");
+            "r",
+            "d");
     BasicClassicHttpRequest request =
         new BasicClassicHttpRequest("POST", "HTTP://PatchBay:80/api/v1/integrations/pdf-render");
     onDefaultPort.handleInvocation(invocation(request));
@@ -127,7 +146,18 @@ class OutboundCredentialsInterceptorTest {
         "http://domain-registry:3001/rpc/lookup_vehicles",
         "https://domain-registry:3000/rpc/lookup_vehicles",
         "http://domain-registry:3000.evil/rpc/lookup_vehicles",
-        "http://domain-registry:3000@evil/rpc/lookup_vehicles"
+        "http://domain-registry:3000@evil/rpc/lookup_vehicles",
+        "http://document-service:8086/actuator/health",
+        "http://document-service:8086/v1",
+        "http://document-service:8086/v1/../actuator/health",
+        "http://document-service:8086/rpc/lookup_vehicles",
+        "http://document-service:9999/v1/documents",
+        "http://document-service:8086.evil/v1/documents",
+        "http://document-service:8086@evil/v1/documents",
+        "http://backend:8085/v1/documents",
+        "http://domain-registry:3000/v1/documents",
+        "http://patchbay:8080/v1/documents",
+        "http://evil.example/v1/documents"
       })
   void noCredentialElsewhere(String uri) throws Exception {
     BasicClassicHttpRequest request = send("POST", uri);

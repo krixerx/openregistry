@@ -19,6 +19,9 @@ public record VariablePolicy(
 
   public static final String CASE_NUMBER_VARIABLE = "caseNumber";
 
+  /** Set by the step that files the certificate; the backend tells the applicant of it. */
+  public static final String CERTIFICATE_DOCUMENT_VARIABLE = "certificateDocumentId";
+
   /**
    * The prefix and the counter padded with zeros to {@code width} digits; a longer counter keeps
    * all its digits.

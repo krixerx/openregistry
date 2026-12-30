@@ -4,9 +4,9 @@
 **BPMN task id:** `Task_SendApprovalEmail`
 **Display name:** `Send approval email`
 **Connector:** `http-connector`
-**Async-before:** `false` (reads the transient invoice of `Task_GenerateFeeInvoicePdf` in the same transaction)
+**Async-before:** `true`
 
-Tells the applicant the OÜ is approved, attaches the state fee invoice and gives the pay link.
+Tells the applicant the OÜ is approved and gives the pay link and a link to the state fee invoice.
 
 ## Request
 
@@ -21,28 +21,21 @@ Downstream: Patchbay integration `mail-send` (v1), which hands the mail to the m
 ## Payload (request body)
 
 ```
-payload-template: business-approval-email.json.ftl
+payload-template: business-fee-invoice-email.json.ftl
 ```
 
-**Documents:** `documents/email/business-approval.ftl` (body) and `documents/email/business-approval-subject.ftl` (subject), hand-designed and owned by the pack, not generated. The template only wraps them.
+**Documents:** `documents/email/business-invoice-ready.ftl` (body) and `documents/email/business-invoice-ready-subject.ftl` (subject), hand-designed, not generated. The template only wraps them.
 
 ```ftl
-<#-- mail-send payload for Task_SendApprovalEmail (business-registration.bpmn). The PDF is
-     transient, so it can be read only in the transaction that made it. -->
+<#-- mail-send payload for Task_SendApprovalEmail (business-registration.bpmn). The email links to the invoice
+     and carries no attachment. -->
 <#assign record = records.get(execution)>
 <#assign fullName = (record.applicantFirstName!"") + " " + (record.applicantLastName!"")>
 {
-  "from":    { "email": "process@openregistry.local", "name": "Äriregister" },
-  "to":      [ { "email": "${(record.applicantEmail!"")?json_string}", "name": "${fullName?json_string}" } ],
-  "subject": "${documents.text("business-approval-subject", execution)?json_string}",
-  "text":    "${documents.text("business-approval", execution)?json_string}",
-  "attachments": [
-    {
-      "filename": "${(feeInvoicePdfFilename!"state-fee-invoice.pdf")?json_string}",
-      "contentType": "application/pdf",
-      "base64": "${pdf.encode(feeInvoicePdfBytes)}"
-    }
-  ]
+  "from": { "email": "process@openregistry.local", "name": "Äriregister" },
+  "to": [ { "email": "${(record.applicantEmail!"")?json_string}", "name": "${fullName?json_string}" } ],
+  "subject": "${documents.text("business-invoice-ready-subject", execution)?json_string}",
+  "text": "${documents.text("business-invoice-ready", execution)?json_string}"
 }
 ```
 
@@ -78,11 +71,7 @@ Rendered with these case variables by the core's pack checks
     "applicantEmail": "ants@example.com"
   },
   "autoDecision": "approve",
-  "decision": "approve",
-  "feeInvoicePdfBytes": {
-    "$bytes": "fake-invoice-pdf"
-  },
-  "feeInvoicePdfFilename": "state-fee-invoice-Näidis OÜ.pdf"
+  "decision": "approve"
 }
 ```
 
@@ -92,9 +81,8 @@ Rendered with these case variables by the core's pack checks
 | `/subject` | `"Estonian OÜ registered: Näidis OÜ"` |
 | `/to/0/email` | `"ants@example.com"` |
 | `/to/0/name` | `"Frida Asutaja"` |
-| `/attachments/0/contentType` | `"application/pdf"` |
-| `/attachments/0/base64` | `"ZmFrZS1pbnZvaWNlLXBkZg=="` |
 | `/text` | `matches "/pay/[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+"` |
+| `/text` | `matches "/invoice/[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+"` |
 
 ## Response mapping
 
@@ -104,4 +92,5 @@ None: fire-and-forget. The case does not depend on the response body; a failed c
 
 - The pay link carries a payment capability token from `links.payment(execution)` (docs/security.md rules 3 and 4).
 - The applicant's name and email come from the case record, where `Task_RecordApplicant` wrote them from the account; the form cannot change them.
-- No `asyncBefore`: `feeInvoicePdfBytes` is transient and lives only in the transaction that generated it.
+- The invoice link carries a capability token from `links.invoice(execution)`: it opens a page with a download button, works after the payment too and expires after 30 days (docs/security.md rule 3). The invoice itself is not attached, because a mailbox is not a protected place.
+- Asynchronous: the invoice already exists, so a failed mail retries only this step.

@@ -47,8 +47,8 @@ also loops the case back to the applicant, with the rejection reason.
 Ids are kebab-case; the BPMN id is the kind's prefix (`Task_`, `Gateway_`,
 `SubProcess_`, `EndEvent_`) plus the id in PascalCase, unless `id=` names
 it. A service task without `async` runs in the transaction of the step
-before it: the fee invoice, the certificate and its link's token are
-transient values (see Process variables) that must not cross a transaction.
+before it: the certificate step reads the link's token, a transient value (see
+Process variables) that must not cross a transaction.
 
 ```
 start              Registration started                                     initiator=initiator id=StartEvent_1
@@ -77,13 +77,11 @@ gateway-exclusive  has-applicant-email "Has applicant email?"               defa
 service-task       quote-fee "Quote state fee"  async                       (see service-tasks/quote-state-fee.md)
 service-task       record-fee "Record the fee"  async                       (see service-tasks/record-fee.md)
 service-task       generate-pdf "Generate state fee invoice"  async         (see service-tasks/generate-fee-invoice-pdf.md)
-service-task       store-approval-pdf "Store fee invoice"                   (see service-tasks/store-fee-invoice-pdf.md)
-service-task       send-approval-email "Send state fee invoice email"       (see service-tasks/send-fee-invoice-email.md)
+service-task       send-approval-email "Send state fee invoice email"  async  (see service-tasks/send-fee-invoice-email.md)
 receive-task       wait-for-payment "Wait for state fee payment"            message=PaymentReceived
 gateway-exclusive  before-certificate "(merge)"
 service-task       issue-certificate "Issue the certificate"  async        (see service-tasks/issue-certificate.md)
 service-task       generate-certificate-pdf "Generate vehicle registration certificate"  (see service-tasks/generate-certificate-pdf.md)
-service-task       store-certificate-pdf "Store registration certificate"   (see service-tasks/store-certificate-pdf.md)
 service-task       record-outcome "Record the outcome"  async               (see service-tasks/record-outcome.md)
 gateway-exclusive  certificate-email "Has applicant email?"                 default=no-certificate-email
 service-task       send-certificate-email "Send certificate email"  async      (see service-tasks/send-certificate-email.md)
@@ -120,14 +118,12 @@ flow               has-applicant-email -> quote-fee                 label="valid
 flow               has-applicant-email -> before-certificate        id=no-email
 flow               quote-fee -> record-fee
 flow               record-fee -> generate-pdf
-flow               generate-pdf -> store-approval-pdf
-flow               store-approval-pdf -> send-approval-email
+flow               generate-pdf -> send-approval-email
 flow               send-approval-email -> wait-for-payment
 flow               wait-for-payment -> before-certificate
 flow               before-certificate -> issue-certificate
 flow               issue-certificate -> generate-certificate-pdf
-flow               generate-certificate-pdf -> store-certificate-pdf
-flow               store-certificate-pdf -> record-outcome
+flow               generate-certificate-pdf -> record-outcome
 flow               record-outcome -> certificate-email
 flow               certificate-email -> send-certificate-email      label="valid email" if=${applicantHasEmail}
 flow               certificate-email -> approved                    id=no-certificate-email
@@ -184,10 +180,8 @@ flowchart LR
   Task_QuoteFee[["🔌 Quote state fee"]]
   Task_RecordFee[["🔌 Record the fee"]]
   Task_GeneratePdf[["🔌 Generate state fee invoice"]]
-  Task_StoreApprovalPdf[["🔌 Store fee invoice"]]
   Task_IssueCertificate[["🔌 Issue the certificate"]]
   Task_GenerateCertificatePdf[["🔌 Generate vehicle registration certificate"]]
-  Task_StoreCertificatePdf[["🔌 Store registration certificate"]]
   Task_RecordOutcome[["🔌 Record the outcome"]]
   Task_SendCertificateEmail[["🔌 Send certificate email"]]
   Task_SendApprovalEmail[["🔌 Send state fee invoice email"]]
@@ -235,13 +229,11 @@ flowchart LR
   Gateway_SendApprovalEmail -- "valid email" --> Task_QuoteFee
   Task_QuoteFee --> Task_RecordFee
   Task_RecordFee --> Task_GeneratePdf
-  Task_GeneratePdf --> Task_StoreApprovalPdf
-  Task_StoreApprovalPdf --> Task_SendApprovalEmail
+  Task_GeneratePdf --> Task_SendApprovalEmail
   Gateway_SendApprovalEmail -. "default" .-> Gateway_BeforeCertificate
   Gateway_BeforeCertificate --> Task_IssueCertificate
   Task_IssueCertificate --> Task_GenerateCertificatePdf
-  Task_GenerateCertificatePdf --> Task_StoreCertificatePdf
-  Task_StoreCertificatePdf --> Task_RecordOutcome
+  Task_GenerateCertificatePdf --> Task_RecordOutcome
   Task_RecordOutcome --> Gateway_CertificateEmail
   Gateway_CertificateEmail -- "valid email" --> Task_SendCertificateEmail
   Gateway_CertificateEmail -. "default" .-> EndEvent_Approved
@@ -271,7 +263,7 @@ endpoint configured by [`consent.md`](consent.md)
 
 ## Service tasks (integrations)
 
-One spec per BPMN service task; each gives the request, the payload template and the response mapping. Mail and PDF calls go to the core Patchbay integrations `mail-send` and `pdf-render` at `${patchbayBaseUrl}/api/v1/integrations/<slug>`; backend calls go to `${backendBaseUrl}/api/...`, and the engine adds `X-Internal-Token` on `/api/internal/` itself; the vehicle lookup, the case record and the certificate register (`issue_certificate`) go to the domain registry at `${registryBaseUrl}/rpc/<fn>_<name>`, where the engine adds its registry token. Email bodies and PDFs are hand-designed pack documents under `cib7/src/main/resources/documents/`, which the payload templates only wrap.
+One spec per BPMN service task; each gives the request, the payload template and the response mapping. Mail goes to the core Patchbay integration `mail-send` at `${patchbayBaseUrl}/api/v1/integrations/<slug>`; PDFs are made and uploads filed by the document service at `${documentsBaseUrl}/v1/`, and the fee quote comes from the backend at `${backendBaseUrl}/api/internal/`, where the engine adds its credentials itself; the vehicle lookup, the case record and the certificate register (`issue_certificate`) go to the domain registry at `${registryBaseUrl}/rpc/<fn>_<name>`, where the engine adds its registry token. Email bodies are hand-designed documents under `cib7/src/main/resources/documents/`, which the payload templates only wrap; the PDF templates live with the document service.
 
 | BPMN task | Name | Kind | Spec |
 |---|---|---|---|
@@ -279,10 +271,10 @@ One spec per BPMN service task; each gives the request, the payload template and
 | `Task_LoadApplicationFacts` | Load application facts | case record (domain registry) | [`service-tasks/load-application-facts.md`](service-tasks/load-application-facts.md) |
 | `Task_RecordFee` | Record the fee | case record (domain registry) | [`service-tasks/record-fee.md`](service-tasks/record-fee.md) |
 | `Task_RecordOutcome` | Record the outcome | case record (domain registry) | [`service-tasks/record-outcome.md`](service-tasks/record-outcome.md) |
-| `Task_AttachIdDocument` | Attach owner ID document | case document (backend) | [`service-tasks/attach-id-document.md`](service-tasks/attach-id-document.md) |
+| `Task_AttachIdDocument` | Attach owner ID document | case document (document service) | [`service-tasks/attach-id-document.md`](service-tasks/attach-id-document.md) |
 | `Task_IssueCertificate` | Issue the certificate | certificate register (domain registry) | [`service-tasks/issue-certificate.md`](service-tasks/issue-certificate.md) |
-| `Task_GenerateCertificatePdf` | Generate vehicle registration certificate | PDF (`pdf-render`) | [`service-tasks/generate-certificate-pdf.md`](service-tasks/generate-certificate-pdf.md) |
-| `Task_GeneratePdf` | Generate state fee invoice | PDF (`pdf-render`) | [`service-tasks/generate-fee-invoice-pdf.md`](service-tasks/generate-fee-invoice-pdf.md) |
+| `Task_GenerateCertificatePdf` | Generate vehicle registration certificate | case document (document service) | [`service-tasks/generate-certificate-pdf.md`](service-tasks/generate-certificate-pdf.md) |
+| `Task_GeneratePdf` | Generate state fee invoice | case document (document service) | [`service-tasks/generate-fee-invoice-pdf.md`](service-tasks/generate-fee-invoice-pdf.md) |
 | `Task_GetPrice` | Look up vehicle in registry | registry read (domain registry) | [`service-tasks/look-up-vehicle.md`](service-tasks/look-up-vehicle.md) |
 | `Task_QuoteFee` | Quote state fee | fee quote (backend) | [`service-tasks/quote-state-fee.md`](service-tasks/quote-state-fee.md) |
 | `Task_SendApprovalEmail` | Send state fee invoice email | email (`mail-send`) | [`service-tasks/send-fee-invoice-email.md`](service-tasks/send-fee-invoice-email.md) |
@@ -291,8 +283,6 @@ One spec per BPMN service task; each gives the request, the payload template and
 | `Task_SendReminderEmail` | Send reviewer reminder email | email (`mail-send`) | [`service-tasks/send-reviewer-reminder-email.md`](service-tasks/send-reviewer-reminder-email.md) |
 | `Task_SendCertificateEmail` | Send certificate email | email (`mail-send`) | [`service-tasks/send-certificate-email.md`](service-tasks/send-certificate-email.md) |
 | `Task_SendBackEmail` | Send "sent back" email | email (`mail-send`) | [`service-tasks/send-sendback-email.md`](service-tasks/send-sendback-email.md) |
-| `Task_StoreCertificatePdf` | Store registration certificate | case document (backend) | [`service-tasks/store-certificate-pdf.md`](service-tasks/store-certificate-pdf.md) |
-| `Task_StoreApprovalPdf` | Store fee invoice | case document (backend) | [`service-tasks/store-fee-invoice-pdf.md`](service-tasks/store-fee-invoice-pdf.md) |
 
 ## Decisions
 
@@ -314,18 +304,20 @@ the party, the purpose, the consent round and an expiry (14 days for
 confirmations, 30 for payment). The token is never stored; the backend's
 `CapabilityLinkVerifier` checks the signature, expiry, purpose and that the
 round equals the case's current `consentRound`. Any failure is the same 404
-(docs/security.md rule 3).
+(docs/security.md rule 3). The invoice email also carries an invoice link
+(`links.invoice`, 30 days), which works after the payment too.
 
-`patchbayBaseUrl` (Patchbay, the integration service), `backendBaseUrl` and
-`registryBaseUrl` (the domain registry) are exposed as JUEL variables by
-`OutboundConfiguration`, `frontendBaseUrl` by `FrontendConfiguration`. Email
-and PDF calls go to the core integrations `mail-send` and `pdf-render` at
-`${patchbayBaseUrl}/api/v1/integrations/<slug>`; backend calls go to
-`${backendBaseUrl}/api/...`; the vehicle lookup goes to
+`patchbayBaseUrl` (Patchbay, the integration service), `backendBaseUrl`,
+`registryBaseUrl` (the domain registry) and `documentsBaseUrl` (the document
+service) are exposed as JUEL variables by `OutboundConfiguration`, `frontendBaseUrl` by `FrontendConfiguration`. Mail
+goes to the core integration `mail-send` at
+`${patchbayBaseUrl}/api/v1/integrations/<slug>`; the fee quote comes from
+`${backendBaseUrl}/api/internal/`; PDFs and uploads go to
+`${documentsBaseUrl}/v1/`; the vehicle lookup goes to
 `${registryBaseUrl}/rpc/lookup_vehicles`. The engine adds `X-API-Key` on
 Patchbay's integrations, `X-Internal-Token` on the backend's `/api/internal/`
-and its registry token as `Authorization: Bearer` on the registry's `/rpc/`
-itself, so no connector sets any of these headers. The
+and `Authorization: Bearer` with the registry's token on `/rpc/` and with the
+document service's on `/v1/` itself, so no connector sets any of these headers. The
 `pdf` bean is `PdfHelper`, the `links` bean `CapabilityLinks`. See [`docs/cib7.md`](../../../../docs/cib7.md) for the
 wiring.
 
@@ -361,12 +353,10 @@ process variable; the engine holds only the facts below.
 | `decision` | `Task_Review` | String | `"approve"` or `"sendback"`. |
 | `sendBackReason` | `Task_Review` OR `ConsentController (owner)` (reject) | String | Reason for the loop-back. The owner-reject path writes `"Owner rejected the application: <reason>"` (no name, so no personal data reaches the engine). |
 | `stateFee`, `stateFeeCurrency`, `stateFeeVersion` | `Task_QuoteFee` | Double, String, String | The fee the checkout will charge, and the fee rule's version. |
-| `approvalPdfBytes`, `approvalPdfFilename` | `Task_GeneratePdf` | transient byte[], transient String | Live only in the transaction that stores and mails the invoice; never written to the database. |
-| `approvalPdfAttachmentId` | `Task_StoreApprovalPdf` | String | The stored invoice. |
-| `certificateToken` | `Task_IssueCertificate` | transient String | The secret part of the certificate's public link. Lives only in the transaction that renders and stores the certificate; read by its document. |
+| `invoiceDocumentId` | `Task_GeneratePdf` | String | The state fee invoice in the document service. |
+| `certificateToken` | `Task_IssueCertificate` | transient String | The secret part of the certificate's public link. Lives only in the transaction that creates the certificate; sent to the document service, which draws the QR code. |
 | `certificateNumber`, `certificateIssuedOn` | `Task_IssueCertificate` | String, String | The certificate number and the issue date (`YYYY-MM-DD`), as the certificate register answered them. Printed on the certificate; the number is also named in the certificate email. |
-| `certificatePdfBytes`, `certificatePdfFilename` | `Task_GenerateCertificatePdf` | transient byte[], transient String | Live only in the transaction that stores the certificate. |
-| `certificatePdfAttachmentId` | `Task_StoreCertificatePdf` | String | The stored certificate. |
+| `certificateDocumentId` | `Task_GenerateCertificatePdf` | String | The issued certificate in the document service. A case fact: the backend creates the applicant's notification from it. No form may write it. |
 | `paymentReceived`, `paymentReference`, `paidAmount` | `PaymentReceived` correlation (signed provider callback) | Boolean, String, Double | Written only by the backend's payment callback after the provider signature and amount check. |
 
 ## Documents
@@ -375,8 +365,8 @@ The document categories this service files. Generated, together with the
 other services' categories, into
 `document-service/src/main/resources/documents.json`; labels
 go into the `catalog` texts as `documents.<category>`. `by: applicant` may be
-uploaded by a signed-in user; `by: system` is filed only by the engine
-through the internal endpoints (its name starts with `generated-`). The
+uploaded by a signed-in user; `by: system` is filed only by the document service,
+for the engine (its name starts with `generated-`). The
 issued certificate is the core's `generated-certificate`; its label is the
 certificate's name, generated as `certificates.vehicleRegistration` and shown
 on the public page that checks a certificate.
@@ -402,6 +392,7 @@ the charge cannot differ.
 | Currency | EUR |
 | Amount | by `price` (the registry value, set by `look-up-vehicle`): below 5000: 25; below 20000: 75; otherwise 150 |
 | Version | 2026-01 |
+| Invoice | `generated-approval-pdf` |
 
 The tier variable must be one the engine sets, never one a client writes
 (docs/security.md rule 4); `PackConformanceTest` checks this.
@@ -627,8 +618,7 @@ the case record's facts answer.
     {
       "expectCalls": {
         "POST /rpc/issue_certificate": 1,
-        "POST /api/v1/integrations/pdf-render": 1,
-        "POST /api/internal/documents/server-upload": 1,
+        "POST /v1/documents": 1,
         "POST /api/v1/integrations/mail-send": 0
       }
     },
@@ -734,8 +724,7 @@ The first email is the state fee invoice, the second the certificate email.
     {
       "expectCalls": {
         "POST /rpc/issue_certificate": 1,
-        "POST /api/v1/integrations/pdf-render": 2,
-        "POST /api/internal/documents/server-upload": 2,
+        "POST /v1/documents": 2,
         "POST /api/v1/integrations/mail-send": 2
       }
     },
@@ -769,8 +758,9 @@ the case record by `Task_RecordOwner`, not into variables.
 
 System-owned: `initiator`, the facts of `Task_LoadApplicationFacts`,
 `ownerConfirmations`, `rejectedByOwner`, `sentToProcess`, consent round,
-`price`, vehicle lookup results, `autoDecision`, `caseRecordId`, fee, PDF
-and attachment variables, `certificateToken`, `certificateNumber` and
+`price`, vehicle lookup results, `autoDecision`, `caseRecordId`, fee and
+document variables (`invoiceDocumentId`, `certificateDocumentId`,
+`idDocumentAttachmentId`), `certificateToken`, `certificateNumber` and
 `certificateIssuedOn`.
 
 ## Roles and authorization
@@ -812,10 +802,10 @@ and attachment variables, `certificateToken`, `certificateNumber` and
   `Task_GetPrice` rather than routing it to review: the form only offers
   VINs from the list, so a missing one means a tampered or stale value, and
   an incident is where an officer looks at it.
-- Issuing, rendering and storing the certificate share one transaction, so a
-  failure in any of them runs all three again. The register returns the same
+- Issuing and creating the certificate share one transaction, so a failure in
+  either runs both again. The register returns the same
   entry, and nothing of the certificate's link is kept in the engine. The
-  price is that an entry can exist for a moment before its PDF is stored.
+  price is that an entry can exist for a moment before its PDF exists.
 - Treat the `FRONTEND_BASE_URL` env var like a secret-bearing redirect:
   the links it prefixes are credentials, so only set it to a host you
   control.

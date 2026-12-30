@@ -96,7 +96,7 @@ class CaseEventDispatcherTest {
     String base = "http://127.0.0.1:" + backend.getAddress().getPort();
     OutboundCredentialsInterceptor credentials =
         new OutboundCredentialsInterceptor(
-            base, base, base, "patchbay-key", TOKEN, "registry-token");
+            base, base, base, base, "patchbay-key", TOKEN, "registry-token", "documents-token");
     transactions = new TransactionTemplate(transactionManager);
     dispatcher =
         new CaseEventDispatcher(
@@ -304,9 +304,11 @@ class CaseEventDispatcherTest {
             "http://patchbay:8080",
             base,
             "http://registry:3000",
+            "http://documents:8086",
             "patchbay-key",
             TOKEN,
-            "registry-token");
+            "registry-token",
+            "documents-token");
 
     assertThat(credentials.credentialFor(java.net.URI.create(base + CaseEventClient.PATH)))
         .contains(Map.entry("X-Internal-Token", TOKEN));
@@ -328,7 +330,14 @@ class CaseEventDispatcherTest {
         new CaseEventClient(
             other,
             new OutboundCredentialsInterceptor(
-                base, base, base, "patchbay-key", TOKEN, "registry-token"));
+                base,
+                base,
+                base,
+                base,
+                "patchbay-key",
+                TOKEN,
+                "registry-token",
+                "documents-token"));
 
     client.post("case-a", outbox.claim("case-a", 10));
 
@@ -346,7 +355,14 @@ class CaseEventDispatcherTest {
             new CaseEventClient(
                 base,
                 new OutboundCredentialsInterceptor(
-                    base, base, base, "patchbay-key", TOKEN, "registry-token")),
+                    base,
+                    base,
+                    base,
+                    base,
+                    "patchbay-key",
+                    TOKEN,
+                    "registry-token",
+                    "documents-token")),
             transactions,
             true,
             Duration.ofHours(1),

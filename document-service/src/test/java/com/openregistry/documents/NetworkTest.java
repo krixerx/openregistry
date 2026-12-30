@@ -19,7 +19,7 @@ class NetworkTest {
       Set.of("traefik", "frontend", "backoffice", "mobile", "mcp");
 
   @Test
-  void onlyTheBackendAndTheServicesOwnDependenciesShareANetworkWithIt() throws Exception {
+  void onlyItsCallersAndItsOwnDependenciesShareANetworkWithIt() throws Exception {
     Map<String, Map<String, Object>> services = services();
     List<String> own = networks(services, "document-service");
 
@@ -31,9 +31,26 @@ class NetworkTest {
     }
     neighbours.remove("document-service");
     assertEquals(
-        Set.of("backend", "document-renderer", "graylog", "postgres", "rustfs"), neighbours);
+        Set.of("backend", "cib7", "document-renderer", "graylog", "postgres", "rustfs"),
+        neighbours);
     assertFalse(INGRESSES.stream().anyMatch(neighbours::contains));
     assertFalse(services.get("document-service").containsKey("ports"));
+  }
+
+  @Test
+  void theEngineReachesTheServiceOnANetworkOfTheirOwn() throws Exception {
+    Map<String, Map<String, Object>> services = services();
+    Set<String> members = new TreeSet<>();
+    for (String name : services.keySet()) {
+      if (networks(services, name).contains("documents-engine")) {
+        members.add(name);
+      }
+    }
+    assertEquals(Set.of("cib7", "document-service"), members);
+    Map<?, ?> network = (Map<?, ?>) ((Map<?, ?>) compose().get("networks")).get("documents-engine");
+    assertEquals(true, network.get("internal"));
+    assertFalse(
+        networks(services, "cib7").stream().anyMatch(networks(services, "rustfs")::contains));
   }
 
   @Test

@@ -57,6 +57,7 @@ springdoc:
   paths-to-match:
     - /api/public/services
     - /api/public/payments/**
+    - /api/public/invoices/**
     - /api/public/consent/**
     - /api/public/certificates/**
     - /api/forms/**

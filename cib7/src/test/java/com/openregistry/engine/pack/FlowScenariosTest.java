@@ -78,6 +78,7 @@ class FlowScenariosTest {
     registry.add("PATCHBAY_URL", () -> base);
     registry.add("BACKEND_URL", () -> base);
     registry.add("REGISTRY_URL", () -> base);
+    registry.add("DOCUMENTS_URL", () -> base);
   }
 
   @AfterAll
@@ -560,6 +561,9 @@ class FlowScenariosTest {
     } else if (call.equals("POST /api/internal/documents/server-upload")) {
       status = 200;
       body = "{\"attachmentId\": \"stub-attachment-" + CALLS.size() + "\"}";
+    } else if (call.equals("POST /v1/documents") || call.equals("POST /v1/uploads/file")) {
+      status = 201;
+      body = "{\"id\": \"stub-document-" + CALLS.size() + "\"}";
     } else if (call.startsWith("POST /rpc/upsert_")) {
       // An upsert answers the stored row; the stub stores nothing and echoes the body.
       status = 200;

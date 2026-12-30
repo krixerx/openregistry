@@ -87,6 +87,9 @@ app:
     # Signed with the domain registry's REGISTRY_JWT_SECRET (deploy/domain-registry-token.sh
     # --no-expiry); the default with its dev value.
     token: ${REGISTRY_TOKEN:eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoicmVnaXN0cnlfZW5naW5lIn0.iPPYkF1pfrZCFMY-d4s_jO3nzsLkdgsnmWgMLu5QY4g}
+  documents:
+    # Must equal the document service's DOCUMENTS_ENGINE_TOKEN.
+    token: ${DOCUMENTS_ENGINE_TOKEN:documents-engine-token-change-me}
   # docs/cib7.md, "Case events".
   case-history:
     dispatch:
@@ -100,6 +103,7 @@ app:
     secret: ${LINK_SIGNING_SECRET:link-signing-secret-change-me}
     consent-ttl: ${LINK_CONSENT_TTL:P14D}
     payment-ttl: ${LINK_PAYMENT_TTL:P30D}
+    invoice-ttl: ${LINK_INVOICE_TTL:P30D}
 
 camunda.bpm:
   # ServiceDeployments deploys each service on its own instead.

@@ -20,6 +20,7 @@ class DefaultSecretsGuardTest {
         .withProperty("app.patchbay.api-key", "a-real-generated-api-key")
         .withProperty("app.backend.internal-token", "a-real-generated-internal-token")
         .withProperty("app.registry.token", "a.real.token")
+        .withProperty("app.documents.token", "a-real-documents-token")
         .withProperty("app.backoffice.ingress-token", "a-real-ingress-token")
         .withProperty("app.links.secret", "a-real-link-secret")
         .withProperty("plugin.identity.keycloak.clientSecret", "a-real-client-secret")
@@ -34,6 +35,7 @@ class DefaultSecretsGuardTest {
     "app.patchbay.api-key, patchbay-api-key-change-me",
     "app.backend.internal-token, internal-task-token-change-me",
     "app.registry.token, " + DefaultSecretsGuard.REGISTRY_DEV_TOKEN,
+    "app.documents.token, documents-engine-token-change-me",
     "app.backoffice.ingress-token, backoffice-ingress-token-change-me",
     "app.links.secret, link-signing-secret-change-me",
     "plugin.identity.keycloak.clientSecret, openregistry-backend-secret",
@@ -62,7 +64,12 @@ class DefaultSecretsGuardTest {
 
   @ParameterizedTest
   @ValueSource(
-      strings = {"app.patchbay.api-key", "app.backend.internal-token", "app.registry.token"})
+      strings = {
+        "app.patchbay.api-key",
+        "app.backend.internal-token",
+        "app.registry.token",
+        "app.documents.token"
+      })
   void blankSecretIsRefusedWhenRealSecretsAreRequired(String property) {
     MockEnvironment env =
         realSecrets().withProperty("app.require-real-secrets", "true").withProperty(property, " ");
@@ -94,6 +101,7 @@ class DefaultSecretsGuardTest {
     assertTrue(yaml.contains("${PATCHBAY_API_KEY:patchbay-api-key-change-me}"));
     assertTrue(yaml.contains("${INTERNAL_TASK_TOKEN:internal-task-token-change-me}"));
     assertTrue(yaml.contains("${REGISTRY_TOKEN:" + DefaultSecretsGuard.REGISTRY_DEV_TOKEN + "}"));
+    assertTrue(yaml.contains("${DOCUMENTS_ENGINE_TOKEN:documents-engine-token-change-me}"));
     assertTrue(yaml.contains(":" + DefaultSecretsGuard.WEBCLIENT_DEV_KEY + "}"));
     assertTrue(yaml.contains("${LINK_SIGNING_SECRET:link-signing-secret-change-me}"));
     assertTrue(yaml.contains("${KEYCLOAK_BACKEND_CLIENT_SECRET:openregistry-backend-secret}"));

@@ -78,6 +78,12 @@ class FeeExamplesTest {
           } else if (row == 1) {
             checkItem(at, items.get(), "Recipient", charge.get().recipient(), problems);
             checkItem(at, items.get(), "Currency", charge.get().currency(), problems);
+            checkItem(
+                at,
+                items.get(),
+                "Invoice",
+                catalog.forProcess(process).orElseThrow().invoice(),
+                problems);
           }
         } catch (IOException | NumberFormatException e) {
           problems.add(at + " row " + row + ": " + e.getMessage());

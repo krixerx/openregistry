@@ -74,8 +74,10 @@ front of it.
    │                     │     └──▶ person registry: PostgREST /rpc/<function> (persons_api token)
    │                     │            └──▶ Postgres openregistry_persons (model in person-registry/)
    │                     │
-   │                     ├─ ${backendBaseUrl}/api/...   (document
-   │                     │     move-pending/server-upload, fee quote,
+   │                     ├─ ${documentsBaseUrl}/v1/...   (create a PDF, file an upload;
+   │                     │     Bearer secret on /v1/ only) ──▶ document service
+   │                     │
+   │                     ├─ ${backendBaseUrl}/api/...   (fee quote,
    │                     │     case events for the case history;
    │                     │     the engine adds X-Internal-Token on /api/internal/ only)
    │                     │
@@ -186,7 +188,7 @@ The runtime pieces:
   next restart otherwise. A new integration is a new package under
   `patchbay/packages/`. Patchbay logs to stdout only, not to
   Graylog.
-- **PDF stack** — two collaborating sidecars: **Gotenberg** (headless
+- **PDF stack**, only for cases on earlier process versions (the document service makes all other PDFs): two collaborating sidecars: **Gotenberg** (headless
   Chromium) handles the actual rendering, and **pdf-renderer** (a 20-line
   Node sidecar) sits in front of it to give the engine a JSON-in / JSON-out
   REST API. Without pdf-renderer the http-connector would have to build
@@ -236,7 +238,7 @@ The runtime pieces:
 | Identity provider | Keycloak 26 | `deploy/keycloak/openregistry-realm.json` + compose services `keycloak` and `keycloak-config` | OIDC; state in the `keycloak` database; realm `openregistry`, applied from the realm file on every `up`, seeded once with two users: `bart` / `bart` (applicant — PartA) and `homer` / `homer` (civil servant + admin — PartB) |
 | Database | PostgreSQL 17 | `postgres` compose service, `postgres` Spring profile, Flyway | Engine (database `openregistry_cib7`), backend (database `openregistry_backend`), Keycloak (database `openregistry_keycloak`) and person registry (database `openregistry_persons`) state on the `postgres-data` volume, created by `postgres-setup`; in-memory H2 in the Java modules' tests |
 | Email sink | Mailpit | compose service | Captures every notification + attachment the process sends; UI at `:9901` |
-| PDF generator | Gotenberg 9 (headless Chromium) | compose service | Internal only — converts HTML → PDF over multipart REST |
+| PDF generator | Gotenberg 9 (headless Chromium) | compose service | Internal only, for cases on earlier process versions: converts HTML → PDF over multipart REST |
 | PDF adapter | `pdf-renderer/` (Node + Express, 20 LOC) | local module, compose service | JSON-in / JSON-out facade over Gotenberg so the http-connector stays plain HTTP + JSON |
 | MCP sidecar | `mcp/` (Node + TypeScript + Express + `@modelcontextprotocol/sdk` + `jose`) | local module, compose service | Streamable HTTP MCP transport at `/mcp`; OAuth2 PKCE-loopback against Keycloak; JOSE jwtVerify at the door; Bearer-forwards to `/engine-rest`; Ajv-validates inputs against per-service manifests; uses `openregistry-backend` service account for invitation emails |
 | Per-service MCP manifests | `docs/business/services/<svc>/build/mcp-service.json` (generated) | `/service-builder` skill | Variable schemas + audience metadata; loaded by the MCP sidecar at startup |
@@ -276,7 +278,7 @@ A single "Vehicle Registration" process instance:
      ↓
 6. Engine reads the application's facts, promotes the staged upload and looks the vehicle up (job executor)
      Engine → POST {registryBaseUrl}/rpc/facts_vehicle_applications   (ownerAdult, objectId, applicantHasEmail, co-owner party ids)
-     Engine → POST {backendBaseUrl}/api/internal/documents/move-pending   (engine adds X-Internal-Token)
+     Engine → POST {documentsBaseUrl}/v1/uploads/file   (engine adds its documents token)
      Engine → POST {registryBaseUrl}/rpc/lookup_vehicles {"vin": ...}   (engine adds its registry token)
      Spin reads value/age inline; engine writes `price`, `vehicleAgeYears`
      ↓
@@ -284,17 +286,17 @@ A single "Vehicle Registration" process instance:
    "Transport Authority review" user task (candidateGroup civil-servant)
      Reviewer approves → {decision: "approve"} — or sends back to step 3
      ↓
-8. Engine generates + stores the state-fee invoice PDF
-     Engine → {patchbayBaseUrl}/api/v1/integrations/pdf-render (→ pdf-renderer) → {backendBaseUrl}/api/internal/documents/server-upload
+8. Engine has the state-fee invoice PDF made and emails its link (/invoice/{token}) and the pay link
+     Engine → POST {documentsBaseUrl}/v1/documents   (the document service renders and stores it)
    then parks on "Wait for state fee payment" (receive task)
      Payer → public /pay/{token} page → POST /api/public/payments/{token}/checkout
            → payment provider (demo: MockPaymentProvider, /mock-bank/{sessionId})
      Provider → signed POST /api/public/payments/callback (HMAC, amount checked)
      Backend correlates PaymentReceived via /engine-rest/message
      ↓
-9. Engine records the certificate in the certificate register, generates and
-   stores its PDF, process ends (Approved)
-     Engine → {registryBaseUrl}/rpc/issue_certificate, then pdf-render and server-upload as above
+9. Engine records the certificate in the certificate register, has its PDF made,
+   process ends (Approved)
+     Engine → {registryBaseUrl}/rpc/issue_certificate, then {documentsBaseUrl}/v1/documents as above
 ```
 
 The full REST surface used by the SPA is listed in
@@ -360,7 +362,7 @@ the backend's `notifications` table in the same transaction as the fact:
 
 | Kind | Recorded by | When |
 |---|---|---|
-| `certificate_issued` | `POST /api/internal/documents/server-upload` | the document filed is the `generated-certificate`; a repeated call fills in a missing one |
+| `certificate_issued` | the case event ingest | the case sets `certificateDocumentId`; for a case on an earlier process version, `POST /api/internal/documents/server-upload` files the `generated-certificate` |
 | `sent_back` | the case event ingest | a user step opens for the case's applicant while the case data has a `sendBackReason` |
 | `payment_due` | the case event ingest | the wait step `Task_WaitForPayment` opens |
 | `certificate_withdrawn` | the back office's withdrawal | the register accepted it |
@@ -431,7 +433,7 @@ change with these, because a server's own `routes.yml` names them.
 |---|---|---|
 | Graylog web UI | central log store; holds user ids and message content | published on `127.0.0.1:9900` only — `ssh -N -L 9900:127.0.0.1:9900 <user>@<host>` |
 | Graylog GELF inputs (`12201` UDP) | shippers are sibling containers | docker networks only (one `gelf-<shipper>` network each, see [Networks](#networks)), no host port |
-| Document service API | every document's record and links | the backend over `documents-backend`, with `DOCUMENTS_BACKEND_TOKEN` |
+| Document service API | every document's record and links | the backend over `documents-backend` with `DOCUMENTS_BACKEND_TOKEN`, the engine over `documents-engine` with `DOCUMENTS_ENGINE_TOKEN` (create a PDF and file an upload only) |
 | Backend `/api/internal/**` | engine-only endpoints, called by the engine with `X-Internal-Token` | the `app` network, token checked in constant time; nginx and Traefik answer 404 |
 | Patchbay console and admin API | HTTP Basic, no lockout; the Test button calls any host Patchbay reaches | published on `127.0.0.1:8103` only (`PATCHBAY_HTTP_PORT`) — `ssh -N -L 8103:127.0.0.1:8103 <user>@<host>` |
 | Domain registry API (PostgREST) | the platform's registries; only public lists are routed (`GET /registry/<entity>`, anonymous) | the engine over `registry` with `REGISTRY_TOKEN`, the backend over `registry-backend` with `REGISTRY_BACKEND_TOKEN` (case records and the certificate register only); administrators on `127.0.0.1:9911` only (`REGISTRY_PORT`), with a one-hour token from `deploy/domain-registry-token.sh` |
@@ -490,12 +492,13 @@ The application services are listed below, plus the
   (internal), while the browser uses `http://localhost:8180` (external) —
   see the "issuer-URL split" note below. Depends on `postgres` and `keycloak`
   (healthy) and `patchbay` (healthy). Reads `PATCHBAY_URL=http://patchbay:8080`
-  and `BACKEND_URL=http://backend:8085` (exposed to BPMN as
-  `${patchbayBaseUrl}` and `${backendBaseUrl}`): email, PDF and the identity
-  reads go through Patchbay integrations, the document, registry and
-  case-index tasks to the backend. It holds `PATCHBAY_API_KEY` (sent as `X-API-Key` to
+  `BACKEND_URL=http://backend:8085`, `REGISTRY_URL` and `DOCUMENTS_URL` (exposed to BPMN as
+  `${patchbayBaseUrl}`, `${backendBaseUrl}`, `${registryBaseUrl}` and
+  `${documentsBaseUrl}`): email goes through Patchbay, the fee quote and the
+  case events to the backend, PDFs and uploads to the document service. It holds `PATCHBAY_API_KEY` (sent as `X-API-Key` to
   `/api/v1/integrations/` only) and `INTERNAL_TASK_TOKEN` (sent as
-  `X-Internal-Token` to `/api/internal/` only), and knows no external
+  `X-Internal-Token` to `/api/internal/` only), `REGISTRY_TOKEN` and
+  `DOCUMENTS_ENGINE_TOKEN`, and knows no external
   system's address.
 - **backend** — built from `backend/Dockerfile`. Network-internal on port
   `8085`; Traefik (and the frontend nginx fallback) route `/api` to it.
@@ -630,6 +633,7 @@ networks have explicit names (`openregistry-<name>`), so
 | `persons` | patchbay, person-registry | Patchbay's person integrations calling PostgREST; not internal, because Docker publishes no port of a container whose networks are all internal |
 | `idp-mail` (internal) | keycloak, mailpit | Keycloak's account mail (password reset) to Mailpit's SMTP while no relay is set; no route off the host |
 | `documents-backend` (internal) | backend, document-service | the backend's document calls, with `DOCUMENTS_BACKEND_TOKEN`; no route off the host |
+| `documents-engine` (internal) | cib7, document-service | the engine creating PDFs and filing uploads, with `DOCUMENTS_ENGINE_TOKEN`; no route off the host |
 | `documents-db` (internal) | postgres, document-service | the document service's database; no route off the host |
 | `documents-render` (internal) | document-service, document-renderer | PDF rendering; no route off the host |
 | `storage` | document-service, rustfs | the document service's S3 client |
@@ -845,7 +849,7 @@ End-to-end Keycloak authentication, authorization, and a single seeded user:
   plugin strips the leading slash from the Keycloak group path even with
   `useGroupPathAsCamundaGroupId: true`. See
   [`cib7.md` § BPMN files](cib7.md#bpmn-files) for the full note.
-- **Reserved expression names.** `patchbayBaseUrl`, `backendBaseUrl`,
+- **Reserved expression names.** `patchbayBaseUrl`, `backendBaseUrl`, `documentsBaseUrl`,
   `frontendBaseUrl`, `pdf`, `links` and `documents` resolve to their Spring
   beans before any process variable of the same name, in JUEL and in
   FreeMarker (`ReservedBeansPlugin`), so a client cannot redirect a case's
@@ -854,7 +858,8 @@ End-to-end Keycloak authentication, authorization, and a single seeded user:
   compares each http-connector request's parsed origin and normalized path:
   `X-API-Key` (`PATCHBAY_API_KEY`) only on `${patchbayBaseUrl}/api/v1/integrations/`,
   `X-Internal-Token` (`INTERNAL_TASK_TOKEN`) only on
-  `${backendBaseUrl}/api/internal/`, and both removed everywhere else, a
+  `${backendBaseUrl}/api/internal/`, `Authorization` only on
+  `${registryBaseUrl}/rpc/` and `${documentsBaseUrl}/v1/`, and all removed everywhere else, a
   header the BPMN set included. Patchbay refuses an integration call without
   the key.
 - **`/api/**` trust levels (backend).** One Spring Security chain per
@@ -878,7 +883,8 @@ End-to-end Keycloak authentication, authorization, and a single seeded user:
   (openregistry-admin role) are a JWT resource server
   validating the same issuer + `openregistry-rest-api` audience as the engine. A
   final deny-all chain refuses any other path. Storage keys a client hands
-  in are accepted only under its own `pending/<user>/` prefix, and the engine's `move-pending` only moves keys
+  in are accepted only under its own `pending/<user>/` prefix, checked when the form is sent; the engine then
+  has the document service file the upload. For cases on earlier process versions `move-pending` only moves keys
   under the pending prefix of the case initiator, of the civil servant who
   started an assisted case, or of a user who completed one of the case's
   tasks. `move-pending` names the moved file after its pending key, so a

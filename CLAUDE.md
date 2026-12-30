@@ -115,7 +115,8 @@ cib7 engine ─┬─ X-API-Key ──▶ patchbay/ (Patchbay: mail-send, pdf-re
              │                  ├─▶ mailpit  (notification emails)
              │                  ├─▶ pdf-renderer/ ──▶ gotenberg (HTML → PDF)
              │                  └─▶ person-registry/ (PostgREST, /rpc/<function>, persons_api token)
-             ├─ X-Internal-Token on /api/internal/ ──▶ backend (documents, payments, case index)
+             ├─ X-Internal-Token on /api/internal/ ──▶ backend (payments, case index)
+             ├─ Bearer secret on /v1/ ──▶ document-service/ (create a PDF, file an upload)
              └─ Bearer registry_engine on /rpc/ ──▶ domain-registry/ (PostgREST, registries, case records)
 backend ─┬─ X-API-Key, person-* only ──▶ patchbay ──▶ person-registry/
          ├─ Bearer secret on /v1/ ──▶ document-service/ ──▶ RustFS, its own database, document-renderer/ (Typst → PDF)
@@ -150,21 +151,22 @@ Module responsibilities are strict and worth preserving:
   in the form gateway, with the caller's Bearer, and calls
   Patchbay only for the `person-*` integrations (`PersonDirectory`, over
   `persons-integration`; the exception is in `docs/security.md` §9).
-- **`document-service/` owns document records, files and categories.** The backend
-  calls it with its own secret, also for the engine's document tasks, and it calls neither
-  (`document-service/README.md`).
+- **`document-service/` owns document records, files and categories, and makes every PDF.** The
+  engine creates PDFs and files uploads there, the backend does the rest, each with its own
+  secret, and it calls neither (`document-service/README.md`).
 - **The engine reaches external systems only through Patchbay integrations,
-  the backend only at its own address, and the platform's own domain data
-  directly in the domain registry; it calls nothing else.** Mailpit, the
+  the backend only at its own address, and the platform's own domain data and documents
+  directly in the domain registry and the document service; it calls nothing else.** Mailpit, the
   pdf-renderer and the person registry count as external; the domain registry
   does not, so no Patchbay sits in front of it. `OutboundConfiguration` exposes
   `${patchbayBaseUrl}` (`PATCHBAY_URL`, `http://patchbay:8080`),
-  `${backendBaseUrl}` (`BACKEND_URL`) and `${registryBaseUrl}` (`REGISTRY_URL`,
-  `http://domain-registry:3000`) to BPMN; `OutboundCredentialsInterceptor`
+  `${backendBaseUrl}` (`BACKEND_URL`), `${registryBaseUrl}` (`REGISTRY_URL`,
+  `http://domain-registry:3000`) and `${documentsBaseUrl}` (`DOCUMENTS_URL`,
+  `http://document-service:8086`) to BPMN; `OutboundCredentialsInterceptor`
   strips every credential header a BPMN sets, then adds `X-API-Key` only on
   `/api/v1/integrations/`, `X-Internal-Token` only on the backend's
-  `/api/internal/` and `Authorization: Bearer <REGISTRY_TOKEN>` only on the
-  domain registry's `/rpc/`. Patchbay (`patchbay/`) holds each external
+  `/api/internal/`, `Authorization: Bearer <REGISTRY_TOKEN>` only on the
+  domain registry's `/rpc/` and `Bearer <DOCUMENTS_ENGINE_TOKEN>` only on the document service's `/v1/`. Patchbay (`patchbay/`) holds each external
   system's address; its integrations are packages in git, imported at every
   start (`/config` is a tmpfs, so console changes are lost on restart). A new
   integration is a new package, not a new config class in the engine.
@@ -296,7 +298,8 @@ Lessons that apply to one area live in its skill in `.claude/skills/`, each with
 - A user task's `camunda:formRef` must name a `.form` in its own service folder; the engine does not check it, the pack checks do. See `process-artifacts` P1.
 - One engine deployment per service folder; its DMNs live there too. See `process-artifacts` P2.
 - Group ids have no leading slash (`civil-servant`). See `process-artifacts` P3.
-- A payload template cannot `<#include>`; call the `documents` bean. See `process-artifacts` P4.
+- A payload template cannot `<#include>`; call the `documents` bean. A new PDF is a document service template. See `process-artifacts` P4.
+- A file in `cib7/src/test/resources/legacy-cases/files.txt` serves running cases: never change or reuse it. See `process-artifacts` P4.
 - DMN files declare `historyTimeToLive`, and the namespace is `camunda:`. See `process-artifacts` P5, P6.
 - An inline FreeMarker script starting with `${` is evaluated as JUEL first; start it with a FreeMarker comment. See `process-artifacts` P7.
 - Every document needs a `<name>_<lang>` variant per language other than `en`; a missing one is an incident. See `process-artifacts` P8.

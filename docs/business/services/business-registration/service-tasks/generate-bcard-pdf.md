@@ -6,33 +6,60 @@
 **Connector:** `http-connector`
 **Async-before:** `false` (reads the transient token of `Task_IssueCertificate` in the same transaction)
 
-Renders the B-card extract, the company's registration certificate, once the state fee is paid.
+Creates the B-card extract, the company's registration certificate, once the state fee is paid. Its category is `generated-certificate`, so the mobile wallet and the notification treat it like any other certificate.
 
 ## Request
 
 | Field | Value |
 |---|---|
 | Method | `POST` |
-| URL | `${patchbayBaseUrl}/api/v1/integrations/pdf-render` |
+| URL | `${documentsBaseUrl}/v1/documents` |
 | Headers | `Content-Type: application/json` |
 
-Downstream: Patchbay integration `pdf-render` (v1), which hands the HTML to the pdf-renderer (Gotenberg).
+Downstream: the document service, which makes the PDF from its template `bcard-extract` and files it as a case document (the engine adds its own token on `/v1/`).
 
 ## Payload (request body)
 
 ```
-payload-template: bcard-pdf.json.ftl
+payload-template: create-bcard-extract.json.ftl
 ```
 
-**Document:** `documents/pdf/bcard-extract.ftlh`, hand-designed and owned by the pack, not generated. The template only wraps it.
+**Template:** `bcard-extract`, `document-renderer/templates/openregistry/bcard-extract.typ` with its data schema `document-service/src/main/resources/documents/bcard-extract.schema.json`. Hand-designed, not generated. `TemplateExamplesTest` checks the examples against the schema.
 
 ```ftl
-<#-- pdf-render payload for Task_GenerateBcardPdf (business-registration.bpmn); the document
-     is documents/pdf/bcard-extract.ftlh. -->
+<#-- POST /v1/documents for Task_GenerateBcardPdf (business-registration.bpmn). The token is
+     transient, so it can be read only in the transaction that issued the certificate. -->
 <#assign record = records.get(execution)>
+<#assign fullName = ((record.applicantFirstName!"") + " " + (record.applicantLastName!""))?trim>
+<#assign residency = record.applicantResidency!"">
 {
-  "html": "${documents.html("bcard-extract", execution)?json_string}",
-  "filename": "bcard-extract-${(record.companyName!"OU")?json_string}.pdf"
+  "template": "bcard-extract",
+  "owner": { "type": "case", "id": "${execution.processInstanceId?json_string}" },
+<#if caseLanguage?has_content>
+  "language": "${caseLanguage?json_string}",
+</#if>
+  "data": {
+    "certificate": {
+      "number": "${certificateNumber?json_string}",
+      "issuedOn": "${certificateIssuedOn?json_string}",
+      "token": "${certificateToken?json_string}"
+    },
+    "company": {
+      "name": "${(record.companyName!"")?json_string}",
+      "shareCapital": ${record.shareCapital?c}
+    },
+    "boardMembers": [
+<#list (record.boardMembers)![] as m>
+<#assign memberName = (m.firstName!"") + " " + (m.lastName!"")>
+      { "fullName": "${memberName?json_string}", "personalCode": "${(m.personalCode!"")?json_string}" }<#sep>,</#sep>
+</#list>
+    ],
+    "founder": {
+      "fullName": "${fullName?has_content?then(fullName, "-")?json_string}",
+      "residency": "${residency?has_content?then(residency, "citizen")?json_string}"
+    },
+    "additionalFounders": [<#list (record.additionalFounders)![] as f>"${(f.name!"")?json_string}"<#sep>, </#sep></#list>]
+  }
 }
 ```
 
@@ -68,22 +95,56 @@ Rendered with these case variables by the core's pack checks
     "applicantEmail": "ants@example.com"
   },
   "certificateToken": "Zk3-uQ_9bXv0LmT7rYpAeg",
-  "certificateNumber": "1a1b2c3d",
-  "certificateIssuedOn": "2026-12-23"
+  "certificateIssuedOn": "2026-12-23",
+  "certificateNumber": "1a1b2c3d"
 }
 ```
 
 | Path | Expected |
 |---|---|
-| `/html` | `contains "1a1b2c3d"` |
-| `/html` | `contains "23/12/2026"` |
-| `/html` | `contains "<svg class=\"qr\""` |
-| `/html` | `contains "<svg class=\"rosette\""` |
-| `/html` | `contains "<strong>Check this extract"` |
-| `/html` | `contains "<span class=\"also\" lang=\"es\">Verifique este extracto</span>"` |
-| `/html` | `lacks "Zk3-uQ_9bXv0LmT7rYpAeg"` |
+| `/template` | `"bcard-extract"` |
+| `/owner/id` | `"a1b2c3d4-e5f6-7890-abcd-ef1234567890"` |
+| `/data/certificate/token` | `"Zk3-uQ_9bXv0LmT7rYpAeg"` |
+| `/data/certificate/number` | `"1a1b2c3d"` |
+| `/data/certificate/issuedOn` | `"2026-12-23"` |
+| `/data/boardMembers/0/fullName` | `"Mari Maasikas"` |
+| `/data/boardMembers/0/personalCode` | `"48001010000"` |
+| `/data/founder/residency` | `"e-resident"` |
+| `/data/additionalFounders/0` | `"Karl Kaasasutaja"` |
 
-## Example: a case in Spanish
+## Example: a case in Spanish, a founder without a residency
+
+```json
+{
+  "$record": {
+    "companyName": "Näidis OÜ",
+    "shareCapital": 2500,
+    "applicantAge": 34,
+    "boardMembers": [
+      {
+        "firstName": "Mari",
+        "lastName": "Maasikas",
+        "personalCode": "48001010000"
+      }
+    ],
+    "additionalFounders": [],
+    "applicantFirstName": "Frida",
+    "applicantLastName": "Asutaja",
+    "applicantEmail": "ants@example.com"
+  },
+  "certificateToken": "Zk3-uQ_9bXv0LmT7rYpAeg",
+  "certificateIssuedOn": "2026-12-23",
+  "certificateNumber": "1a1b2c3d",
+  "caseLanguage": "es"
+}
+```
+
+| Path | Expected |
+|---|---|
+| `/language` | `"es"` |
+| `/data/founder/residency` | `"citizen"` |
+
+## Example: an account without a name
 
 ```json
 {
@@ -106,35 +167,32 @@ Rendered with these case variables by the core's pack checks
         "partyId": "p1"
       }
     ],
-    "applicantFirstName": "Frida",
-    "applicantLastName": "Asutaja",
+    "applicantFirstName": null,
+    "applicantLastName": null,
     "applicantEmail": "ants@example.com"
   },
   "certificateToken": "Zk3-uQ_9bXv0LmT7rYpAeg",
-  "certificateNumber": "1a1b2c3d",
   "certificateIssuedOn": "2026-12-23",
-  "caseLanguage": "es"
+  "certificateNumber": "1a1b2c3d"
 }
 ```
 
 | Path | Expected |
 |---|---|
-| `/html` | `contains "1a1b2c3d"` |
-| `/html` | `contains "23/12/2026"` |
-| `/html` | `contains "<strong>Verifique este extracto"` |
-| `/html` | `contains "<span class=\"also\" lang=\"en\">Check this extract</span>"` |
-| `/html` | `lacks "Zk3-uQ_9bXv0LmT7rYpAeg"` |
+| `/data/founder/fullName` | `"-"` |
 
 ## Response mapping
 
 | Output process variable | Type | Expression |
 |---|---|---|
-| `bcardPdfBytes` | transient `byte[]` | `${pdf.transientBytes(S(response).prop('base64').stringValue())}` |
-| `bcardPdfFilename` | transient `String` | `${pdf.transientName(S(response).prop('filename').stringValue())}` |
+| `certificateDocumentId` | `String` | `${S(response).prop('id').stringValue()}` |
 
 ## Notes
 
-- The document is in both languages: the case's language first, the other one smaller under each text. Values from the case are printed once, as they are.
-- Both outputs are transient: the PDF and its file name carry the company's data, so they live only in this transaction, up to `Task_StoreBcardPdf`, and never reach the database.
-- The document prints `certificateNumber` (the registration code) and `certificateIssuedOn` as the register answered them, and ends with the block for checking it: the QR code of `${frontendBaseUrl}/verify/<certificateToken>`, the portal's address, the code, the issue date (`dd/mm/yyyy`, the catalog's date format) and the case's rosette in the colour of the category `business`. The token is only in the QR code, never in readable text.
-- A failed render rolls back to [`issue-certificate`](issue-certificate.md) and retries from there; the register returns the same token, so the PDF of the retry carries it too.
+- The document is in both languages: the case's language first, the other one smaller under each text.
+- The document prints the number and date as the register answered them, and ends with the block for checking it: the QR code of the public page, the portal's address and the case's rosette. The service builds the address from the token and draws both marks. It neither stores nor logs the token, and the token is never readable text in the PDF.
+- `certificateDocumentId` is a system-owned case fact: the backend tells the applicant about the certificate when it sees it in the case events (docs/security.md rule 5).
+- A failure rolls back to [`issue-certificate`](issue-certificate.md) and retries from there. The register returns the same token.
+- The document service keeps one document per case and category for the same template, so a retry gets the first one back.
+- `language` is the case's language; without one the service uses its default.
+- An account without a name gives `-`, because the template requires a name.

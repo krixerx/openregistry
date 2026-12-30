@@ -184,16 +184,26 @@ test.describe('Spanish portal', () => {
     });
 
     let payUrl = '';
+    let invoiceUrl = '';
     await test.step('the approval email is Spanish', async () => {
       const mail = await waitForMail(
         page,
         startedAt,
-        'Se aprobó su registro de vehículo: se adjunta la factura de la tarifa estatal',
+        'Se aprobó su registro de vehículo: pague la tarifa estatal',
       );
       expect(mail.Text).toContain('Transpordiamet aprobó su registro de vehículo.');
       expect(mail.Text).toContain('Pague la tarifa estatal aquí:');
       expect(mail.Text).not.toContain('Your vehicle registration is approved');
       payUrl = /https?:\/\/\S+\/pay\/\S+/.exec(mail.Text)![0];
+      invoiceUrl = /https?:\/\/\S+\/invoice\/\S+/.exec(mail.Text)![0];
+    });
+
+    await test.step('the invoice link opens the invoice', async () => {
+      await page.goto(new URL(invoiceUrl).pathname);
+      const download = page.getByRole('button', { name: 'Descargar la factura' });
+      await expect(download).toBeVisible();
+      const [file] = await Promise.all([page.waitForEvent('download'), download.click()]);
+      expect(file.suggestedFilename()).toMatch(/\.pdf$/);
     });
 
     await test.step('the applicant pays in the Spanish mock bank', async () => {
@@ -204,7 +214,7 @@ test.describe('Spanish portal', () => {
     });
 
     await test.step('the certificate PDF is Spanish first, with English under it', async () => {
-      const download = page.getByRole('button', { name: /Descargar: .*certificate/i }).first();
+      const download = page.getByRole('button', { name: /Descargar: certificado-registro-vehiculo/ }).first();
       // The certificate is stored a moment later.
       await expect(async () => {
         await page.goto(`/processes/${caseId}`);

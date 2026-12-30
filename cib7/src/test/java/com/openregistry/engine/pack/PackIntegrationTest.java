@@ -49,6 +49,11 @@ class PackIntegrationTest {
 
   private static final String PATCHBAY = "${patchbayBaseUrl}";
 
+  private static final String DOCUMENTS = "${documentsBaseUrl}";
+
+  /** The other paths of the document service are the backend's. */
+  private static final Set<String> DOCUMENT_PATHS = Set.of("/v1/documents", "/v1/uploads/file");
+
   private static final String REGISTRY_RPC = "${registryBaseUrl}/rpc/";
 
   private static final Pattern REGISTRY_FUNCTION =
@@ -62,7 +67,10 @@ class PackIntegrationTest {
 
   private static final String INTEGRATIONS = PATCHBAY + "/api/v1/integrations/";
 
-  private static final Set<String> CORE_SLUGS = Set.of("mail-send", "pdf-render");
+  private static final Set<String> CORE_SLUGS = Set.of("mail-send");
+
+  /** Only cases on earlier process versions call it (LegacyFilesTest). */
+  private static final Set<String> LEGACY_SLUGS = Set.of("pdf-render");
 
   /** A process reads the person from the variables of an assisted start, not from the registry. */
   private static final Set<String> BACKEND_SLUGS =
@@ -73,10 +81,7 @@ class PackIntegrationTest {
   private static final Pattern SLUG = Pattern.compile("[a-z][a-z0-9-]*");
 
   private static final Set<String> FIXED_PATHS =
-      Set.of(
-          "/api/internal/documents/move-pending",
-          "/api/internal/documents/server-upload",
-          "/api/internal/payments/quote/${execution.processInstanceId}");
+      Set.of("/api/internal/payments/quote/${execution.processInstanceId}");
 
   private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -116,6 +121,9 @@ class PackIntegrationTest {
         return Optional.of(
             "integration '" + slug + "' is the backend's person integration, not a process's");
       }
+      if (LEGACY_SLUGS.contains(slug)) {
+        return Optional.of("integration '" + slug + "' is only for running legacy cases");
+      }
       if (!CORE_SLUGS.contains(slug) && !packSlugs.contains(slug)) {
         return Optional.of(
             "integration '" + slug + "' is not declared by a package in patchbay/packages");
@@ -128,6 +136,11 @@ class PackIntegrationTest {
         return Optional.empty();
       }
       return Optional.of("is not a backend path the platform API offers a pack");
+    }
+    if (url.startsWith(DOCUMENTS + "/")) {
+      return DOCUMENT_PATHS.contains(url.substring(DOCUMENTS.length()))
+          ? Optional.empty()
+          : Optional.of("is not a document service path a process may call");
     }
     if (url.startsWith(REGISTRY_RPC)) {
       String function = url.substring(REGISTRY_RPC.length());
@@ -148,6 +161,8 @@ class PackIntegrationTest {
             + INTEGRATIONS
             + ", "
             + BACKEND
+            + "/, "
+            + DOCUMENTS
             + "/ or "
             + REGISTRY_RPC
             + ": a connector calls no other host");
@@ -343,22 +358,15 @@ class PackIntegrationTest {
     for (String allowed :
         List.of(
             INTEGRATIONS + "mail-send",
-            INTEGRATIONS + "pdf-render",
             INTEGRATIONS + "pack-land-registry",
-            BACKEND + "/api/internal/documents/server-upload",
-            BACKEND + "/api/internal/documents/move-pending",
+            DOCUMENTS + "/v1/documents",
+            DOCUMENTS + "/v1/uploads/file",
             REGISTRY_RPC + "lookup_vehicles",
             REGISTRY_RPC + "list_vehicles",
             REGISTRY_RPC + "issue_certificate",
             BACKEND + "/api/internal/payments/quote/${execution.processInstanceId}")) {
       assertEquals(List.of(), connectorProblemsOf(allowed, ""), allowed);
     }
-  }
-
-  @Test
-  void aBackendInternalPathPasses() {
-    assertEquals(
-        List.of(), connectorProblemsOf(BACKEND + "/api/internal/documents/server-upload", ""));
   }
 
   @Test
@@ -411,7 +419,19 @@ class PackIntegrationTest {
     refused.put(REGISTRY_RPC + "lookup_vehicles/../../internal", "plain path");
     refused.put(REGISTRY_RPC + "lookup_vehicles?vin=${objectId}", "plain path");
     refused.put(BACKEND + "/api/internal/case-index", "not a backend path");
-    refused.put(BACKEND + "/api/internal/documents/server-upload/extra", "not a backend path");
+    // Only cases on earlier process versions use these.
+    refused.put(INTEGRATIONS + "pdf-render", "running legacy cases");
+    refused.put(BACKEND + "/api/internal/documents/server-upload", "not a backend path");
+    refused.put(BACKEND + "/api/internal/documents/move-pending", "not a backend path");
+    // The backend's calls, the health check and other hosts.
+    refused.put(DOCUMENTS + "/v1/uploads", "not a document service path");
+    refused.put(DOCUMENTS + "/v1/documents/${invoiceDocumentId}", "not a document service path");
+    refused.put(DOCUMENTS + "/v1/documents/", "not a document service path");
+    refused.put(DOCUMENTS + "/v1/legacy/store", "not a document service path");
+    refused.put(DOCUMENTS + "/actuator/health", "not a document service path");
+    refused.put(DOCUMENTS + "/v1/documents?owner=x", "plain path");
+    refused.put(DOCUMENTS + ".evil.example/v1/documents", "must start with");
+    refused.put(DOCUMENTS + "@evil.example/v1/documents", "must start with");
     refused.put(BACKEND + "/engine-rest/process-definition", "not a backend path");
     refused.put(BACKEND + "/pack/land-registry/parcels/1", "not a backend path");
     refused.put(BACKEND + "/api/internal/registry/vehicles", "not a backend path");
@@ -498,6 +518,7 @@ class PackIntegrationTest {
   void thePackagesDeclareTheCoreAndThePersonIntegrations() throws IOException {
     Set<String> expected = new TreeSet<>(CORE_SLUGS);
     expected.addAll(BACKEND_SLUGS);
+    expected.addAll(LEGACY_SLUGS);
     assertEquals(expected, declaredSlugs(PATCHBAY_PACKAGES));
     assertTrue(BACKEND_SLUGS.stream().allMatch(slug -> slug.startsWith(BACKEND_SLUG_PREFIX)));
   }

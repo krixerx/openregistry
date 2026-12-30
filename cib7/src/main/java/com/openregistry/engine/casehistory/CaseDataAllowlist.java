@@ -34,6 +34,7 @@ public class CaseDataAllowlist {
                   "sendBackReason",
                   VariablePolicy.CASE_NUMBER_VARIABLE,
                   "paymentReceived",
+                  VariablePolicy.CERTIFICATE_DOCUMENT_VARIABLE,
                   CaseLanguage.VARIABLE),
               CaseOwner.VARIABLES.stream())
           .collect(Collectors.toUnmodifiableSet());

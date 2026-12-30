@@ -129,7 +129,7 @@
         <camunda:connector>
           <camunda:connectorId>http-connector</camunda:connectorId>
           <camunda:inputOutput>
-            <camunda:inputParameter name="url">${backendBaseUrl}/api/internal/documents/move-pending</camunda:inputParameter>
+            <camunda:inputParameter name="url">${documentsBaseUrl}/v1/uploads/file</camunda:inputParameter>
             <camunda:inputParameter name="method">POST</camunda:inputParameter>
             <camunda:inputParameter name="headers">
               <camunda:map>
@@ -137,9 +137,9 @@
               </camunda:map>
             </camunda:inputParameter>
             <camunda:inputParameter name="payload">
-              <camunda:script scriptFormat="freemarker" resource="templates/move-pending-aoa.json.ftl" />
+              <camunda:script scriptFormat="freemarker" resource="templates/file-articles-of-association.json.ftl" />
             </camunda:inputParameter>
-            <camunda:outputParameter name="aoaDocumentAttachmentId">${S(response).prop('attachmentId').stringValue()}</camunda:outputParameter>
+            <camunda:outputParameter name="aoaDocumentAttachmentId">${S(response).prop('id').stringValue()}</camunda:outputParameter>
           </camunda:inputOutput>
         </camunda:connector>
       </bpmn:extensionElements>
@@ -403,15 +403,13 @@
     <bpmn:sequenceFlow id="Flow_RecordFee_Invoice"
                        sourceRef="Task_RecordFee" targetRef="Task_GenerateFeeInvoicePdf" />
 
-    <!-- The invoice is transient, because it holds personal data. The steps up to
-         Task_SendApprovalEmail must therefore not be asynchronous. -->
     <bpmn:serviceTask id="Task_GenerateFeeInvoicePdf" name="Generate state fee invoice"
                       camunda:asyncBefore="true">
       <bpmn:extensionElements>
         <camunda:connector>
           <camunda:connectorId>http-connector</camunda:connectorId>
           <camunda:inputOutput>
-            <camunda:inputParameter name="url">${patchbayBaseUrl}/api/v1/integrations/pdf-render</camunda:inputParameter>
+            <camunda:inputParameter name="url">${documentsBaseUrl}/v1/documents</camunda:inputParameter>
             <camunda:inputParameter name="method">POST</camunda:inputParameter>
             <camunda:inputParameter name="headers">
               <camunda:map>
@@ -419,48 +417,21 @@
               </camunda:map>
             </camunda:inputParameter>
             <camunda:inputParameter name="payload">
-              <camunda:script scriptFormat="freemarker" resource="templates/business-fee-invoice-pdf.json.ftl" />
+              <camunda:script scriptFormat="freemarker" resource="templates/create-business-fee-invoice.json.ftl" />
             </camunda:inputParameter>
-            <camunda:outputParameter name="feeInvoicePdfBytes">${pdf.transientBytes(S(response).prop('base64').stringValue())}</camunda:outputParameter>
-            <camunda:outputParameter name="feeInvoicePdfFilename">${pdf.transientName(S(response).prop('filename').stringValue())}</camunda:outputParameter>
+            <camunda:outputParameter name="invoiceDocumentId">${S(response).prop('id').stringValue()}</camunda:outputParameter>
           </camunda:inputOutput>
         </camunda:connector>
       </bpmn:extensionElements>
       <bpmn:incoming>Flow_RecordFee_Invoice</bpmn:incoming>
-      <bpmn:outgoing>Flow_GenerateFeeInvoice_Store</bpmn:outgoing>
+      <bpmn:outgoing>Flow_GenerateFeeInvoice_SendEmail</bpmn:outgoing>
     </bpmn:serviceTask>
 
-    <bpmn:sequenceFlow id="Flow_GenerateFeeInvoice_Store"
-                       sourceRef="Task_GenerateFeeInvoicePdf"
-                       targetRef="Task_StoreFeeInvoicePdf" />
+    <bpmn:sequenceFlow id="Flow_GenerateFeeInvoice_SendEmail" sourceRef="Task_GenerateFeeInvoicePdf"
+                       targetRef="Task_SendApprovalEmail" />
 
-    <bpmn:serviceTask id="Task_StoreFeeInvoicePdf" name="Store fee invoice">
-      <bpmn:extensionElements>
-        <camunda:connector>
-          <camunda:connectorId>http-connector</camunda:connectorId>
-          <camunda:inputOutput>
-            <camunda:inputParameter name="url">${backendBaseUrl}/api/internal/documents/server-upload</camunda:inputParameter>
-            <camunda:inputParameter name="method">POST</camunda:inputParameter>
-            <camunda:inputParameter name="headers">
-              <camunda:map>
-                <camunda:entry key="Content-Type">application/json</camunda:entry>
-              </camunda:map>
-            </camunda:inputParameter>
-            <camunda:inputParameter name="payload">
-              <camunda:script scriptFormat="freemarker" resource="templates/server-upload-business-fee-invoice.json.ftl" />
-            </camunda:inputParameter>
-            <camunda:outputParameter name="feeInvoicePdfAttachmentId">${S(response).prop('attachmentId').stringValue()}</camunda:outputParameter>
-          </camunda:inputOutput>
-        </camunda:connector>
-      </bpmn:extensionElements>
-      <bpmn:incoming>Flow_GenerateFeeInvoice_Store</bpmn:incoming>
-      <bpmn:outgoing>Flow_StoreFeeInvoice_SendEmail</bpmn:outgoing>
-    </bpmn:serviceTask>
-
-    <bpmn:sequenceFlow id="Flow_StoreFeeInvoice_SendEmail"
-                       sourceRef="Task_StoreFeeInvoicePdf" targetRef="Task_SendApprovalEmail" />
-
-    <bpmn:serviceTask id="Task_SendApprovalEmail" name="Send approval email">
+    <bpmn:serviceTask id="Task_SendApprovalEmail" name="Send approval email"
+                      camunda:asyncBefore="true">
       <bpmn:extensionElements>
         <camunda:connector>
           <camunda:connectorId>http-connector</camunda:connectorId>
@@ -473,12 +444,12 @@
               </camunda:map>
             </camunda:inputParameter>
             <camunda:inputParameter name="payload">
-              <camunda:script scriptFormat="freemarker" resource="templates/business-approval-email.json.ftl" />
+              <camunda:script scriptFormat="freemarker" resource="templates/business-fee-invoice-email.json.ftl" />
             </camunda:inputParameter>
           </camunda:inputOutput>
         </camunda:connector>
       </bpmn:extensionElements>
-      <bpmn:incoming>Flow_StoreFeeInvoice_SendEmail</bpmn:incoming>
+      <bpmn:incoming>Flow_GenerateFeeInvoice_SendEmail</bpmn:incoming>
       <bpmn:outgoing>Flow_SendEmail_WaitPayment</bpmn:outgoing>
     </bpmn:serviceTask>
 
@@ -505,9 +476,8 @@
     <bpmn:sequenceFlow id="Flow_BeforeBcard_Issue"
                        sourceRef="Gateway_BeforeBcard" targetRef="Task_IssueCertificate" />
 
-    <!-- The last asynchronous step before the certificate is stored: the link's token is
-         transient, so rendering and storing must run in this transaction. A retry gets the same
-         token. -->
+    <!-- The link's token is transient, so the certificate must be created in this transaction. A
+         retry gets the same token. -->
     <bpmn:serviceTask id="Task_IssueCertificate" name="Issue the certificate"
                       camunda:asyncBefore="true">
       <bpmn:extensionElements>
@@ -543,7 +513,7 @@
         <camunda:connector>
           <camunda:connectorId>http-connector</camunda:connectorId>
           <camunda:inputOutput>
-            <camunda:inputParameter name="url">${patchbayBaseUrl}/api/v1/integrations/pdf-render</camunda:inputParameter>
+            <camunda:inputParameter name="url">${documentsBaseUrl}/v1/documents</camunda:inputParameter>
             <camunda:inputParameter name="method">POST</camunda:inputParameter>
             <camunda:inputParameter name="headers">
               <camunda:map>
@@ -551,47 +521,20 @@
               </camunda:map>
             </camunda:inputParameter>
             <camunda:inputParameter name="payload">
-              <camunda:script scriptFormat="freemarker" resource="templates/bcard-pdf.json.ftl" />
+              <camunda:script scriptFormat="freemarker" resource="templates/create-bcard-extract.json.ftl" />
             </camunda:inputParameter>
-            <camunda:outputParameter name="bcardPdfBytes">${pdf.transientBytes(S(response).prop('base64').stringValue())}</camunda:outputParameter>
-            <camunda:outputParameter name="bcardPdfFilename">${pdf.transientName(S(response).prop('filename').stringValue())}</camunda:outputParameter>
+            <camunda:outputParameter name="certificateDocumentId">${S(response).prop('id').stringValue()}</camunda:outputParameter>
           </camunda:inputOutput>
         </camunda:connector>
       </bpmn:extensionElements>
       <bpmn:incoming>Flow_IssueCertificate_Generate</bpmn:incoming>
-      <bpmn:outgoing>Flow_GenerateBcard_Store</bpmn:outgoing>
+      <bpmn:outgoing>Flow_GenerateBcard_RecordOutcome</bpmn:outgoing>
     </bpmn:serviceTask>
 
-    <bpmn:sequenceFlow id="Flow_GenerateBcard_Store"
-                       sourceRef="Task_GenerateBcardPdf" targetRef="Task_StoreBcardPdf" />
+    <bpmn:sequenceFlow id="Flow_GenerateBcard_RecordOutcome" sourceRef="Task_GenerateBcardPdf"
+                       targetRef="Task_RecordOutcome" />
 
-    <bpmn:serviceTask id="Task_StoreBcardPdf" name="Store B-card extract">
-      <bpmn:extensionElements>
-        <camunda:connector>
-          <camunda:connectorId>http-connector</camunda:connectorId>
-          <camunda:inputOutput>
-            <camunda:inputParameter name="url">${backendBaseUrl}/api/internal/documents/server-upload</camunda:inputParameter>
-            <camunda:inputParameter name="method">POST</camunda:inputParameter>
-            <camunda:inputParameter name="headers">
-              <camunda:map>
-                <camunda:entry key="Content-Type">application/json</camunda:entry>
-              </camunda:map>
-            </camunda:inputParameter>
-            <camunda:inputParameter name="payload">
-              <camunda:script scriptFormat="freemarker" resource="templates/server-upload-bcard.json.ftl" />
-            </camunda:inputParameter>
-            <camunda:outputParameter name="bcardPdfAttachmentId">${S(response).prop('attachmentId').stringValue()}</camunda:outputParameter>
-          </camunda:inputOutput>
-        </camunda:connector>
-      </bpmn:extensionElements>
-      <bpmn:incoming>Flow_GenerateBcard_Store</bpmn:incoming>
-      <bpmn:outgoing>Flow_StoreBcard_RecordOutcome</bpmn:outgoing>
-    </bpmn:serviceTask>
-
-    <bpmn:sequenceFlow id="Flow_StoreBcard_RecordOutcome"
-                       sourceRef="Task_StoreBcardPdf" targetRef="Task_RecordOutcome" />
-
-    <!-- Asynchronous, so a retry does not store the certificate again. -->
+    <!-- Asynchronous, so a retry does not create the certificate again. -->
     <bpmn:serviceTask id="Task_RecordOutcome" name="Record the outcome"
                       camunda:asyncBefore="true">
       <bpmn:extensionElements>
@@ -613,7 +556,7 @@
           </camunda:inputOutput>
         </camunda:connector>
       </bpmn:extensionElements>
-      <bpmn:incoming>Flow_StoreBcard_RecordOutcome</bpmn:incoming>
+      <bpmn:incoming>Flow_GenerateBcard_RecordOutcome</bpmn:incoming>
       <bpmn:outgoing>Flow_RecordOutcome_CertificateEmail</bpmn:outgoing>
     </bpmn:serviceTask>
 
@@ -760,9 +703,6 @@
       <bpmndi:BPMNShape id="Task_GenerateFeeInvoicePdf_di" bpmnElement="Task_GenerateFeeInvoicePdf">
         <dc:Bounds x="2725" y="30" width="100" height="80" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_StoreFeeInvoicePdf_di" bpmnElement="Task_StoreFeeInvoicePdf">
-        <dc:Bounds x="2875" y="30" width="100" height="80" />
-      </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Task_SendApprovalEmail_di" bpmnElement="Task_SendApprovalEmail">
         <dc:Bounds x="3025" y="30" width="100" height="80" />
       </bpmndi:BPMNShape>
@@ -777,9 +717,6 @@
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Task_GenerateBcardPdf_di" bpmnElement="Task_GenerateBcardPdf">
         <dc:Bounds x="3625" y="30" width="100" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_StoreBcardPdf_di" bpmnElement="Task_StoreBcardPdf">
-        <dc:Bounds x="3775" y="30" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Task_RecordOutcome_di" bpmnElement="Task_RecordOutcome">
         <dc:Bounds x="3925" y="30" width="100" height="80" />
@@ -892,12 +829,8 @@
         <di:waypoint x="2675" y="70" />
         <di:waypoint x="2725" y="70" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_GenerateFeeInvoice_Store_di" bpmnElement="Flow_GenerateFeeInvoice_Store">
+      <bpmndi:BPMNEdge id="Flow_GenerateFeeInvoice_SendEmail_di" bpmnElement="Flow_GenerateFeeInvoice_SendEmail">
         <di:waypoint x="2825" y="70" />
-        <di:waypoint x="2875" y="70" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_StoreFeeInvoice_SendEmail_di" bpmnElement="Flow_StoreFeeInvoice_SendEmail">
-        <di:waypoint x="2975" y="70" />
         <di:waypoint x="3025" y="70" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_SendEmail_WaitPayment_di" bpmnElement="Flow_SendEmail_WaitPayment">
@@ -916,12 +849,8 @@
         <di:waypoint x="3575" y="70" />
         <di:waypoint x="3625" y="70" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_GenerateBcard_Store_di" bpmnElement="Flow_GenerateBcard_Store">
+      <bpmndi:BPMNEdge id="Flow_GenerateBcard_RecordOutcome_di" bpmnElement="Flow_GenerateBcard_RecordOutcome">
         <di:waypoint x="3725" y="70" />
-        <di:waypoint x="3775" y="70" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_StoreBcard_RecordOutcome_di" bpmnElement="Flow_StoreBcard_RecordOutcome">
-        <di:waypoint x="3875" y="70" />
         <di:waypoint x="3925" y="70" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_RecordOutcome_CertificateEmail_di" bpmnElement="Flow_RecordOutcome_CertificateEmail">

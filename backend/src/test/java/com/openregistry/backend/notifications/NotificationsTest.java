@@ -151,6 +151,32 @@ class NotificationsTest {
   }
 
   @Test
+  void aFiledCertificateNotifiesOnceHoweverOftenItsEventArrives() {
+    bartsCase.data("certificateDocumentId", "\"doc-1\"").apply();
+    bartsCase.apply();
+    bartsCase.data("certificateDocumentId", "\"doc-1\"").apply();
+
+    assertThat(kinds()).containsExactly(CERTIFICATE_ISSUED);
+    assertThat(
+            jdbc.queryForList(
+                "select source_id from notifications where process_instance_id = ?",
+                String.class,
+                pi))
+        .containsExactly("doc-1");
+  }
+
+  @Test
+  void noOtherVariableOrEmptyIdNotifiesOfACertificate() {
+    bartsCase
+        .data("certificateDocumentId", "null")
+        .data("certificateNumber", "\"C-1\"")
+        .data("invoiceDocumentId", "\"doc-2\"")
+        .apply();
+
+    assertThat(kinds()).isEmpty();
+  }
+
+  @Test
   void aPaymentIsDueWhileTheCaseWaitsForIt() {
     bartsCase.openWait("pay", "Task_WaitForPayment").apply();
     assertThat(kinds()).containsExactly(PAYMENT_DUE);

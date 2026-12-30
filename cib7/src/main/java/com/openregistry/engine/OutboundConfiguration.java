@@ -25,4 +25,9 @@ public class OutboundConfiguration {
   public String registryBaseUrl(@Value("${REGISTRY_URL:http://localhost:9911}") String url) {
     return url;
   }
+
+  @Bean(name = "documentsBaseUrl")
+  public String documentsBaseUrl(@Value("${DOCUMENTS_URL:http://localhost:8104}") String url) {
+    return url;
+  }
 }

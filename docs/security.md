@@ -234,7 +234,7 @@ credential) is listed in `docs/service-files.md`, "What a service cannot do".
   allowlist. They are set by the engine, a DMN, a connector response or the
   backend's service account. The names the engine itself writes for every service
   (the co-signing round and party, `paymentReceived`, `paymentReference`,
-  `paidAmount`, `caseLanguage`, which the engine sets at start from the
+  `paidAmount`, `certificateDocumentId`, `caseLanguage`, which the engine sets at start from the
   start request's `Accept-Language` and `openregistry.languages`, and the
   assisted-start variables `onBehalfOf`, `assistedBy`, `applicantCode` and
   `personSnapshot`, which only the backend's service account sets) are in `VariablePolicyRegistry.NEVER_WRITABLE` with the
@@ -265,9 +265,12 @@ credential) is listed in `docs/service-files.md`, "What a service cannot do".
   record (`facts_<entity>`, asynchronous, after the completion), so a client
   that completes the task directly at `/engine-rest` with a routing value is
   refused by the policy (403), and with `{}` the decision sees the record's
-  value. Generated PDFs are transient variables (`pdf.transientBytes`,
-  `pdf.transientName`), read by the store task in the same transaction and
-  never written to `ACT_RU_VARIABLE` or history (`TransientPdfTest`).
+  value. A PDF never enters the engine: the document service creates and keeps
+  it, and the case holds its id. The certificate's token is a transient variable
+  (`pdf.transientName`), read by the create task in the same transaction and
+  written to no table (`CertificateRetryTest`). Cases on earlier process
+  versions still carry their PDFs, business registration's as transient
+  variables (`TransientPdfTest`).
 - Who completed a task (a registrar's name on a review) is a `completedBy`
   variable of the policy: `CompletedByListener` sets it on
   completion from the signed-in user (`fullName`, `email` or `userId`), after
@@ -284,7 +287,7 @@ credential) is listed in `docs/service-files.md`, "What a service cannot do".
   key is replaced by the minted one (`VariableWritePolicyFilterTest`,
   `CaseNumberPolicyTest`).
 - Configuration beans used in expressions and templates (`patchbayBaseUrl`,
-  `backendBaseUrl`, `frontendBaseUrl`, `pdf`, ...) are registered as reserved
+  `backendBaseUrl`, `documentsBaseUrl`, `frontendBaseUrl`, `pdf`, ...) are registered as reserved
   names that resolve before process variables (`ReservedBeansPlugin`,
   `ReservedBeansPluginTest`). A variable with the same name can never shadow
   them, so a client cannot redirect a connector. They are also the only
@@ -293,7 +296,7 @@ credential) is listed in `docs/service-files.md`, "What a service cannot do".
 ## 3. Capability links
 
 A capability link is a URL that grants an action without a login (co-owner
-confirmation, founder signature, payment).
+confirmation, founder signature, payment, reading an invoice).
 
 - Generated on the server, never in the browser. Either at least 128 bits from
   `SecureRandom`, or an HMAC-SHA256 signature over the case id, the party, a
@@ -320,6 +323,16 @@ alone names the case and party an action applies to. Payment links carry
 round 0: they are bound to the case's applicant and expire after 30 days,
 and work only while the case waits for the payment: before that, and once it is
 paid or over, there is nothing to pay (`PaymentFlowTest`).
+
+An invoice link (`/invoice/<token>`) has the purpose `invoice`, round 0 and 30
+days (`LINK_INVOICE_TTL`). It only reads: the service's name, the file's name
+and date, and on a second call a download address that works for a minute, so a
+mail scanner that opens the link downloads nothing. It keeps working after the
+fee is paid and the case has ended, because people need the invoice for their
+accounts. It opens only the case's document of the category the service's
+payment file names as `invoice`, never one a caller names, and neither a payment nor a
+consent token opens it (`InvoiceLinkTest`). `links.consent()` refuses the
+purposes `payment` and `invoice` (`CapabilityLinksTest`).
 
 **Exception: the link in a certificate's QR code** (`/verify/<token>`) has no
 expiry, no round and no party. It is printed on paper that must stay checkable
@@ -377,7 +390,7 @@ Every `/api/**` path belongs to exactly one class, chosen by its prefix:
 
 | Prefix | Who calls it | Authentication |
 |---|---|---|
-| `/api/public/**` | a citizen following a capability link, anyone checking a certificate, or anonymous read-only reference data (the service list, the citizen API's OpenAPI description and Swagger UI under `/api/public/docs`, [`api.md`](api.md)) | the capability token (rule 3); read-only reference data only if it holds no personal data |
+| `/api/public/**` | a citizen following a capability link (co-signing, payment, invoice), anyone checking a certificate, or anonymous read-only reference data (the service list, the citizen API's OpenAPI description and Swagger UI under `/api/public/docs`, [`api.md`](api.md)) | the capability token (rule 3); read-only reference data only if it holds no personal data |
 | `/api/internal/**` | the engine, directly | `X-Internal-Token`, which the engine attaches only to its calls to the backend's `/api/internal/`; never routed by the ingress |
 | everything else | the SPA, the mobile app, MCP | Keycloak JWT with the `openregistry-rest-api` audience |
 
@@ -530,7 +543,7 @@ The internal paths, all under `SecurityConfig`'s internal chain:
 
 | Path | What the engine sends |
 |---|---|
-| `/api/internal/documents/**` | staged upload promotion and server-generated documents |
+| `/api/internal/documents/**` | uploads and PDFs of cases on earlier process versions |
 | `/api/internal/payments/quote/{id}` | the fee quote of a case |
 | `/api/internal/case-history/events` | one case's batch of case events for the case history |
 
@@ -538,6 +551,7 @@ The case event ingest takes only what the engine let through its filter: the
 case's start and end, its human steps, and the variables its service's
 `variable-policy.json` lets a form write plus a fixed list of system facts
 (`decision`, `sendBackReason`, `caseNumber`, `paymentReceived`, `caseLanguage`,
+`certificateDocumentId`, which makes the "certificate is ready" notification,
 and an assisted start's `onBehalfOf`, `assistedBy`, `applicantCode` and
 `personSnapshot`, from which it takes the case owner, the operator and the
 personal code);
@@ -629,6 +643,14 @@ is the backend's, and any other path but health is refused
 (`CallerAccessTest`, `CallerTokensTest`). It enforces the categories of rule 4
 itself: an upload takes only `by: applicant` ones, and only the backend's
 `store` files a `by: system` one (`UploadsTest`, `LegacyTest`).
+
+The engine's `OutboundCredentialsInterceptor` adds the engine's secret only
+when the target has the origin of `documentsBaseUrl` and a path under `/v1/`,
+and removes a header the BPMN set (`OutboundCredentialsInterceptorTest`,
+`OutboundRedirectTest`). A process may call only `/v1/documents` and
+`/v1/uploads/file` (`PackIntegrationTest`). A refused call fails its job and
+becomes an incident (`CertificateRetryTest`). The engine and the document
+service share the network `documents-engine` and nothing else is on it.
 
 A PDF comes only from an approved template (`POST /v1/documents`). The
 template's descriptor names its callers and owner types, so the backend cannot
@@ -737,8 +759,9 @@ caller's grant on the task.
 - Containers that have no reason to talk share no network. The engine
   reaches external systems only through Patchbay (network `integration`,
   engine and Patchbay only), the backend directly over `app`, which
-  they already shared, and the domain registry over `registry` (engine and
-  domain registry only, internal). No ingress (frontend, mobile or
+  they already shared, the domain registry over `registry` (engine and
+  domain registry only, internal) and the document service over
+  `documents-engine` (engine and document service only, internal). No ingress (frontend, mobile or
   back-office nginx, Traefik) shares a network with the engine. The frontend nginx and Traefik reach the
   domain registry over `registry-public` for the public lists; the backend
   reaches it over `registry-backend` (backend and domain registry only,
@@ -808,13 +831,14 @@ caller's grant on the task.
   `patchbay/packages/`. `/config` is not persisted, so the packages in git
   are the only source of integrations.
 - A service's BPMN calls only `${patchbayBaseUrl}/api/v1/integrations/<slug>`
-  for a slug declared in `patchbay/packages/`, and `${backendBaseUrl}` with
-  the paths `docs/service-files.md` lists. A URL carries no query, fragment
+  for a slug declared in `patchbay/packages/`, `${registryBaseUrl}/rpc/<function>`,
+  `${documentsBaseUrl}/v1/documents` and `/v1/uploads/file`, and `${backendBaseUrl}`
+  with the paths `docs/service-files.md` lists. A URL carries no query, fragment
   or escape, and never names a `person-*` integration, which are reserved
   for the backend (`PackIntegrationTest`).
 - The document service calls only its database (`documents-db`), RustFS
   (`storage`) and the document renderer (`documents-render`), and never the engine or the backend. Only the backend reaches
-  it, over `documents-backend`, and the backend does not reach RustFS
+  it, over `documents-backend`, and the engine, over `documents-engine`; the backend does not reach RustFS
   (`NetworkTest` in the document service).
 - The document renderer has no auth, so only the document service shares its
   network, which has no route off the host. It runs read-only and without

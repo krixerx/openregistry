@@ -31,6 +31,7 @@ public class ReservedBeansPlugin extends AbstractProcessEnginePlugin {
           "patchbayBaseUrl",
           "backendBaseUrl",
           "registryBaseUrl",
+          "documentsBaseUrl",
           "frontendBaseUrl",
           "pdf",
           "links",

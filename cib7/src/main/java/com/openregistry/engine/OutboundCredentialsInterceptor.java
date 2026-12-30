@@ -48,23 +48,29 @@ public class OutboundCredentialsInterceptor extends AbstractProcessEnginePlugin
   private final Destination patchbay;
   private final Destination backend;
   private final Destination registry;
+  private final Destination documents;
   private final String apiKey;
   private final String internalToken;
   private final String registryToken;
+  private final String documentsToken;
 
   public OutboundCredentialsInterceptor(
       @Qualifier("patchbayBaseUrl") String patchbayBaseUrl,
       @Qualifier("backendBaseUrl") String backendBaseUrl,
       @Qualifier("registryBaseUrl") String registryBaseUrl,
+      @Qualifier("documentsBaseUrl") String documentsBaseUrl,
       @Value("${app.patchbay.api-key}") String apiKey,
       @Value("${app.backend.internal-token}") String internalToken,
-      @Value("${app.registry.token}") String registryToken) {
+      @Value("${app.registry.token}") String registryToken,
+      @Value("${app.documents.token}") String documentsToken) {
     this.patchbay = Destination.of(patchbayBaseUrl, "/api/v1/integrations/");
     this.backend = Destination.of(backendBaseUrl, "/api/internal/");
     this.registry = Destination.of(registryBaseUrl, "/rpc/");
+    this.documents = Destination.of(documentsBaseUrl, "/v1/");
     this.apiKey = apiKey;
     this.internalToken = internalToken;
     this.registryToken = registryToken;
+    this.documentsToken = documentsToken;
   }
 
   @Override
@@ -131,6 +137,9 @@ public class OutboundCredentialsInterceptor extends AbstractProcessEnginePlugin
     }
     if (registry.matches(normalized)) {
       return Optional.of(Map.entry(AUTHORIZATION_HEADER, "Bearer " + registryToken));
+    }
+    if (documents.matches(normalized)) {
+      return Optional.of(Map.entry(AUTHORIZATION_HEADER, "Bearer " + documentsToken));
     }
     return Optional.empty();
   }

@@ -3,7 +3,6 @@ package com.openregistry.engine;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.openregistry.engine.documents.QrSvg;
 import com.openregistry.engine.keycloak.KeycloakIdentityProvider;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -11,6 +10,8 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.sql.Blob;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -26,8 +27,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -49,22 +52,24 @@ import tools.jackson.databind.ObjectMapper;
 class CertificateRetryTest {
 
   private static final ObjectMapper JSON = new ObjectMapper();
-  private static final String RENDER = "/api/v1/integrations/pdf-render";
   private static final String MAIL = "/api/v1/integrations/mail-send";
-  private static final String STORE = "/api/internal/documents/server-upload";
+  private static final String CREATE = "/v1/documents";
 
   /** A token per case, made on the first call and kept. */
   private static final Map<String, String> TOKENS = new ConcurrentHashMap<>();
 
   private static final List<String> CALLS = new CopyOnWriteArrayList<>();
-  private static final List<String> RENDERED = new CopyOnWriteArrayList<>();
+  private static final List<JsonNode> CREATED = new CopyOnWriteArrayList<>();
   private static final AtomicInteger FAILURES = new AtomicInteger();
   private static volatile String failing = "";
+  private static volatile int failure = 500;
   private static final HttpServer SERVER = start();
 
   @MockitoBean private KeycloakIdentityProvider keycloakIdentityProvider;
 
   @Autowired private ProcessEngine engine;
+
+  @Autowired private JdbcTemplate jdbc;
 
   @DynamicPropertySource
   static void outbound(DynamicPropertyRegistry registry) {
@@ -72,6 +77,7 @@ class CertificateRetryTest {
     registry.add("PATCHBAY_URL", () -> base);
     registry.add("BACKEND_URL", () -> base);
     registry.add("REGISTRY_URL", () -> base);
+    registry.add("DOCUMENTS_URL", () -> base);
   }
 
   @AfterAll
@@ -81,20 +87,16 @@ class CertificateRetryTest {
 
   @BeforeEach
   void reset() {
+    failure = 500;
     TOKENS.clear();
     CALLS.clear();
-    RENDERED.clear();
+    CREATED.clear();
   }
 
   @ParameterizedTest
-  @CsvSource({
-    "vehicleRegistration, " + RENDER,
-    "businessRegistration, " + RENDER,
-    "vehicleRegistration, " + STORE,
-    "businessRegistration, " + STORE
-  })
-  void aRetryAfterAFailureStoresACertificateWithTheFirstToken(String process, String failingPath) {
-    failing = failingPath;
+  @ValueSource(strings = {"vehicleRegistration", "businessRegistration"})
+  void aRetryAfterAFailureCreatesTheCertificateWithTheFirstToken(String process) {
+    failing = CREATE;
     FAILURES.set(1);
     String id = caseAtIssuing(process);
 
@@ -107,13 +109,72 @@ class CertificateRetryTest {
 
     assertThat(TOKENS).containsExactly(Map.entry(id, first));
     assertThat(CALLS.stream().filter("/rpc/issue_certificate"::equals)).hasSize(2);
-    assertThat(QrSvg.decode(RENDERED.getLast()))
-        .isEqualTo("https://portal.example/verify/" + first);
-    assertThat(CALLS.getLast()).isEqualTo(STORE);
+    assertThat(tokenOf(CREATED.getLast())).isEqualTo(first);
+    assertThat(CREATED.getLast().path("owner").path("id").asString()).isEqualTo(id);
+    assertThat(CALLS.getLast()).isEqualTo(CREATE);
     assertThat(engine.getRuntimeService().getVariables(id))
-        .containsKey("certificateNumber")
+        .containsEntry("certificateDocumentId", "doc-1")
         .doesNotContainKey("certificateToken");
+    assertThat(certificateEvents(id)).as("the backend is told once").containsExactly("doc-1");
     assertThat(nextJob(id)).as("the case waits to record its outcome").isNotNull();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"vehicleRegistration", "businessRegistration"})
+  void noTableKeepsTheTokenOrTheRequest(String process) {
+    FAILURES.set(0);
+    String id = caseAtIssuing(process);
+    runNextJob(id);
+
+    assertThat(columnsHolding("doc-1")).contains("ACT_RU_VARIABLE.TEXT_");
+    assertThat(columnsHolding(TOKENS.get(id))).isEmpty();
+    assertThat(columnsHolding("\"issuedOn\": \"2026-12-23\"")).isEmpty();
+  }
+
+  /** The document service answers 400, 403 or 409 to a request it refuses, 503 while it is away. */
+  @ParameterizedTest
+  @ValueSource(ints = {400, 403, 409, 503})
+  void aRefusedCertificateBecomesAnIncidentAtTheIssuingStep(int status) {
+    failing = CREATE;
+    failure = status;
+    FAILURES.set(Integer.MAX_VALUE);
+    String id = caseAtIssuing("vehicleRegistration");
+
+    int attempts = nextJob(id).getRetries();
+    for (int i = 0; i < attempts; i++) {
+      assertThatThrownBy(() -> runNextJob(id));
+    }
+
+    assertThat(engine.getRuntimeService().createIncidentQuery().processInstanceId(id).list())
+        .singleElement()
+        .satisfies(i -> assertThat(i.getActivityId()).isEqualTo("Task_IssueCertificate"));
+    assertThat(engine.getRuntimeService().getVariables(id))
+        .doesNotContainKeys("certificateNumber", "certificateDocumentId");
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "vehicleRegistration, Task_GeneratePdf, vehicle-fee-invoice",
+    "businessRegistration, Task_GenerateFeeInvoicePdf, business-fee-invoice"
+  })
+  void aFailedInvoiceEmailIsRetriedWithoutCreatingTheInvoiceAgain(
+      String process, String task, String template) {
+    failing = MAIL;
+    FAILURES.set(1);
+    String id = caseAt(process, task);
+
+    runNextJob(id);
+    assertThatThrownBy(() -> runNextJob(id));
+    runNextJob(id);
+
+    assertThat(CREATED)
+        .singleElement()
+        .satisfies(r -> assertThat(r.path("template").asString()).isEqualTo(template));
+    assertThat(CALLS.stream().filter(MAIL::equals)).hasSize(2);
+    assertThat(engine.getRuntimeService().getVariables(id))
+        .containsEntry("invoiceDocumentId", "doc-1");
+    assertThat(engine.getRuntimeService().getActiveActivityIds(id))
+        .containsExactly("Task_WaitForPayment");
   }
 
   @Test
@@ -122,16 +183,16 @@ class CertificateRetryTest {
     runNextJob(caseAtIssuing("vehicleRegistration"));
     runNextJob(caseAtIssuing("vehicleRegistration"));
 
-    assertThat(RENDERED.stream().map(QrSvg::decode).distinct()).hasSize(2);
+    assertThat(CREATED.stream().map(CertificateRetryTest::tokenOf).distinct()).hasSize(2);
   }
 
   @ParameterizedTest
   @CsvSource({
-    "vehicleRegistration, certificatePdfAttachmentId, /rpc/update_vehicle_applications",
-    "businessRegistration, bcardPdfAttachmentId, /rpc/update_business_applications"
+    "vehicleRegistration, /rpc/update_vehicle_applications",
+    "businessRegistration, /rpc/update_business_applications"
   })
   void aFailingCertificateEmailLeavesTheCertificateAndTheOutcome(
-      String process, String attachment, String recordOutcome) {
+      String process, String recordOutcome) {
     failing = MAIL;
     FAILURES.set(Integer.MAX_VALUE);
     String id = caseAtIssuing(process);
@@ -153,9 +214,10 @@ class CertificateRetryTest {
               assertThat(incident.getActivityId()).isEqualTo("Task_SendCertificateEmail");
             });
     assertThat(CALLS.stream().filter(MAIL::equals)).hasSize(attempts);
-    assertThat(CALLS.stream().filter(STORE::equals)).hasSize(1);
+    assertThat(CALLS.stream().filter(CREATE::equals)).hasSize(1);
     assertThat(CALLS.stream().filter(recordOutcome::equals)).hasSize(1);
-    assertThat(engine.getRuntimeService().getVariables(id)).containsEntry(attachment, "att-1");
+    assertThat(engine.getRuntimeService().getVariables(id))
+        .containsEntry("certificateDocumentId", "doc-1");
 
     FAILURES.set(0);
     runNextJob(id);
@@ -164,21 +226,69 @@ class CertificateRetryTest {
             engine.getRuntimeService().createProcessInstanceQuery().processInstanceId(id).count())
         .as("the case ends once the mail goes out")
         .isZero();
-    assertThat(CALLS.stream().filter(STORE::equals)).hasSize(1);
+    assertThat(CALLS.stream().filter(CREATE::equals)).hasSize(1);
+  }
+
+  private List<String> certificateEvents(String id) {
+    return jdbc
+        .queryForList(
+            "select payload from or_case_event_outbox where process_instance_id = ? order by seq",
+            String.class,
+            id)
+        .stream()
+        .map(JSON::readTree)
+        .filter(e -> "certificateDocumentId".equals(e.path("name").asString()))
+        .map(e -> e.path("value").asString())
+        .toList();
+  }
+
+  private static String tokenOf(JsonNode request) {
+    return request.path("data").path("certificate").path("token").asString();
+  }
+
+  /** Searches text and byte columns of every table. */
+  private List<String> columnsHolding(String text) {
+    List<String> holding = new ArrayList<>();
+    for (String table :
+        jdbc.queryForList(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'PUBLIC'",
+            String.class)) {
+      jdbc.query(
+          "SELECT * FROM \"" + table + "\"",
+          row -> {
+            for (int i = 1; i <= row.getMetaData().getColumnCount(); i++) {
+              Object raw = row.getObject(i);
+              String value =
+                  raw instanceof byte[] || raw instanceof Blob
+                      ? new String(row.getBytes(i), StandardCharsets.ISO_8859_1)
+                      : row.getString(i);
+              if (value != null && value.contains(text)) {
+                holding.add(table + "." + row.getMetaData().getColumnName(i));
+              }
+            }
+          });
+    }
+    return holding;
   }
 
   private String caseAtIssuing(String process) {
+    return caseAt(process, "Task_IssueCertificate");
+  }
+
+  private String caseAt(String process, String activity) {
     return engine
         .getRuntimeService()
         .createProcessInstanceByKey(process)
-        .startBeforeActivity("Task_IssueCertificate")
+        .startBeforeActivity(activity)
         .setVariables(
             Variables.createVariables()
                 .putValue("initiator", "bart")
                 .putValue("vehicleMake", "Škoda")
                 .putValue("vehicleModel", "Octavia")
                 .putValue("objectId", "TMBJC23456789012X")
+                .putValue("vehicleYear", 2021)
                 .putValue("price", 3000.0)
+                .putValue("stateFee", 25.0)
                 .putValue("applicantHasEmail", true))
         .execute()
         .getId();
@@ -208,13 +318,13 @@ class CertificateRetryTest {
     String path = exchange.getRequestURI().getPath();
     JsonNode request = JSON.readTree(exchange.getRequestBody().readAllBytes());
     CALLS.add(path);
-    if (path.equals(RENDER)) {
-      RENDERED.add(request.path("html").asString());
+    if (path.equals(CREATE)) {
+      CREATED.add(request);
     }
     int status = 200;
     String body;
     if (path.equals(failing) && FAILURES.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
-      status = 500;
+      status = failure;
       body = "{}";
     } else {
       body =
@@ -227,9 +337,11 @@ class CertificateRetryTest {
                             request.path("case_id").asString(),
                             k -> UUID.randomUUID().toString().replace("-", "").substring(0, 22)),
                         request.path("row").path("number").asString());
-            case RENDER -> "{\"filename\": \"c.pdf\", \"base64\": \"JVBERi0xLjQK\"}";
-            case STORE -> "{\"attachmentId\": \"att-1\"}";
-            default -> "{\"caseId\": \"stub\", \"companyName\": \"Näidis OÜ\"}";
+            case CREATE -> "{\"id\": \"doc-1\"}";
+            default ->
+                """
+                {"caseId": "stub", "companyName": "Näidis OÜ", "shareCapital": 2500, "age": 34,
+                 "firstName": "Ants", "lastName": "Avaldaja"}""";
           };
     }
     byte[] bytes = body.getBytes(StandardCharsets.UTF_8);

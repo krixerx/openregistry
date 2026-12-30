@@ -17,7 +17,7 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 class FeeCatalogTest {
 
   private static final String HEAD =
-      "platform: 3\nprocess: p\nservice: S\nrecipient: R\ncurrency: EUR\n";
+      "platform: 4\nprocess: p\nservice: S\nrecipient: R\ncurrency: EUR\n";
 
   private static Object yaml(String text) {
     return new Yaml(new SafeConstructor(new LoaderOptions())).load(text);
@@ -48,6 +48,7 @@ class FeeCatalogTest {
   @ValueSource(
       strings = {
         "amount: { flat: 265 }\nscript: x\n",
+        "amount: { flat: 265 }\ninvoice: 'Not a category'\n",
         "amount: { flat: 265, tiers: { variable: v, below: [{limit: 1, amount: 1}], otherwise: 2 } }\n",
         "amount: { flat: -5 }\n",
         "amount: { flat: 1.005 }\n",
@@ -71,12 +72,20 @@ class FeeCatalogTest {
   }
 
   @Test
+  void theInvoiceNamesADocumentCategoryAndMayBeMissing() {
+    assertThat(
+            FeeCatalog.parse(yaml(HEAD + "invoice: generated-x\namount: { flat: 1 }\n")).invoice())
+        .isEqualTo("generated-x");
+    assertThat(FeeCatalog.parse(yaml(HEAD + "amount: { flat: 1 }\n")).invoice()).isNull();
+  }
+
+  @Test
   void anotherPlatformOrCurrencyShapeIsRefused() {
     assertThrows(
         IllegalArgumentException.class,
         () ->
             FeeCatalog.parse(
-                yaml(HEAD.replace("platform: 3", "platform: 2") + "amount: { flat: 1 }\n")));
+                yaml(HEAD.replace("platform: 4", "platform: 3") + "amount: { flat: 1 }\n")));
     assertThrows(
         IllegalArgumentException.class,
         () -> FeeCatalog.parse(yaml(HEAD.replace("EUR", "euro") + "amount: { flat: 1 }\n")));

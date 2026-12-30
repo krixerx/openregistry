@@ -117,6 +117,6 @@ None: fire-and-forget. A failed call becomes an incident after the engine's retr
 ## Notes
 
 - Reached only when the fact `applicantHasEmail` holds (`Gateway_CertificateEmail`); without an address the case ends with no email.
-- Asynchronous, after `Task_RecordOutcome`: the certificate is already stored (`Task_StoreBcardPdf`) and the outcome recorded, so a mail failure touches neither. The case stays open until the mail is sent or an administrator resolves the incident.
-- The email carries no attachment, no certificate link and no deep link. The PDF and the link's token are transient and gone by this step, a mailbox is not a protected place, and the portal drops a deep link's path when the reader has to sign in.
+- Asynchronous, after `Task_RecordOutcome`: the certificate is already filed (`Task_GenerateBcardPdf`) and the outcome recorded, so a mail failure touches neither. The case stays open until the mail is sent or an administrator resolves the incident.
+- The email carries no attachment, no certificate link and no deep link. The engine never holds the PDF, the link's token is transient and gone by this step, a mailbox is not a protected place, and the portal drops a deep link's path when the reader has to sign in.
 - `certificateNumber` has no default in the documents: an email without the number is an incident, not a mail.

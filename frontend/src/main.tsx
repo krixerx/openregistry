@@ -7,6 +7,7 @@ import { NotificationsProvider } from './notifications/NotificationsProvider';
 import LanguageSwitcher from './components/LanguageSwitcher';
 import PublicFrame from './components/PublicFrame';
 import ConsentPage from './pages/ConsentPage';
+import InvoicePage from './pages/InvoicePage';
 import PayPage from './pages/PayPage';
 import MockBankPage from './pages/MockBankPage';
 import VerifyPage from './pages/VerifyPage';
@@ -69,6 +70,14 @@ void start().then(() =>
             element={
               <PublicFrame>
                 <PayPage />
+              </PublicFrame>
+            }
+          />
+          <Route
+            path="/invoice/:token"
+            element={
+              <PublicFrame>
+                <InvoicePage />
               </PublicFrame>
             }
           />

@@ -1,0 +1,1 @@
+OÜ registrada: ${record.companyName!""}

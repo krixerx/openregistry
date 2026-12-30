@@ -1,0 +1,17 @@
+{
+  "loading": "Loading the invoice…",
+  "title": "State fee invoice",
+  "for": "For",
+  "issuer": "Issued by",
+  "file": "File",
+  "date": "Date",
+  "download": "Download the invoice",
+  "unknown": {
+    "title": "This link is not valid",
+    "body": "The link is unknown or has expired. If you have an account in the portal, sign in: the invoice is among the documents of your case."
+  },
+  "unavailable": {
+    "title": "The invoice cannot be shown right now",
+    "retry": "Try again"
+  }
+}

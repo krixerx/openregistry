@@ -23,22 +23,23 @@
 | Field | Value |
 |---|---|
 | Method | `GET` \| `POST` \| `PUT` \| `DELETE` |
-| URL | `${patchbayBaseUrl}/api/v1/integrations/<slug>` \| `${backendBaseUrl}/api/internal/<path>` |
+| URL | `${patchbayBaseUrl}/api/v1/integrations/<slug>` \| `${documentsBaseUrl}/v1/documents` \| `${backendBaseUrl}/api/internal/<path>` |
 | Headers | `Accept: application/json`, `Content-Type: application/json`, … |
 
-Downstream: <Patchbay integration `mail-send` (v1) | Patchbay integration `pdf-render` (v1) | backend <module> (the engine adds `X-Internal-Token` on `/api/internal/`)>.
+Downstream: <Patchbay integration `mail-send` (v1) | document service (the engine adds its token on `/v1/`) | backend <module> (the engine adds `X-Internal-Token` on `/api/internal/`)>.
 
 A URL has one of these shapes and no query, fragment or `..`. **Don't
-hard-code** a system URL, and **don't** set an `X-Internal-Token` or
-`X-API-Key` header: the engine adds `X-API-Key` on Patchbay's integrations and
+hard-code** a system URL, and **don't** set an `X-Internal-Token`,
+`X-API-Key` or `Authorization` header: the engine adds `X-API-Key` on Patchbay's integrations and
 `X-Internal-Token` on the backend's `/api/internal/` itself.
 
 | URL | Downstream | When |
 |---|---|---|
 | `${patchbayBaseUrl}/api/v1/integrations/mail-send` | integration `mail-send` v1 | sending mail |
-| `${patchbayBaseUrl}/api/v1/integrations/pdf-render` | integration `pdf-render` v1 | rendering PDFs |
+| `${documentsBaseUrl}/v1/documents` | document service | creating a PDF from one of its templates |
+| `${documentsBaseUrl}/v1/uploads/file` | document service | filing a staged upload under the case |
 | `${patchbayBaseUrl}/api/v1/integrations/<slug>` | another integration declared by a package in `patchbay/packages/` | another external system |
-| `${backendBaseUrl}/api/internal/**` | backend | business calls / document writes (engine-only) |
+| `${backendBaseUrl}/api/internal/**` | backend | business calls (engine-only) |
 | `${backendBaseUrl}/api/public/**` | backend | public reference data without personal data |
 
 A NEW external system is a Patchbay integration exported into a new package
@@ -78,11 +79,11 @@ Required template rules:
 - Escape every string with `?json_string`.
 - Default every process variable that might be null: `${(varName!"")}`
   (string) or `${(varName!0)}` (number).
-- For `byte[]` attachments, re-encode with `${pdf.encode(varName)}`.
 - Follow the integration's neutral model, never a vendor's schema:
   `mail-send` v1 takes `from {email, name?}`, `to [{email, name?}]`,
   `subject`, `text` and optional `attachments [{filename, contentType, base64}]`;
-  `pdf-render` v1 takes `{html, filename}` and answers `{filename, base64}`.
+- A request to `/v1/documents` is `{template, owner, language?, data}`, and its
+  `data` follows the template's schema in the document service.
 - An email's subject is the document `email/<name>-subject.ftl`:
   `"subject": "${documents.text("<name>-subject", execution)?json_string}"`.
 
@@ -122,7 +123,7 @@ How the engine reads the response. The raw body comes back in the implicit
 |---|---|---|
 | `<varName>` | `String` | `${S(response).prop('data').prop('field').stringValue()}` |
 | `<varName>` | `Double` | `${S(response).prop('data').prop('price').numberValue()}` |
-| `<varName>` | `byte[]` | `${pdf.decode(S(response).prop('base64').stringValue())}` |
+| `<name>DocumentId` | String | `${S(response).prop('id').stringValue()}` (from `/v1/documents` and `/v1/uploads/file`) |
 
 For tasks that fire-and-forget (notification emails), this section can be empty.
 

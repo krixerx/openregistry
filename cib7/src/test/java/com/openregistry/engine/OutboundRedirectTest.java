@@ -38,7 +38,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     properties = {
       "app.backend.internal-token=redirect-test-token",
       "app.patchbay.api-key=redirect-test-key",
-      "app.registry.token=redirect-test-registry-token"
+      "app.registry.token=redirect-test-registry-token",
+      "app.documents.token=redirect-test-documents-token"
     })
 @ActiveProfiles("test")
 class OutboundRedirectTest {
@@ -46,6 +47,8 @@ class OutboundRedirectTest {
   private static final String TOKEN = "redirect-test-token";
   private static final String KEY = "redirect-test-key";
   private static final String REGISTRY_TOKEN = "redirect-test-registry-token";
+
+  private static final String DOCUMENTS_TOKEN = "redirect-test-documents-token";
 
   private static final List<Map<String, List<String>>> FOREIGN = new CopyOnWriteArrayList<>();
 
@@ -56,10 +59,11 @@ class OutboundRedirectTest {
 
   @DynamicPropertySource
   static void destinations(DynamicPropertyRegistry registry) {
-    // All three share the redirecting server, on different paths.
+    // All four share the redirecting server, on different paths.
     registry.add("BACKEND_URL", () -> base(redirecting));
     registry.add("PATCHBAY_URL", () -> base(redirecting));
     registry.add("REGISTRY_URL", () -> base(redirecting));
+    registry.add("DOCUMENTS_URL", () -> base(redirecting));
   }
 
   @AfterAll
@@ -84,6 +88,8 @@ class OutboundRedirectTest {
         "GET  | /rpc/list_vehicles              | 302",
         "POST | /rpc/lookup_vehicles            | 307",
         "POST | /rpc/lookup_vehicles            | 308",
+        "POST | /v1/documents                   | 307",
+        "POST | /v1/uploads/file                | 308",
         "GET  | /api/v1/integrations/mail-send  | 301",
         "GET  | /api/v1/integrations/mail-send  | 308",
         "POST | /api/v1/integrations/mail-send  | 303",
@@ -117,7 +123,8 @@ class OutboundRedirectTest {
       assertFalse(
           headers.toString().contains(TOKEN)
               || headers.toString().contains(KEY)
-              || headers.toString().contains(REGISTRY_TOKEN));
+              || headers.toString().contains(REGISTRY_TOKEN)
+              || headers.toString().contains(DOCUMENTS_TOKEN));
     }
     assertEquals(0, FOREIGN.size(), "the redirect was followed to the foreign host");
     assertNotNull(failure, method + " " + path + " answered " + answered + " without failing");

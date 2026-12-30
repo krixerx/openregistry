@@ -29,6 +29,9 @@ public class CaseHistoryIngest {
   /** docs/service-files.md, "The payment step". */
   static final String PAYMENT_STEP = "Task_WaitForPayment";
 
+  /** The engine sets it after the certificate is filed, and no form may write it. */
+  static final String CERTIFICATE_DOCUMENT = "certificateDocumentId";
+
   public sealed interface Result {}
 
   /** {@code accepted} counts the events that changed the record. */
@@ -132,6 +135,8 @@ public class CaseHistoryIngest {
         } else if ("applicantCode".equals(event.name())) {
           record.setApplicantCode(clip(scalar(value)));
           publisher.publishEvent(new AssistedCaseRecorded(id));
+        } else if (CERTIFICATE_DOCUMENT.equals(event.name()) && scalar(value) != null) {
+          notifications.add(id, Notifications.CERTIFICATE_ISSUED, clip(scalar(value)));
         }
       }
       case CaseEventBatch.CASE_NAMED -> record.setApplicantName(clip(event.name().trim()));

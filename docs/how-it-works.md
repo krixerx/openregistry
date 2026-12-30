@@ -138,26 +138,23 @@ network-internal — bring the inbox online with `docker compose --profile
 dev up -d mailpit-ui`, which spins up a socat sidecar that publishes
 :9901 on the host on demand.
 
-## PDF generation (Gotenberg + pdf-renderer)
+## PDF generation (document service)
 
-When the case ends in approval and the applicant provided an email, a
-**Generate approval PDF** service task runs before the approval email. It is
-yet another `http-connector` call — this time to Patchbay's `pdf-render`
-integration at `${patchbayBaseUrl}/api/v1/integrations/pdf-render`, which maps
-it to the `pdf-renderer/` sidecar; it takes JSON `{html, filename}`
-and returns JSON `{filename, base64}`. The sidecar internally POSTs
-`multipart/form-data` to **Gotenberg** (`gotenberg/gotenberg:9`, headless
-Chromium) and base64-encodes the binary response — both warts that would
-otherwise force the BPMN out of the connector pattern into a custom Java
-delegate.
+Every PDF comes from the document service. After an approval, **Generate fee
+invoice PDF** is yet another `http-connector` call: it posts the template's name,
+the case and the facts as JSON to `${documentsBaseUrl}/v1/documents`. The service
+checks the data against the template's schema, has `document-renderer/`
+(`pdfgenrs`, Typst templates) make the PDF, stores it and answers with its id.
+The case keeps the id, never the file.
 
-The decoded PDF lands in the `approvalPdfBytes` process variable as a
-`byte[]` (not `String`), so the engine spills it into `ACT_GE_BYTEARRAY`
-instead of the 4000-char `ACT_HI_VARINST.TEXT_` column. The
-`approval-email.json.ftl` template re-encodes to base64 with
-`${pdf.encode(approvalPdfBytes)}` when assembling the `mail-send` attachment.
-See [`docs/cib7.md` § Large process variables](cib7.md#large-process-variables-bytes-typed)
-for the rationale and the corresponding `PdfHelper` bean.
+The next step emails the applicant two links: `/invoice/<token>`, where the PDF can
+be downloaded for 30 days, and the payment page. After the payment the certificate is
+made the same way. A repeated request returns the same document, so a retry never
+makes a second one.
+
+Cases started before this still render their PDFs through Patchbay's `pdf-render`,
+`pdf-renderer/` and Gotenberg. How to add a document is in
+[`docs/service-files.md`](service-files.md#pdf-documents).
 
 ## Cockpit / Tasklist / Admin webapps with Keycloak SSO
 
@@ -245,7 +242,7 @@ openregistry/
 │       ├── java/com/openregistry/engine/
 │       │   ├── EngineApplication.java
 │       │   ├── OutboundConfiguration.java    exposes ${patchbayBaseUrl} and ${backendBaseUrl}
-│       │   ├── OutboundCredentialsInterceptor.java  X-API-Key / X-Internal-Token by destination
+│       │   ├── OutboundCredentialsInterceptor.java  X-API-Key, X-Internal-Token or a Bearer token by destination
 │       │   ├── FrontendConfiguration.java    exposes ${frontendBaseUrl} (email links)
 │       │   ├── PdfHelper.java                @Component("pdf") base64↔byte[]
 │       │   ├── AuthorizationBootstrap.java   grants /applicant engine perms
@@ -254,7 +251,7 @@ openregistry/
 │           ├── application.yaml
 │           ├── processes/<service>/          BPMN + DMN — one engine deployment per folder
 │           ├── templates/                    FreeMarker payloads for connectors
-│           └── documents/                    PDF and email documents
+│           └── documents/                    email texts, and PDFs for old cases
 ├── backend/                        Business microservice (Spring Boot 4)
 │   │                               Owns every /api/** surface; talks to the
 │   │                               engine only via /engine-rest using the
@@ -274,7 +271,7 @@ openregistry/
 ├── document-service/               Spring Boot: document records and files; documents.json (generated)
 ├── domain-registry/                PostgREST registries: db/migration (V1 baseline + one
 │                                   generated V1.<n>__<entity>.sql each), test/run-tests.sh
-├── pdf-renderer/                   Node sidecar (JSON-in/JSON-out over Gotenberg)
+├── pdf-renderer/                   Node sidecar over Gotenberg, for cases on earlier process versions
 │   ├── server.js                   ~25 LOC Express wrapper
 │   ├── gelf.js                     GELF UDP logger (service / level / no user)
 │   ├── package.json

@@ -44,6 +44,12 @@ certificate's QR code (`/verify/<token>`) and does not expire. A withdrawn certi
 `registry_unavailable` means that the check was not possible, and a client must not read it as
 either. Do not cache the answer.
 
+`GET /api/public/invoices/{token}` tells what an invoice link from an email (`/invoice/<token>`)
+opens: the service, the file's name and its date. `POST /api/public/invoices/{token}/download`
+returns an address of the PDF that works for a minute; it is a separate call so that a mail scanner
+which opens the link downloads nothing. The link works for 30 days, also after the fee is paid. A
+token that is unknown, changed or expired is a 404 `unknown_link`.
+
 `GET /api/notifications` lists what happened on the caller's cases in the last 90 days, newest
 first: `certificate_issued`, `sent_back`, `payment_due` or `certificate_withdrawn`. It carries no
 text, so a client words each `kind` itself and must expect a new one. `processInstanceId` and
@@ -56,7 +62,7 @@ becomes read when it is done.
 
 There are two security classes:
 
-- **`/api/public/**`** needs no sign-in. A capability token in the path (payment and co-signing
+- **`/api/public/**`** needs no sign-in. A capability token in the path (payment, invoice and co-signing
   links, a certificate's QR code) is the credential, or the data is harmless reference data (the service list).
 - **Everything else** needs a Keycloak access token as `Authorization: Bearer <token>`, for the
   person the portal acts for. The token's issuer is the deployment's public Keycloak URL with

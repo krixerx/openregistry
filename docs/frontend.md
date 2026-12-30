@@ -73,6 +73,7 @@ frontend/src/
 │   ├── worklist.ts                — civil-servant worklist: review cases joined with the open tasks (/api/tasks) and incidents
 │   ├── bpmn.ts                    — over a service model (/api/services/{key}/model): activity names, flow graph + nextSteps()
 │   ├── documentsApi.ts            — /api/documents client (upload-url, mine, download-url)
+│   ├── invoicesApi.ts             — /api/public/invoices client (invoice page)
 │   ├── paymentsApi.ts             — /api/public/payments client (pay page: status + checkout)
 │   ├── paymentLinkApi.ts          — /api/cases/{id}/payment-link (pay link for the signed-in applicant)
 │   ├── draftCaseApi.ts            — /api/cases/drafts + DELETE /api/cases/{id} (applicant's unsubmitted cases)
@@ -119,6 +120,7 @@ frontend/src/
 │   ├── ProcessHistoryView.tsx     — embeddable read-only history view (route page + worklist right pane)
 │   ├── ConsentPage.tsx            — public route "/consent/:purpose/:token": co-signing for every declared purpose (no Keycloak; token is the credential)
 │   ├── PayPage.tsx                — public route "/pay/:token" (no Keycloak)
+│   ├── InvoicePage.tsx            : public route "/invoice/:token" (the page the invoice link in an email opens)
 │   ├── VerifyPage.tsx             : public route "/verify/:token" (the page a certificate's QR code opens)
 │   └── MockBankPage.tsx           — public route "/mock-bank/:sessionId" (demo payment provider)
 └── form-renderer/
@@ -226,7 +228,7 @@ both builds.
 ### Public, without signing in
 
 These routes sit in `main.tsx` outside `AuthProvider`, in both builds; the token in the URL is the
-credential: `/consent/:purpose/:token`, `/pay/:token` and `/verify/:token` (with
+credential: `/consent/:purpose/:token`, `/pay/:token`, `/invoice/:token` and `/verify/:token` (with
 `PublicFrame`), and the demo bank's `/mock-bank/:sessionId`.
 
 ### Shared
@@ -442,6 +444,13 @@ issuer (`issuerOf`), number, subject and issue date, for comparing with the pape
 endpoint's own `404 not_found` (or a token with characters no token has) reads "not in the
 register"; every other failure reads as a check that is not possible now, says nothing
 about validity and offers to try again.
+
+### `InvoicePage` (`src/pages/InvoicePage.tsx`): public
+
+The page the invoice link in an email opens. It reads the service, the file's name and its date from
+`GET /api/public/invoices/{token}` and downloads nothing by itself: only the button asks for the
+download address, so a mail scanner that opens the link fetches no file. An unknown or expired link
+and a failed call have different texts.
 
 ### `TaskDetailView` + `TaskDetailPage` — shared
 
@@ -795,14 +804,14 @@ by id), `flowGraph`, and `nextSteps`, which walks one likely path forward for th
 case timeline. At a gateway it takes the first flow that is not the default,
 because the default is the fallback.
 
-### Backend API clients (`documentsApi.ts`, `paymentsApi.ts`, `consentApi.ts`)
+### Backend API clients (`documentsApi.ts`, `paymentsApi.ts`, `invoicesApi.ts`, `consentApi.ts`)
 
 Thin typed clients for the business microservice's `/api/**` surface (same
 origin, routed to `backend:8085` by Vite/nginx/Traefik). `documentsApi`
 attaches the Keycloak Bearer (uploads stage via presigned PUT directly to
 RustFS — the one browser call that leaves the SPA origin); the others are
 deliberately unauthenticated: they serve the public token-link pages
-(`/consent/<purpose>`, `/pay`) and the vehicle dropdown, where
+(`/consent/<purpose>`, `/pay`, `/invoice`) and the vehicle dropdown, where
 the engine-signed capability token in the URL is the credential. The SPA
 treats the token as opaque and never creates one
 ([security rule 3](security.md#3-capability-links)). The pay page can only
@@ -823,7 +832,7 @@ Visitors who are not signed in see the services and the public pages.
 |---|---|
 | `src/auth/keycloak.ts` | Single `Keycloak` instance keyed by `VITE_KEYCLOAK_*` env (defaults: `http://localhost:8180`, realm `openregistry`, client `openregistry-frontend`). `/env.js` overrides the build's values. Exports `ensureFreshToken()` that calls `updateToken(30)` and returns the current access token. |
 | `src/auth/AuthProvider.tsx` | Calls `keycloak.init({ onLoad: 'check-sso', pkceMethod: 'S256' })` once, renders a loading state until it resolves. Provides `useAuth()` which exposes `{ username, realmRoles, isApplicant, isCivilServant, logout }` — `realmRoles` is `realm_access.roles` from the access token; the booleans drive PartA/PartB routing in `App.tsx`. A user with both `applicant` and `civil-servant` roles (e.g. an admin) is treated as a civil servant. Idempotent against React 18 StrictMode double-invoke via `keycloak.didInitialize`. |
-| `src/main.tsx` | Wraps `<App />` in `<AuthProvider>`; nothing inside it renders until the check for a session is done. The link pages (`/consent`, `/pay`, `/verify`, `/mock-bank`) are outside it. |
+| `src/main.tsx` | Wraps `<App />` in `<AuthProvider>`; nothing inside it renders until the check for a session is done. The link pages (`/consent`, `/pay`, `/invoice`, `/verify`, `/mock-bank`) are outside it. |
 | `src/App.tsx` | Reads `username`, `isCivilServant`, and `logout` from `useAuth()`; renders the Part A / Part B nav and route set accordingly. |
 | `src/api/tasksApi.ts`, `src/api/incidentsApi.ts` and the other `/api` clients | Await `ensureFreshToken()` and attach `Authorization: Bearer <jwt>` to every authenticated call. |
 

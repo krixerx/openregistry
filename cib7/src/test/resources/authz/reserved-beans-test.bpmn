@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- For ReservedBeansPluginTest: resolves backendBaseUrl and registryBaseUrl through
-     JUEL and every base URL through a FreeMarker script, then parks so the test can read them. -->
+<!-- For ReservedBeansPluginTest: resolves three base URLs through JUEL and
+     the older four through a FreeMarker script, then parks so the test can read them. -->
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
                   xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
                   id="Definitions_ReservedTest"
@@ -13,6 +13,7 @@
         <camunda:inputOutput>
           <camunda:outputParameter name="viaJuel">${backendBaseUrl}</camunda:outputParameter>
           <camunda:outputParameter name="registryViaJuel">${registryBaseUrl}</camunda:outputParameter>
+          <camunda:outputParameter name="documentsViaJuel">${documentsBaseUrl}</camunda:outputParameter>
           <camunda:outputParameter name="viaFreemarker">
             <camunda:script scriptFormat="freemarker"><![CDATA[<#-- FreeMarker, not a dynamic JUEL script -->${patchbayBaseUrl}|${backendBaseUrl}|${registryBaseUrl}|${frontendBaseUrl}]]></camunda:script>
           </camunda:outputParameter>

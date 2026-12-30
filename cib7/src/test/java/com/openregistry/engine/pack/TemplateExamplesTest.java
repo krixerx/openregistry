@@ -49,6 +49,7 @@ import org.junit.jupiter.api.Test;
 class TemplateExamplesTest {
 
   private static final Path SPECS = RepoPaths.SPECS;
+  private static final String CREATE_URL = "${documentsBaseUrl}/v1/documents`";
   private static final Pattern TEMPLATE = Pattern.compile("payload-template:\\s*(\\S+)");
   private static final Pattern RULE = Pattern.compile("^(contains|matches|lacks)\\s+(\".*\")$");
   private static final String HOSTILE = "\"\\\n<b>";
@@ -62,6 +63,7 @@ class TemplateExamplesTest {
       new CapabilityLinks(
           "test-secret",
           Duration.ofDays(14),
+          Duration.ofDays(30),
           Duration.ofDays(30),
           Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
   private static final ExampleRecord RECORD = new ExampleRecord();
@@ -136,6 +138,9 @@ class TemplateExamplesTest {
         if (rendered != null) {
           SpecTables.under(md, heading)
               .ifPresent(table -> expectations(where, rendered, table, false, problems));
+          if (md.contains(CREATE_URL)) {
+            problems.addAll(DocumentRequests.problems(where, rendered));
+          }
         }
         String hostileWhere = where + " [hostile]";
         JsonNode hostile = render(hostileWhere, template.group(1), hostile(variables), problems);

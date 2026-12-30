@@ -57,4 +57,4 @@ Rendered with these case variables by the core's pack checks
 
 ## Notes
 
-- Asynchronous, after `Task_StoreBcardPdf`: a registry outage retries this step alone, and the B-card is not stored twice.
+- Asynchronous, after `Task_GenerateBcardPdf`: a registry outage retries this step alone, and the B-card is not created again.

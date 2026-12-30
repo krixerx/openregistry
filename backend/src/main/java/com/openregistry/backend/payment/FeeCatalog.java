@@ -29,21 +29,26 @@ public class FeeCatalog {
 
   private static final Logger LOG = LoggerFactory.getLogger(FeeCatalog.class);
 
-  static final int PLATFORM = 3;
+  static final int PLATFORM = 4;
 
   private static final Pattern NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_]{0,62}");
   private static final Pattern CURRENCY = Pattern.compile("[A-Z]{3}");
   private static final Pattern VERSION = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,39}");
+  private static final Pattern CATEGORY = Pattern.compile("[a-z][a-z0-9-]{0,63}");
   private static final int MAX_TEXT = 120;
 
-  /** {@code version} names the rule a recorded fee came from. */
+  /**
+   * {@code version} names the rule a recorded fee came from, {@code invoice} the category of the
+   * document that a public link opens. Both may be null.
+   */
   public record Fee(
       String process,
       String service,
       String recipient,
       String currency,
       Amount amount,
-      String version) {}
+      String version,
+      String invoice) {}
 
   /** {@code flat}, or {@code tiers} over {@code variable}. */
   public record Amount(BigDecimal flat, String variable, List<Tier> tiers, BigDecimal otherwise) {
@@ -103,7 +108,15 @@ public class FeeCatalog {
         map(
             document,
             "the document",
-            Set.of("platform", "process", "service", "recipient", "currency", "amount", "version"));
+            Set.of(
+                "platform",
+                "process",
+                "service",
+                "recipient",
+                "currency",
+                "amount",
+                "version",
+                "invoice"));
     Object platform = root.get("platform");
     if (!(platform instanceof Integer p) || p != PLATFORM) {
       throw new IllegalArgumentException("platform must be " + PLATFORM + ", was " + platform);
@@ -114,7 +127,8 @@ public class FeeCatalog {
         text(root.get("recipient"), "recipient"),
         checked(root.get("currency"), CURRENCY, "currency"),
         amount(map(root.get("amount"), "amount", Set.of("flat", "tiers"))),
-        root.get("version") == null ? null : checked(root.get("version"), VERSION, "version"));
+        root.get("version") == null ? null : checked(root.get("version"), VERSION, "version"),
+        root.get("invoice") == null ? null : checked(root.get("invoice"), CATEGORY, "invoice"));
   }
 
   private static Amount amount(Map<String, Object> amount) {

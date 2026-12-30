@@ -76,6 +76,7 @@
     "uploadFile": "تعذّر رفع الملف: {{reason}}",
     "loadHistory": "تعذّر تحميل سجل المعاملة: {{reason}}",
     "loadPayment": "تعذّر تحميل الدفع: {{reason}}",
+    "loadInvoice": "تعذّر تحميل الفاتورة: {{reason}}",
     "startCheckout": "تعذّر بدء الدفع: {{reason}}",
     "loadConsent": "تعذّر تحميل صفحة التوقيع: {{reason}}",
     "answerConsent": "تعذّر تسجيل ردّك: {{reason}}",

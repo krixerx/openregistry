@@ -325,6 +325,8 @@ class VariablePolicyFilesTest {
             "patchbayBaseUrl",
             "backendBaseUrl",
             "registryBaseUrl",
+            "documentsBaseUrl",
+            "certificateDocumentId",
             "frontendBaseUrl",
             "pdf",
             "initiator",

@@ -76,6 +76,7 @@
     "uploadFile": "No se pudo cargar el archivo: {{reason}}",
     "loadHistory": "No se pudo cargar el historial del trámite: {{reason}}",
     "loadPayment": "No se pudo cargar el pago: {{reason}}",
+    "loadInvoice": "No se pudo cargar la factura: {{reason}}",
     "startCheckout": "No se pudo iniciar el pago: {{reason}}",
     "loadConsent": "No se pudo cargar la página de firma: {{reason}}",
     "answerConsent": "No se pudo registrar su respuesta: {{reason}}",

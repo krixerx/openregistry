@@ -52,6 +52,7 @@ public class VariablePolicyRegistry {
     names.add("paymentReceived");
     names.add("paymentReference");
     names.add("paidAmount");
+    names.add(VariablePolicy.CERTIFICATE_DOCUMENT_VARIABLE);
     names.add(VariablePolicy.CASE_NUMBER_VARIABLE);
     // Set only when staff start a case for a person.
     names.addAll(CaseOwner.VARIABLES);

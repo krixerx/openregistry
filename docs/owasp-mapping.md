@@ -15,9 +15,9 @@ not a certification. No external penetration test has been done.
 | A05 Security misconfiguration | CSP, `X-Frame-Options`, `nosniff`, `Referrer-Policy`. Rate limits on public endpoints and MCP. Engine-only endpoints return 404 at the edge. `DefaultSecretsGuard` refuses dev-default secrets when `APP_REQUIRE_REAL_SECRETS=true`. |
 | A06 Vulnerable components | Pinned images, Dependabot, `npm audit` and Trivy scans. Images are published only after the quality workflow passes. |
 | A07 Authentication failures | Keycloak OIDC with PKCE. Tokens are kept in memory. JWT signature, issuer and audience are checked by the engine, the backend and MCP. |
-| A08 Integrity failures | Internal calls need `X-API-Key` at Patchbay and `X-Internal-Token` at the backend; the engine attaches each only to its own destination. CI deploys pin the image tag to the commit SHA. |
+| A08 Integrity failures | Internal calls need `X-API-Key` at Patchbay, `X-Internal-Token` at the backend and a Bearer token of their own at the domain registry and the document service; the engine attaches each only to its own destination. CI deploys pin the image tag to the commit SHA. |
 | A09 Logging and monitoring | Structured GELF logs with the acting user id go to Graylog, which is loopback-only. The engine history records who did what. |
-| A10 SSRF | Every connector URL is built on a reserved `patchbayBaseUrl` or `backendBaseUrl` bean, and the engine's checks of the service files refuse any other destination. Separate Docker networks isolate the services, and Gotenberg renders with JavaScript off and internal hosts on a deny list. |
+| A10 SSRF | Every connector URL is built on a reserved `patchbayBaseUrl`, `backendBaseUrl`, `registryBaseUrl` or `documentsBaseUrl` bean, and the engine's checks of the service files refuse any other destination. Separate Docker networks isolate the services, and Gotenberg renders with JavaScript off and internal hosts on a deny list. |
 
 **Code scanning:** besides the dependency, secret and image scans that run on
 every push, the [`codeql`](../.github/workflows/codeql.yml) workflow runs GitHub

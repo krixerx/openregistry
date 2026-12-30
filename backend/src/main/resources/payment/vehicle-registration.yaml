@@ -1,11 +1,12 @@
 # Generated from docs/business/services/vehicle-registration/README.md (State fee).
 # Do not hand-edit. Read by the backend's FeeCatalog.
-platform: 3
+platform: 4
 process: vehicleRegistration
 service: Vehicle registration state fee
 recipient: Transpordiamet
 currency: EUR
 version: "2026-01"
+invoice: generated-approval-pdf
 amount:
   tiers:
     variable: price

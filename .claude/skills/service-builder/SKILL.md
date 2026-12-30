@@ -117,7 +117,7 @@ and ask** rather than guessing.
 | `<service>/forms/*.md` + the case record `<service>/data/<entity>.md` | `backend/src/main/resources/forms/<service>.yaml` (form descriptor: which field goes to the record, which to the engine; step 9d) |
 | `<service>/consent.md` | `backend/src/main/resources/consent/<purpose>.yaml` (co-signing descriptor, `platform: 3`, or `4` with a `**Record:**` line; step 9c) and the error overrides `<purpose>.errors.<code>` in `frontend/public/content/locales/<lang>/consent.json` |
 | Every `<service>/README.md` § Documents | `document-service/src/main/resources/documents.json` (`platform: 3`, `categories: { <name>: { by: applicant \| system } }`, without the core's `generated-certificate`; read by `DocumentCategories` in the document service) and the labels as `documents.<category>` in `frontend/public/content/locales/<lang>/catalog.json`; the `generated-certificate` row's label is the certificate's name and becomes `certificates.<processKey>` there instead |
-| `<service>/README.md` § State fee | `backend/src/main/resources/payment/<service>.yaml`: `platform: 3`, `process`, `service` (fee name), `recipient`, `currency`, `version` (the table's Version row, quoted text; left out without one), and `amount: { flat: N }` or `amount: { tiers: { variable, below: [{limit, amount}, ...] ascending, otherwise } }`; read by the backend's `FeeCatalog` |
+| `<service>/README.md` § State fee | `backend/src/main/resources/payment/<service>.yaml`: `platform: 4`, `process`, `service` (fee name), `recipient`, `currency`, `invoice` (the Invoice row: the category of the PDF the invoice link opens), `version` (the table's Version row, quoted text; left out without one), and `amount: { flat: N }` or `amount: { tiers: { variable, below: [{limit, amount}, ...] ascending, otherwise } }`; read by the backend's `FeeCatalog` |
 | `<service>/data/<entity>.md` | `domain-registry/db/migration/V1.<n>__<entity>.sql` (table, seed, API functions and grants, part of the domain registry's V1 baseline; for a case record the six case-record functions instead; step 9b) |
 | `<service>/forms/<id>.md` (Fields `Validation`, Conditional rules) | `cib7/src/main/resources/processes/<service>/schemas/<id>.json`, `schemas/<id>.engine.json` for a record-backed form, and `schemas/start.json` (value rules the engine and the backend enforce on every client; step 9a) |
 
@@ -731,12 +731,12 @@ short-circuit on the first one.
 | MCP manifest user-task coverage | Every user task with a `camunda:formRef="<id>"` in the emitted BPMN has a matching `userTasks[]` entry in `mcp-service.json` with the same `formId` (`mcp/src/services/pack.test.ts`, for every form with a schema). |
 | Security: escaping | Every user-supplied value in a `.json.ftl` uses `?json_string`; in HTML bodies (PDF, email) `?html` as well. User values never go into a connector URL path unvalidated (docs/security.md rule 7). |
 | Security: no client-minted secrets | Forms never generate tokens, link ids, payment references or any other credential in the browser (`crypto.randomUUID()` for a link token is a violation). Capability links are minted server-side (docs/security.md rule 3). |
-| Security: system-owned variables | A form's `onComplete` variables and its MCP `userTasks[].fields` contain only the fields the form spec declares. DMN outputs, connector outputs, payment/consent state and config bean names (`ReservedBeansPlugin.RESERVED_NAMES`: `patchbayBaseUrl`, `backendBaseUrl`, `registryBaseUrl`, `frontendBaseUrl`, `pdf`, `links`, `documents`, `records`, `caseOwner`) are never form output; a decision (`decision`, `medicalResult`, ...) is output only of the reviewer form that owns it; identity fields only of an applicant form whose process binds them in `IdentityFieldRegistry` (docs/security.md rule 2). |
+| Security: system-owned variables | A form's `onComplete` variables and its MCP `userTasks[].fields` contain only the fields the form spec declares. DMN outputs, connector outputs, payment/consent state and config bean names (`ReservedBeansPlugin.RESERVED_NAMES`: `patchbayBaseUrl`, `backendBaseUrl`, `registryBaseUrl`, `documentsBaseUrl`, `frontendBaseUrl`, `pdf`, `links`, `documents`, `records`, `caseOwner`) are never form output; a decision (`decision`, `medicalResult`, ...) is output only of the reviewer form that owns it; identity fields only of an applicant form whose process binds them in `IdentityFieldRegistry` (docs/security.md rule 2). |
 | Variable policy coverage | `variable-policy.json` exists, its `processDefinitionKey` is the BPMN process id, and its `forms` keys equal the set of `camunda:formRef` ids in the emitted BPMN, no more and no fewer. `VariablePolicyFilesTest` fails the cib7 build otherwise. |
 | Variable policy matches form and MCP | Each `forms.<id>` list equals the names derived from that form's Actions table (step 9), and equals the matching MCP `userTasks[].fields` plus its `notOffered`; `start` equals the MCP `start.fields` plus `start.notOffered`. For a record-backed form, `fields` plus `notOffered` equals the descriptor's `record`, `identity` and `engine` lists together (step 9d), and the policy equals `engine`. `VariablePolicyFilesTest` holds them equal. A field the MCP manifest offers but neither the policy nor the descriptor has makes `complete_task` fail; a field the policy has but neither the form nor the README names is an open write. |
 | Case record | At most one form writes record fields, the start writes none, a record-backed form's record and identity fields are not in the policy, every fact rule is one of step 9b's, and every field the descriptor, a consent descriptor or a document names is a field of the data spec (`DomainRegistrySpecsTest`, `FormDescriptorsTest`, `VariablePolicyFilesTest`). |
-| Transient outputs | An output mapped through `pdf.transientBytes` or `pdf.transientName` has no asynchronous boundary (`asyncBefore`, `asyncAfter`, a receive task, a timer, a user task) between its connector and the last task that reads it; the readers of a transient output have no `asyncBefore`. |
-| Certificates | A service that files `generated-certificate` has the task `issue-certificate` (`async`) right before the task that renders it, the certificate's name in every declared language in its `generated-certificate` row, and `certificateToken`, `certificateNumber` and `certificateIssuedOn` among the system-owned variables; the issue example has a `lacks` expectation for every person in it. |
+| Transient outputs | An output mapped through `pdf.transientName` (the certificate token) has no asynchronous boundary (`asyncBefore`, `asyncAfter`, a receive task, a timer, a user task) between its connector and the last task that reads it; the readers of a transient output have no `asyncBefore`. |
+| Certificates | A service that files `generated-certificate` has the task `issue-certificate` (`async`) right before the task that creates it, the certificate's name in every declared language in its `generated-certificate` row, and `certificateToken`, `certificateNumber` and `certificateIssuedOn` among the system-owned variables; the issue example has a `lacks` expectation for every person in it. |
 | Security: no wildcard grants | The spec never asks for engine grants; access comes from `camunda:assignee="${initiator}"` and `candidateGroups`. If a spec needs a new role, stop and ask (docs/security.md rule 1). |
 | Security: endpoint class | Connector calls to the backend use `/api/internal/**` for anything that writes data or returns personal data (docs/security.md rule 5). |
 | services.json completeness | `docs/business/services/build/services.json` lists every service whose folder has a `build/mcp-service.json`. No orphan entries; no missing entries. |
@@ -962,25 +962,41 @@ line without it runs in the transaction of the step before. Every
 connector that calls out is `async` unless a transient output (below)
 passes through it.
 
-**Transient PDF outputs.** A generated PDF that carries case data is never
-kept. Its generate task (`async`) maps the answer as
-`${pdf.transientBytes(S(response).prop('base64').stringValue())}` and, when
-the file name carries case data, `${pdf.transientName(S(response).prop('filename').stringValue())}`;
-the service-task spec's Response mapping says `transient byte[]` /
-`transient String`. Every task that reads either, up to the last, has no
-`async` and no wait state in between, so the value lives only in that one
-transaction (`TransientPdfTest` proves CIB seven keeps it there and out of
-`ACT_RU_VARIABLE` and history). A retry renders the PDF again. Refuse a
-spec that puts an asynchronous boundary between a transient output and a
-reader.
+**Creating a PDF.** One `async` task posts to `${documentsBaseUrl}/v1/documents`.
+The document service renders and stores the PDF, and the case keeps only its
+id: `${S(response).prop('id').stringValue()}`, as `invoiceDocumentId` for the
+fee invoice and `certificateDocumentId` for the certificate (the backend tells
+the applicant about the certificate when that variable is set). The payload is
+`templates/create-<template>.json.ftl`, where `<template>` is the document
+service's template:
+
+```ftl
+{
+  "template": "<template>",
+  "owner": { "type": "case", "id": "${execution.processInstanceId?json_string}" },
+  <#if (caseLanguage!"")?has_content>"language": "${caseLanguage?json_string}",</#if>
+  "data": { <facts, in the shape of the template's schema> }
+}
+```
+
+`data` holds facts, never text made for the page: numbers as numbers (`?c`),
+dates as `YYYY-MM-DD`; a value the case lacks is left out, not sent empty.
+`TemplateExamplesTest` checks each example against the template's schema. A
+repeated request answers with the same document, so a retry makes no second
+one. A PDF the document service has no template for is a new template there
+(docs/service-files.md, "PDF documents"), never HTML from the engine.
+
+**Transient outputs.** A value mapped through `pdf.transientName` lives only
+in its transaction and never reaches `ACT_RU_VARIABLE` or history. Every task
+that reads it has no `async` and no wait state before it. Refuse a spec that
+puts an asynchronous boundary between a transient output and a reader.
 
 **Issuing a certificate.** A service that files `generated-certificate`
-issues it first. Flow lines, the middle and last without `async`:
+issues it first. Flow lines, the second without `async`:
 
 ```
 service-task   issue-certificate "Issue the certificate"  async   (see service-tasks/issue-certificate.md)
 service-task   generate-<document>-pdf "…"                        (see service-tasks/generate-<document>-pdf.md)
-service-task   store-<document>-pdf "…"                           (see service-tasks/store-<document>-pdf.md)
 ```
 
 `Task_IssueCertificate` posts to `${registryBaseUrl}/rpc/issue_certificate`
@@ -1007,29 +1023,29 @@ and exactly these outputs:
 <camunda:outputParameter name="certificateIssuedOn">${S(response).prop('issuedOn').stringValue()}</camunda:outputParameter>
 ```
 
-The token is transient, so the three tasks share one transaction and a retry
-of any starts at issuing, which answers with the same token
-(`TransientOutputsTest` refuses another mapping and an async render;
+The token is transient, so the two tasks share one transaction and a retry
+of either starts at issuing, which answers with the same token
+(`TransientOutputsTest` refuses another mapping and an async create task;
 `CertificateRetryTest` runs the retry). `subject` is public, so it names no
 person: the spec proves it with `lacks "…"` expectations, one per name, email
 and code in its example's `$record`; refuse a spec without them. No default on
-a value the certificate cannot do without. The document prints
-`certificateNumber`, never a number of its own, and ends with
-`<@b.verification …>` (`_brand.ftlh` lists its parameters): `colour` is the
-`--cat-<category>` of `frontend/src/styles/tokens.css`, and the date is
-formatted as the catalog's `dateFormat` (§ 8.0).
+a value the certificate cannot do without. The create task sends
+`"certificate": {"number", "issuedOn", "token"}` in its data; the document
+service makes the QR code and the rosette, whose `marks.colour` in the
+template's descriptor is the `--cat-<category>` of
+`frontend/src/styles/tokens.css` (`CertificateColourTest`).
 
 Flow scenarios (README `## Flow scenarios`, `FlowScenariosTest`) pass the
 asynchronous steps with `{"runJobs": true}` (runs every due job until none
-is left; connectors call a loopback stub that answers `pdf-render`,
-`mail-send` and `documents/server-upload`, echoes the body of a registry
+is left; connectors call a loopback stub that answers `/v1/documents`,
+`/v1/uploads/file` and `mail-send`, echoes the body of a registry
 upsert (`POST /rpc/upsert_<name>`) with a 200, answers `issue_certificate`
 with a fixed token and date and the number sent, and answers 404 to everything else
 unless the scenario's `"http"` says otherwise, e.g. an `increment`'s row),
 correlate a message to the case with `{"message": "PaymentReceived",
 "variables": {...}}`, fire a timer with
 `{"fireTimer": "<event id>"}`, count calls with `{"expectCalls":
-{"POST /api/v1/integrations/pdf-render": 2}}` (a key ending in `*` counts
+{"POST /v1/documents": 2}}` (a key ending in `*` counts
 every call starting with the rest: `"POST /rpc/upsert_*": 2`; registry calls
 carry the key in the body, so one path counts every key; an `http` or `expectCalls` key is
 `<METHOD> <path>`, and an `http` key ending in `*` answers every call that
@@ -1048,15 +1064,16 @@ JUEL variables exposed by the engine (use these in URLs; don't hard-code):
 
 | JUEL | Source | Pattern |
 |---|---|---|
-| `${patchbayBaseUrl}` | `OutboundConfiguration.java` | Patchbay, the integration service: every external system (mail, PDF and any other) |
-| `${backendBaseUrl}` | `OutboundConfiguration.java` | the backend: documents, payments, case index |
+| `${patchbayBaseUrl}` | `OutboundConfiguration.java` | Patchbay, the integration service: every external system (mail and any other) |
+| `${backendBaseUrl}` | `OutboundConfiguration.java` | the backend: payments, case index |
+| `${documentsBaseUrl}` | `OutboundConfiguration.java` | the document service: files uploads and makes PDFs |
 | `${registryBaseUrl}` | `OutboundConfiguration.java` | the domain registry (PostgREST): the registries of `data/<entity>.md` (step 9b) |
 | `${frontendBaseUrl}` | `FrontendConfiguration.java` | browser links embedded in emails |
-| `${pdf}` | `PdfHelper.java` bean | `${pdf.decode(...)}`, `${pdf.encode(...)}`, `${pdf.transientBytes(...)}`, `${pdf.transientName(...)}` |
-| `${links}`, `${documents}` | `CapabilityLinks`, `DocumentRenderer` | capability links; service documents (§ 7) |
+| `${pdf}` | `PdfHelper.java` bean | `${pdf.transientName(...)}` for a certificate token; the rest is for cases on earlier process versions |
+| `${links}`, `${documents}` | `CapabilityLinks`, `DocumentRenderer` | capability links; email texts (§ 7) |
 | `records`, `caseOwner` | engine beans, templates only | `records.get(execution)`: the case record; `caseOwner.of(execution)`: the owner's `givenName`, `familyName`, `email` (§ 7) |
 
-These nine are `ReservedBeansPlugin.RESERVED_NAMES`, the only beans an
+These ten are `ReservedBeansPlugin.RESERVED_NAMES`, the only beans an
 expression or template can name (docs/service-files.md).
 
 **A connector URL has one of these shapes** (`PackIntegrationTest` refuses any
@@ -1065,22 +1082,24 @@ other, and any query, fragment, `..` or escape such as `%2f` or `%3f`):
 | URL | Downstream | Use |
 |---|---|---|
 | `${patchbayBaseUrl}/api/v1/integrations/mail-send` | integration `mail-send` v1 (Mailpit here) | send email |
-| `${patchbayBaseUrl}/api/v1/integrations/pdf-render` | integration `pdf-render` v1 (pdf-renderer) | render a PDF |
 | `${patchbayBaseUrl}/api/v1/integrations/<slug>` | another integration declared by a package in `patchbay/packages/` | another external system |
-| `${backendBaseUrl}/api/internal/documents/move-pending`, `.../server-upload`, `.../payments/quote/${execution.processInstanceId}` | backend | case documents, the fee quote |
+| `${documentsBaseUrl}/v1/documents` | document service | create a PDF from a template ("Creating a PDF" above) |
+| `${documentsBaseUrl}/v1/uploads/file` | document service | file a staged upload under the case (`templates/file-<document>.json.ftl`) |
+| `${backendBaseUrl}/api/internal/payments/quote/${execution.processInstanceId}` | backend | the fee quote |
 | `${registryBaseUrl}/rpc/<op>_<name>` | domain registry | a function step 9b generated for a declared registry: `list_`, `lookup_`, `upsert_`, `increment_`; for a case record only `facts_` and `update_` |
 | `${registryBaseUrl}/rpc/issue_certificate` | domain registry | record the certificate in the core's register ("Issuing a certificate" above); no other function of the register |
 
 The service-task spec's "Downstream:" line names the integration
-(`Patchbay integration mail-send (v1)`), the backend module or the domain
-registry.
+(`Patchbay integration mail-send (v1)`), the document service, the backend
+module or the domain registry.
 
 Rules when generating service tasks:
 - **Never** set an `X-Internal-Token`, `X-API-Key` or `Authorization` header.
   The engine's `OutboundCredentialsInterceptor` adds `X-API-Key` on
   Patchbay's `/api/v1/integrations/`, `X-Internal-Token` on the backend's
   `/api/internal/` and `Authorization: Bearer` with the registry token on
-  the domain registry's `/rpc/`, and removes all three everywhere else; the
+  the domain registry's `/rpc/` and with the documents token on the document
+  service's `/v1/`, and removes all three everywhere else; the
   engine's checks refuse a connector that sets any of them.
 - A backend endpoint the engine calls that writes data or returns personal data
   goes under `/api/internal/**`, never `/api/public/**` (docs/security.md rule 5).
@@ -1178,8 +1197,6 @@ Rules:
 - **Always** escape strings that hit JSON with `?json_string`.
 - Default every process variable that might be null with `!""` (string) or
   `!0` (number).
-- For `byte[]` attachments, re-encode with `${pdf.encode(varName)}`; a
-  transient output reads the same way.
 - **Case-record fields are not variables.** A template reads them with
   `<#assign record = records.get(execution)>` and then
   `${(record.companyName!"")?json_string}`: a map, so a list is
@@ -1190,12 +1207,11 @@ Rules:
   finds the party's name and email in the record list by `partyId`:
   `<#list (record.<list>)![] as p><#if (p.partyId!"") == founder.prop("partyId").stringValue()>...</#if></#list>`.
   Documents get the same map as `record` (no `records` call there).
-- **A document is not generated.** An email body or a PDF is a
-  hand-designed document in `cib7/src/main/resources/documents/`
-  (`email/<name>.ftl`, plain text; `pdf/<name>.ftlh`, HTML on the shared
-  `/_brand.ftlh` layout). The generated payload only wraps it:
-  `"text": "${documents.text("<name>", execution)?json_string}"` or
-  `"html": "${documents.html("<name>", execution)?json_string}"`. The
+- **A document is not generated.** An email body is a hand-designed document
+  `cib7/src/main/resources/documents/email/<name>.ftl` (plain text), and a PDF
+  a template of the document service (§ 5, "Creating a PDF"). The generated
+  payload only wraps the email:
+  `"text": "${documents.text("<name>", execution)?json_string}"`. The
   service-task spec names the document; if the document does not exist yet,
   write a first version from the spec's description and say so, since a
   designer owns it from then on. Never `<#include>` in a payload template:
@@ -1220,10 +1236,15 @@ A payload follows the neutral model of its integration (docs/service-files.md,
 - `mail-send` v1: `from {email, name?}`, `to [{email, name?}]` (one or more),
   `subject`, `text`, optional `attachments [{filename, contentType, base64}]`;
   answers `{messageId}`, which a mail task does not map.
-- `pdf-render` v1: `{html, filename}`, both required; answers
-  `{filename, base64}`, read with `${pdf.decode(S(response).prop('base64').stringValue())}`,
-  or `${pdf.transientBytes(...)}` for a PDF of case data (§ 5, "Transient
-  PDF outputs").
+
+An invoice or a certificate is never attached to an email. The invoice email
+links to `${frontendBaseUrl}/invoice/${links.invoice(execution)}`, and the
+certificate email names the portal.
+
+**Files of earlier process versions.** `cib7/src/test/resources/legacy-cases/files.txt`
+lists templates and documents that only running cases still use. Never change,
+delete or reuse one; a changed payload or text gets a new file name
+(`LegacyFilesTest`).
 
 The template starts with one comment of one to three lines, the same in the spec
 and in the file: which payload it is, for which task of which BPMN file, and
@@ -1237,14 +1258,9 @@ only what the template cannot show, such as why there is no attachment
   "from": { "email": "process@openregistry.local", "name": "<issuer> POC" },
   "to":   [ { "email": "${(applicantEmail!"")?json_string}", "name": "${fullName?json_string}" } ],
   "subject": "${documents.text("<name>-subject", execution)?json_string}",
-  "text":    "${documents.text("<name>", execution)?json_string}",
-  "attachments": [
-    { "filename": "${(pdfFilename!"document.pdf")?json_string}", "contentType": "application/pdf", "base64": "${pdf.encode(pdfBytes)}" }
-  ]
+  "text":    "${documents.text("<name>", execution)?json_string}"
 }
 ```
-
-Leave `attachments` out when the mail carries none.
 
 ---
 

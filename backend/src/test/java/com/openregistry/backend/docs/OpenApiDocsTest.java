@@ -60,6 +60,8 @@ class OpenApiDocsTest {
           "GET /api/documents/mine",
           "GET /api/documents/attachments/{attachmentId}/download-url",
           "GET /api/public/certificates/{token}",
+          "GET /api/public/invoices/{token}",
+          "POST /api/public/invoices/{token}/download",
           "GET /api/public/payments/{token}",
           "POST /api/public/payments/{token}/checkout",
           "GET /api/public/consent/{purpose}/{token}/status",

@@ -38,7 +38,7 @@ http-connector like any other REST service.
 | Connectors | `cibseven-engine-plugin-connect` + `cibseven-connect-http-client` (official `http-connector`) |
 | Template engine | `cibseven-template-engines-freemarker` — renders connector payloads from `templates/*.ftl` |
 | DMN | Bundled with the engine; each service's `.dmn` files deploy in the same per-service deployment as its BPMN (`decisionRefBinding="deployment"`) |
-| PDF generation | Out-of-process: [Gotenberg](https://gotenberg.dev/) (headless Chromium) fronted by a tiny [`pdf-renderer/`](../pdf-renderer/) Node sidecar that does JSON-in / JSON-out so the http-connector can call it like any other REST endpoint; every page is A4 |
+| PDF generation | The document service ([`document-service/`](../document-service/README.md)) makes and keeps them. Only cases on earlier process versions use [Gotenberg](https://gotenberg.dev/) (headless Chromium) fronted by a tiny [`pdf-renderer/`](../pdf-renderer/) Node sidecar that does JSON-in / JSON-out so the http-connector can call it like any other REST endpoint; every page is A4 |
 | Webapp SSO | `spring-boot-starter-oauth2-client` + `ContainerBasedAuthenticationFilter` (cibseven-keycloak plugin recipe) |
 | Build | Maven, `spring-boot-maven-plugin` |
 
@@ -53,8 +53,8 @@ cib7/
     │   ├── EngineApplication.java        — @SpringBootApplication entry point
     │   ├── AuthorizationBootstrap.java    — the group-level engine grants (applicant, civil-servant)
     │   ├── ServiceDeployments.java        — one engine deployment per service folder
-    │   ├── OutboundConfiguration.java     — exposes ${patchbayBaseUrl}, ${backendBaseUrl} and ${registryBaseUrl}, the three outbound addresses
-    │   ├── OutboundCredentialsInterceptor.java — X-API-Key to Patchbay, X-Internal-Token to the backend's /api/internal/, the registry token to /rpc/, nothing elsewhere
+    │   ├── OutboundConfiguration.java     — exposes ${patchbayBaseUrl}, ${backendBaseUrl}, ${registryBaseUrl} and ${documentsBaseUrl}, the four outbound addresses
+    │   ├── OutboundCredentialsInterceptor.java — X-API-Key to Patchbay, X-Internal-Token to the backend's /api/internal/, the registry token to /rpc/, the documents token to /v1/, nothing elsewhere
     │   ├── FrontendConfiguration.java     — exposes ${frontendBaseUrl} (links in emails)
     │   ├── PayloadTemplatesPlugin.java    — refuses ?new and ?api in payload templates
     │   ├── PdfHelper.java                 — @Component("pdf") — base64 ↔ byte[] bridge
@@ -64,7 +64,7 @@ cib7/
     │   ├── casenumber/                    — sets the case number at process start
     │   ├── consent/                       — ConsentPartiesListener: resets the co-signing round on submit
     │   ├── db/                            — the Flyway baseline of the engine's schema
-    │   ├── documents/                     — @Component("documents"): renders PDF documents and email texts
+    │   ├── documents/                     — @Component("documents"): renders email texts, and the PDFs of cases on earlier process versions
     │   ├── identity/                      — fills and checks the variables that come from the user's account
     │   ├── keycloak/                      — users and groups from Keycloak; closes the REST paths the starter leaves open
     │   ├── language/                      — CaseLanguageListener: sets caseLanguage at process start
@@ -85,10 +85,9 @@ cib7/src/main/resources/                        — the services' engine files (
     │   ├── variable-policy.json           — which variables clients may write (generated, see below)
     │   └── schemas/<form-id>.json         — which values they may hold (generated, see below)
     ├── templates/*.json.ftl               — FreeMarker payloads for the http-connector: Mailpit
-    │                                        emails, pdf-renderer renders, backend /api/internal calls
+    │                                        emails, document requests, registry calls
     └── documents/                         — hand-designed documents, rendered by the `documents` bean
-        ├── _brand.ftlh                    — shared PDF layout and house style, brand bar
-        ├── pdf/*.ftlh                     — certificates, invoices, extracts (HTML, auto-escaped)
+        ├── _brand.ftlh, pdf/*.ftlh        — PDFs, only for cases on earlier process versions
         └── email/*.ftl                    — email bodies (plain text) and the shared _footer.ftl
 
 frontend/public/branding/                      — on the classpath as branding/: portal name, primary
@@ -120,13 +119,14 @@ them. `OutboundCredentialsInterceptor` is a small engine plugin of its own: in
 request interceptor. For every request it first removes `X-API-Key`,
 `X-Internal-Token` and `Authorization`, whatever the BPMN set, then compares
 the parsed target (scheme, host, effective port, path with dot segments
-removed) with the three configured addresses (`credentialFor`, which the case event client reuses):
+removed) with the four configured addresses (`credentialFor`, which the case event client reuses):
 
 | Target | Header added | Value from |
 |---|---|---|
 | `${patchbayBaseUrl}` origin, path under `/api/v1/integrations/` | `X-API-Key` | `app.patchbay.api-key` (`PATCHBAY_API_KEY`), equal to Patchbay's `INBOUND_API_KEY` |
 | `${backendBaseUrl}` origin, path under `/api/internal/` | `X-Internal-Token` | `app.backend.internal-token` (`INTERNAL_TASK_TOKEN`), which the backend checks |
 | `${registryBaseUrl}` origin, path under `/rpc/` | `Authorization: Bearer <token>` | `app.registry.token` (`REGISTRY_TOKEN`), a `registry_engine` token signed with the domain registry's `REGISTRY_JWT_SECRET` |
+| `${documentsBaseUrl}` origin, path under `/v1/` | `Authorization: Bearer <secret>` | `app.documents.token` (`DOCUMENTS_ENGINE_TOKEN`), the engine's secret at the document service |
 | anything else, the backend's `/api/public/**` included | none | |
 
 Origins are compared as parsed values, never by string prefix, so
@@ -142,7 +142,7 @@ along (POSTs were not followed, their body is not repeatable). So the same
 `disableRedirectHandling()`, which a connector's `redirectsEnabled` option
 cannot turn back on, and the interceptor fails any 3xx answer. This holds
 for every connector call, not only credentialed ones: the engine talks only
-to Patchbay, the backend and the domain registry, none of them redirects, and an unfollowed 3xx would
+to Patchbay, the backend, the domain registry and the document service, none of them redirects, and an unfollowed 3xx would
 otherwise reach the process as a normal answer. A 3xx therefore surfaces as
 an engine incident; `OutboundRedirectTest` covers it.
 
@@ -158,7 +158,7 @@ never the query, which can carry a personal code; `OutboundRefusalTest`
 covers it.
 
 `secrets/DefaultSecretsGuard` refuses to start the engine while one of
-its secrets (the three above, `BACKOFFICE_INGRESS_TOKEN`, `LINK_SIGNING_SECRET`,
+its secrets (the four above, `BACKOFFICE_INGRESS_TOKEN`, `LINK_SIGNING_SECRET`,
 `WEBCLIENT_JWT_SECRET`, `ENGINE_DB_PASSWORD` and its two Keycloak client secrets)
 is still its dev default and the `prod` profile or
 `APP_REQUIRE_REAL_SECRETS=true` is set; otherwise it logs a warning.
@@ -174,14 +174,15 @@ templates reach a bean by name only when it is in
 
 | Bean | Env var | Used by BPMN as |
 |---|---|---|
-| `patchbayBaseUrl` | `PATCHBAY_URL` (default `http://localhost:8103`) | `${patchbayBaseUrl}/api/v1/integrations/<slug>` for every external system: `mail-send` and `pdf-render`. Patchbay holds each system's address, mapping and secrets |
+| `patchbayBaseUrl` | `PATCHBAY_URL` (default `http://localhost:8103`) | `${patchbayBaseUrl}/api/v1/integrations/<slug>` for every external system: `mail-send`. Patchbay holds each system's address, mapping and secrets |
 | `backendBaseUrl` | `BACKEND_URL` (default `http://localhost:8101`) | `${backendBaseUrl}/api/...` for the backend paths a service may call (`/api/internal/**`, `/api/public/**`) |
 | `registryBaseUrl` | `REGISTRY_URL` (default `http://localhost:9911`) | `${registryBaseUrl}/rpc/<op>_<entity>` for the domain registry functions generated from a service's `data/<entity>.md` (`lookup_vehicles`) |
-| `frontendBaseUrl` | `FRONTEND_BASE_URL` | links embedded in confirmation / payment emails |
+| `documentsBaseUrl` | `DOCUMENTS_URL` (default `http://localhost:8104`) | `${documentsBaseUrl}/v1/documents` to create a PDF, `${documentsBaseUrl}/v1/uploads/file` to file a staged upload |
+| `frontendBaseUrl` | `FRONTEND_BASE_URL` | links embedded in confirmation, payment and invoice emails |
 
 The engine reaches external systems only through Patchbay integrations, the
-backend only at its own address, and the domain registry directly; it calls
-nothing else.
+backend only at its own address, and the domain registry and the document
+service directly; it calls nothing else.
 
 Defaults target `localhost` ports for `mvn spring-boot:run`; docker-compose
 overrides them to docker-network aliases (`mailpit`, `pdf-renderer`,
@@ -196,7 +197,8 @@ same bytes, and a file name, as transient typed values: a connector output
 mapped through them is read by the store and mail tasks of the same
 transaction (no async boundary between them) and is never written to
 `ACT_RU_VARIABLE`, `ACT_HI_VARINST` or `ACT_HI_DETAIL` (`TransientPdfTest`).
-Business-registration uses them, because its PDFs carry the application.
+`transientName` carries the certificate's token; the rest serves cases on earlier
+process versions, whose PDFs passed through the engine.
 See [§ Large process variables](#large-process-variables-bytes-typed) for the
 persisted pattern.
 
@@ -222,10 +224,10 @@ shadow it.
 ### `documents/DocumentRenderer.java`
 
 `@Component("documents")`. Payload templates call
-`${documents.html("<name>", execution)?json_string}` for a PDF document and
-`${documents.text("<name>", execution)?json_string}` for an email body; the
-document is `documents/pdf/<name>.ftlh` or
-`documents/email/<name>.ftl`. It exists because the engine's FreeMarker
+`${documents.text("<name>", execution)?json_string}` for an email body, the
+document `documents/email/<name>.ftl`. `documents.html`, `documents/pdf/`,
+`_brand.ftlh` and `marks` below serve only cases on earlier process versions
+([Files of earlier process versions](service-files.md#files-of-earlier-process-versions)). It exists because the engine's FreeMarker
 script engine builds its `Configuration` with no template loader (checked in
 the 2.2.0 and 3.0.0 jars), so a payload template cannot `<#include>` or `<#import>`;
 every document used to repeat its layout and the brand inside its payload.
@@ -409,7 +411,7 @@ open applicant tasks (`docs/security.md` §5).
 ### `ReservedBeansPlugin.java`
 
 Configuration beans used in BPMN expressions and FreeMarker templates
-(`patchbayBaseUrl`, `backendBaseUrl`, `registryBaseUrl`, `frontendBaseUrl`, `pdf`, `links`,
+(`patchbayBaseUrl`, `backendBaseUrl`, `registryBaseUrl`, `documentsBaseUrl`, `frontendBaseUrl`, `pdf`, `links`,
 `documents`, `records`, `caseOwner`, listed once in `ReservedBeansPlugin.RESERVED_NAMES`) are the only
 Spring beans expressions and templates can reach, and they resolve before
 process variables of the same name.
@@ -820,7 +822,7 @@ application lives in the case record `vehicle-applications` (the OÜ flow's in
 at start, the form is submitted through the backend's `/api/forms`,
 `Task_LoadApplicationFacts` (async) reads the routing facts back,
 `Task_RecordFee` and `Task_RecordOutcome` write the fee and the outcome, and
-the PDFs are transient:
+the document service makes and keeps the PDFs:
 
 ```
 StartEvent_1 (camunda:initiator="initiator")
@@ -830,7 +832,7 @@ StartEvent_1 (camunda:initiator="initiator")
                                                     camunda:assignee="${initiator}"
                                                     (also re-entered on send-back)
   → Task_LoadApplicationFacts     serviceTask      asyncBefore, /rpc/facts_vehicle_applications
-  → Task_AttachIdDocument         serviceTask      http-connector → backend /api/internal/documents/move-pending
+  → Task_AttachIdDocument         serviceTask      http-connector → document service /v1/uploads/file
   → SubProcess_OwnerConfirmations multi-instance   one branch per co-owner: signing email +
                                                     ReceiveTask_OwnerConfirmation (message
                                                     correlation from the public confirm page)
@@ -850,15 +852,15 @@ StartEvent_1 (camunda:initiator="initiator")
        decision == "approve"  → invoice + payment path below
        default (sendback)     → Task_SendBackEmail → Task_SubmitDetails (loop)
   → Task_QuoteFee → Task_RecordFee                 fee quote, stored in the record
-  → Task_GeneratePdf → Task_StoreApprovalPdf       fee invoice (pdf-renderer →
-                                                    backend /api/internal/documents/server-upload)
-  → Task_SendApprovalEmail                          invoice email with /pay link
+  → Task_GeneratePdf              serviceTask      asyncBefore, fee invoice: document service
+                                                    /v1/documents → invoiceDocumentId
+  → Task_SendApprovalEmail        serviceTask      asyncBefore, email with the /invoice and /pay links
   → Task_WaitForPayment           receiveTask      "PaymentReceived" message —
                                                     correlated by the backend's payment
                                                     callback, only for a provider-signed
                                                     PAID callback for the charged amount
   → Task_IssueCertificate         serviceTask      asyncBefore, entry in the certificate register
-  → Task_GenerateCertificatePdf → Task_StoreCertificatePdf
+  → Task_GenerateCertificatePdf   serviceTask      document service /v1/documents → certificateDocumentId;
                                                     same transaction: the link's token is transient
   → Task_RecordOutcome            serviceTask      asyncBefore, outcome into the record
   → Gateway_CertificateEmail      exclusiveGateway
@@ -901,11 +903,11 @@ Key process variables:
 email templates put into public links:
 `links.consent(execution, purpose, partyId)` for a co-signing purpose
 declared in `backend/src/main/resources/consent/` (`owner`, `founder`; `payment`
-is reserved) and `links.payment(execution)`. A token is `base64url(payload).base64url(hmac)`
+and `invoice` are reserved), `links.payment(execution)` and `links.invoice(execution)`. A token is `base64url(payload).base64url(hmac)`
 over `processInstanceId|partyId|purpose|round|expiresAt`, HMAC-SHA256 keyed
 with `LINK_SIGNING_SECRET` (`app.links.secret`; expiry `app.links.consent-ttl`
-P14D and `app.links.payment-ttl` P30D). Consent tokens carry the case's
-`consentRound`; payment tokens round 0. Nothing is stored, and the backend's
+P14D, `app.links.payment-ttl` and `app.links.invoice-ttl` P30D). Consent tokens carry the case's
+`consentRound`; payment and invoice tokens round 0. Nothing is stored, and the backend's
 `CapabilityLinkVerifier` checks the same format (both modules pin a shared
 test vector). `links` is a reserved name in `ReservedBeansPlugin`.
 
@@ -927,8 +929,9 @@ CIB seven on H2 and Postgres alike stores String/Text-typed variables inline in
 history flush. Only `bytes` / `file` / `object` typed variables spill to
 `ACT_GE_BYTEARRAY`, which is uncapped.
 
-This is why `Task_GeneratePdf` decodes the base64 response into a `byte[]`
-before storing it:
+A PDF therefore stays in the document service and the case holds its id. On
+earlier process versions, which carried the PDF, `Task_GeneratePdf` decodes the
+base64 response into a `byte[]`:
 
 ```xml
 <camunda:outputParameter name="approvalPdfBytes">${pdf.decode(S(response).prop('base64').stringValue())}</camunda:outputParameter>
@@ -936,8 +939,7 @@ before storing it:
 
 A `byte[]` returned from JUEL is auto-typed as `BytesValue` and the engine
 writes the payload to `ACT_GE_BYTEARRAY` with only a reference in
-`BYTEARRAY_ID_`. `approval-email.json.ftl` re-encodes to base64 at email
-time with `${pdf.encode(approvalPdfBytes)}`.
+`BYTEARRAY_ID_`.
 
 Apply the same pattern to any payload above ~3 kB — large JSON snapshots,
 signed documents, OCR scans, etc.
@@ -958,12 +960,10 @@ answer of 300 or above fails the call unless it is a 404 to a connector with
 (the raw body as a String).
 
 It is wired inline inside every integration service task across the two
-BPMNs: registry lookup (`Task_GetPrice`), document promotion and storage
-(`Task_AttachIdDocument` / `Task_AttachAoaDocument` → backend
-`/api/internal/documents/move-pending`; the `Task_Store*Pdf` tasks → backend
-`/api/internal/documents/server-upload`; the backend passes both on to the
-document service), email sends (Patchbay `mail-send`),
-and PDF renders (Patchbay `pdf-render`). For `Task_GetPrice` the response body is parsed with Spin
+BPMNs: registry lookup (`Task_GetPrice`), filing uploads
+(`Task_AttachIdDocument` / `Task_AttachAoaDocument` → document service
+`/v1/uploads/file`), creating PDFs (→ document service `/v1/documents`) and
+email sends (Patchbay `mail-send`). For `Task_GetPrice` the response body is parsed with Spin
 (bundled with the CIB seven engine). `price` has no fallback: the engine fails any
 answer of 300 or above, so a missing VIN (404), a refused token or an outage
 becomes an incident, and a 2xx answer without `value` fails that mapping;
@@ -1002,17 +1002,18 @@ platform's neutral `mail-send` model (`from`, `to[]`, `subject`, `text`,
 `attachments[]`, docs/service-files.md). Patchbay maps it to Mailpit's
 `/api/v1/send`; there is no SMTP traffic involved.
 
-`Task_GeneratePdf` follows the same pattern, posting `{html, filename}` to
-`${patchbayBaseUrl}/api/v1/integrations/pdf-render`, which Patchbay maps to the
-[`pdf-renderer/`](../pdf-renderer/) sidecar.
+`Task_GeneratePdf` follows the same pattern, posting `{template, owner,
+language, data}` to `${documentsBaseUrl}/v1/documents`. The document service
+renders the template, stores the PDF and answers with its `id`; a repeated
+request answers with the same document. The request and its data are in
+[`document-service/README.md`](../document-service/README.md#creating-a-pdf).
+
+Cases on earlier process versions still post `{html, filename}` to Patchbay's
+`pdf-render`, which maps to the [`pdf-renderer/`](../pdf-renderer/) sidecar.
 pdf-renderer is a 20-line Express app that hides two warts Gotenberg
 exposes: it accepts JSON (Gotenberg requires multipart/form-data) and
 returns base64 inside JSON (Gotenberg returns raw binary, which the
 http-connector mangles when it surfaces the response as a Java `String`).
-The BPMN call site therefore looks identical to the email tasks — HTTP +
-FreeMarker payload + Spin to read scalars off the response — instead of
-needing a custom Java delegate. See the `pdf-renderer/server.js` source
-for the multipart adapter.
 
 The non-interrupting timer boundary event on `Task_Review`
 (`cancelActivity="false"`, `R/PT2M`) is what schedules the reminder branch.

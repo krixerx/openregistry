@@ -63,6 +63,7 @@ class FreemarkerTemplateRenderTest {
           "test-secret",
           Duration.ofDays(14),
           Duration.ofDays(30),
+          Duration.ofDays(30),
           Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
 
   static final RecordSource RECORDS =

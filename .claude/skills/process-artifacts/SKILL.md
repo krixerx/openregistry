@@ -72,11 +72,12 @@ slash-less form; the realm export keeps the canonical paths.
 **BLOCKER P2.** A payload template cannot `<#include>`.
 
 **A payload template cannot `<#include>`.** The engine's FreeMarker script
-engine has no template loader, so layouts live in `cib7/src/main/resources/documents/`
-and a payload calls `${documents.html("<name>", execution)}` (PDF, `.ftlh`,
-HTML-escaped automatically) or `${documents.text(...)}` (email body); the
-`documents` bean (`DocumentRenderer.java`) renders them with the shared
-`_brand.ftlh` and the branding (`frontend/public/branding`, on the classpath as `branding/`).
+engine has no template loader, so email texts live in `cib7/src/main/resources/documents/email/`
+and a payload calls `${documents.text("<name>", execution)}` (`DocumentRenderer.java`).
+PDFs are templates of the document service (`document-renderer-conventions`). The engine's own
+`documents/pdf/` and `documents.html(...)` serve only cases on earlier process versions: the files
+in `cib7/src/test/resources/legacy-cases/files.txt` are never changed, deleted or used by a new
+step (`LegacyFilesTest`).
 
 ### P5
 
@@ -106,7 +107,7 @@ loaded with `resource=` were not checked against this rule.
 
 **BLOCKER P2.** Every document has a `<name>_<lang>` variant of every document per declared language other than `en`.
 
-The base file (`documents/pdf/<name>.ftlh`, `documents/email/<name>.ftl`) is English. Each other
+The base file (`documents/email/<name>.ftl`) is English. Each other
 language of `openregistry.languages` adds `<name>_<lang>` with the same extension, and the `documents` bean renders the one for the case's `caseLanguage` with no fallback:
 a missing variant is a render failure, so an incident in Cockpit. Subject documents
 (`email/<name>-subject.ftl`) follow the same rule. A partial (`_brand.ftlh`, `email/_footer.ftl`)

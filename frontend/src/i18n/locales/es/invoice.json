@@ -1,0 +1,17 @@
+{
+  "loading": "Cargando la factura…",
+  "title": "Factura de la tarifa estatal",
+  "for": "Concepto",
+  "issuer": "Emisor",
+  "file": "Archivo",
+  "date": "Fecha",
+  "download": "Descargar la factura",
+  "unknown": {
+    "title": "Este enlace no es válido",
+    "body": "El enlace no existe o ya venció. Si tiene una cuenta en el portal, inicie sesión: la factura está entre los documentos de su trámite."
+  },
+  "unavailable": {
+    "title": "No se puede mostrar la factura en este momento",
+    "retry": "Reintentar"
+  }
+}

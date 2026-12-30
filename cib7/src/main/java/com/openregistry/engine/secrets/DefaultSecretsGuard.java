@@ -35,6 +35,7 @@ public class DefaultSecretsGuard implements InitializingBean {
           "app.backend.internal-token", "internal-task-token-change-me",
           "app.backoffice.ingress-token", "backoffice-ingress-token-change-me",
           "app.registry.token", REGISTRY_DEV_TOKEN,
+          "app.documents.token", "documents-engine-token-change-me",
           "app.links.secret", "link-signing-secret-change-me",
           "plugin.identity.keycloak.clientSecret", "openregistry-backend-secret",
           "spring.security.oauth2.client.registration.keycloak.client-secret",

@@ -98,9 +98,9 @@ Rendered with these case variables by the core's pack checks
 
 ## Notes
 
-- Asynchronous, and the last boundary before the certificate is stored: [`generate-certificate-pdf`](generate-certificate-pdf.md) and [`store-certificate-pdf`](store-certificate-pdf.md) run in this task's transaction. A failure in any of the three starts again here, and the register answers a case it already knows with the same token, number and date, so the certificate always matches its entry.
+- Asynchronous, and the last boundary before the certificate exists: [`generate-certificate-pdf`](generate-certificate-pdf.md) runs in this task's transaction. A failure in either starts again here, and the register answers a case it already knows with the same token, number and date, so the certificate always matches its entry.
 - `certificateToken` is transient: it opens the certificate's public page, so it lives only in this transaction and never reaches the engine's database or history.
 - No value has a default: a case without one of them is an incident, not a certificate for nothing.
 - The case has no case number, so the rosette is drawn from the process instance id, as in the portal.
-- An entry can exist for a moment without a stored PDF, when rendering or storing fails after it. The retry stores the PDF.
+- An entry can exist for a moment without a PDF, when the document service fails after it. The retry creates the PDF.
 

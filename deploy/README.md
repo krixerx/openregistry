@@ -154,7 +154,7 @@ docker compose up -d        # recreates only the affected containers
 | `DOCUMENTS_BACKEND_TOKEN`, `DOCUMENTS_ENGINE_TOKEN` | dev values | The backend's and the engine's secrets for the document service. They must differ, or it does not start. |
 | `INTERNAL_TASK_TOKEN` | dev value | Shared secret for the backend's `/api/internal/**` calls; the engine sends it as `X-Internal-Token` on those paths only, the backend verifies it. |
 | `BACKOFFICE_INGRESS_TOKEN` | dev value | Shared secret the back-office ingress sends as `X-Backoffice-Ingress`; the backend and engine honour a staff role only with it (`docs/security.md` §14). |
-| `LINK_SIGNING_SECRET` | dev value | Signs the capability links in emails (co-signing, payment). Rotating it invalidates every link already sent. |
+| `LINK_SIGNING_SECRET` | dev value | Signs the capability links in emails (co-signing, payment, invoice). Rotating it invalidates every link already sent. |
 | `PAYMENT_PROVIDER_SECRET` | dev value | The key the payment provider signs its callbacks with; the backend verifies it. |
 | `APP_REQUIRE_REAL_SECRETS` | `true` | The engine, the backend and the document service refuse to start while one of their secrets is its dev default (`deploy.sh --check` names them). `false` only for a single-machine evaluation. |
 | `PATCHBAY_API_KEY` | dev value | The key the engine and the backend send as `X-API-Key` to Patchbay's integrations; Patchbay's `INBOUND_API_KEY`. |

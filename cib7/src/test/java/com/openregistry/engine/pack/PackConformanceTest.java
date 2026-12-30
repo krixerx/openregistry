@@ -292,6 +292,32 @@ class PackConformanceTest {
     }
   }
 
+  /** Otherwise the invoice link in the email would open nothing. */
+  @Test
+  void theInvoiceOfAFeeIsADocumentItsProcessCreates() throws Exception {
+    Yaml yaml = new Yaml(new SafeConstructor(new LoaderOptions()));
+    for (Path rule : files(RepoPaths.BACKEND.resolve("payment"), ".yaml")) {
+      Map<?, ?> fee = yaml.load(Files.readString(rule));
+      Set<String> created = new TreeSet<>();
+      for (Path bpmn : files(PACK.resolve("processes"), ".bpmn")) {
+        String xml = Files.readString(bpmn);
+        if (!xml.contains("<bpmn:process id=\"" + fee.get("process") + "\"")) {
+          continue;
+        }
+        for (Path descriptor : files(RepoPaths.DOCUMENT_SERVICE.resolve("documents"), ".yaml")) {
+          String template = descriptor.getFileName().toString().replace(".yaml", "");
+          if (xml.contains("templates/create-" + template + ".json.ftl")) {
+            Map<?, ?> declared = yaml.load(Files.readString(descriptor));
+            created.add(String.valueOf(declared.get("category")));
+          }
+        }
+      }
+      assertTrue(
+          created.contains(String.valueOf(fee.get("invoice"))),
+          rule.getFileName() + ": invoice " + fee.get("invoice") + " is not in " + created);
+    }
+  }
+
   /** The document service refuses an undeclared one, and the case stops with an incident. */
   @Test
   void templatesFileOnlyDeclaredCategories() throws Exception {

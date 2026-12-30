@@ -211,3 +211,17 @@ The four documents are made in `en` and `es`. For the same data, in 20 combinati
 - The backend's `create` and the service's answer for a person are each tested on their own side with the same request, not together.
 - `docs/service-files.md` lists no document service destination for a BPMN yet; that comes with the engine's new connector destination (group 5).
 - `documents-render` is one of the two new networks, so nothing of this is pushed before the VM's address ranges are widened (task 4.8).
+
+## Results of task group 5 (2026-12-30, local)
+
+New cases of both services file uploads and create PDFs through the document service. The case holds `invoiceDocumentId` and `certificateDocumentId`, never a file.
+
+- Creating the invoice and sending its email are now two transactions, so a failed email is retried alone. Before, the retry rendered the invoice again.
+- The certificate's create step stays in the transaction of `Task_IssueCertificate`, because the token is transient.
+- `PackIntegrationTest` now refuses `pdf-render`, `move-pending` and `server-upload` in a current process, so a new service cannot start on the old path.
+- `TemplateExamplesTest` checks each request as the document service does: template, caller, owner type, languages and data schema.
+- D15's list is `cib7/src/test/resources/legacy-cases/files.txt`, with checksums. Beside it lie the two process models as they were before the switch, and `LegacyCaseTest` runs them through invoice, retry and certificate. Phase C removes the folder.
+- The payment file became `platform: 4` with `invoice`. The backend starts without it, and the invoice link then opens nothing; `PackConformanceTest` demands it for every service and checks it against the documents its process creates.
+- An account may have no name (only self-registration requires one). The payload then sends `-`, because the templates require a name and a refusal would stop an approved case.
+- The Spanish and Arabic page texts and the Spanish email texts are drafts for a native reviewer.
+- Not checked yet: a real stack with old and new cases side by side (5.7) and the Playwright suite (5.8).

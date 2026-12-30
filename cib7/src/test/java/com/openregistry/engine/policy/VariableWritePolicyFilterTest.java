@@ -243,6 +243,8 @@ class VariableWritePolicyFilterTest {
             "backendBaseUrl",
             "patchbayBaseUrl",
             "registryBaseUrl",
+            "documentsBaseUrl",
+            "certificateDocumentId",
             "decision",
             "autoDecision",
             "initiator")) {

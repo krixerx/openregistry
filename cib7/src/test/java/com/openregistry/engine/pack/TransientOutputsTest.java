@@ -74,9 +74,8 @@ class TransientOutputsTest {
   }
 
   @Test
-  void theRealBusinessFlowIsRefusedOnceItsStoreTaskIsAsync() throws Exception {
-    Path bpmn =
-        RepoPaths.ENGINE.resolve("processes/business-registration/business-registration.bpmn");
+  void aFlowThatHandsOnAPdfIsRefusedOnceItsStoreTaskIsAsync() throws Exception {
+    Path bpmn = Path.of("src/test/resources/legacy-cases/business-registration.bpmn");
     String xml =
         Files.readString(bpmn)
             .replace(
@@ -123,7 +122,7 @@ class TransientOutputsTest {
   }
 
   @Test
-  void theRealCertificateFlowsAreRefusedOnceTheirRenderTaskIsAsync() throws Exception {
+  void theCertificateFlowsAreRefusedOnceTheirCreateTaskIsAsync() throws Exception {
     for (String[] service :
         new String[][] {
           {"vehicle-registration", "Task_GenerateCertificatePdf"},

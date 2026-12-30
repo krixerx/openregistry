@@ -30,7 +30,8 @@ class CapabilityLinksTest {
 
   private static CapabilityLinks links(String secret) {
     Clock clock = Clock.fixed(Instant.parse("2025-12-18T00:00:00Z"), ZoneOffset.UTC);
-    return new CapabilityLinks(secret, Duration.ofDays(14), Duration.ofDays(30), clock);
+    return new CapabilityLinks(
+        secret, Duration.ofDays(14), Duration.ofDays(20), Duration.ofDays(30), clock);
   }
 
   private static DelegateExecution execution(Object round) {
@@ -40,11 +41,11 @@ class CapabilityLinksTest {
     return execution;
   }
 
-  /** Payment links have a method of their own. */
+  /** Payment and invoice links have methods of their own. */
   @Test
-  void consentRefusesPaymentAndMalformedPurposes() {
+  void consentRefusesPaymentInvoiceAndMalformedPurposes() {
     CapabilityLinks links = links(SECRET);
-    for (String purpose : new String[] {"payment", "Owner", "a|b", "", null}) {
+    for (String purpose : new String[] {"payment", "invoice", "Owner", "a|b", "", null}) {
       assertThrows(
           IllegalArgumentException.class,
           () -> links.consent(execution(7L), purpose, "p1"),
@@ -67,7 +68,7 @@ class CapabilityLinksTest {
   }
 
   @Test
-  void paymentLinkHasRoundZeroAndThirtyDayExpiry() {
+  void paymentLinkHasRoundZeroAndItsOwnExpiry() {
     String token = links(SECRET).payment(execution(null));
     assertEquals(
         links(SECRET)
@@ -76,9 +77,24 @@ class CapabilityLinksTest {
                 CapabilityLinks.APPLICANT_PARTY,
                 CapabilityLinks.PURPOSE_PAYMENT,
                 0L,
-                Instant.parse("2026-01-17T00:00:00Z").getEpochSecond()),
+                Instant.parse("2026-01-07T00:00:00Z").getEpochSecond()),
         token);
     assertFalse(token.contains(PI), "the instance id is encoded, not readable in the URL");
+  }
+
+  @Test
+  void invoiceLinkHasItsOwnPurposeRoundZeroAndThirtyDayExpiry() {
+    CapabilityLinks links = links(SECRET);
+    String token = links.invoice(execution(7L));
+    assertEquals(
+        links.mint(
+            PI,
+            CapabilityLinks.APPLICANT_PARTY,
+            "invoice",
+            0L,
+            Instant.parse("2026-01-17T00:00:00Z").getEpochSecond()),
+        token);
+    assertNotEquals(links.payment(execution(7L)), token);
   }
 
   @Test

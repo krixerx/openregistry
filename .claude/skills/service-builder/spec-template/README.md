@@ -120,11 +120,11 @@ service-builder generates for the MCP sidecar — write it for both audiences.>
 | `generated-certificate` | system (core) | <the certificate's name> / <the name in each other language> |
 
 `by: applicant` = a signed-in user may upload it; `by: system` = only the
-engine files it (rendered PDFs), and its name starts with `generated-`. The
+engine files it (created PDFs), and its name starts with `generated-`. The
 issued certificate is the core's `generated-certificate`: its row (only when
 the service issues one) gives the certificate's name, which the public
 verification page shows, and declares no category. Such a service has an
-`issue-certificate` task before the one that renders the certificate; skill
+`issue-certificate` task before the one that creates the certificate; skill
 § 5, "Issuing a certificate", says what its spec holds.
 
 ## State fee (optional, only for a service with a payment step)
@@ -140,6 +140,7 @@ output `stateFee`) before the invoice, and print `stateFee` in it.
 | Currency | <ISO code, e.g. EUR> |
 | Amount | <`N flat`, or by `<variable>`: below L1: A1; below L2: A2; otherwise A3> |
 | Version | <optional: the fee rule's version as text, e.g. `2026-01`; a case record stores it beside the amount> |
+| Invoice | <the category of the invoice PDF, e.g. `generated-fee-invoice`; the invoice link in the email opens it> |
 
 The tier variable must be one the engine sets (a connector output), never
 one a client writes.

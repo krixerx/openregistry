@@ -76,6 +76,7 @@
     "uploadFile": "Could not upload the file: {{reason}}",
     "loadHistory": "Could not load the case history: {{reason}}",
     "loadPayment": "Could not load the payment: {{reason}}",
+    "loadInvoice": "Could not load the invoice: {{reason}}",
     "startCheckout": "Could not start the payment: {{reason}}",
     "loadConsent": "Could not load the signing page: {{reason}}",
     "answerConsent": "Could not record your answer: {{reason}}",

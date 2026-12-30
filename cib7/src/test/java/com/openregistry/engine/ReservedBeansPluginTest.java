@@ -41,6 +41,10 @@ class ReservedBeansPluginTest {
   private String registryBaseUrl;
 
   @Autowired
+  @Qualifier("documentsBaseUrl")
+  private String documentsBaseUrl;
+
+  @Autowired
   @Qualifier("frontendBaseUrl")
   private String frontendBaseUrl;
 
@@ -64,6 +68,7 @@ class ReservedBeansPluginTest {
     hostile.put("patchbayBaseUrl", EVIL);
     hostile.put("backendBaseUrl", EVIL);
     hostile.put("registryBaseUrl", EVIL);
+    hostile.put("documentsBaseUrl", EVIL);
     hostile.put("frontendBaseUrl", EVIL);
     String pi =
         processEngine
@@ -74,11 +79,14 @@ class ReservedBeansPluginTest {
     assertNotEquals(EVIL, patchbayBaseUrl);
     assertNotEquals(EVIL, backendBaseUrl);
     assertNotEquals(EVIL, registryBaseUrl);
+    assertNotEquals(EVIL, documentsBaseUrl);
     assertEquals(backendBaseUrl, processEngine.getRuntimeService().getVariable(pi, "viaJuel"));
     assertEquals(
         registryBaseUrl, processEngine.getRuntimeService().getVariable(pi, "registryViaJuel"));
     assertEquals(
         patchbayBaseUrl + "|" + backendBaseUrl + "|" + registryBaseUrl + "|" + frontendBaseUrl,
         processEngine.getRuntimeService().getVariable(pi, "viaFreemarker"));
+    assertEquals(
+        documentsBaseUrl, processEngine.getRuntimeService().getVariable(pi, "documentsViaJuel"));
   }
 }

@@ -1,7 +1,7 @@
 # document-service
 
 Owns the documents: their records (its own database), their files (RustFS) and which categories an
-applicant may upload. The backend calls it, also for the engine's document tasks; it calls neither. Whether a user may see a
+applicant may upload. The engine has it make PDFs and file uploads, the backend does the rest; it calls neither. Whether a user may see a
 document is the backend's decision, made before it asks for a link.
 
 ## The calls
