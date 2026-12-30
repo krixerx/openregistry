@@ -99,6 +99,10 @@ Documents filed before the document service existed SHALL keep their ids, owners
 - **WHEN** the backend restarts while the document service is down and every old record has been moved
 - **THEN** the backend starts, and everything but documents works
 
+#### Scenario: A co-signer decides while the document service is down
+- **WHEN** a co-signer's page has a document and the document service cannot be reached
+- **THEN** the page answers 503 before the decision, so nobody signs without seeing the document, and a decision that was stored is answered as a success
+
 #### Scenario: The move is repeated
 - **WHEN** the move of the old records runs a second time
 - **THEN** no record is added or changed

@@ -37,12 +37,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -607,6 +609,52 @@ class SignatureFlowWebTest {
               .getContentAsString();
 
       assertThat(body).doesNotContain("49001010000").doesNotContain("process/");
+    }
+
+    void stubDocumentServiceDown() {
+      stubFoundingDetails(articlesOf(PI, ARTICLES));
+      when(documents.find(any()))
+          .thenThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE));
+      when(engine.correlateMessage(anyString(), anyString(), anyMap(), anyMap())).thenReturn(true);
+    }
+
+    @Test
+    void nobodyIsAskedToSignADocumentThatCannotBeRead() throws Exception {
+      stubCase(json.createObjectNode());
+      stubDocumentServiceDown();
+
+      mvc.perform(get(BASE + "/{token}/status", TestLinks.mint(PI, "p1", "founder", ROUND)))
+          .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void aStoredDecisionIsAnsweredWithoutTheDocumentService() throws Exception {
+      stubCase(json.createObjectNode());
+      stubDocumentServiceDown();
+
+      mvc.perform(
+              post(BASE + "/{token}", TestLinks.mint(PI, "p1", "founder", ROUND))
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{\"decision\":\"approve\"}"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.documents.articles").doesNotExist());
+
+      verify(engine)
+          .correlateMessage(eq("FounderSignature"), eq(PI), eq(Map.of("partyId", "p1")), any());
+    }
+
+    @Test
+    void aSentCaseIsAnsweredWithoutTheDocumentService() throws Exception {
+      ObjectNode signed = json.createObjectNode();
+      signed.set("applicant", approved());
+      signed.set("p1", approved());
+      stubCase(signed);
+      stubDocumentServiceDown();
+
+      mvc.perform(post(BASE + "/{token}/send", TestLinks.mint(PI, "p1", "founder", ROUND)))
+          .andExpect(status().isOk());
+
+      verify(engine).correlateMessage(eq("SubmitToRegister"), eq(PI), anyMap(), anyMap());
     }
 
     @Test

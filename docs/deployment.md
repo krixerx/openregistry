@@ -78,6 +78,12 @@ A Keycloak image bump migrates the `keycloak` schema on start, and an older
 image does not run on the migrated schema. To go back after one, restore the
 dump taken before it and run the older image (the previous commit) together.
 
+A backup from before the document service has no `openregistry_documents` dump,
+so its `pg_restore` line fails. That is expected: the backend copies the
+document records from its own database at the next start. `backup.sh fetch` and
+`verify` end with an error on such a backup, so run `backup.sh run` right after the first
+deploy with the document service.
+
 Uploaded files live in RustFS, not in Postgres; back up its volume at the
 same time.
 

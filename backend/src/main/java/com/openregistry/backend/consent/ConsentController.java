@@ -34,6 +34,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -95,7 +96,7 @@ public class ConsentController {
           String purpose,
       @Parameter(description = "The token from the co-signing link.") @PathVariable String token) {
     return descriptor(purpose)
-        .<ResponseEntity<?>>map(d -> respond(d, flow(d).status(token)))
+        .<ResponseEntity<?>>map(d -> respond(d, flow(d).status(token), false))
         .orElseGet(ConsentController::unknownPurpose);
   }
 
@@ -150,7 +151,7 @@ public class ConsentController {
       return badRequest("The reason may have at most " + MAX_REASON_LENGTH + " characters.");
     }
     Descriptor d = descriptor.get();
-    return respond(d, flow(d).sign(token, decision, req.reason()));
+    return respond(d, flow(d).sign(token, decision, req.reason()), true);
   }
 
   @PostMapping("/send")
@@ -180,7 +181,7 @@ public class ConsentController {
           String purpose,
       @Parameter(description = "The token from the co-signing link.") @PathVariable String token) {
     return descriptor(purpose)
-        .<ResponseEntity<?>>map(d -> respond(d, flow(d).send(token)))
+        .<ResponseEntity<?>>map(d -> respond(d, flow(d).send(token), true))
         .orElseGet(ConsentController::unknownPurpose);
   }
 
@@ -240,7 +241,11 @@ public class ConsentController {
         p -> new ConsentFlow(d.config(), d.messages(), engine, verifier, registry, locks));
   }
 
-  private ResponseEntity<?> respond(Descriptor d, Outcome outcome) {
+  /**
+   * Before the decision, a document that cannot be read is an error, so nobody signs without seeing
+   * it. Once the decision is stored, the answer leaves the document out instead of failing.
+   */
+  private ResponseEntity<?> respond(Descriptor d, Outcome outcome, boolean decided) {
     if (outcome.refusal() != null) {
       return refusal(outcome);
     }
@@ -256,8 +261,15 @@ public class ConsentController {
     Map<String, String> files = new LinkedHashMap<>();
     d.documents()
         .forEach(
-            (name, ref) ->
-                files.put(name, document(pi, ref).map(StoredDocument::filename).orElse(null)));
+            (name, ref) -> {
+              try {
+                files.put(name, document(pi, ref).map(StoredDocument::filename).orElse(null));
+              } catch (ResponseStatusException e) {
+                if (!decided) {
+                  throw e;
+                }
+              }
+            });
     return ResponseEntity.ok(
         new ConsentStatus(
             pi,

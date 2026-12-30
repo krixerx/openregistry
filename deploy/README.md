@@ -475,7 +475,7 @@ neither replaces the other.
 
 `deploy.sh` runs the whole upgrade on the host in one command: refreshes
 the bundle from git (when it is a clone), counts the realm's accounts,
-dumps the five databases and backs up the document volume, pulls images,
+dumps all databases and backs up the document volume, pulls images,
 restarts what changed, smoke-tests the public endpoints and fails if the
 realm lost accounts:
 
@@ -603,8 +603,8 @@ production traffic**. The big ones an administrator must know:
 - **Demo users ship enabled** (`bart`/`bart`, `homer`/`homer`,
   `admin`/`admin` in two places). Remove or change them before exposing
   the stack.
-- **Secrets have dev defaults.** The engine and the backend refuse to start on
-  theirs, and `deploy.sh` refuses all of them on a public host. A plain
+- **Secrets have dev defaults.** The engine, the backend and the document service
+  refuse to start on theirs, and `deploy.sh` refuses all of them on a public host. A plain
   `docker compose up` does not check the rest, so run `./deploy.sh --check`.
 
 A longer engineering-oriented gap list lives in the repository at

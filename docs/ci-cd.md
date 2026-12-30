@@ -141,7 +141,7 @@ Inputs, all optional:
 | Input | Default | Meaning |
 |---|---|---|
 | `ref` | the dispatched commit | Commit, tag or branch of this repository to deploy. Its deploy kit, its branding and its images (all tagged with its 7-char SHA) follow from it. Name an older commit to roll back. A commit from before `packs/` was removed deploys only with its own `deploy.yml` (dispatch the workflow from that commit). |
-| `skip_backup` | off | Skip the backup on the host: the `pg_dump` of the `cib7`, `backend`, `keycloak` and `persons` databases and the tar of the rustfs volume. The account count before and after the deploy still runs. |
+| `skip_backup` | off | Skip the backup on the host: the `pg_dump` of all databases and the tar of the rustfs volume. The account count before and after the deploy still runs. |
 | `preflight_only` | off | Run only the reachability and host-readiness checks, deploy nothing. |
 
 What the run does:

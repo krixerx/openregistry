@@ -86,7 +86,6 @@
       <artifactId>spring-boot-starter-security-oauth2-client</artifactId>
     </dependency>
 
-
     <!-- The description of the citizen API and its Swagger UI (docs/api.md). -->
     <dependency>
       <groupId>org.springdoc</groupId>

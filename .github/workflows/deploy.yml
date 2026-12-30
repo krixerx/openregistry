@@ -15,7 +15,7 @@ on:
         required: false
         type: string
       skip_backup:
-        description: "Skip the backup on the host (pg_dump of the cib7, backend and keycloak databases, tar of the rustfs volume). The account count before and after still runs."
+        description: "Skip the backup on the host (pg_dump of all databases, tar of the rustfs volume). The account count before and after still runs."
         type: boolean
         default: false
       preflight_only:
