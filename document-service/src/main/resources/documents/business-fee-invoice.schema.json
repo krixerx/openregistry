@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "founder": {
+      "type": "object",
+      "properties": {
+        "fullName": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "email": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "fullName"
+      ],
+      "additionalProperties": false
+    },
+    "company": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "shareCapital": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "name",
+        "shareCapital"
+      ],
+      "additionalProperties": false
+    },
+    "stateFee": {
+      "type": "number",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "founder",
+    "company",
+    "stateFee"
+  ],
+  "additionalProperties": false
+}

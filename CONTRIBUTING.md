@@ -89,6 +89,9 @@ above, it needs a proposal after all.
   scripts too. `node scripts/check-comments.mjs` checks the length of headers.
 - **Tests** prove the change: service examples for a service change, unit or
   component tests for core code, a negative test for every security fix.
+- **A PDF template** comes with its descriptor, schema and examples
+  (`docs/service-files.md`, "PDF documents"); say in the description that you
+  looked at the PDFs.
 - **Docs** change in the same pull request as the code they describe.
 - **`/review` verdict** (the project command in `.claude/commands/review.md`,
   run by the author on the branch against `main`) is PASSED or ALLOWED WITH
@@ -106,7 +109,7 @@ platform component. They stay at the versions on `main`:
 - runtimes: JDK 25, Node 24 and the base images built on them;
 - frameworks: Spring Boot, CIB seven, React and React DOM, MUI, Vite,
   TypeScript, ESLint;
-- platform services: Keycloak, PostgreSQL, Patchbay, Gotenberg, RustFS,
+- platform services: Keycloak, PostgreSQL, Patchbay, Gotenberg, pdfgenrs, RustFS,
   Traefik and nginx;
 - logging: Graylog and its stores, MongoDB (`graylog-mongodb`) and OpenSearch.
 

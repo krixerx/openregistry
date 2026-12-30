@@ -1,6 +1,7 @@
 # The build context is the repo root, so list only what the image needs.
 *
 !document-service
+!frontend/public/branding
 document-service/target
 document-service/.idea
 document-service/*.iml

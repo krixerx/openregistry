@@ -589,6 +589,7 @@ class SignatureFlowWebTest {
           "pohikiri.pdf",
           "application/pdf",
           "bart",
+          null,
           Instant.now());
     }
 

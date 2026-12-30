@@ -113,6 +113,12 @@ services:
       traefik.http.middlewares.registry-list.replacepathregex.replacement: "/rpc/list_$$1"
       traefik.http.services.domain-registry.loadbalancer.server.port: "3000"
 
+  document-renderer:
+    image: !reset null
+    build:
+      context: ../document-renderer
+    restart: !reset null
+
   document-service:
     image: !reset null
     build:

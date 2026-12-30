@@ -1,0 +1,26 @@
+{
+  "template": "business-fee-invoice",
+  "owner": {
+    "type": "case",
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+  },
+  "data": {
+    "founder": {
+      "fullName": "Bart Simpson"
+    },
+    "company": {
+      "name": "Õun OÜ",
+      "shareCapital": 2500
+    },
+    "stateFee": 265
+  },
+  "texts": [
+    "RF-A1B2C3D4",
+    "1a1b2c3d",
+    "€2500.00",
+    "€265.00",
+    "EE76 1010 2200 2401 4115",
+    "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+  ],
+  "pages": 1
+}

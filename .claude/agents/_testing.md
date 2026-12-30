@@ -7,6 +7,7 @@
 - **Frontend and MCP:** Vitest beside the code.
 - **Mobile:** `flutter test`, one file, not in CI.
 - **pdf-renderer:** no tests.
+- **PDF templates:** `document-renderer/test/run-tests.sh` renders every example and checks the PDFs with veraPDF.
 - **E2E:** Playwright in `e2e/`, public VM by default, not in CI.
 - **Security:** `security.yml`, CodeQL, image scans in `docker-publish.yml`.
 

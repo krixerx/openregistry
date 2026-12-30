@@ -1,0 +1,6 @@
+category: generated-business-fee-invoice
+callers: [engine]
+owners: [case]
+filename:
+  en: "state-fee-invoice-{company.name}.pdf"
+  es: "factura-tarifa-estatal-{company.name}.pdf"

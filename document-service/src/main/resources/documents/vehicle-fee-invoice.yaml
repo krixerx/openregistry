@@ -1,0 +1,6 @@
+category: generated-approval-pdf
+callers: [engine]
+owners: [case]
+filename:
+  en: "state-fee-invoice-{vehicle.vin}.pdf"
+  es: "factura-tarifa-estatal-{vehicle.vin}.pdf"

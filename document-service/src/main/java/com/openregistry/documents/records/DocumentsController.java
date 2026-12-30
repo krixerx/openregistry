@@ -57,6 +57,7 @@ public class DocumentsController {
       String filename,
       String contentType,
       String uploaderUserId,
+      String requestedBy,
       Instant createdAt) {
 
     static DocumentResponse of(Document d) {
@@ -67,6 +68,7 @@ public class DocumentsController {
           d.getFilename(),
           d.getContentType(),
           d.getUploaderUserId(),
+          d.getRequestedBy(),
           d.getCreatedAt());
     }
   }

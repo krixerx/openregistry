@@ -2,8 +2,12 @@
 
 FROM maven:3.10.2-eclipse-temurin-25 AS build
 WORKDIR /build/document-service
+COPY frontend/public/branding/ /build/frontend/public/branding/
 COPY document-service/ .
-RUN mvn -B -DskipTests clean package
+# Maven only logs a missing resource folder, so a jar without the branding fails here.
+RUN mvn -B -DskipTests clean package \
+ && jar tf target/*.jar > /tmp/jar-content \
+ && grep -q '^BOOT-INF/classes/branding/brand.json$' /tmp/jar-content
 
 FROM eclipse-temurin:25.0.5.1_2-jre
 # Unprivileged, and the jar is read-only to it (docs/security.md rule 11). Pebble goes

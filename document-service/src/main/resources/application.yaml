@@ -49,6 +49,10 @@ app:
   callers:
     engine-token: ${DOCUMENTS_ENGINE_TOKEN:documents-engine-token-change-me}
     backend-token: ${DOCUMENTS_BACKEND_TOKEN:documents-backend-token-change-me}
+  # The QR code of a certificate opens a page there.
+  portal-url: ${FRONTEND_BASE_URL:http://localhost:3000}
+  # The service starts without the renderer and answers 503 while it is away.
+  renderer-url: ${RENDERER_URL:http://localhost:8105}
   # Read by logback-spring.xml in the `graylog` profile only (docs/logging.md).
   logging:
     service-name: ${LOG_SERVICE_NAME:document-service}

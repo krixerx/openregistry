@@ -27,6 +27,7 @@ class CallerAccessTest extends ApiTest {
         "/v1/uploads/link",
         "/v1/uploads/stage",
         "/v1/uploads/file",
+        "/v1/documents",
         "/v1/documents/search",
         "/v1/documents/import",
         "/v1/documents/store",

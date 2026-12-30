@@ -28,7 +28,15 @@
           "document-service/src/main/resources/",
           "frontend/public/content/locales/"
         ],
-        "document-service": ["document-service/", ".mvn/", "deploy/docker-compose.yml"]
+        "document-service": [
+          "document-service/",
+          ".mvn/",
+          "deploy/docker-compose.yml",
+          "document-renderer/templates/",
+          "frontend/public/branding/",
+          "frontend/public/content/catalog.json",
+          "frontend/src/components/rosette-vectors.json"
+        ]
       }
     },
     "frontend": {
@@ -58,6 +66,10 @@
     "domain-registry": {
       "output": "domain_registry",
       "paths": ["domain-registry/", "deploy/postgres/init/", "deploy/domain-registry-token.sh"]
+    },
+    "document-renderer": {
+      "output": "document_renderer",
+      "paths": ["document-renderer/", "document-service/", ".mvn/", "frontend/public/branding/"]
     },
     "keycloak-persistence": {
       "output": "persistence",

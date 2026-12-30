@@ -5,4 +5,4 @@ What the service does and its calls: `README.md`. Rules: `backend-conventions`, 
 ## Architecture
 style: layered-crud
 
-Controller → service → repository, in packages by feature: `records`, `uploads`, `storage`, `legacy`, `config`, `errors`.
+Controller → service → repository, in packages by feature: `records`, `uploads`, `templates`, `rendering`, `storage`, `legacy`, `config`, `errors`.

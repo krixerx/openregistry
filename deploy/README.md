@@ -129,7 +129,7 @@ docker compose up -d        # recreates only the affected containers
 
 | Variable | Default | What it does |
 |---|---|---|
-| `IMAGE_PREFIX` | `docker.io/krixerx/openregistry` | The images: `<prefix>-frontend`, `-engine`, `-backend`, `-document-service`, `-mcp`, `-mobile`, `-patchbay`, `-pdf-renderer`, `-person-registry`, `-domain-registry`. |
+| `IMAGE_PREFIX` | `docker.io/krixerx/openregistry` | The images: `<prefix>-frontend`, `-engine`, `-backend`, `-document-service`, `-document-renderer`, `-mcp`, `-mobile`, `-patchbay`, `-pdf-renderer`, `-person-registry`, `-domain-registry`. |
 | `TAG` | `latest` | The image tag (the deployed commit's 7-char SHA; the Deploy to VM workflow pins it). |
 | `PUBLIC_KEYCLOAK_URL` | `http://localhost:8180` | Browser-visible Keycloak URL. Stamped into every JWT — must match the address bar exactly. |
 | `PUBLIC_FRONTEND_URL` | `http://localhost:3000` | Browser-visible app URL. Embedded in confirmation-email links. |

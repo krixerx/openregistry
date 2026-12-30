@@ -36,7 +36,7 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers(HttpMethod.GET, "/actuator/health/**")
                     .permitAll()
-                    .requestMatchers(HttpMethod.POST, "/v1/uploads/file")
+                    .requestMatchers(HttpMethod.POST, "/v1/documents", "/v1/uploads/file")
                     .hasAnyRole(Caller.ENGINE.name(), Caller.BACKEND.name())
                     .requestMatchers("/v1/**")
                     .hasRole(Caller.BACKEND.name())

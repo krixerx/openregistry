@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "certificate": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "issuedOn": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "token": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$"
+        }
+      },
+      "required": [
+        "number",
+        "issuedOn",
+        "token"
+      ],
+      "additionalProperties": false
+    },
+    "company": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "shareCapital": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "name",
+        "shareCapital"
+      ],
+      "additionalProperties": false
+    },
+    "boardMembers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "fullName": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "personalCode": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "fullName",
+          "personalCode"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "founder": {
+      "type": "object",
+      "properties": {
+        "fullName": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "residency": {
+          "enum": [
+            "citizen",
+            "e-resident",
+            "foreign"
+          ]
+        }
+      },
+      "required": [
+        "fullName",
+        "residency"
+      ],
+      "additionalProperties": false
+    },
+    "additionalFounders": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      }
+    }
+  },
+  "required": [
+    "certificate",
+    "company",
+    "boardMembers",
+    "founder",
+    "additionalFounders"
+  ],
+  "additionalProperties": false
+}

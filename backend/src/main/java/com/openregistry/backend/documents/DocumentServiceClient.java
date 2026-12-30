@@ -90,6 +90,14 @@ public class DocumentServiceClient {
         new StoreRequest(Owner.ofCase(caseId), category, filename, contentType, base64));
   }
 
+  /**
+   * A PDF from an approved template. The owner has one document for each request key; without a key
+   * or a language the service uses its defaults.
+   */
+  public String create(NewDocument document) {
+    return filed("/v1/documents", document);
+  }
+
   public void importRecord(OldRecord row) {
     filed("/v1/documents/import", row);
   }
@@ -193,6 +201,22 @@ public class DocumentServiceClient {
       String pendingKey, String url, Map<String, String> headers, long expiresIn) {}
 
   public record DownloadUrl(String url, long expiresIn) {}
+
+  /** What a template is filled with; {@code requestedBy} is the signed-in user. */
+  public record NewDocument(
+      String template,
+      String language,
+      Owner owner,
+      String requestKey,
+      String requestedBy,
+      Map<String, Object> data) {
+
+    /** A record's own text would hold the data. */
+    @Override
+    public String toString() {
+      return "NewDocument[template=" + template + "]";
+    }
+  }
 
   /** A row of the backend's old table, under the names the service gives the fields. */
   public record OldRecord(

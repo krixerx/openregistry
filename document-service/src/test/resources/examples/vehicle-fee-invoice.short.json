@@ -1,0 +1,31 @@
+{
+  "template": "vehicle-fee-invoice",
+  "owner": {
+    "type": "case",
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+  },
+  "data": {
+    "owner": {
+      "fullName": "Bart Simpson",
+      "age": 36
+    },
+    "vehicle": {
+      "make": "Škoda",
+      "model": "Octavia",
+      "year": 2019,
+      "fuelType": "",
+      "vin": "TMBJJ7NE5K0123456",
+      "declaredValue": 2500,
+      "ageYears": 0
+    },
+    "stateFee": 0
+  },
+  "texts": [
+    "SF-A1B2C3D4",
+    "€2500.00",
+    "€0.00",
+    "EE89 3300 3334 1110 3007",
+    "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+  ],
+  "pages": 1
+}

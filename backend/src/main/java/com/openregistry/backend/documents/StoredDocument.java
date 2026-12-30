@@ -10,6 +10,7 @@ public record StoredDocument(
     String filename,
     String contentType,
     String uploaderUserId,
+    String requestedBy,
     Instant createdAt) {
 
   private static final String CASE = "case";
@@ -18,6 +19,11 @@ public record StoredDocument(
   public record Owner(String type, String id) {
     static Owner ofCase(String processInstanceId) {
       return new Owner(CASE, processInstanceId);
+    }
+
+    /** By the person registry's id, never a username or a personal code. */
+    public static Owner ofPerson(String personId) {
+      return new Owner("person", personId);
     }
   }
 

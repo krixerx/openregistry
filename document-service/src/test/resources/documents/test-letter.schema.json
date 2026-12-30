@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "properties": {
+    "subject": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "subject"
+  ],
+  "additionalProperties": false
+}

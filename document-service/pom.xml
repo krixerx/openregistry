@@ -23,6 +23,10 @@
     <java.version>25</java.version>
     <logback-gelf.version>6.1.2</logback-gelf.version>
     <awssdk.version>2.60.1</awssdk.version>
+    <zxing.version>3.6.0</zxing.version>
+    <pdfbox.version>3.0.8</pdfbox.version>
+    <!-- They need Docker and an image of document-renderer/ (its test/run-tests.sh). -->
+    <excludedGroups>renderer</excludedGroups>
   </properties>
 
   <dependencies>
@@ -86,6 +90,18 @@
       <artifactId>s3</artifactId>
       <version>${awssdk.version}</version>
     </dependency>
+    <!-- Checks the data a caller sends for a PDF. Version 3 is the line for Jackson 3. -->
+    <dependency>
+      <groupId>com.networknt</groupId>
+      <artifactId>json-schema-validator</artifactId>
+      <version>3.0.9</version>
+    </dependency>
+    <!-- The QR code on certificates (DocumentMarks). -->
+    <dependency>
+      <groupId>com.google.zxing</groupId>
+      <artifactId>core</artifactId>
+      <version>${zxing.version}</version>
+    </dependency>
 
     <dependency>
       <groupId>org.springframework.boot</groupId>
@@ -112,9 +128,40 @@
       <artifactId>testcontainers-postgresql</artifactId>
       <scope>test</scope>
     </dependency>
+    <!-- Reads the finished PDFs back. -->
+    <dependency>
+      <groupId>org.apache.pdfbox</groupId>
+      <artifactId>pdfbox</artifactId>
+      <version>${pdfbox.version}</version>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 
   <build>
+    <!-- The parent's two entries, plus the portal's branding, which the PDFs show. -->
+    <resources>
+      <resource>
+        <directory>${basedir}/src/main/resources</directory>
+        <filtering>true</filtering>
+        <includes>
+          <include>**/application*.yml</include>
+          <include>**/application*.yaml</include>
+          <include>**/application*.properties</include>
+        </includes>
+      </resource>
+      <resource>
+        <directory>${basedir}/src/main/resources</directory>
+        <excludes>
+          <exclude>**/application*.yml</exclude>
+          <exclude>**/application*.yaml</exclude>
+          <exclude>**/application*.properties</exclude>
+        </excludes>
+      </resource>
+      <resource>
+        <directory>${project.basedir}/../frontend/public/branding</directory>
+        <targetPath>branding</targetPath>
+      </resource>
+    </resources>
     <plugins>
       <!-- The JDK of the image. A newer one would compile for 25 but run the tests on
            another JVM. -->

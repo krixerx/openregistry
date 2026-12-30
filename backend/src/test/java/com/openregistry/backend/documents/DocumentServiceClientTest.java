@@ -11,6 +11,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.IntStream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -166,6 +167,43 @@ class DocumentServiceClientTest {
     assertThat(bodies)
         .extracting(b -> json.readTree(b).path("owners").size())
         .containsExactly(1000, 1000, 1);
+  }
+
+  /** The document service's GenerationTest answers the same request with such a record. */
+  @Test
+  void aDocumentForAPersonNamesTheUserAndNoCase() {
+    status = 201;
+    answer = "{\"id\":\"d-1\"}";
+    String id =
+        client.create(
+            new DocumentServiceClient.NewDocument(
+                "test-letter",
+                null,
+                Owner.ofPerson("7c9e6679-7425-40de-944b-e07fc1f90ae7"),
+                null,
+                "bart",
+                Map.of("subject", "Hello")));
+
+    assertThat(id).isEqualTo("d-1");
+    assertThat(requests).containsExactly("POST /v1/documents");
+    assertThat(json.readTree(bodies.getFirst()))
+        .isEqualTo(
+            json.readTree(
+                """
+                {"template":"test-letter","language":null,
+                 "owner":{"type":"person","id":"7c9e6679-7425-40de-944b-e07fc1f90ae7"},
+                 "requestKey":null,"requestedBy":"bart","data":{"subject":"Hello"}}
+                """));
+
+    status = 200;
+    answer =
+        """
+        {"id":"d-1","owner":{"type":"person","id":"7c9e6679-7425-40de-944b-e07fc1f90ae7"},
+         "category":"c","filename":"letter-Hello.pdf","requestedBy":"bart"}
+        """;
+    StoredDocument record = client.find("d-1").orElseThrow();
+    assertThat(record.requestedBy()).isEqualTo("bart");
+    assertThat(record.caseId()).isNull();
   }
 
   /** The service refuses unknown fields, so the names must be exactly these. */

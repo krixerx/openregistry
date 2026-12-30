@@ -1,0 +1,8 @@
+category: generated-certificate
+callers: [engine]
+owners: [case]
+marks:
+  colour: "#1f6b45"
+filename:
+  en: "vehicle-registration-certificate-{certificate.number}.pdf"
+  es: "certificado-registro-vehiculo-{certificate.number}.pdf"

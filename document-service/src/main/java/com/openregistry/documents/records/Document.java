@@ -108,6 +108,23 @@ public class Document implements Persistable<String> {
     return create(owner, category, category, file, null, caller);
   }
 
+  /** A PDF made from a template. {@code requestedBy} is the user the caller names, or null. */
+  public static Document generated(
+      Owner owner,
+      String requestKey,
+      String category,
+      String filename,
+      String template,
+      String requestedBy,
+      Caller caller) {
+    String uuid = UUID.randomUUID().toString();
+    FileInfo file = new FileInfo(filename, "application/pdf", owner.storageKey(uuid, filename));
+    Document document = create(owner, requestKey, category, file, null, caller);
+    document.template = template;
+    document.requestedBy = requestedBy;
+    return document;
+  }
+
   /** A record from before this service, with its id, date and file. */
   public static Document imported(
       String id,
@@ -173,6 +190,14 @@ public class Document implements Persistable<String> {
 
   public Caller getCreatedBy() {
     return createdBy;
+  }
+
+  public String getTemplate() {
+    return template;
+  }
+
+  public String getRequestedBy() {
+    return requestedBy;
   }
 
   public String getRequestKey() {

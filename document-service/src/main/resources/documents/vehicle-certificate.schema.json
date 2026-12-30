@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "certificate": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "issuedOn": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "token": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$"
+        }
+      },
+      "required": [
+        "number",
+        "issuedOn",
+        "token"
+      ],
+      "additionalProperties": false
+    },
+    "vehicle": {
+      "type": "object",
+      "properties": {
+        "make": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "year": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fuelType": {
+          "type": "string"
+        },
+        "vin": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "declaredValue": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "make",
+        "model",
+        "year",
+        "vin",
+        "declaredValue"
+      ],
+      "additionalProperties": false
+    },
+    "owner": {
+      "type": "object",
+      "properties": {
+        "fullName": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "age": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "fullName",
+        "age"
+      ],
+      "additionalProperties": false
+    },
+    "coOwners": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      }
+    },
+    "initiator": {
+      "type": "string",
+      "pattern": "\\S"
+    }
+  },
+  "required": [
+    "certificate",
+    "vehicle",
+    "owner",
+    "coOwners"
+  ],
+  "additionalProperties": false
+}

@@ -30,7 +30,8 @@ class NetworkTest {
       }
     }
     neighbours.remove("document-service");
-    assertEquals(Set.of("backend", "graylog", "postgres", "rustfs"), neighbours);
+    assertEquals(
+        Set.of("backend", "document-renderer", "graylog", "postgres", "rustfs"), neighbours);
     assertFalse(INGRESSES.stream().anyMatch(neighbours::contains));
     assertFalse(services.get("document-service").containsKey("ports"));
   }
@@ -42,11 +43,31 @@ class NetworkTest {
         networks(services, "backend").stream().anyMatch(networks(services, "rustfs")::contains));
   }
 
+  @Test
+  void onlyTheDocumentServiceReachesTheRendererWhichReachesNothing() throws Exception {
+    Map<String, Object> compose = compose();
+    Map<String, Map<String, Object>> services = services();
+    assertEquals(List.of("documents-render"), networks(services, "document-renderer"));
+    assertFalse(services.get("document-renderer").containsKey("ports"));
+
+    Set<String> members = new TreeSet<>();
+    for (String name : services.keySet()) {
+      if (networks(services, name).contains("documents-render")) {
+        members.add(name);
+      }
+    }
+    assertEquals(Set.of("document-renderer", "document-service"), members);
+    Map<?, ?> network = (Map<?, ?>) ((Map<?, ?>) compose.get("networks")).get("documents-render");
+    assertEquals(true, network.get("internal"));
+  }
+
+  private static Map<String, Object> compose() throws Exception {
+    return new Yaml().load(Files.readString(Path.of("../deploy/docker-compose.yml")));
+  }
+
   @SuppressWarnings("unchecked")
   private static Map<String, Map<String, Object>> services() throws Exception {
-    Map<String, Object> compose =
-        new Yaml().load(Files.readString(Path.of("../deploy/docker-compose.yml")));
-    return (Map<String, Map<String, Object>>) compose.get("services");
+    return (Map<String, Map<String, Object>>) compose().get("services");
   }
 
   @SuppressWarnings("unchecked")

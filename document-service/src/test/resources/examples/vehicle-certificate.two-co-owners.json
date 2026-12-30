@@ -1,0 +1,39 @@
+{
+  "template": "vehicle-certificate",
+  "owner": {
+    "type": "case",
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+  },
+  "data": {
+    "certificate": {
+      "number": "EEA1B2C3D4",
+      "issuedOn": "2026-12-23",
+      "token": "AbCdEfGhIjKlMnOpQrStUv"
+    },
+    "vehicle": {
+      "make": "Škoda",
+      "model": "Octavia",
+      "year": 2019,
+      "fuelType": "Petrol",
+      "vin": "TMBJJ7NE5K0123456",
+      "declaredValue": 18500.5
+    },
+    "owner": {
+      "fullName": "Jüri Õun",
+      "age": 36
+    },
+    "coOwners": [
+      "Marge Simpson",
+      "Homer Simpson"
+    ],
+    "initiator": "bart"
+  },
+  "texts": [
+    "23/12/2026",
+    "https://portal.example",
+    "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "€18500.50",
+    "Škoda Octavia"
+  ],
+  "pages": 1
+}

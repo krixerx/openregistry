@@ -446,12 +446,24 @@ services:
       domain-registry-migrate:
         condition: service_completed_successfully
 
+  document-renderer:
+    # Typst templates to PDF. It has no auth and no shell for a healthcheck; only the document
+    # service reaches it, and that starts and answers without it.
+    image: ${IMAGE_PREFIX:-docker.io/krixerx/openregistry}-document-renderer:${TAG:-latest}
+    container_name: openregistry-document-renderer
+    restart: unless-stopped
+    networks: [documents-render]
+    read_only: true
+    cap_drop: [ALL]
+    expose:
+      - "8080"
+
   document-service:
     # The documents' records and files. No published port and no route at any ingress.
     image: ${IMAGE_PREFIX:-docker.io/krixerx/openregistry}-document-service:${TAG:-latest}
     container_name: openregistry-document-service
     restart: unless-stopped
-    networks: [documents-backend, documents-db, storage, gelf-documents]
+    networks: [documents-backend, documents-db, documents-render, storage, gelf-documents]
     expose:
       - "8086"
     environment:
@@ -467,7 +479,8 @@ services:
       S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-cib7admin}
       S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:-cib7admin-secret-change-me}
       S3_REGION: us-east-1
-      # Origins allowed in the bucket's CORS policy.
+      RENDERER_URL: http://document-renderer:8080
+      # Origins allowed in the bucket's CORS policy; the first is also in a certificate's QR code.
       FRONTEND_BASE_URL: ${PUBLIC_FRONTEND_URL:-http://localhost:3000}
       BACKOFFICE_BASE_URL: ${PUBLIC_BACKOFFICE_URL:-http://localhost:3002}
       # `graylog` turns on log shipping (docs/logging.md).
@@ -863,6 +876,9 @@ networks:
     internal: true
   documents-db: # document-service -> postgres; internal: no route off the host
     name: openregistry-documents-db
+    internal: true
+  documents-render: # document-service -> document-renderer; internal: no route off the host
+    name: openregistry-documents-render
     internal: true
   storage:      # document-service -> rustfs
     name: openregistry-storage

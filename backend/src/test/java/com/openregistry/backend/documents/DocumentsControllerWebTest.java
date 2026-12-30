@@ -62,6 +62,7 @@ class DocumentsControllerWebTest {
         id + ".png",
         "image/png",
         USER,
+        null,
         createdAt);
   }
 
@@ -264,7 +265,7 @@ class DocumentsControllerWebTest {
           .thenReturn(
               Optional.of(
                   new StoredDocument(
-                      "personal", new Owner("person", PI), "c", "f", "image/png", null, T0)));
+                      "personal", new Owner("person", PI), "c", "f", "image/png", null, null, T0)));
 
       for (String id : List.of("nope", "foreign", "personal")) {
         mvc.perform(get(PATH, id))
@@ -282,7 +283,7 @@ class DocumentsControllerWebTest {
           .thenReturn(
               Optional.of(
                   new StoredDocument(
-                      "personal", new Owner("person", PI), "c", "f", "image/png", null, T0)));
+                      "personal", new Owner("person", PI), "c", "f", "image/png", null, null, T0)));
 
       mvc.perform(get(PATH, "personal")).andExpect(status().isNotFound());
       verify(documents, never()).downloadLink(any());

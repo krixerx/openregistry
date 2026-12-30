@@ -1,0 +1,36 @@
+{
+  "template": "vehicle-certificate",
+  "owner": {
+    "type": "case",
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+  },
+  "data": {
+    "certificate": {
+      "number": "EEA1B2C3D4",
+      "issuedOn": "2026-12-23",
+      "token": "AbCdEfGhIjKlMnOpQrStUv"
+    },
+    "vehicle": {
+      "make": "Škoda",
+      "model": "Octavia",
+      "year": 2019,
+      "fuelType": "",
+      "vin": "TMBJJ7NE5K0123456",
+      "declaredValue": 0
+    },
+    "owner": {
+      "fullName": "Bart Simpson",
+      "age": 36
+    },
+    "coOwners": []
+  },
+  "texts": [
+    "23/12/2026",
+    "https://portal.example",
+    "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "EEA1B2C3D4",
+    "€0.00",
+    "—"
+  ],
+  "pages": 1
+}

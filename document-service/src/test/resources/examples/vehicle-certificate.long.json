@@ -1,0 +1,76 @@
+{
+  "template": "vehicle-certificate",
+  "owner": {
+    "type": "case",
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+  },
+  "data": {
+    "certificate": {
+      "number": "EEA1B2C3D4",
+      "issuedOn": "2026-12-23",
+      "token": "AbCdEfGhIjKlMnOpQrStUv"
+    },
+    "vehicle": {
+      "make": "Mercedes-Benz Nutzfahrzeuge",
+      "model": "Sprinter 519 CDI 4x4 Extralang Hochdach Sonderausführung ana-maria-de-los-angeles-del-carmen-8-ana-maria-de-los-angeles-del-carmen-8-ana-maria-de-los-angeles-del-carmen-8-ana-maria-de-los-angeles-del-carmen-8-ana-maria-de-los-angeles-del-carmen-8-fin",
+      "year": 2019,
+      "fuelType": "Petrol",
+      "vin": "TMBJJ7NE5K0123456",
+      "declaredValue": 123456789.07
+    },
+    "owner": {
+      "fullName": "Maria del Carmen Alejandra Fernández-Villaverde y Rodríguez de la Fuente Maria del Carmen Alejandra Fernández-Villaverde y Rodríguez de la Fuente Maria del Carmen Alejandra Fernández-Villaverde y Rodríguez de la Fuente ana-maria-de-los-angeles-del-carmen-9-ana-maria-de-los-angeles-del-carmen-9-ana-maria-de-los-angeles-del-carmen-9-ana-maria-de-los-angeles-del-carmen-9-ana-maria-de-los-angeles-del-carmen-9-fin",
+      "age": 104
+    },
+    "coOwners": [
+      "王小明",
+      "田中太郎",
+      "김철수",
+      "Иван Петров",
+      "Ωμέγα Παπαδόπουλος",
+      "Nguyễn Thị Hương",
+      "محمد عبد الله",
+      "<b>Bold</b> & Sons",
+      "#read(\"/etc/passwd\")",
+      "*star* _under_ `raw` $x$ \\ @ref",
+      "王小明",
+      "田中太郎",
+      "김철수",
+      "Иван Петров",
+      "Ωμέγα Παπαδόπουλος",
+      "Nguyễn Thị Hương",
+      "محمد عبد الله",
+      "<b>Bold</b> & Sons",
+      "#read(\"/etc/passwd\")",
+      "*star* _under_ `raw` $x$ \\ @ref",
+      "王小明",
+      "田中太郎",
+      "김철수",
+      "Иван Петров",
+      "Ωμέγα Παπαδόπουλος",
+      "Nguyễn Thị Hương",
+      "محمد عبد الله",
+      "<b>Bold</b> & Sons",
+      "#read(\"/etc/passwd\")",
+      "*star* _under_ `raw` $x$ \\ @ref",
+      "王小明",
+      "田中太郎",
+      "김철수",
+      "Иван Петров",
+      "Ωμέγα Παπαδόπουλος",
+      "Nguyễn Thị Hương",
+      "محمد عبد الله",
+      "<b>Bold</b> & Sons",
+      "#read(\"/etc/passwd\")",
+      "*star* _under_ `raw` $x$ \\ @ref",
+      "ana-maria-de-los-angeles-del-carmen-10-ana-maria-de-los-angeles-del-carmen-10-ana-maria-de-los-angeles-del-carmen-10-ana-maria-de-los-angeles-del-carmen-10-ana-maria-de-los-angeles-del-carmen-10-fin"
+    ],
+    "initiator": "محمد عبد الله 王 ana-maria-de-los-angeles-del-carmen-11-ana-maria-de-los-angeles-del-carmen-11-ana-maria-de-los-angeles-del-carmen-11-ana-maria-de-los-angeles-del-carmen-11-ana-maria-de-los-angeles-del-carmen-11-fin"
+  },
+  "texts": [
+    "23/12/2026",
+    "https://portal.example",
+    "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "€123456789.07"
+  ]
+}

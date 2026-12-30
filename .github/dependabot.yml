@@ -31,6 +31,7 @@ updates:
       - "/cib7"
       - "/backend"
       - "/document-service"
+      - "/document-renderer"
       - "/frontend"
       - "/mobile"
       - "/mcp"

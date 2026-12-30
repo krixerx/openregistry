@@ -13,6 +13,7 @@ const NONE = {
   mcp: false,
   person_registry: false,
   domain_registry: false,
+  document_renderer: false,
   persistence: false,
 };
 const ALL = {
@@ -21,6 +22,7 @@ const ALL = {
   mcp: true,
   person_registry: true,
   domain_registry: true,
+  document_renderer: true,
   persistence: true,
 };
 
@@ -37,12 +39,26 @@ describe('selection', () => {
     assert.equal(r.all, false);
   });
 
-  test('the shared rosette test data runs java cib7 and the frontend', () => {
+  test('the shared rosette test data runs java cib7 and document-service, and the frontend', () => {
     assert.deepEqual(pr('frontend/src/components/rosette-vectors.json').outputs, {
       ...NONE,
-      java: ['cib7'],
+      java: ['cib7', 'document-service'],
       frontend: true,
     });
+  });
+
+  test('a Typst template runs java document-service and the renderer check', () => {
+    assert.deepEqual(pr('document-renderer/templates/openregistry/_layout.typ').outputs, {
+      ...NONE,
+      java: ['document-service'],
+      document_renderer: true,
+    });
+  });
+
+  test('a document descriptor and its schema run the renderer check too', () => {
+    const r = pr('document-service/src/main/resources/documents/bcard-extract.yaml');
+    assert.equal(r.outputs.document_renderer, true);
+    assert.ok(r.outputs.java.includes('document-service'));
   });
 
   test('the category colours certificates repeat run java cib7 and the frontend', () => {

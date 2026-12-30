@@ -162,7 +162,9 @@ The runtime pieces:
   that owns the document records, their files in RustFS and the document
   categories. The backend calls it with its own secret, for itself and for the
   engine's document tasks (`/api/internal/documents/**`); it calls neither
-  ([README](../document-service/README.md)). At its start the backend copies
+  ([README](../document-service/README.md)). It can also make a PDF from an
+  approved template with `document-renderer` (`pdfgenrs` and our Typst
+  templates); no process uses that yet. At its start the backend copies
   the document records it still holds from before the service existed, and does
   not start until they are copied (`OldRecordsMove`).
 - **RustFS** — S3-compatible object storage for applicant uploads and
@@ -506,6 +508,10 @@ The application services are listed below, plus the
 - **document-service**: built from `document-service/Dockerfile`.
   Network-internal on port `8086`, with no route at any ingress. Depends on
   `postgres-setup` (completed) and `rustfs` (healthy).
+- **document-renderer**: built from `document-renderer/Dockerfile`
+  (`pdfgenrs` with our templates and fonts). Port `8080` on
+  `documents-render` alone, read-only, no health check because the image has
+  no shell; the document service starts without it.
 - **rustfs** — S3-compatible object storage, host-published on `:9000` (the
   browser hits it directly with presigned URLs; S3 signature v4 hashes the
   host header, so it stays off the proxy). Bucket, CORS, and a 24h
@@ -625,6 +631,7 @@ networks have explicit names (`openregistry-<name>`), so
 | `idp-mail` (internal) | keycloak, mailpit | Keycloak's account mail (password reset) to Mailpit's SMTP while no relay is set; no route off the host |
 | `documents-backend` (internal) | backend, document-service | the backend's document calls, with `DOCUMENTS_BACKEND_TOKEN`; no route off the host |
 | `documents-db` (internal) | postgres, document-service | the document service's database; no route off the host |
+| `documents-render` (internal) | document-service, document-renderer | PDF rendering; no route off the host |
 | `storage` | document-service, rustfs | the document service's S3 client |
 | `integration` | cib7, patchbay | the engine calling Patchbay integrations |
 | `persons-integration` (internal) | backend, patchbay | the backend calling the `person-*` integrations only; no route off the host |

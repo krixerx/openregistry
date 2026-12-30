@@ -113,7 +113,7 @@ No database transaction is open while a PDF is made or a file is stored. The ser
 | Virtual threads, graceful shutdown, `@ConfigurationProperties`, `RestClient`, records as DTOs | followed |
 | Actuator probes | followed; only health is exposed, without details |
 | Testcontainers for integration tests | context tests run on H2 without Docker (B16). One class tests migrations and parallel requests on Postgres with Testcontainers; it is skipped without Docker, and CI fails if it was skipped |
-| Jackson 3 only | one class may use Jackson 2 for the JSON schema validator, as in B17 |
+| Jackson 3 only | followed; the JSON schema validator is at a version that uses Jackson 3 |
 | Group id `pl.piomin.services`, version `1.0.0` | `com.openregistry`, `openregistry-document-service`, `0.1.0`, as our other modules |
 | Packages by layer | by feature, as in the backend |
 | Identity columns for ids | UUIDs, because existing ids must survive the move |
@@ -191,3 +191,22 @@ The trial's "7 dependencies without a licence" were GitHub Actions of the projec
 - An imported record whose request key is taken gets its own id as the key, with a warning in the log.
 - The host port outside Docker is 8104, the container's is 8086.
 - Checked with Podman: the image runs as uid 10001 and answers its health call; the module passes in a container without Docker, and with `CI=true` it fails there. The backend's image does not build with Podman, before or after this change, because Podman reads its `Dockerfile.dockerignore` differently; with a plain ignore file the changed `Dockerfile` builds.
+
+## Results of task group 4 (2026-12-30)
+
+The four documents are made in `en` and `es`. For the same data, in 20 combinations of document, language and length, they hold the same words and amounts as the engine's own output; only the order of Arabic words differs.
+
+**The data a caller sends** (what D8 and D9 left open). The engine sends facts and the template formats them, so the BPMN needs no text of its own:
+
+- numbers as numbers, dates as `YYYY-MM-DD`; the case id is the owner's id and is not repeated in the data;
+- `certificate {number, issuedOn, token}`, `vehicle`, `company`, `owner`, `founder {fullName, residency}`, `boardMembers [{fullName, personalCode}]`; co-owners and additional founders are lists of names;
+- the template derives what today's template derives: the invoice numbers `SF-` and `RF-`, the provisional registration code, two decimals, `dd/mm/yyyy` and the wording for residency and age.
+
+**What turned out different from the plan**
+
+- The check of 4.1 is a test class of the document service, tagged `renderer` and started by `document-renderer/test/run-tests.sh`. It renders with the input the service really builds, so the two cannot drift apart. It reads the PDFs with PDFBox instead of `pdftotext`, because it also reads the title, the language, the alternative texts and the QR code.
+- The added fonts are not in git. The build downloads them from pinned commits and compares checksums.
+- Typst repeats a hyphen at a line break in Spanish, so a long double name was printed with two hyphens. Values from the data therefore carry no language and are not hyphenated (`entered`, rule DR4).
+- An owner who is to have both certificates would need two request keys, because the two share the category `generated-certificate`. No case has both.
+- The backend's `create` and the service's answer for a person are each tested on their own side with the same request, not together.
+- `documents-render` is one of the two new networks, so nothing of this is pushed before the VM's address ranges are widened (task 4.8).

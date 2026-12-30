@@ -9,7 +9,7 @@ lives, its format and which code reads and checks it.
 
 Contents: [Where each file lives](#where-each-file-lives) · [Formats](#formats) ·
 [What templates and documents see](#what-templates-and-documents-see) ·
-[Integrations a service may call](#integrations-a-service-may-call) · [Case records](#case-records) · [Brand tokens](#brand-tokens) ·
+[PDF documents](#pdf-documents) · [Integrations a service may call](#integrations-a-service-may-call) · [Case records](#case-records) · [Brand tokens](#brand-tokens) ·
 [Shared value rules](#shared-value-rules) · [What a service cannot do](#what-a-service-cannot-do) ·
 [Checking the service files](#checking-the-service-files) · [Not supported yet](#not-supported-yet)
 
@@ -33,7 +33,10 @@ backend/src/main/resources/              on the backend's classpath
 ├── forms/<service>.yaml                 which form field goes to the case record, which to the engine
 └── payment/<service>.yaml
 document-service/src/main/resources/
-└── documents.json                       the document categories
+├── documents.json                       the document categories
+└── documents/<name>.yaml, .schema.json  who may create a PDF, from which data
+document-renderer/templates/openregistry/
+└── <name>.typ, <name>_<lang>.typ        the PDF itself, in Typst
 frontend/public/content/                 served at /content/
 ├── catalog.json
 └── locales/<lang>/<namespace>.json       catalog, names, consent
@@ -77,6 +80,7 @@ of it.
 | `backend/src/main/resources/payment/<service>.yaml` | state fee (its process waits in [`Task_WaitForPayment`](#the-payment-step)), `platform: 3`: process, fee name, recipient, currency, `version` (optional, the fee rule's version as text, returned by the quote), `amount` flat or tiered by one engine-set variable | `FeeCatalog`, `FeeSchedule` (checkout, callback, `/api/internal/payments/quote/<id>`) | `FeeCatalogTest`; `PackConformanceTest` (tier variable not client-writable) |
 | `backend/src/main/resources/forms/<service>.yaml` | form descriptor, `platform: 1`: `process`, `record` (the case record's entity; omitted without one), `start: {engine: [...]}`, and per form `record`, `identity`, `engine` and `reads` (field lists; an empty list is left out). See [Case records](#case-records) | the backend's form gateway (`/api/forms/**`) | `FormDescriptorsTest` (each list against the schemas, the policy and the data spec) |
 | `document-service/src/main/resources/documents.json` | document categories, `platform: 3`: `by: applicant` (a signed-in user may upload) or `by: system` (only the engine files it; name starts `generated-`); the core adds `generated-certificate` | `DocumentCategories` in the document service (uploads accept only applicant categories, `server-upload` only system ones) | `DocumentCategoriesTest`; `PackConformanceTest` and `src/pack/pack.test.ts` (every category used is declared and labelled) |
+| `document-service/src/main/resources/documents/<name>.yaml`, `<name>.schema.json`, `document-renderer/templates/openregistry/<name>[_<lang>].typ` | a [PDF document](#pdf-documents) | the document service, `document-renderer` | `DocumentTemplatesTest`, `document-renderer/test/run-tests.sh` |
 | `deploy/keycloak/<realm>-users-0.json` | Keycloak users file (`realm`, `users`), imported after the core realm `deploy/keycloak/openregistry-realm.json` from the same directory, only when the realm is created on an empty `keycloak` database; users join core groups only (`/applicant`, `/civil-servant`, `/openregistry-admin`) and get their roles from them | Keycloak (`--import-realm`) | `RealmFilesTest` |
 | `frontend/public/content/catalog.json` | catalog v1: namespaces, services (category, issuer), issuers (tone), `languages` (the same list as `openregistry.languages`), optional `dateFormat` (`dd/mm/yyyy`, `mm/dd/yyyy` or `yyyy-mm-dd`: every date shown and typed in it, values stay ISO `YYYY-MM-DD`). Without a readable catalog the SPA offers `en` only | `src/pack/catalog.ts` (`parseCatalog`, `loadPack`), then `src/i18n/languages.ts` restricts the portal to the list | `src/pack/pack.test.ts` (parses the catalog); `src/pack/catalog.test.ts` (the `languages` rules); the engine's language agreement test |
 | `cib7/src/main/resources/processes/<service>/<form-id>.form` | Camunda Forms (form-js) schema carrying the form model v1 in `openregistry` properties, with the form's texts in every declared language; see [Form files](#form-files) | the engine (deployed with the BPMN, served by `GET /engine-rest/task/{id}/deployed-form`, which browsers reach as `GET /api/tasks/{id}/form`), the backend (`GET /api/cases/{id}/last-form`), `frontend/src/form-renderer/schema/camundaForm.ts` | `src/pack/pack.test.ts` (frontend), `PackConformanceTest` (engine) |
@@ -200,6 +204,43 @@ separators and control characters becomes one space, and the ends are
 stripped), so the file may end in a newline and an interpolated name cannot
 add a mail header. The sender's
 display name stays in the payload template.
+
+## PDF documents
+
+The document service makes a PDF from an approved template and data. The process versions running
+today still use `cib7/src/main/resources/documents/pdf/` through Patchbay; no BPMN calls the document
+service yet.
+
+To add a document:
+
+1. Write the descriptor `document-service/src/main/resources/documents/<name>.yaml`:
+
+   ```yaml
+   category: generated-approval-pdf   # a `by: system` category of documents.json
+   callers: [engine]                  # engine, backend
+   owners: [case]                     # case, person, company
+   marks:                             # only for a certificate: QR code and rosette
+     colour: "#1f6b45"
+   filename:                          # its languages are the template's languages
+     en: "certificate-{certificate.number}.pdf"
+     es: "certificado-{certificate.number}.pdf"
+   ```
+
+2. Describe the data in `<name>.schema.json` (JSON Schema 2020-12), every field listed and
+   `additionalProperties: false`. The caller sends facts: numbers as numbers, dates as `YYYY-MM-DD`.
+   A certificate has `certificate {number, issuedOn, token}`.
+3. Write `document-renderer/templates/openregistry/<name>.typ` in English and `<name>_<lang>.typ` for
+   every other language of the portal. Import `_layout.typ` and read the data from
+   `/data/openregistry/<file name>.json`. The template gets `data`, `reference` (the owner's id),
+   `portal`, `brand {name, logo}` and `marks {qr, rosette}`. The rules, and why a value is printed with
+   `entered(..)`, are in the `document-renderer-conventions` skill.
+4. Add examples to `document-service/src/test/resources/examples/`: `<name>.short.json` and
+   `<name>.long.json`, the second with long and non-Latin text in every field. `texts` lists what the
+   PDF must show, `pages` its number of pages.
+5. Run `mvn -f document-service/pom.xml test` and `sh document-renderer/test/run-tests.sh`, and look at
+   the PDFs in `document-service/target/rendered/`.
+
+A wrong descriptor, an unknown key or a missing schema stops the service's start.
 
 ## Integrations a service may call
 

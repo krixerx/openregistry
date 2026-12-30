@@ -1,0 +1,38 @@
+{
+  "template": "bcard-extract",
+  "owner": {
+    "type": "case",
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+  },
+  "data": {
+    "certificate": {
+      "number": "1a1b2c3d",
+      "issuedOn": "2026-12-23",
+      "token": "AbCdEfGhIjKlMnOpQrStUv"
+    },
+    "company": {
+      "name": "Õun OÜ",
+      "shareCapital": 2500
+    },
+    "boardMembers": [
+      {
+        "fullName": "Bart Simpson",
+        "personalCode": "39001010001"
+      }
+    ],
+    "founder": {
+      "fullName": "Bart Simpson",
+      "residency": "citizen"
+    },
+    "additionalFounders": []
+  },
+  "texts": [
+    "23/12/2026",
+    "https://portal.example",
+    "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "1a1b2c3d",
+    "€2500.00",
+    "39001010001"
+  ],
+  "pages": 1
+}

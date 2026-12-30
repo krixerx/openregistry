@@ -1,0 +1,30 @@
+{
+  "template": "vehicle-fee-invoice",
+  "owner": {
+    "type": "case",
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+  },
+  "data": {
+    "owner": {
+      "fullName": "Maria del Carmen Alejandra Fernández-Villaverde y Rodríguez de la Fuente Maria del Carmen Alejandra Fernández-Villaverde y Rodríguez de la Fuente Maria del Carmen Alejandra Fernández-Villaverde y Rodríguez de la Fuente 王小明 田中太郎 김철수 Иван Петров Ωμέγα Παπαδόπουλος Nguyễn Thị Hương محمد عبد الله <b>Bold</b> & Sons #read(\"/etc/passwd\") *star* _under_ `raw` $x$ \\ @ref ana-maria-de-los-angeles-del-carmen-12-ana-maria-de-los-angeles-del-carmen-12-ana-maria-de-los-angeles-del-carmen-12-ana-maria-de-los-angeles-del-carmen-12-ana-maria-de-los-angeles-del-carmen-12-fin",
+      "age": 104,
+      "email": "ana-maria-de-los-angeles-del-carmen-13-ana-maria-de-los-angeles-del-carmen-13-ana-maria-de-los-angeles-del-carmen-13-ana-maria-de-los-angeles-del-carmen-13-ana-maria-de-los-angeles-del-carmen-13-fin@example.org"
+    },
+    "vehicle": {
+      "make": "王 محمد عبد الله",
+      "model": "Octavia ana-maria-de-los-angeles-del-carmen-14-ana-maria-de-los-angeles-del-carmen-14-ana-maria-de-los-angeles-del-carmen-14-ana-maria-de-los-angeles-del-carmen-14-ana-maria-de-los-angeles-del-carmen-14-fin",
+      "year": 2019,
+      "fuelType": "Petrol",
+      "vin": "TMBJJ7NE5K0123456",
+      "declaredValue": 18500.5,
+      "ageYears": 7
+    },
+    "stateFee": 1234.5
+  },
+  "texts": [
+    "SF-A1B2C3D4",
+    "€18500.50",
+    "€1234.50",
+    "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+  ]
+}

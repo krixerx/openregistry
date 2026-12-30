@@ -55,6 +55,7 @@ run from the repo root so `.mvn/jvm.config` applies, google-java-format needs it
 mvn -B -f cib7/pom.xml verify         # spotless:check + tests
 mvn -B -f backend/pom.xml verify
 mvn -B -f document-service/pom.xml verify
+sh document-renderer/test/run-tests.sh   # every PDF through the real renderer; needs Docker
 mvn -f cib7/pom.xml spotless:apply    # reformat to Google Java Style
 cd frontend && npm run format:check && npm run lint && npm run typecheck && npm test -- --run && npm run build
 cd mcp && npm run format:check && npm run lint && npm run typecheck && npm test -- --run
@@ -117,7 +118,7 @@ cib7 engine ─┬─ X-API-Key ──▶ patchbay/ (Patchbay: mail-send, pdf-re
              ├─ X-Internal-Token on /api/internal/ ──▶ backend (documents, payments, case index)
              └─ Bearer registry_engine on /rpc/ ──▶ domain-registry/ (PostgREST, registries, case records)
 backend ─┬─ X-API-Key, person-* only ──▶ patchbay ──▶ person-registry/
-         ├─ Bearer secret on /v1/ ──▶ document-service/ ──▶ RustFS, its own database
+         ├─ Bearer secret on /v1/ ──▶ document-service/ ──▶ RustFS, its own database, document-renderer/ (Typst → PDF)
          └─ Bearer registry_backend on /rpc/ ──▶ domain-registry/ (case records: draft, submit)
 
 cib7 · backend · document-service · mcp · pdf-renderer ──GELF 12201──▶ graylog (+ opensearch, mongodb)
@@ -205,7 +206,7 @@ functions, and checks in `sh domain-registry/test/run-tests.sh`. `docker compose
 ## Images and deployment
 
 **Images.** Every push to `main` publishes `openregistry-<module>`
-(`frontend`, `backoffice`, `mobile`, `engine`, `backend`, `document-service`, `mcp`, `pdf-renderer`,
+(`frontend`, `backoffice`, `mobile`, `engine`, `backend`, `document-service`, `document-renderer`, `mcp`, `pdf-renderer`,
 `patchbay`, `person-registry`, `domain-registry`), tagged with the commit's short SHA (`docker-publish.yml`). An
 image whose scan failed is not pushed, so a commit with a red publish run
 cannot be deployed.
@@ -290,7 +291,7 @@ you write or change. The short form of the project rules:
 
 ## Contracts and gotchas that bite
 
-Lessons that apply to one area live in its skill in `.claude/skills/`, each with a rule table and the full story behind every rule: `backend-conventions` (B), `frontend-conventions` (F), `deployment-conventions` (D), `process-artifacts` (P), `patchbay-conventions` (PB), `mcp-conventions` (MCP), `mobile-conventions` (MOB) and `pdf-renderer-conventions` (PDF). A new lesson goes into the skill with one line here, so this file stays small: it is loaded into every session and every agent. `.claude/rules/` points each module at its skill when its files are touched.
+Lessons that apply to one area live in its skill in `.claude/skills/`, each with a rule table and the full story behind every rule: `backend-conventions` (B), `frontend-conventions` (F), `deployment-conventions` (D), `process-artifacts` (P), `patchbay-conventions` (PB), `mcp-conventions` (MCP), `mobile-conventions` (MOB), `pdf-renderer-conventions` (PDF) and `document-renderer-conventions` (DR). A new lesson goes into the skill with one line here, so this file stays small: it is loaded into every session and every agent. `.claude/rules/` points each module at its skill when its files are touched.
 
 - A user task's `camunda:formRef` must name a `.form` in its own service folder; the engine does not check it, the pack checks do. See `process-artifacts` P1.
 - One engine deployment per service folder; its DMNs live there too. See `process-artifacts` P2.
@@ -300,6 +301,7 @@ Lessons that apply to one area live in its skill in `.claude/skills/`, each with
 - An inline FreeMarker script starting with `${` is evaluated as JUEL first; start it with a FreeMarker comment. See `process-artifacts` P7.
 - Every document needs a `<name>_<lang>` variant per language other than `en`; a missing one is an incident. See `process-artifacts` P8.
 - Service tasks call out through the http-connector, never an external task: no worker exists, so the case would wait forever. See `process-artifacts` P10.
+- A PDF template prints a value from the data with `entered(..)`, or Spanish pages double its hyphens. See `document-renderer-conventions` DR4.
 - Variables over ~4 kB must be `byte[]`. See `backend-conventions` B11.
 - A CIB seven upgrade or an entity change needs a Flyway migration. See `backend-conventions` B10.
 - The `graylog` profile turns GELF on; `MdcUserFilter` stays at order `-99`. See `backend-conventions` B21.

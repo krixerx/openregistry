@@ -624,11 +624,19 @@ engine and the backend, each with its own secret (`DOCUMENTS_ENGINE_TOKEN`,
 `DOCUMENTS_BACKEND_TOKEN`) as `Authorization: Bearer`. The secret decides who
 is calling, so a caller named in the body is refused with every other unknown
 field, and the service does not start when a secret is empty or both are
-equal. The engine may only file a staged upload; everything else under `/v1`
+equal. The engine may file a staged upload and create a PDF; everything else under `/v1`
 is the backend's, and any other path but health is refused
 (`CallerAccessTest`, `CallerTokensTest`). It enforces the categories of rule 4
 itself: an upload takes only `by: applicant` ones, and only the backend's
 `store` files a `by: system` one (`UploadsTest`, `LegacyTest`).
+
+A PDF comes only from an approved template (`POST /v1/documents`). The
+template's descriptor names its callers and owner types, so the backend cannot
+make a certificate. The data is checked against a schema that refuses unknown
+fields, HTML included; a refusal names the field and not the value. The
+service, not the caller, sets the brand, the portal's address, the QR code and
+the rosette. The data and a certificate's token are neither stored nor logged,
+and the renderer gets the token only as a finished QR code (`GenerationTest`).
 
 ## 6. Object references need an ownership check
 
@@ -804,10 +812,14 @@ caller's grant on the task.
   the paths `docs/service-files.md` lists. A URL carries no query, fragment
   or escape, and never names a `person-*` integration, which are reserved
   for the backend (`PackIntegrationTest`).
-- The document service calls only its database (`documents-db`) and RustFS
-  (`storage`), and never the engine or the backend. Only the backend reaches
+- The document service calls only its database (`documents-db`), RustFS
+  (`storage`) and the document renderer (`documents-render`), and never the engine or the backend. Only the backend reaches
   it, over `documents-backend`, and the backend does not reach RustFS
   (`NetworkTest` in the document service).
+- The document renderer has no auth, so only the document service shares its
+  network, which has no route off the host. It runs read-only and without
+  capabilities. Its answers and log can hold a piece of a name: only its error
+  type is passed on, and its log goes to stdout and not to Graylog.
 - Gotenberg renders with JavaScript disabled and a deny list covering every
   internal host.
 
@@ -900,7 +912,9 @@ The tests that hold the outbound boundary and the trust in the service files:
 | 6 | `DocumentsTest` (document service) | the storage key in an answer; documents of an owner the search did not name |
 | 6, 7 | `StorageKeysTest`, `S3FileStoreTest` (document service) | keys of any other shape; a file name that leaves its place or breaks the download header |
 | 6 | `FormsControllerTest`, `PendingKeysTest` (backend) | a draft, submit or start naming another user's staged upload, also inside a list |
+| 1, 3, 5, 7 | `GenerationTest` (document service) | a PDF from a template for a caller or owner type it is not for; unknown fields, HTML, the brand and the marks from a caller; a value, a token or the renderer's detail in an answer or the log |
 | 9 | `NetworkTest` (document service) | any container but the backend, Postgres, RustFS and Graylog on a network of the document service; the backend on the storage network |
+| 9 | `NetworkTest` (document service) | any container but the document service on the renderer's network; that network with a route off the host |
 | 6 | `DraftCaseControllerTest` | a draft delete by another applicant or a reviewer, of a submitted case, and a late event bringing a deleted draft back |
 | 12 | `DefaultSecretsGuardTest` (engine, backend and document service) | starting with a `-change-me` default when real secrets are required |
 | 14 | `BackofficeAccessFilterTest` (engine), `BackofficeAccessTest` (backend) | a staff role with a citizen-portal, MCP or client-less token, or without, with an empty or with a wrong ingress token, counts for nothing; a staff member's own review task cannot be completed from outside; an administrator who is no applicant is refused |

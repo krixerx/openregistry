@@ -122,7 +122,7 @@ function readers(config, tracked) {
   const out = [];
   const add = (leg, file, paths, onlyTracked = false) => out.push({ leg: byName[leg], file, paths, onlyTracked });
 
-  for (const module of ['cib7', 'backend']) {
+  for (const module of ['cib7', 'backend', 'document-service']) {
     const leg = `java (${module})`;
     for (const file of tracked.filter((f) => f.startsWith(`${module}/src/test/`) && f.endsWith('.java'))) {
       add(leg, file, (text) =>

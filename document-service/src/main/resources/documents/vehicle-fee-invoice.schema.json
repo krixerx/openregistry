@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "owner": {
+      "type": "object",
+      "properties": {
+        "fullName": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "age": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "email": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "fullName",
+        "age"
+      ],
+      "additionalProperties": false
+    },
+    "vehicle": {
+      "type": "object",
+      "properties": {
+        "make": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "year": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fuelType": {
+          "type": "string"
+        },
+        "vin": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "declaredValue": {
+          "type": "number",
+          "minimum": 0
+        },
+        "ageYears": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "make",
+        "model",
+        "year",
+        "vin",
+        "declaredValue"
+      ],
+      "additionalProperties": false
+    },
+    "stateFee": {
+      "type": "number",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "owner",
+    "vehicle",
+    "stateFee"
+  ],
+  "additionalProperties": false
+}

@@ -30,6 +30,7 @@ jobs:
       persistence: ${{ steps.select.outputs.persistence }}
       person_registry: ${{ steps.select.outputs.person_registry }}
       domain_registry: ${{ steps.select.outputs.domain_registry }}
+      document_renderer: ${{ steps.select.outputs.document_renderer }}
     steps:
       # A pull request diffs its merge commit against the base tip (HEAD^1); a
       # push needs the history back to the last published commit.
@@ -181,10 +182,24 @@ jobs:
       - uses: actions/checkout@v7
       - run: sh domain-registry/test/run-tests.sh
 
+  document-renderer:
+    needs: changes
+    if: needs.changes.outputs.document_renderer != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - run: sh document-renderer/test/run-tests.sh
+
   # Green only when changes succeeded and every other job passed or was not selected.
   ci-ok:
     if: always()
-    needs: [changes, java, frontend, mcp, person-registry, domain-registry, keycloak-persistence]
+    needs: [changes, java, frontend, mcp, person-registry, domain-registry, document-renderer, keycloak-persistence]
     runs-on: ubuntu-latest
     steps:
       - env:

@@ -1,0 +1,143 @@
+{
+  "template": "bcard-extract",
+  "owner": {
+    "type": "case",
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+  },
+  "data": {
+    "certificate": {
+      "number": "1a1b2c3d",
+      "issuedOn": "2026-12-23",
+      "token": "AbCdEfGhIjKlMnOpQrStUv"
+    },
+    "company": {
+      "name": "Maria del Carmen Alejandra Fernández-Villaverde y Rodríguez de la Fuente Maria del Carmen Alejandra Fernández-Villaverde y Rodríguez de la Fuente Maria del Carmen Alejandra Fernández-Villaverde y Rodr 王小明 محمد عبد الله ana-maria-de-los-angeles-del-carmen-1-ana-maria-de-los-angeles-del-carmen-1-ana-maria-de-los-angeles-del-carmen-1-ana-maria-de-los-angeles-del-carmen-1-ana-maria-de-los-angeles-del-carmen-1-fin",
+      "shareCapital": 123456789.07
+    },
+    "boardMembers": [
+      {
+        "fullName": "王小明 ana-maria-de-los-angeles-del-carmen-2-ana-maria-de-los-angeles-del-carmen-2-ana-maria-de-los-angeles-del-carmen-2-ana-maria-de-los-angeles-del-carmen-2-ana-maria-de-los-angeles-del-carmen-2-fin",
+        "personalCode": "39001010001"
+      },
+      {
+        "fullName": "田中太郎",
+        "personalCode": "39001010001"
+      },
+      {
+        "fullName": "김철수",
+        "personalCode": "39001010001"
+      },
+      {
+        "fullName": "Иван Петров",
+        "personalCode": "39001010001"
+      },
+      {
+        "fullName": "Ωμέγα Παπαδόπουλος",
+        "personalCode": "39001010001"
+      },
+      {
+        "fullName": "Nguyễn Thị Hương",
+        "personalCode": "39001010001"
+      },
+      {
+        "fullName": "محمد عبد الله",
+        "personalCode": "39001010001"
+      },
+      {
+        "fullName": "<b>Bold</b> & Sons",
+        "personalCode": "39001010001"
+      },
+      {
+        "fullName": "#read(\"/etc/passwd\")",
+        "personalCode": "39001010001"
+      },
+      {
+        "fullName": "*star* _under_ `raw` $x$ \\ @ref",
+        "personalCode": "39001010001"
+      },
+      {
+        "fullName": "王小明",
+        "personalCode": "39001010001"
+      },
+      {
+        "fullName": "田中太郎",
+        "personalCode": "39001010001"
+      },
+      {
+        "fullName": "김철수",
+        "personalCode": "39001010001"
+      },
+      {
+        "fullName": "Иван Петров",
+        "personalCode": "39001010001"
+      },
+      {
+        "fullName": "Ωμέγα Παπαδόπουλος",
+        "personalCode": "39001010001"
+      },
+      {
+        "fullName": "Nguyễn Thị Hương",
+        "personalCode": "39001010001"
+      },
+      {
+        "fullName": "محمد عبد الله",
+        "personalCode": "39001010001"
+      },
+      {
+        "fullName": "<b>Bold</b> & Sons",
+        "personalCode": "39001010001"
+      },
+      {
+        "fullName": "#read(\"/etc/passwd\")",
+        "personalCode": "39001010001"
+      },
+      {
+        "fullName": "*star* _under_ `raw` $x$ \\ @ref",
+        "personalCode": "39001010001"
+      }
+    ],
+    "founder": {
+      "fullName": "Maria del Carmen Alejandra Fernández-Villaverde y Rodríguez de la Fuente Maria del Carmen Alejandra Fernández-Villaverde y Rodríguez de la Fuente Maria del Carmen Alejandra Fernández-Villaverde y Rodríguez de la Fuente ana-maria-de-los-angeles-del-carmen-3-ana-maria-de-los-angeles-del-carmen-3-ana-maria-de-los-angeles-del-carmen-3-ana-maria-de-los-angeles-del-carmen-3-ana-maria-de-los-angeles-del-carmen-3-fin",
+      "residency": "foreign"
+    },
+    "additionalFounders": [
+      "王小明",
+      "田中太郎",
+      "김철수",
+      "Иван Петров",
+      "Ωμέγα Παπαδόπουλος",
+      "Nguyễn Thị Hương",
+      "محمد عبد الله",
+      "<b>Bold</b> & Sons",
+      "#read(\"/etc/passwd\")",
+      "*star* _under_ `raw` $x$ \\ @ref",
+      "王小明",
+      "田中太郎",
+      "김철수",
+      "Иван Петров",
+      "Ωμέγα Παπαδόπουλος",
+      "Nguyễn Thị Hương",
+      "محمد عبد الله",
+      "<b>Bold</b> & Sons",
+      "#read(\"/etc/passwd\")",
+      "*star* _under_ `raw` $x$ \\ @ref",
+      "王小明",
+      "田中太郎",
+      "김철수",
+      "Иван Петров",
+      "Ωμέγα Παπαδόπουλος",
+      "Nguyễn Thị Hương",
+      "محمد عبد الله",
+      "<b>Bold</b> & Sons",
+      "#read(\"/etc/passwd\")",
+      "*star* _under_ `raw` $x$ \\ @ref",
+      "ana-maria-de-los-angeles-del-carmen-4-ana-maria-de-los-angeles-del-carmen-4-ana-maria-de-los-angeles-del-carmen-4-ana-maria-de-los-angeles-del-carmen-4-ana-maria-de-los-angeles-del-carmen-4-fin"
+    ]
+  },
+  "texts": [
+    "23/12/2026",
+    "https://portal.example",
+    "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "€123456789.07"
+  ]
+}

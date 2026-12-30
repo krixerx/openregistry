@@ -129,7 +129,8 @@ Keycloak signs users in throughout. The engine has no public route.
 |---|---|
 | [`cib7/`](cib7/) | The process engine and the services' BPMN, DMN and form files |
 | [`backend/`](backend/) | The business API: tasks, forms, documents, co-signing, payments |
-| [`document-service/`](document-service/) | Document records, files and categories, for the backend and the engine |
+| [`document-service/`](document-service/) | Document records, files, categories and generated PDFs, for the backend and the engine |
+| [`document-renderer/`](document-renderer/) | Typst templates to PDF, for the document service |
 | [`frontend/`](frontend/) | The React portal and back office |
 | [`mobile/`](mobile/) | The Flutter app for applicants |
 | [`mcp/`](mcp/) | The MCP server |

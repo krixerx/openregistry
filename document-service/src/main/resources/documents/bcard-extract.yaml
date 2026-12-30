@@ -1,0 +1,8 @@
+category: generated-certificate
+callers: [engine]
+owners: [case]
+marks:
+  colour: "#16294a"
+filename:
+  en: "bcard-extract-{company.name}.pdf"
+  es: "extracto-tarjeta-b-{company.name}.pdf"
