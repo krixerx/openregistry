@@ -3,7 +3,7 @@
 `pom.xml`, `package.json`, `pubspec.yaml` and the Dockerfiles hold the exact versions.
 
 - **Engine (`cib7/`):** Java 25, Spring Boot 4, CIB seven 3.0, Postgres, Flyway. Maven.
-- **Backend (`backend/`):** Java 25, Spring Boot 4, Postgres, Flyway, RustFS S3. Maven.
+- **Backend (`backend/`):** Java 25, Spring Boot 4, Postgres, Flyway. Maven.
 - **Document service (`document-service/`):** Java 25, Spring Boot 4, Postgres, Flyway, RustFS S3. Maven. Internal API for the engine and the backend.
 - **Frontend (`frontend/`):** TypeScript, React, Vite, plain CSS on tokens, Vitest. Node 24, npm 11 for lockfiles.
 - **MCP (`mcp/`):** TypeScript, Vitest. Node 24.

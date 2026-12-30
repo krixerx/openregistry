@@ -26,7 +26,8 @@ until docker exec "$name-db" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1
 done
 
 docker exec -i \
-  -e ENGINE_DB_PASSWORD=test -e BACKEND_DB_PASSWORD=test -e KEYCLOAK_DB_PASSWORD=test \
+  -e ENGINE_DB_PASSWORD=test -e BACKEND_DB_PASSWORD=test -e DOCUMENTS_DB_PASSWORD=test \
+  -e KEYCLOAK_DB_PASSWORD=test \
   -e PERSONS_DB_PASSWORD=test -e PERSONS_AUTHENTICATOR_PASSWORD=test \
   -e REGISTRY_DB_PASSWORD=test -e REGISTRY_AUTHENTICATOR_PASSWORD=test \
   "$name-db" sh -s < "$repo/deploy/postgres/init/01-databases.sh" >/dev/null

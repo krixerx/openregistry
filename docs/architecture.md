@@ -498,7 +498,8 @@ The application services are listed below, plus the
 - **backend** — built from `backend/Dockerfile`. Network-internal on port
   `8085`; Traefik (and the frontend nginx fallback) route `/api` to it.
   Owns the `/api/**` business surface; depends on `keycloak` (healthy),
-  `document-service` (healthy), and `cib7` (started). Authenticates its
+  `document-service` and `cib7` (both started: everything but
+  documents works without the document service). Authenticates its
   `/engine-rest` calls with the `openregistry-business` service account and shares
   `INTERNAL_TASK_TOKEN` with the engine, which sends the `X-Internal-Token`
   header on the BPMN-called `/api/internal/**` endpoints.
@@ -870,8 +871,7 @@ End-to-end Keycloak authentication, authorization, and a single seeded user:
   (openregistry-admin role) are a JWT resource server
   validating the same issuer + `openregistry-rest-api` audience as the engine. A
   final deny-all chain refuses any other path. Storage keys a client hands
-  in are accepted only under its own `pending/<user>/` prefix or the case's
-  `process/<piId>/` prefix, and the engine's `move-pending` only moves keys
+  in are accepted only under its own `pending/<user>/` prefix, and the engine's `move-pending` only moves keys
   under the pending prefix of the case initiator, of the civil servant who
   started an assisted case, or of a user who completed one of the case's
   tasks. `move-pending` names the moved file after its pending key, so a
