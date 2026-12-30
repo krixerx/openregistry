@@ -42,8 +42,9 @@ Uploads are PDF, JPEG or PNG, up to 10 MB. The categories are in
   anywhere, and markup in a value prints as text. Format of both files: `docs/service-files.md`.
 - Without a `language` the document is in English. A language the template lacks is refused.
 - An owner has one document for each `requestKey`; without one the key is the template's category. A
-  repeat returns the first document, even when the data differs. Two templates with the same category
-  therefore need keys of their own if one owner is to have both.
+  repeat returns the first document, even when the data differs. A document made from another template
+  is not returned but refused with 409, so two templates with the same category need keys of their own
+  if one owner is to have both.
 - `requestedBy` is the signed-in user the backend vouches for; it is recorded only.
 
 The data is neither stored nor logged. A certificate's token is needed for the QR code only and does
@@ -60,6 +61,7 @@ values.
 | 401 | `unauthorized`: no known secret |
 | 403 | `forbidden`: this caller may not use this call |
 | 404 | `not_found` |
+| 409 | `request_key_taken`: the owner has a document from another template under this request key |
 | 503 | `storage_unavailable`, `renderer_unavailable`: try again |
 | 502 | `render_failed`: the renderer refused this document, for example because no font has a character; the log has its error type |
 | 500 | `internal_error` |

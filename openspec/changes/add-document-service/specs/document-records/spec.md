@@ -44,7 +44,7 @@ A person SHALL reach a document only through the backend, which SHALL check thei
 - **THEN** they get a link that works for 60 seconds
 
 ### Requirement: A repeated request gives the same document
-A repeated or parallel request for the same owner and purpose SHALL return the first document and SHALL NOT create a second record or leave a second file. This SHALL hold also when the data differs between the requests.
+A repeated or parallel request for the same owner and purpose SHALL return the first document and SHALL NOT create a second record or leave a second file. This SHALL hold also when the data differs between the requests. A request whose request key belongs to a document made from another template SHALL be refused.
 
 #### Scenario: The answer was lost
 - **WHEN** the engine asks twice for the same certificate because the first answer was lost
@@ -57,6 +57,10 @@ A repeated or parallel request for the same owner and purpose SHALL return the f
 #### Scenario: Two documents from one template
 - **WHEN** a caller asks for two documents of one owner from the same template and gives each its own request key
 - **THEN** two documents exist
+
+#### Scenario: Another template under the same key
+- **WHEN** an owner has a document and a caller asks, under the same request key, for one from another template
+- **THEN** the request is refused, and the first document is neither returned nor changed
 
 ### Requirement: Uploads are limited
 A user SHALL be able to stage only PDF, JPEG and PNG files of at most 10 MB, in a category an applicant may upload. A staged file that is not filed within a day SHALL be deleted.

@@ -6,6 +6,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
 import org.springframework.test.context.DynamicPropertyRegistry;
 
 /** Answers as pdfgenrs would and keeps what it was sent. */
@@ -19,6 +20,7 @@ public final class RendererStub {
   private volatile int status;
   private volatile String answer;
   private volatile boolean cut;
+  private volatile Runnable meanwhile;
 
   public RendererStub() {
     try {
@@ -31,6 +33,7 @@ public final class RendererStub {
         ex -> {
           paths.add(ex.getRequestURI().getRawPath());
           bodies.add(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+          meanwhile.run();
           if (cut) {
             ex.close();
             return;
@@ -40,6 +43,7 @@ public final class RendererStub {
           ex.getResponseBody().write(body);
           ex.close();
         });
+    server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
     server.start();
     reset();
   }
@@ -48,6 +52,7 @@ public final class RendererStub {
     paths.clear();
     bodies.clear();
     cut = false;
+    meanwhile = () -> {};
     answer(200, PDF);
   }
 
@@ -59,6 +64,11 @@ public final class RendererStub {
   /** Closes every connection without an answer. */
   public void cut() {
     cut = true;
+  }
+
+  /** Runs while the service waits for the PDF. */
+  public void meanwhile(Runnable action) {
+    meanwhile = action;
   }
 
   public void register(DynamicPropertyRegistry properties) {

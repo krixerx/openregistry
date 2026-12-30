@@ -43,7 +43,10 @@ public class GenerationService {
     this.filing = filing;
   }
 
-  /** A repeated request gets the first document, even when its data differs. */
+  /**
+   * A repeated request gets the first document, even when its data differs, but never one made from
+   * another template.
+   */
   Filed create(CreateRequest request, Caller caller) {
     DocumentTemplate template =
         templates
@@ -69,7 +72,7 @@ public class GenerationService {
     String requestKey = request.requestKey() == null ? template.category() : request.requestKey();
     Optional<Document> filed = filing.find(owner, requestKey);
     if (filed.isPresent()) {
-      return new Filed(filed.get(), false);
+      return sameTemplate(new Filed(filed.get(), false), template);
     }
     byte[] pdf = render(template, language, request);
     Document document =
@@ -82,7 +85,19 @@ public class GenerationService {
             request.requestedBy(),
             caller);
     files.put(document.getS3Key(), document.getContentType(), pdf);
-    return filing.file(document);
+    return sameTemplate(filing.file(document), template);
+  }
+
+  /** A document without a template is a certificate filed for a case on an old process version. */
+  private static Filed sameTemplate(Filed filed, DocumentTemplate template) {
+    String madeFrom = filed.document().getTemplate();
+    if (madeFrom != null && !madeFrom.equals(template.name())) {
+      throw new Refusal(
+          HttpStatus.CONFLICT,
+          "request_key_taken",
+          "The owner already has a document from another template under this request key.");
+    }
+    return filed;
   }
 
   private byte[] render(DocumentTemplate template, String language, CreateRequest request) {

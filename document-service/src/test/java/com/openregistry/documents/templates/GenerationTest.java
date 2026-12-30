@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -109,6 +110,66 @@ class GenerationTest extends ApiTest {
     String first = id(post(ENGINE, PATH, request.put("requestKey", "2026")));
     String second = id(post(ENGINE, PATH, request.put("requestKey", "2027")));
     assertThat(first).isNotEqualTo(second);
+  }
+
+  @Test
+  void aDocumentOfAnotherTemplateIsNotReturnedInItsPlace() throws IOException {
+    ObjectNode extract = request("bcard-extract.short");
+    String first =
+        id(post(ENGINE, PATH, request("vehicle-certificate.short")).expectStatus().isCreated());
+
+    assertKeyTaken(post(ENGINE, PATH, extract));
+    assertThat(documents.findAll()).extracting(Document::getId).containsExactly(first);
+    assertThat(files.keys()).hasSize(1);
+
+    post(ENGINE, PATH, extract.put("requestKey", "extract")).expectStatus().isCreated();
+  }
+
+  @Test
+  void aDocumentOfAnotherTemplateFiledMeanwhileIsNotReturnedEither() throws IOException {
+    ObjectNode certificate = request("vehicle-certificate.short");
+    ObjectNode extract = request("bcard-extract.short");
+    AtomicBoolean once = new AtomicBoolean();
+    RENDERER.meanwhile(
+        () -> {
+          if (once.compareAndSet(false, true)) {
+            post(ENGINE, PATH, certificate).expectStatus().isCreated();
+          }
+        });
+
+    assertKeyTaken(post(ENGINE, PATH, extract));
+    assertThat(documents.findAll())
+        .extracting(Document::getTemplate)
+        .containsExactly("vehicle-certificate");
+    assertThat(files.keys()).hasSize(1);
+  }
+
+  @Test
+  void aCertificateFiledByAnOldProcessVersionIsReturned() throws IOException {
+    ObjectNode request = request("vehicle-certificate.short");
+    String old =
+        id(
+            post(
+                    BACKEND,
+                    PATH + "/store",
+                    Map.of(
+                        "owner", owner("case", request.at("/owner/id").asString()),
+                        "category", "generated-certificate",
+                        "filename", "certificate.pdf",
+                        "contentType", "application/pdf",
+                        "base64", "JVBERi0="))
+                .expectStatus()
+                .isCreated());
+    assertThat(id(post(ENGINE, PATH, request).expectStatus().isOk())).isEqualTo(old);
+  }
+
+  private static void assertKeyTaken(RestTestClient.ResponseSpec response) {
+    response
+        .expectStatus()
+        .isEqualTo(409)
+        .expectBody()
+        .jsonPath("$.code")
+        .isEqualTo("request_key_taken");
   }
 
   @Test
