@@ -50,7 +50,7 @@ Java code for `document-service/` is written with the `spring-boot-template` plu
 - [x] 5.4 Add the page `/invoice/:token` in `en`, `ar` and `es` with the UI text skills. Verify tests for valid, invalid and unavailable, that opening it downloads nothing, and the frontend quality gate.
 - [x] 5.5 Teach `service-builder`, `service-spec` and `process-testing` the new steps, and adapt `PackIntegrationTest`, `TemplateExamplesTest`, `FlowScenariosTest`, `TransientOutputs`, `PackDocumentsTest` and `CertificateRetryTest`. Examples check the data against the template's schema. Add the list of legacy files (design D15). Verify each check fails on a wrong example.
 - [x] 5.6 Change both service specs and run `/service-builder`: one step that creates each PDF, the filing of uploads, and the invoice email with a link, all under new file names. Verify the pack checks pass, no legacy file has changed, and the token and the PDF are in no engine table.
-- [ ] 5.7 On a local stack, start one case of each service before the switch and one after it, and take all four to their certificates. Verify documents, emails, notifications and QR codes for both paths, and compare memory with today's.
+- [x] 5.7 On a local stack, start one case of each service before the switch and one after it, and take all four to their certificates. Verify documents, emails, notifications and QR codes for both paths, and compare memory with today's.
 - [ ] 5.8 Update `docs/cib7.md`, `docs/how-it-works.md`, `docs/frontend.md` and `CLAUDE.md`. Run every quality gate and the Playwright suite. Verify all pass, then push with the maintainer's go-ahead and check a new case on companylab.ai.
 
 ## 6. Remove the old path (phase C)

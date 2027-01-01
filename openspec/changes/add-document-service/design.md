@@ -224,4 +224,18 @@ New cases of both services file uploads and create PDFs through the document ser
 - The payment file became `platform: 4` with `invoice`. The backend starts without it, and the invoice link then opens nothing; `PackConformanceTest` demands it for every service and checks it against the documents its process creates.
 - An account may have no name (only self-registration requires one). The payload then sends `-`, because the templates require a name and a refusal would stop an approved case.
 - The Spanish and Arabic page texts and the Spanish email texts are drafts for a native reviewer.
-- Not checked yet: a real stack with old and new cases side by side (5.7) and the Playwright suite (5.8).
+- Not checked yet: a new case on companylab.ai (5.8).
+
+### Old and new cases on a local stack (2027-01-01)
+
+A separate stack started on the live images (`1e87252`). Two cases of each service were started for each of four stages (form open, in review, awaiting payment, finished), one on the live images and one after the stack had switched to the images of `aebc660`, 16 in all.
+
+- All 16 reached their certificate, the old ones on process version 1 and the new ones on version 2, with no incident and no failed job.
+- Every upload, invoice and certificate downloads. Every QR code leads to a certificate that the public check calls valid.
+- Old cases got the invoice as an attachment, new ones a link that opens the same file; a changed link answers 404. Each case got one approval email, and there were 16 certificate emails.
+- Each case has exactly one notification for its fee and one for its certificate.
+- No certificate token is in the engine's or the backend's database, and no PDF in the engine's.
+- The Playwright suite passed, the Spanish journey with the invoice link included.
+- The renderer check passed (86 tests). The renderer shares a network only with the document service.
+- Memory after the cases: `document-renderer` 224 MB, against 358 MB for Gotenberg and `pdf-renderer` together. Until phase C all three run, so phase B needs about 220 MB more than today.
+- The registration code of a company is cut from the case id, so cases started at the same instant can share one: four of the old cases did. The service's README lists the code as a demo shortcut; this change does not alter it.
