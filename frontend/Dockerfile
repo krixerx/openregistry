@@ -20,7 +20,7 @@ ENV VITE_KEYCLOAK_CLIENT_ID=${VITE_KEYCLOAK_CLIENT_ID}
 
 RUN npm run build
 
-FROM nginx/nginx-unprivileged:1.31.10-alpine
+FROM nginx/nginx-unprivileged:1.31.11-alpine
 ARG PORTAL=citizen
 ENV PORTAL=${PORTAL}
 COPY frontend/nginx.conf frontend/nginx-backoffice.conf /tmp/nginx/

@@ -25,7 +25,7 @@ RUN sed -i 's#</head>#  <script src="env.js"></script>\n</head>#' \
       build/web/index.html \
  && printf 'window.__ENV__ = {};\n' > build/web/env.js
 
-FROM nginx/nginx-unprivileged:1.31.10-alpine
+FROM nginx/nginx-unprivileged:1.31.11-alpine
 COPY mobile/nginx.conf /etc/nginx/conf.d/default.conf
 COPY mobile/docker/snippets/ /etc/nginx/snippets/
 COPY --from=build /app/build/web /usr/share/nginx/html/mobile
