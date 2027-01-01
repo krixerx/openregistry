@@ -1,7 +1,7 @@
 # The backend image, with every service's backend files and the engine's schemas and
 # variable policies. Built from the repo root; the tests are skipped here.
 
-FROM maven:3.10.2-eclipse-temurin-25 AS build
+FROM maven:3.10.2-eclipse-temurin-27 AS build
 WORKDIR /build/backend
 COPY cib7/src/main/resources/processes/ /build/cib7/src/main/resources/processes/
 COPY cib7/src/main/resources/schemas/ /build/cib7/src/main/resources/schemas/
