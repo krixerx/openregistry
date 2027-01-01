@@ -65,6 +65,8 @@ Searches and dashboards are built on these fields of the log stream:
 the document service. For a service-account token it is the client id, for example
 `service-account-openregistry-business`.
 
+`deploy.sh` also writes messages with `service_name` `deploy`, to check that logs arrive.
+
 A search is an SQL condition:
 
 ```sql
