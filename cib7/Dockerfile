@@ -1,7 +1,7 @@
 # The engine image: CIB seven, the plugins, every service's engine files and the
 # branding for the PDFs. Built from the repo root; the tests are skipped here.
 
-FROM maven:3.10.2-eclipse-temurin-25 AS build
+FROM maven:3.10.2-eclipse-temurin-27 AS build
 WORKDIR /build/cib7
 COPY frontend/public/branding/ /build/frontend/public/branding/
 COPY cib7/ .
