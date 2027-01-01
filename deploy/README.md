@@ -50,6 +50,20 @@ deploy/
   app direct door), **8180** (Keycloak), **9000** (object storage),
   **127.0.0.1:8103** (Patchbay console, loopback only), optionally 9901
   (mail inbox). TLS mode additionally: **80** and **443**.
+- **Room for 30 Docker networks.** Docker's default address ranges hold about that
+  many, fewer where the host's own network overlaps them, and then `up` stops with
+  "all predefined address pools have been fully subnetted". Put smaller ranges in
+  `/etc/docker/daemon.json` before the first start, on a range your network does not use:
+  ```json
+  {
+    "default-address-pools": [
+      { "base": "172.17.0.0/16", "size": 16 },
+      { "base": "10.201.0.0/16", "size": 24 }
+    ]
+  }
+  ```
+  Docker reads the file when it starts (`sudo systemctl restart docker`), which stops
+  every container for about a minute. Networks made earlier keep their addresses.
 
 No git, no JDK, no Node.
 
