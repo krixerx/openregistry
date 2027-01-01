@@ -37,7 +37,7 @@ services:
   rustfs:
     # Object storage for uploads and generated PDFs. Published directly, because the
     # presigned URLs sign the host header, which a proxy would change.
-    image: rustfs/rustfs:1.0.7
+    image: rustfs/rustfs:1.1.0
     container_name: openregistry-rustfs
     restart: unless-stopped
     # ingress-s3: Traefik, when it serves the S3 hostname.
@@ -279,7 +279,7 @@ services:
 
   postgres:
     # One server, with a database and a login role for each owner (postgres/init/01-databases.sh).
-    image: postgres:17.11-alpine3.24
+    image: postgres:17.12-alpine3.24
     container_name: openregistry-postgres
     networks: [db, idp-db, persons-db, registry-db, documents-db]
     environment:
@@ -307,7 +307,7 @@ services:
   postgres-setup:
     # Creates missing databases on every `up`, so an older volume gets a new one
     # without a wipe.
-    image: postgres:17.11-alpine3.24
+    image: postgres:17.12-alpine3.24
     container_name: openregistry-postgres-setup
     user: postgres
     networks: [db]
@@ -641,7 +641,7 @@ services:
   traefik:
     # The TLS ingress. Routes come from files only, so it needs no Docker socket. Losing
     # ./traefik/acme/ costs Let's Encrypt rate limit.
-    image: traefik:v3.8.2
+    image: traefik:v3.8.3
     container_name: openregistry-traefik
     profiles: ["tls"]
     restart: unless-stopped
@@ -726,7 +726,7 @@ services:
 
   # Central logging (README.md): Graylog and its two stores.
   graylog-mongodb:
-    image: mongo:7.0.43
+    image: mongo:7.0.50
     container_name: openregistry-graylog-mongodb
     restart: unless-stopped
     networks: [logstore]
