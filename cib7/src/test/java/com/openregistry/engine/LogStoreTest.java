@@ -18,7 +18,7 @@ class LogStoreTest {
 
   @Test
   void onlyTheCollectorReachesOpenObserve() throws Exception {
-    Map<String, Object> services = map(yaml("docker-compose.yml").get("services"));
+    Map<String, Object> services = map(yaml("../deploy/docker-compose.yml").get("services"));
     assertEquals(Set.of("otel-collector"), neighbours(services, "openobserve"));
     assertEquals(
         List.of("${OPENOBSERVE_HTTP_PORT:-127.0.0.1:9900}:5080"),
@@ -27,7 +27,7 @@ class LogStoreTest {
 
   @Test
   void onlyTheServicesThatLogReachTheCollector() throws Exception {
-    Map<String, Object> services = map(yaml("docker-compose.yml").get("services"));
+    Map<String, Object> services = map(yaml("../deploy/docker-compose.yml").get("services"));
     assertEquals(
         Set.of("backend", "cib7", "document-service", "mcp", "openobserve"),
         neighbours(services, "otel-collector"));
@@ -36,7 +36,7 @@ class LogStoreTest {
 
   @Test
   void everyTracePassesTheAllowlistAndTheAllowlistHoldsNoUrl() throws Exception {
-    Map<String, Object> collector = yaml("openobserve/collector.yaml");
+    Map<String, Object> collector = yaml("../deploy/openobserve/collector.yaml");
     Map<String, Object> pipelines = map(map(collector.get("service")).get("pipelines"));
     assertTrue(pipelines.containsKey("traces"));
     for (String name : pipelines.keySet()) {
@@ -70,7 +70,7 @@ class LogStoreTest {
   }
 
   private static Map<String, Object> yaml(String file) throws Exception {
-    return new Yaml().load(Files.readString(Path.of("../deploy").resolve(file)));
+    return new Yaml().load(Files.readString(Path.of(file)));
   }
 
   @SuppressWarnings("unchecked")
