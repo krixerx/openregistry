@@ -39,8 +39,9 @@ Built on [CIB seven](https://cibseven.org), the open-source fork of
 - **An MCP server** with sixteen tools for AI agents.
 - **Security rules backed by tests.** Keycloak single sign-on, least-privilege
   access to cases, and [controls mapped to the OWASP Top 10](docs/owasp-mapping.md).
-- **Operations included.** One-command deploys with smoke tests, central logs,
-  and encrypted off-host backups with a restore check.
+- **Operations included.** One-command deploys with smoke tests, central logs
+  and request traces (OpenObserve), and encrypted off-host backups with a restore
+  check.
 
 ## Try the live demo
 

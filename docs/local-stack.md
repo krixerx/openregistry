@@ -17,9 +17,6 @@ Requires Docker with a recent Compose plugin (tested with v5.5.0).
 docker compose up --build
 ```
 
-If the stack still has a Graylog container, add `--remove-orphans` once: it holds port 9900,
-which OpenObserve needs.
-
 All URLs and credentials are listed in the
 [Test logins & consoles](#test-logins--consoles) table below.
 

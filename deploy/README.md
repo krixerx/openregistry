@@ -398,12 +398,6 @@ If no messages appear, look at `docker compose logs otel-collector openobserve`.
 Fields, example searches, retention and troubleshooting are in
 [`docs/logging.md`](../docs/logging.md).
 
-**Coming from a kit with Graylog:** set `OPENOBSERVE_PASSWORD` before the deploy.
-The deploy removes the containers of Graylog, OpenSearch and MongoDB. Their old
-messages are not carried over: the four `graylog-*` volumes and the `gelf-*` and
-`logstore` networks stay until you remove them by hand, and the `GRAYLOG_*` lines
-in `.env` have no effect. Until then the host needs room for five more Docker networks.
-
 A failed connector, DMN or FreeMarker template also shows up as a retryable
 incident on the back office's **Incidents** page.
 
