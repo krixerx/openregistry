@@ -80,7 +80,7 @@ backend ──(as openregistry-business)──▶ /engine-rest: latest definitio
 ```
 
 - `StatisticsController` validates the filters and logs each request with
-  them; `user_id` comes from the MDC, so Graylog records who looked.
+  them; `user_id` comes from the MDC, so OpenObserve records who looked.
 - `StatisticsService` reads the case history records started in the range
   (filtered by service in the query, tombstones of deleted drafts left out)
   and their steps. From the engine, as the `openregistry-business` service

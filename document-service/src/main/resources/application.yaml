@@ -53,12 +53,6 @@ app:
   portal-url: ${FRONTEND_BASE_URL:http://localhost:3000}
   # The service starts without the renderer and answers 503 while it is away.
   renderer-url: ${RENDERER_URL:http://localhost:8105}
-  # Read by logback-spring.xml in the `graylog` profile only (docs/logging.md).
-  logging:
-    service-name: ${LOG_SERVICE_NAME:document-service}
-    graylog:
-      host: ${GRAYLOG_HOST:graylog}
-      port: ${GRAYLOG_GELF_UDP_PORT:12201}
   # The service uses endpoint; presigned URLs name public-endpoint, which the browser can
   # reach.
   s3:

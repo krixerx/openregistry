@@ -1,275 +1,205 @@
-# Centralised logging (Graylog)
+# Centralised logs and traces (OpenObserve)
 
-**When to read this:** before adding a log statement you expect to find in
-Graylog; when adding a new service to the stack; when the Graylog UI is
-unreachable or a service's messages are missing; when changing the field
-contract that searches and dashboards are built on.
+**When to read this:** before adding a log statement you expect to search for; when adding a new
+service to the stack; when a service's messages are missing; when changing the field names that
+searches and dashboards are built on, or what a trace may hold.
 
-Every service we write writes its logs twice: to stdout, so
-`docker compose logs -f <service>` keeps working, and to **Graylog** as a
-structured **GELF** message carrying the service name, the log level and — where
-a request is attributable to a person — the Keycloak user id. The exceptions
-are Patchbay and `document-renderer`, which log to stdout only (see
-[What is not shipped](#what-is-not-shipped)). Graylog itself is
-not reachable from any network but the docker one; the web UI is bound to the
-deployment host's loopback interface and reached over an SSH tunnel.
+Every service we write logs to stdout, so `docker compose logs -f <service>` keeps working, and
+sends the same messages to **OpenObserve** with OpenTelemetry. The Java services send traces too, so
+one request can be followed from the backend through the engine and the document service.
 
 **Contents**
 1. [Topology](#topology)
 2. [The field contract](#the-field-contract)
-3. [Access — SSH tunnel only](#access--ssh-tunnel-only)
-4. [Per-service wiring](#per-service-wiring)
-5. [Adding a log statement](#adding-a-log-statement)
-6. [Adding a new service](#adding-a-new-service)
-7. [What is not shipped](#what-is-not-shipped)
-8. [Troubleshooting](#troubleshooting)
+3. [Traces](#traces)
+4. [Access: SSH tunnel only](#access-ssh-tunnel-only)
+5. [Per-service wiring](#per-service-wiring)
+6. [Adding a log statement](#adding-a-log-statement)
+7. [Adding a new service](#adding-a-new-service)
+8. [What is not shipped](#what-is-not-shipped)
+9. [Retention, memory and the password](#retention-memory-and-the-password)
+10. [Troubleshooting](#troubleshooting)
 
 ---
 
 ## Topology
 
 ```
-cib7          ──GELF/UDP 12201──┐
-backend       ──GELF/UDP 12201──┤
-document-service ─GELF/UDP 12201┼──▶ graylog ──▶ opensearch   (message store)
-mcp           ──GELF/UDP 12201──┘        └────▶ graylog-mongodb (config store)
+cib7 ──────────────┐
+backend ───────────┤ OTLP/HTTP 4318
+document-service ──┼──────────────▶ otel-collector ──▶ openobserve ──▶ volume openobserve-data
+mcp (logs only) ───┘                (removes what
+                                     may be secret)
 
-graylog-init  ──REST /api/system/inputs──▶ graylog   (creates the input, once)
+patchbay, document-renderer ──stdout only──▶ docker compose logs <service>
 
-patchbay      ──stdout only──▶ docker compose logs patchbay
-
-host 127.0.0.1:9900 ──▶ graylog:9000   (web UI, loopback only)
+host 127.0.0.1:9900 ──▶ openobserve:5080   (web UI, loopback only)
 ```
 
-Three containers make up Graylog: the server itself, **OpenSearch** as the
-message store, and **MongoDB** for Graylog's own configuration (users, streams,
-inputs, dashboards). A fourth, `graylog-init`, is a one-shot `curl` sidecar.
+The **OpenTelemetry Collector** (`deploy/openobserve/collector.yaml`) is the only container that
+reaches OpenObserve. Each service shares a network of its own with the Collector, so logging does not
+connect the services to each other. `openobserve-init` runs once on every `up` and gives the data
+volume to OpenObserve's user, because the image would otherwise run as root.
 
-Two decisions worth knowing:
-
-- **OpenSearch directly, not Graylog Data Node.** Data Node boots into an
-  interactive "preflight" setup UI that a human has to click through, which
-  would break `docker compose up` as a one-command story. Wiring
-  `GRAYLOG_ELASTICSEARCH_HOSTS` by hand skips preflight entirely
-  (`GRAYLOG_SKIP_PREFLIGHT_CHECKS=true`).
-- **Inputs are provisioned by a sidecar, not by hand.** Graylog stores inputs in
-  MongoDB, so a fresh volume has nothing listening on 12201 and every shipper
-  would quietly write into a closed port. `deploy/graylog/provision-inputs.sh` waits
-  for the API, then creates `GELF UDP` if it is missing. It is idempotent — it
-  matches on input title — so it is safe on every start. Every shipper uses
-  UDP; the `GELF TCP` input existed only for the integration bus, which is
-  gone. A Graylog volume provisioned before keeps that input until it is
-  deleted under System → Inputs; it is harmless.
-
-Both an SSH tunnel and a `docker compose down -v` are documented below because
-those are the two operations you will actually perform.
+Logs and traces are each in a stream called `openregistry`.
 
 ## The field contract
 
-Every message from every service carries these, and searches, streams and
-dashboards should be built on them:
+Searches and dashboards are built on these fields of the log stream:
 
 | Field | Example | Where it comes from |
 |---|---|---|
-| `service` | `cib7`, `backend`, `document-service`, `mcp` | static per service, overridable with `LOG_SERVICE_NAME` |
-| `level` | `3` (error), `6` (info) | GELF numeric **syslog severity**, not a log4j ordinal |
-| `level_name` | `ERROR`, `INFO` | the readable level, so a search can say `level_name:ERROR` |
-| `user_id` | `bart`, `homer` | Keycloak `preferred_username` of the caller — **present only when a user is attributable** |
-| `host` | container hostname | the sending container |
-| `short_message` | the log message | |
-| `logger_name`, `thread_name` | | JVM services only |
+| `service_name` | `cib7`, `backend`, `document-service`, `mcp` | `OTEL_SERVICE_NAME` |
+| `severity` | `ERROR`, `WARN`, `INFO` | the level of the log statement |
+| `severity_number` | `17` (error), `13` (warning), `9` (info) | OpenTelemetry's scale: higher is worse |
+| `user_id` | `bart`, `homer` | Keycloak `preferred_username` of the caller, **only when a user is attributable** |
+| `body` | the log message | |
+| `trace_id`, `span_id` | | the request the message belongs to; Java services only |
+| `exception_type`, `exception_message`, `exception_stacktrace` | | a logged exception; Java services only |
+| `instrumentation_library_name` | the Java class | the logger's name |
+| `host_name` | container hostname | the sending container; Java services only |
+| `tool` | `start_process` | the tool an assistant called; `mcp` only |
 
-`user_id` is absent, not empty, when there is no user behind a request. That is
-the honest answer for the backend's
-`/api/public/**` token-link endpoints (the URL token is the credential, there is
-no session) the engine→backend calls authenticated with `X-Internal-Token` and every call to
-the document service, whose callers are the engine and the backend.
-For a service-account token the value is the client id
-(e.g. `service-account-openregistry-business`), which is still the most useful thing
-that can be said about the caller.
+`user_id` is absent, not empty, when there is no user behind a request: the backend's
+`/api/public/**` token-link endpoints, the engine's calls with `X-Internal-Token` and every call to
+the document service. For a service-account token it is the client id, for example
+`service-account-openregistry-business`.
 
-Useful searches once you are in the UI:
+A search is an SQL condition:
 
+```sql
+service_name = 'cib7' AND severity = 'ERROR'
+user_id = 'bart'
+service_name = 'mcp' AND tool = 'start_process'
+service_name = 'backend' AND severity_number >= 13    -- warnings and worse
+trace_id = '615ad924bdee3f9407f205f8bf9d7005'         -- everything one request logged
 ```
-service:cib7 AND level_name:ERROR
-user_id:bart
-service:mcp AND _tool:start_process
-service:backend AND level:<=4          # warnings and worse
-```
 
-## Access — SSH tunnel only
+## Traces
 
-Nothing in the Graylog stack is published on a routable interface:
+A trace holds the HTTP calls of one request: the backend's, the engine's and the document service's,
+with their routes, statuses and times.
 
-- the web UI is published as `127.0.0.1:9900` on the host — loopback only, so it
-  is not reachable from the network even without a firewall rule;
-- the GELF inputs are **not published at all**. Shippers are sibling containers
-  and reach `graylog:12201` over the docker network;
-- Traefik has no route to Graylog, so it is not exposed under the public
-  ingress either.
+- **What a span may hold is an allowlist** in `collector.yaml` (`transform/privacy`). Without it a
+  span holds the whole URL, and so capability tokens, case ids and query values. Add an attribute
+  only when it can hold neither personal data nor a secret (`docs/security.md` rule 3).
+  `LogStoreTest` checks that every trace passes the list.
+- `target` is the integration or registry function a call went to. The Collector takes it from the
+  URL before it drops the rest.
+- **A trace ends where the engine continues a case asynchronously.** Each later connector call, such
+  as `mail-send`, is a trace of its own.
+- Patchbay takes the trace id and does not pass it on.
+- Database calls are not traced, because the engine's job executor polls all the time. To see them
+  while looking for a slow query, set `OTEL_INSTRUMENTATION_JDBC_ENABLED` to `"true"` for one
+  service.
 
-Port 9900 rather than Graylog's native 9000 because RustFS already owns host
-port 9000 in this stack.
+## Access: SSH tunnel only
 
-From your laptop:
+The web UI is published on `127.0.0.1:9900` of the host and nowhere else, no ingress routes it, and
+the Collector publishes no port. From your computer:
 
 ```bash
 ssh -N -L 9900:127.0.0.1:9900 <user>@<host>
 ```
 
-then open <http://localhost:9900> and log in as `admin` with the plaintext of
-`GRAYLOG_ROOT_PASSWORD_SHA2` (`admin` by default in the dev compose file).
+Then open <http://localhost:9900> and log in with `OPENOBSERVE_USER` and `OPENOBSERVE_PASSWORD`. In
+the local stack they are `admin@example.com` and `Openobserve-change-me1`, and no tunnel is needed.
 
-If you tunnel to a different local port, change `GRAYLOG_HTTP_EXTERNAL_URI` to
-match — Graylog hands that URI to the browser for its own API calls, so a
-mismatch shows up as a UI that loads and then fails every request.
-
-For a local `docker compose up` on your own machine no tunnel is needed:
-<http://localhost:9900> is already the loopback address the port is bound to.
+There is one login with full access. Login through Keycloak and roles exist only in OpenObserve's
+Enterprise edition.
 
 ## Per-service wiring
 
-Two mechanisms, because the two runtimes have different constraints. All five
-services produce the same fields.
+### cib7, backend and document-service (Java)
 
-### cib7, backend and document-service (Spring Boot)
+The images hold the OpenTelemetry Java agent at `/app/opentelemetry-javaagent.jar`, pinned by
+version and checksum in each `Dockerfile`. `JAVA_TOOL_OPTIONS` in the compose file starts it; without
+that, as with `mvn spring-boot:run`, a service logs to the console only. The settings are in the
+`x-otel` block of `deploy/docker-compose.yml`. The agent needs no code.
 
-`de.siegmar:logback-gelf` provides the appender;
-`src/main/resources/logback-spring.xml` configures it. Spring Boot can *format*
-GELF onto the console since 3.4 but ships no GELF *transport*, which is what the
-library adds.
+`user_id` comes from the SLF4J **MDC**. `MdcUserFilter` (one each in cib7 and backend; the document
+service has no users) puts the username there for the duration of the request. It is registered at
+servlet order `-99`, one step **after** Spring Security's filter chain at `-100`, so the
+`SecurityContext` is populated by the time it runs. The agent sends only the MDC keys named in
+`OTEL_INSTRUMENTATION_LOGBACK_APPENDER_EXPERIMENTAL_MDC_ATTRIBUTES_INCLUDED`.
 
-The appender only exists under the **`graylog` Spring profile**
-(`SPRING_PROFILES_ACTIVE=graylog`, set in `deploy/docker-compose.yml`). Without the
-profile the service logs to the console only — which is what a bare
-`cd cib7 && mvn spring-boot:run` on a laptop wants, since `graylog` does not
-resolve there.
-
-UDP rather than TCP: logback-gelf chunks and gzips datagrams itself, so long
-stack traces survive, and a fire-and-forget socket cannot stall a request
-thread when Graylog is wedged.
-
-`user_id` comes from the SLF4J **MDC**. `MdcUserFilter` (one each in cib7 and backend,
-under `…/logging/`; the document service has no users) reads the authenticated principal and puts the username in the MDC
-for the duration of the request; the GELF encoder copies MDC entries into
-additional fields. The filter is registered at servlet order `-99`, one step
-**after** Spring Security's filter chain at `-100`, which is what guarantees the
-`SecurityContext` is populated by the time it runs.
+Messages wait in a queue in the service's memory, so a slow or missing Collector does not hold up a
+request. What does not fit, or is not sent before the service stops, is lost.
 
 ### mcp (Node)
 
-A ~60-line GELF UDP module, `mcp/src/logging/gelf.ts`, with unit tests on the payload
-shape. Written by hand rather than taken from npm because the protocol we need is "JSON object
-in a datagram", and the MCP sidecar's dependency list is deliberately short —
-it forwards user Bearer tokens, so every package in it sits in the trust path.
-
-**The field contract above is the thing that must stay in sync** with the JVM
-services.
-
-Neither implements UDP chunking, so messages are truncated to fit one datagram
-and marked `_truncated: true` when that happens.
-
-In `mcp`, `user_id` comes from the per-request `AsyncLocalStorage` that already
-holds the caller's Bearer. The logger takes a resolver callback set from
-`server.ts` so the dependency points one way. Every MCP tool call logs one line
-with the tool name and the caller, which makes Graylog the answer to "who asked
-the assistant to do what, and did it work".
+`mcp/src/logging/log.ts` posts each message to the Collector as OTLP/HTTP JSON. It is written by hand
+because the sidecar forwards user Bearer tokens, so every package in it sits in the trust path.
+`user_id` comes from the per-request `AsyncLocalStorage` that holds the caller's Bearer. Every tool
+call logs one line with the tool and the caller, which answers "who asked the assistant to do what,
+and did it work". A message is sent once, without a retry.
 
 ## Adding a log statement
 
-Nothing special — use the module's normal logger and it gets the fields for
-free:
+Use the module's normal logger:
 
 ```java
-// cib7 / backend / document-service
 private static final Logger LOG = LoggerFactory.getLogger(Foo.class);
 LOG.info("Moved {} documents to process instance {}", count, processInstanceId);
 ```
 
 ```ts
-// mcp
-import { log } from './logging/gelf.js';
+import { log } from './logging/log.js';
 log.info('draft saved', { tool: 'save_draft', taskId });
 ```
 
-Caller-supplied fields in the Node services are underscore-prefixed on the wire
-(`{ tool: 'x' }` arrives as `_tool`), because Graylog discards custom fields that
-are not prefixed.
-
-Do **not** log request bodies, tokens, or personal data from the forms. Graylog
-keeps messages for as long as the index retention allows, and this stack handles
-civil ids and scanned identity documents.
+Do **not** log request bodies, tokens, or personal data from the forms. The Collector filters traces,
+not the text of a log message.
 
 ## Adding a new service
 
-1. Pick the mechanism that matches the runtime (one of the two above).
-2. Send `service`, `level`, `level_name`, and `user_id` when a user is known —
-   same names, same meaning. A new field name breaks existing searches.
-3. Point it at `graylog:12201` over the docker network. Do not publish a port.
-4. Add `GRAYLOG_HOST`, the port, and `LOG_SERVICE_NAME` to the service's
-   `environment:` block in `deploy/docker-compose.yml`.
-5. No new Graylog input is needed — reuse the UDP one.
+1. Send OTLP/HTTP to `http://otel-collector:4318`, with the agent for Java. Set `OTEL_SERVICE_NAME`.
+2. Use the field names above. A new name for the same thing breaks existing searches.
+3. Give the service its own `logs-<service>` network, add it to the Collector, and add the service to
+   `LogStoreTest`.
 
 ## What is not shipped
 
-- **document-renderer** (`pdfgenrs`) writes to stdout only, on purpose: an
-  error in its log can hold a piece of a person's name. The document service
-  logs the error type with the template and the owner.
-- **Patchbay** (`patchbay`, the integration service) writes one plain stdout
-  line per call and has no GELF transport. Read it with
-  `docker compose logs -f patchbay`; compose rotates it with the json-file
-  driver's `max-size` and `max-file`. Docker's `gelf` log driver was rejected:
-  the daemon sends from the host, so Graylog's input would have to be
-  published on the host, which [Access](#access--ssh-tunnel-only) rules out,
-  and the lines would still lack `level` and `user_id`. Patchbay shares no
-  network with Graylog on purpose (`docs/security.md` rule 9), and GELF in
-  Patchbay itself is an upstream follow-up. `docs/security.md` lists this
-  among the demo exemptions. Its console's Calls view keeps the last 100
-  payloads per integration in memory when the call log is on (locally; off
-  on the VM).
-- **Infrastructure containers**: Keycloak, Mailpit, RustFS,
-  OpenSearch, MongoDB and Traefik log to stdout only. They are third-party
-  images, and instrumenting them would mean either a log-driver change on the
-  docker daemon or a sidecar per container. `docker compose logs <service>` is
-  the tool for those.
-- **The frontend and mobile containers**: both are nginx serving static files.
-  Browser-side errors never reach the server, so a central log would only hold
-  access lines.
-- **Engine incidents are not log lines.** A failed connector, DMN or
-  FreeMarker template surfaces as an engine incident, on the back office's
-  Incidents page, with the failed activity and the retryable job. Graylog has
-  the log line; the incident is what you retry. Use both.
+- **document-renderer** (`pdfgenrs`) writes to stdout only, on purpose: an error in its log can hold
+  a piece of a person's name. The document service logs the error type with the template and the
+  owner.
+- **Patchbay** writes one plain stdout line per call. It shares no network with the Collector on
+  purpose (`docs/security.md` rule 9). Its console's Calls view keeps the last 100 payloads per
+  integration in memory when the call log is on (locally; off on the VM).
+- **Infrastructure containers** (Keycloak, Postgres, Mailpit, RustFS, Traefik and the rest) log to
+  stdout only.
+- **The frontend and mobile containers** are nginx serving static files. Browser-side errors never
+  reach the server.
+- **Engine incidents are not log lines.** A failed connector, DMN or FreeMarker template is an
+  incident on the back office's Incidents page, where it is retried. OpenObserve has the log line.
+
+## Retention, memory and the password
+
+- **Retention:** `OPENOBSERVE_RETENTION_DAYS`, 30 by default, at least 3.
+- **Memory:** OpenObserve sizes its caches from its limit, `OPENOBSERVE_MEMORY`, 1 GB by default.
+  With 768 MB it refuses to start on its default settings.
+- **Password:** OpenObserve reads `OPENOBSERVE_USER` and `OPENOBSERVE_PASSWORD` only while its volume
+  is empty. To change the password later, change it in the web UI, set the same one in `.env` and run
+  `docker compose up -d`. When the two differ, the Collector is refused and the logs are lost;
+  `deploy.sh` checks after every deploy that new data arrives.
 
 ## Troubleshooting
 
-**The UI does not load.** Check the tunnel first (`ssh -N -L …` must stay
-running), then `docker compose logs graylog`. On a cold start with an empty
-OpenSearch volume, Graylog takes a couple of minutes before it answers.
+**The UI does not load.** Check the tunnel first, then `docker compose logs openobserve`.
+`invalid memory budget` means that `OPENOBSERVE_MEMORY` is too small. It also refuses to start with a
+password that is too simple (`deploy/.env.example` has the rule).
 
-**The UI loads but every request fails.** `GRAYLOG_HTTP_EXTERNAL_URI` does not
-match the URL in the browser's address bar. Set it to the local end of your
-tunnel.
+**No messages from anything.** `docker compose logs otel-collector`. `401` means that the password in
+`.env` is not the one in OpenObserve. Check the time range in the UI too.
 
-**No messages at all, from anything.** The inputs were probably never created:
-`docker compose logs graylog-init`. The script echoes every API response, so a
-rejection is visible there. Re-run it on its own with
-`docker compose up graylog-init`.
+**One service is missing.** The service's own console output shows a failed export
+(`Failed to export`, or `[log] send failed` in `mcp`). For a Java service, its first lines must name
+`opentelemetry-javaagent`.
 
-**One service is missing.** Confirm the input exists (System → Inputs shows a
-message counter), then check that service's console output — every shipper here
-logs its own transport failures to stdout. For `cib7` and `backend`, the usual
-cause is a missing `SPRING_PROFILES_ACTIVE=graylog`.
+**Messages arrive without `user_id`.** Expected for the cases under
+[the field contract](#the-field-contract). Otherwise check that the call carried a Bearer at all.
 
-**Messages arrive without `user_id`.** Expected for the cases listed under
-[the field contract](#the-field-contract). For a request that really should have
-a user, check that the call carried a Bearer at all — an unauthenticated request
-has no user to name.
+**A change to `collector.yaml` has no effect.** Compose does not notice it. Run
+`docker compose up -d --force-recreate otel-collector`, as `deploy.sh` does.
 
-**OpenSearch will not start.** `node.store.allow_mmap=false` is already set so
-the host's `vm.max_map_count` sysctl does not matter. If it still fails, the
-usual cause is memory: OpenSearch, Graylog and MongoDB together want roughly
-2 GB on top of the rest of the stack.
-
-**Start over.** `docker compose down -v` drops the named volumes, which wipes
-the message store, Graylog's configuration and the provisioned inputs. The next
-`up` recreates the inputs.
+**Start over.** `docker compose down -v` wipes the logs with every other volume of the stack.

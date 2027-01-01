@@ -109,9 +109,9 @@ front of it.
                        mcp sidecar ◀── Claude Desktop / Cursor / Codex
                        (Bearer-proxy → backend /api, the caller's own token)
 
-  cib7 · backend · document-service · mcp ──GELF 12201──▶ graylog
-                                                     (loopback-only UI,
-                                                      SSH tunnel to reach it)
+  cib7 · backend · document-service · mcp ──OTLP 4318──▶ otel-collector ──▶ openobserve
+                                                                    (loopback-only UI,
+                                                                     SSH tunnel to reach it)
   patchbay ──stdout──▶ docker compose logs patchbay  (console on loopback :8103)
 ```
 
@@ -183,7 +183,7 @@ The runtime pieces:
   change: a change is kept only by exporting it into git, and is lost on the
   next restart otherwise. A new integration is a new package under
   `patchbay/packages/`. Patchbay logs to stdout only, not to
-  Graylog.
+  OpenObserve.
 - **MCP sidecar** — a standalone Node + TypeScript microservice that
   exposes the deployment as an AI-callable surface via the
   [Model Context Protocol](https://modelcontextprotocol.io). Claude
@@ -232,9 +232,9 @@ The runtime pieces:
 | MCP sidecar | `mcp/` (Node + TypeScript + Express + `@modelcontextprotocol/sdk` + `jose`) | local module, compose service | Streamable HTTP MCP transport at `/mcp`; OAuth2 PKCE-loopback against Keycloak; JOSE jwtVerify at the door; Bearer-forwards to `/engine-rest`; Ajv-validates inputs against per-service manifests; uses `openregistry-backend` service account for invitation emails |
 | Per-service MCP manifests | `docs/business/services/<svc>/build/mcp-service.json` (generated) | `/service-builder` skill | Variable schemas + audience metadata; loaded by the MCP sidecar at startup |
 | Aggregated MCP index | `docs/business/services/build/services.json` (generated) | `/service-builder` skill | Top-level catalog of MCP-callable services |
-| Centralised logging | Graylog 7.1 + OpenSearch 2.19 + MongoDB 7 | `deploy/docker-compose.yml` (`graylog`, `opensearch`, `graylog-mongodb`, `graylog-init`) | GELF sink for every service we write. Each message carries `service`, `level` + `level_name`, and `user_id` where a Keycloak user is attributable. Web UI bound to `127.0.0.1:9900` only (SSH tunnel); GELF inputs unpublished. Inputs are provisioned by the one-shot `graylog-init` curl sidecar. See [`logging.md`](logging.md) |
-| Log shippers | `logback-gelf` (cib7, backend, document-service) · hand-rolled GELF UDP module (mcp) | `*/logback-spring.xml`, `mcp/src/logging/gelf.ts` | Two mechanisms because the runtimes differ; one field contract. JVM services carry `user_id` from the SLF4J MDC, populated by `MdcUserFilter` after Spring Security's chain. Patchbay logs to stdout only (json-file rotation) |
-| Container orchestration | Docker Compose | `deploy/docker-compose.yml`, with `docker-compose.dev.yml` on top for the local stack | Application services: `traefik`, `keycloak`, `keycloak-config` (one-shot), `postgres`, `postgres-setup` (one-shot), `cib7`, `document-service`, `document-renderer`, `backend`, `frontend`, `mobile`, `mailpit` (+ `mailpit-ui` in the `dev` profile), `rustfs`, `mcp`, `patchbay`, `person-registry-migrate` (one-shot), `person-registry`. Observability: `graylog`, `opensearch`, `graylog-mongodb`, `graylog-init` |
+| Centralised logs and traces | OpenObserve (open source edition) behind the OpenTelemetry Collector | `deploy/docker-compose.yml` (`openobserve`, `openobserve-init`, `otel-collector`), `deploy/openobserve/collector.yaml` | Each message carries `service_name`, `severity`, and `user_id` where a Keycloak user is attributable. The Collector lets through only allowlisted span attributes. Web UI bound to `127.0.0.1:9900` only (SSH tunnel). See [`logging.md`](logging.md) |
+| Log and trace senders | OpenTelemetry Java agent (cib7, backend, document-service) · hand-written OTLP module (mcp) | `*/Dockerfile`, `x-otel` in `deploy/docker-compose.yml`, `mcp/src/logging/log.ts` | JVM services carry `user_id` from the SLF4J MDC, populated by `MdcUserFilter` after Spring Security's chain. Patchbay logs to stdout only (json-file rotation) |
+| Container orchestration | Docker Compose | `deploy/docker-compose.yml`, with `docker-compose.dev.yml` on top for the local stack | Application services: `traefik`, `keycloak`, `keycloak-config` (one-shot), `postgres`, `postgres-setup` (one-shot), `cib7`, `document-service`, `document-renderer`, `backend`, `frontend`, `mobile`, `mailpit` (+ `mailpit-ui` in the `dev` profile), `rustfs`, `mcp`, `patchbay`, `person-registry-migrate` (one-shot), `person-registry`. Observability: `otel-collector`, `openobserve`, `openobserve-init` (one-shot) |
 
 Detailed file-level wiring lives in [`frontend.md`](frontend.md) and
 [`cib7.md`](cib7.md).
@@ -411,7 +411,7 @@ so it reaches the compose Patchbay through that loopback binding.
 |---|---|
 | 30xx, web apps | 3000 public portal, 3001 mobile app, 3002 back office, 3003 Traefik (local, `--profile traefik`; sign in to Swagger UI on 3000, its login returns there) |
 | 81xx, services | 8100 engine, 8101 backend and 8102 MCP when run outside Docker, 8103 Patchbay console, 8104 document service when run outside Docker, 8180 Keycloak |
-| 9xxx, data and tools | 9000 RustFS, 9900 Graylog, 9901 Mailpit, 9910 person registry, 9911 domain registry |
+| 9xxx, data and tools | 9000 RustFS, 9900 OpenObserve, 9901 Mailpit, 9910 person registry, 9911 domain registry |
 
 A new host port goes in its range. The ports inside the containers are separate and do not
 change with these, because a server's own `routes.yml` names them.
@@ -420,8 +420,8 @@ change with these, because a server's own `routes.yml` names them.
 
 | Surface | Why | How to reach it |
 |---|---|---|
-| Graylog web UI | central log store; holds user ids and message content | published on `127.0.0.1:9900` only — `ssh -N -L 9900:127.0.0.1:9900 <user>@<host>` |
-| Graylog GELF inputs (`12201` UDP) | shippers are sibling containers | docker networks only (one `gelf-<shipper>` network each, see [Networks](#networks)), no host port |
+| OpenObserve web UI | central log store; holds user ids and message content | published on `127.0.0.1:9900` only — `ssh -N -L 9900:127.0.0.1:9900 <user>@<host>` |
+| OpenTelemetry Collector (`4318`) | its senders are sibling containers | docker networks only (one `logs-<service>` network each, see [Networks](#networks)), no host port |
 | Document service API | every document's record and links | the backend over `documents-backend` with `DOCUMENTS_BACKEND_TOKEN`, the engine over `documents-engine` with `DOCUMENTS_ENGINE_TOKEN` (create a PDF and file an upload only) |
 | Backend `/api/internal/**` | engine-only endpoints, called by the engine with `X-Internal-Token` | the `app` network, token checked in constant time; nginx and Traefik answer 404 |
 | Patchbay console and admin API | HTTP Basic, no lockout; the Test button calls any host Patchbay reaches | published on `127.0.0.1:8103` only (`PATCHBAY_HTTP_PORT`) — `ssh -N -L 8103:127.0.0.1:8103 <user>@<host>` |
@@ -443,7 +443,7 @@ both set a variable. Port variables take the kit's `ip:port` form: a bare port
 publishes on every interface.
 
 The application services are listed below, plus the
-`dev`-profile `mailpit-ui` sidecar and the four-container Graylog group:
+`dev`-profile `mailpit-ui` sidecar and the logging containers:
 
 - **keycloak** — the official Keycloak image in production mode
   (`start --import-realm`, one node), with its state in the `keycloak` database on the shared Postgres
@@ -574,21 +574,12 @@ The application services are listed below, plus the
   `BUSINESS_URL`, `SERVICES_SPEC_DIR`) so the same image works in dev and
   CI without
   rebuilds.
-- **graylog / opensearch / graylog-mongodb / graylog-init** — the centralised
-  log store. `graylog` publishes its web UI on `127.0.0.1:9900` only
-  (Graylog's native 9000 is taken by RustFS on the host) and keeps its GELF
-  UDP input on port 12201 **unpublished**, because every shipper is a
-  sibling container. OpenSearch is wired directly via
-  `GRAYLOG_ELASTICSEARCH_HOSTS` with `GRAYLOG_SKIP_PREFLIGHT_CHECKS=true`, so
-  no Data Node and no interactive preflight UI stands between
-  `docker compose up` and a working stack. `graylog-init` is a one-shot
-  `curlimages/curl` sidecar that creates the input through the REST API —
-  Graylog keeps inputs in MongoDB, so a fresh volume would otherwise have
-  nothing listening. Unlike every other service here these four use **named
-  volumes** (`graylog-data`, `graylog-opensearch-data`,
-  `graylog-mongodb-data`, `graylog-mongodb-config`): OpenSearch and MongoDB run
-  non-root and are strict about data-directory ownership, which host bind
-  mounts get wrong on Windows and macOS. Details in [`logging.md`](logging.md).
+- **otel-collector / openobserve / openobserve-init** — the centralised store of
+  logs and traces. The Collector receives OTLP from each service, drops what may
+  be personal or secret, and is the only container that reaches OpenObserve.
+  `openobserve` publishes its web UI on `127.0.0.1:9900` only and keeps its data in
+  the named volume `openobserve-data`, which the one-shot `openobserve-init` gives
+  to its user. Details in [`logging.md`](logging.md).
 
 ### Networks
 
@@ -619,17 +610,15 @@ networks have explicit names (`openregistry-<name>`), so
 | `integration` | cib7, patchbay | the engine calling Patchbay integrations |
 | `persons-integration` (internal) | backend, patchbay | the backend calling the `person-*` integrations only; no route off the host |
 | `mail` | patchbay, mailpit, mailpit-ui (and mailpit-auth in `deploy/`) | outbound email |
-| `gelf-cib7`, `gelf-backend`, `gelf-documents`, `gelf-mcp` | each shipper with graylog | GELF from cib7, backend, document-service and mcp |
-| `logstore` (internal) | graylog, opensearch, graylog-mongodb, graylog-init | Graylog's own stores and its input provisioning |
+| `logs-cib7`, `logs-backend`, `logs-documents`, `logs-mcp` | each service with otel-collector | logs and traces of cib7, backend, document-service and mcp |
+| `openobserve` | otel-collector, openobserve | the Collector writing to OpenObserve |
 | `ingress-idp`, `ingress-s3` (`deploy/`) | traefik + keycloak / rustfs | only used when `routes.yml` routes the Keycloak or S3 hostname |
 
-The engine calls the backend over `app`, which they already share. Graylog
-joins one `gelf-<shipper>` network per shipper rather than every shipper
-joining one log network, because a shared log network would connect every
-shipper to every other one. Patchbay shares no network with Keycloak,
-Postgres, RustFS or Graylog: the console's Test button and an integration
-can call any host Patchbay reaches, and Graylog's API listens on all of
-Graylog's networks. It shares `integration` with the engine, whose endpoints
+The engine calls the backend over `app`, which they already share. The
+Collector joins one `logs-<service>` network per service, because a shared log
+network would connect every service to every other one. Patchbay shares no network with Keycloak,
+Postgres, RustFS, the Collector or OpenObserve: the console's Test button and an
+integration can call any host Patchbay reaches. It shares `integration` with the engine, whose endpoints
 there need a JWT or the webapp login, and `persons-integration` with the
 backend, whose `/api/internal/` needs a token Patchbay does not hold
 (`docs/security.md` rule 9).
@@ -694,7 +683,7 @@ URL), `KEYCLOAK_URL` (engine + backend, internal URL), and
   shared with `cib7`, `backend` and `postgres-setup`; `idp-db`, shared with
   `keycloak`; `persons-db`, shared with the person registry; and
   `registry-db`, shared with the domain registry.
-- **Spring profile `postgres`** (set by docker-compose next to `graylog`)
+- **Spring profile `postgres`** (set by docker-compose)
   switches each service from Boot's in-memory H2 to its database. Without it,
   as in tests and `mvn spring-boot:run`, both modules run in-memory H2 through
   the same migrations.
@@ -865,7 +854,7 @@ End-to-end Keycloak authentication, authorization, and a single seeded user:
 - **The backend is the only gateway to the engine.** No ingress, the back
   office's included, routes `/engine-rest` or `/camunda`, and the engine
   shares no network with them (`docs/security.md` rule 8). The audit record is the backend's case history
-  (who completed each step) and the services' logs in Graylog; the engine's
+  (who completed each step) and the services' logs in OpenObserve; the engine's
   own history and operation log cover only running cases and those ended in
   the last day.
 - **No HTTPS.** Compose serves plain HTTP on `:3000` and `:8180` —

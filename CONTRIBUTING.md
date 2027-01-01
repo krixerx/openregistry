@@ -111,7 +111,7 @@ platform component. They stay at the versions on `main`:
   TypeScript, ESLint;
 - platform services: Keycloak, PostgreSQL, Patchbay, pdfgenrs, RustFS,
   Traefik and nginx;
-- logging: Graylog and its stores, MongoDB (`graylog-mongodb`) and OpenSearch.
+- logging: OpenObserve, the OpenTelemetry Collector and the OpenTelemetry Java agent.
 
 Such an upgrade is a core change. The maintainer does it through an OpenSpec
 change, moving the related packages together (React with React DOM and their

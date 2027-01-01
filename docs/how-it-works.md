@@ -231,7 +231,7 @@ openregistry/
 ├── docker-compose.yml              the local stack: deploy/ plus docker-compose.dev.yml
 ├── docker-compose.dev.yml          what development changes (builds, ports, dev Traefik)
 ├── deploy/                         the kit a server runs: compose file, realm, login theme,
-│                                   database setup, Graylog input (deploy/README.md)
+│                                   database setup, log filter (deploy/README.md)
 ├── cib7/                           CIB seven 3.0 Spring Boot engine module
 │   │                               (engine + plugins + connectors ONLY — no
 │   │                               business endpoints; those live in backend/)
@@ -282,7 +282,7 @@ openregistry/
 │   │   ├── engine/client.ts        Bearer-forward fetch wrapper to /engine-rest
 │   │   ├── engine/variables.ts     plain JSON → Camunda { value, type } envelope
 │   │   ├── keycloak/admin.ts       openregistry-backend service-account token + admin REST wrapper
-│   │   ├── logging/gelf.ts         GELF UDP logger (service / level / user_id)
+│   │   ├── logging/log.ts          OTLP logger (service / level / user_id)
 │   │   └── services/manifest.ts    walks /app/services-spec, Ajv-compiles schemas
 │   ├── openregistry-bridge.mjs             stdio↔HTTP launcher for Claude Desktop on Windows
 │   ├── package.json                @modelcontextprotocol/sdk, express, ajv, jose, tsx

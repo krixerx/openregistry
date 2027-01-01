@@ -224,6 +224,23 @@ host_checks() {
   else
     echo "ok    secrets ($(echo $seen | wc -w) checked, none default)"
   fi
+  # OpenObserve does not start with a weaker one.
+  local oo
+  oo=$(env_get OPENOBSERVE_PASSWORD)
+  if [ -n "$oo" ]; then
+    # Compose would change a $ or a # in .env, and a quote would end the smoke test's login.
+    if printf '%s' "$oo" | LC_ALL=C grep -q '[^A-Za-z0-9._-]'; then
+      echo "FAIL  OPENOBSERVE_PASSWORD may hold only letters, digits and - _ ."
+      bad=1
+    elif [ "${#oo}" -lt 20 ] || ! printf '%s' "$oo" | LC_ALL=C grep -q '[a-z]' || ! printf '%s' "$oo" | LC_ALL=C grep -q '[A-Z]' \
+         || ! printf '%s' "$oo" | grep -q '[0-9]' || ! printf '%s' "$oo" | LC_ALL=C grep -q '[^A-Za-z0-9]'; then
+      echo "FAIL  OPENOBSERVE_PASSWORD needs 20 characters with a lower-case and an upper-case letter,"
+      echo "      a digit and one of - _ . ; e.g. echo \"Aa1-\$(openssl rand -hex 16)\""
+      bad=1
+    else
+      echo "ok    OPENOBSERVE_PASSWORD"
+    fi
+  fi
   # The console has no lockout, so the length is what stands against guessing.
   local pw
   pw=$(env_get PATCHBAY_ADMIN_PASSWORD)
@@ -234,15 +251,18 @@ host_checks() {
     echo "ok    PATCHBAY_ADMIN_PASSWORD length"
   fi
   # A bare port would publish the console on every address.
-  local pb_bind
-  pb_bind=$(env_get PATCHBAY_HTTP_PORT)
-  case "$pb_bind" in
-    "" | 127.*:[0-9]* | "[::1]":[0-9]*)
-      echo "ok    PATCHBAY_HTTP_PORT on loopback (${pb_bind:-default 127.0.0.1:8103})" ;;
-    *)
-      echo "FAIL  PATCHBAY_HTTP_PORT=$pb_bind must be ip:port on loopback, e.g. 127.0.0.1:8103"
-      bad=1 ;;
-  esac
+  local console bind default
+  for console in PATCHBAY_HTTP_PORT=127.0.0.1:8103 OPENOBSERVE_HTTP_PORT=127.0.0.1:9900; do
+    default=${console#*=}; console=${console%%=*}
+    bind=$(env_get "$console")
+    case "$bind" in
+      "" | 127.*:[0-9]* | "[::1]":[0-9]*)
+        echo "ok    $console on loopback (${bind:-default $default})" ;;
+      *)
+        echo "FAIL  $console=$bind must be ip:port on loopback, e.g. $default"
+        bad=1 ;;
+    esac
+  done
   case "$(env_get APP_REQUIRE_REAL_SECRETS)" in
     [Ff][Aa][Ll][Ss][Ee])
       echo "FAIL  APP_REQUIRE_REAL_SECRETS=false is for a local evaluation only; remove it from .env"
@@ -617,7 +637,11 @@ if [ "${#pending[@]}" -gt 0 ]; then
 fi
 
 say "docker compose up -d"
+started_us=$(($(date +%s) * 1000000))
 docker compose "${PROFILES[@]}" up -d --remove-orphans
+# Compose does not see a changed file in a mounted folder, and this one holds the privacy
+# filter.
+docker compose "${PROFILES[@]}" up -d --no-deps --force-recreate otel-collector
 
 # --- 4. smoke tests ---------------------------------------------------------
 base=$(grep -E '^PUBLIC_FRONTEND_URL=' .env 2>/dev/null | tail -1 | cut -d= -f2- || true)
@@ -678,6 +702,42 @@ if body=$(docker compose "${PROFILES[@]}" exec -T patchbay sh -c \
 else
   echo "FAIL  patchbay integrations (GET /admin/integrations failed)"; fail=1
 fi
+
+# A wrong login loses logs and traces with no other sign. The requests above made traces;
+# the log message is sent here, because a deploy that restarts nothing may log nothing.
+log_user=$(env_get OPENOBSERVE_USER)
+log_password=$(env_get OPENOBSERVE_PASSWORD)
+log_port=$(env_get OPENOBSERVE_HTTP_PORT)
+# arrived <logs|traces> <condition>: the login goes to curl on stdin, so the password is on
+# no command line.
+arrived() {
+  printf 'user = "%s:%s"\n' "${log_user:-admin@example.com}" "${log_password:-Openobserve-change-me1}" \
+    | curl -fsS --max-time 10 -K - -H 'Content-Type: application/json' \
+        "http://${log_port:-127.0.0.1:9900}/api/default/_search?type=$1" \
+        -d "{\"query\":{\"sql\":\"SELECT service_name FROM \\\"openregistry\\\" WHERE $2\",\"start_time\":$started_us,\"end_time\":$(($(date +%s) * 1000000 + 1000000)),\"from\":0,\"size\":1}}" 2>/dev/null \
+    | grep -q '"service_name":"'
+}
+logs=0; traces=0
+for _ in $(seq 1 24); do
+  curl -fsS -o /dev/null --max-time 10 "$base/api/public/smoke-test-unknown" 2>/dev/null || true
+  docker compose "${PROFILES[@]}" exec -T mcp node -e '
+    const attributes = [{ key: "service.name", value: { stringValue: "deploy" } }];
+    const logRecords = [{ timeUnixNano: `${Date.now()}000000`, severityNumber: 9, severityText: "INFO", body: { stringValue: "deploy smoke test" } }];
+    fetch(`${process.env.OTEL_EXPORTER_OTLP_ENDPOINT}/v1/logs`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ resourceLogs: [{ resource: { attributes }, scopeLogs: [{ logRecords }] }] }),
+    }).catch(() => {});' >/dev/null 2>&1 || true
+  sleep 5
+  if arrived logs "service_name = 'deploy'"; then logs=1; fi
+  if arrived traces "service_name = 'backend'"; then traces=1; fi
+  if [ "$logs$traces" = 11 ]; then break; fi
+done
+for kind in logs traces; do
+  if [ "${!kind}" = 1 ]; then echo "PASS  $kind reach OpenObserve"; else
+    echo "FAIL  $kind do not reach OpenObserve — docker compose logs otel-collector openobserve"; fail=1
+  fi
+done
 
 # A 200 without a login would make every capability link public.
 if [ -f traefik/dynamic/routes.yml ] && grep -q 'mailpit-auth' traefik/dynamic/routes.yml; then

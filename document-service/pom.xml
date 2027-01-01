@@ -21,7 +21,6 @@
 
   <properties>
     <java.version>25</java.version>
-    <logback-gelf.version>6.1.2</logback-gelf.version>
     <awssdk.version>2.60.1</awssdk.version>
     <zxing.version>3.6.0</zxing.version>
     <pdfbox.version>3.0.8</pdfbox.version>
@@ -30,14 +29,6 @@
   </properties>
 
   <dependencies>
-    <!-- Sends the logs to Graylog: Spring Boot formats GELF but cannot send it
-         (docs/logging.md). -->
-    <dependency>
-      <groupId>de.siegmar</groupId>
-      <artifactId>logback-gelf</artifactId>
-      <version>${logback-gelf.version}</version>
-    </dependency>
-
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-webmvc</artifactId>

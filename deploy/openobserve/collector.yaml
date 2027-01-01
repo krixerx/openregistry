@@ -1,0 +1,61 @@
+# Receives the services' logs and traces and passes them to OpenObserve (docs/logging.md).
+extensions:
+  basic_auth/openobserve:
+    client_auth:
+      username: ${env:OPENOBSERVE_USER}
+      password: ${env:OPENOBSERVE_PASSWORD}
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 200
+  # An allowlist: a URL can hold a capability token or a case id (docs/security.md rule 3),
+  # and an exception's text can hold a value.
+  transform/privacy:
+    error_mode: propagate
+    trace_statements:
+      - context: span
+        statements:
+          - merge_maps(span.attributes, ExtractPatterns(span.attributes["url.full"], "(?P<target>/(?:api/v1/integrations|rpc)/[a-z0-9_-]+)"), "upsert") where IsMatch(span.attributes["url.full"], "/(?:api/v1/integrations|rpc)/[a-z0-9_-]+")
+          - keep_keys(span.attributes, ["http.request.method", "http.response.status_code", "http.route", "server.address", "server.port", "db.system", "db.system.name", "db.operation", "db.operation.name", "db.sql.table", "db.collection.name", "error.type", "target"])
+          - set(span.status.message, "")
+      - context: spanevent
+        statements:
+          - keep_keys(spanevent.attributes, ["exception.type"])
+  # The rest describes the host and the Java process.
+  transform/resource:
+    error_mode: propagate
+    trace_statements: &resource
+      - context: resource
+        statements:
+          - keep_keys(resource.attributes, ["service.name", "service.version", "host.name"])
+    log_statements: *resource
+
+exporters:
+  otlp_http/openobserve:
+    endpoint: http://openobserve:5080/api/default
+    auth:
+      authenticator: basic_auth/openobserve
+    headers:
+      stream-name: openregistry
+    sending_queue:
+      batch:
+        flush_timeout: 2s
+
+service:
+  extensions: [basic_auth/openobserve]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/privacy, transform/resource]
+      exporters: [otlp_http/openobserve]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/resource]
+      exporters: [otlp_http/openobserve]

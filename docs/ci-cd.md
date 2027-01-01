@@ -98,7 +98,7 @@ the rule and the file:
 `openspec/`, `.claude/`, the top-level `README.md`, `CLAUDE.md`, `AGENTS.md`,
 `CONTRIBUTING.md`, `TODOS.md`, `.gitignore`, `docker-compose.yml`,
 `docker-compose.dev.yml`, `deploy/traefik/`, `deploy/README.md`, `deploy/deploy.sh` (only `deploy.yml`
-runs it), `deploy/backup.sh`, `deploy/backup.env.example`, `deploy/.env.example`, `deploy/graylog/`, and `e2e/`,
+runs it), `deploy/backup.sh`, `deploy/backup.env.example`, `deploy/.env.example`, and `e2e/`,
 `mobile/`, `patchbay/` and `scripts/` outside the folders a
 filter names. A change to only these runs `changes` and `ci-ok`. `mobile/`
 and `scripts/` have no quality job; the mobile image is still
@@ -366,7 +366,8 @@ schema a newer image already migrated is not rolled back, see below.
   otherwise run silently on a value published in this repo. The list is
   read from the compose file, so a new secret is covered automatically,
   and only variable names are printed. There it also wants
-  `PATCHBAY_ADMIN_PASSWORD` of at least 20 characters and refuses
+  `PATCHBAY_ADMIN_PASSWORD` of at least 20 characters, an `OPENOBSERVE_PASSWORD`
+  that OpenObserve accepts, and both consoles on a loopback address, and refuses
   `APP_REQUIRE_REAL_SECRETS=false`. On every run it checks the host's
   `patchbay-pack.env`, if there is one: only `MAPPER_URL_PACK_*`,
   `MAPPER_HEADER_PACK_*` and `MAPPER_SECRET_PACK_*` keys, and no URL to a

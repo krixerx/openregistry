@@ -17,6 +17,9 @@ Requires Docker with a recent Compose plugin (tested with v5.5.0).
 docker compose up --build
 ```
 
+If the stack still has a Graylog container, add `--remove-orphans` once: it holds port 9900,
+which OpenObserve needs.
+
 All URLs and credentials are listed in the
 [Test logins & consoles](#test-logins--consoles) table below.
 
@@ -46,7 +49,7 @@ applicant).
 | **Mailpit inbox** (process-sent emails) | <http://localhost:9901> (needs `docker compose --profile dev up -d mailpit-ui`) | — | — |
 | **Keycloak admin console** (realm / users / clients) | <http://localhost:8180/admin/> | `admin` | `admin` |
 | **Traefik dashboard** (inspect ingress routes) | <http://localhost:8081/dashboard/> | — | — |
-| **Graylog** (centralised logs from every service) | <http://localhost:9900> (SSH tunnel on a server — see [Centralised logging](logging.md#access--ssh-tunnel-only)) | `admin` | `admin` |
+| **OpenObserve** (logs and traces of every service) | <http://localhost:9900> (SSH tunnel on a server, see [Centralised logs](logging.md#access-ssh-tunnel-only)) | `admin@example.com` | `Openobserve-change-me1` |
 | **MCP endpoint** (Claude Desktop, Cursor, Codex, …) | <http://localhost:3000/mcp> | OAuth2 PKCE via Keycloak | (browser pops, log in as `bart`) |
 | &nbsp;&nbsp;↳ OAuth resource metadata | <http://localhost:3000/.well-known/oauth-protected-resource> | — | — |
 

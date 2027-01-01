@@ -85,11 +85,12 @@ findings:
 - The `latest` tag on our own images: the `TAG` default in
   `deploy/docker-compose.yml`. The deploy workflow never uses it (see rule 11).
   A real deployment replaces every `latest` with a pinned version.
-- Patchbay, the integration service, logs to stdout only, not to Graylog
-  (`docs/logging.md`, "What is not shipped"): Docker's `gelf` driver would
-  need Graylog's input published on the host, and Patchbay has no GELF
-  transport of its own yet. `docker compose logs patchbay` is its log, with
+- Patchbay, the integration service, logs to stdout only, not to OpenObserve
+  (`docs/logging.md`, "What is not shipped"). `docker compose logs patchbay` is its log, with
   json-file rotation.
+- OpenObserve has one shared login with full access: its open source edition has
+  neither roles nor a Keycloak login. It is reachable on the host's loopback
+  address only, and holds usernames and log messages.
 - Patchbay's call log is on in the local stack, `docker-compose.dev.yml`
   (`MAPPER_CALL_LOG`). It keeps the last 100 payloads per integration in
   memory, which here means names, email addresses, capability links,
@@ -794,11 +795,16 @@ caller's grant on the task.
   login. The rule that the engine calls out only through Patchbay
   does not cover Keycloak: it sends account mail over SMTP to the relay
   `KEYCLOAK_SMTP_HOST` names.
-- Patchbay shares no network with Keycloak, Postgres, RustFS or Graylog. Its
+- Patchbay shares no network with Keycloak, Postgres, RustFS, the OpenTelemetry Collector or
+  OpenObserve. Its
   console's Test button and an integration can call any host Patchbay
-  reaches, so what it cannot reach is the bound. Graylog therefore gets each
-  GELF shipper on its own network (`gelf-cib7`, `gelf-backend`, `gelf-documents`,
-  `gelf-mcp`) and sits on none of Patchbay's.
+  reaches, so what it cannot reach is the bound. The
+  Collector shares a network of its own with each service that logs (`logs-cib7`,
+  `logs-backend`, `logs-documents`, `logs-mcp`) and is the only one that reaches
+  OpenObserve (`LogStoreTest`).
+- A trace holds only the span attributes that the Collector's allowlist names
+  (`deploy/openobserve/collector.yaml`). A whole URL would put capability tokens
+  (rule 3), case ids and query values into the log store.
 - The backend's person calls are a deliberate exception to "the backend
   does not call Patchbay": a civil servant finds and corrects a person before
   any case exists, so the engine cannot make the call, and going through
@@ -841,7 +847,7 @@ caller's grant on the task.
 - The document renderer has no auth, so only the document service shares its
   network, which has no route off the host. It runs read-only and without
   capabilities. Its answers and log can hold a piece of a name: only its error
-  type is passed on, and its log goes to stdout and not to Graylog.
+  type is passed on, and its log goes to stdout and not to OpenObserve.
 
 ## 10. MCP and LLM agents
 
@@ -932,7 +938,8 @@ The tests that hold the outbound boundary and the trust in the service files:
 | 6, 7 | `StorageKeysTest`, `S3FileStoreTest` (document service) | keys of any other shape; a file name that leaves its place or breaks the download header |
 | 6 | `FormsControllerTest`, `PendingKeysTest` (backend) | a draft, submit or start naming another user's staged upload, also inside a list |
 | 1, 3, 5, 7 | `GenerationTest` (document service) | a PDF from a template for a caller or owner type it is not for; unknown fields, HTML, the brand and the marks from a caller; a value, a token or the renderer's detail in an answer or the log |
-| 9 | `NetworkTest` (document service) | any container but the backend, Postgres, RustFS and Graylog on a network of the document service; the backend on the storage network |
+| 9 | `NetworkTest` (document service) | any container but the backend, Postgres, RustFS and the OpenTelemetry Collector on a network of the document service; the backend on the storage network |
+| 3, 9 | `LogStoreTest` (engine) | a container other than the Collector that reaches OpenObserve, or one that does not log and reaches the Collector; a trace that skips the allowlist; a URL, a browser or a client address on it |
 | 9 | `NetworkTest` (document service) | any container but the document service on the renderer's network; that network with a route off the host |
 | 6 | `DraftCaseControllerTest` | a draft delete by another applicant or a reviewer, of a submitted case, and a late event bringing a deleted draft back |
 | 12 | `DefaultSecretsGuardTest` (engine, backend and document service) | starting with a `-change-me` default when real secrets are required |
@@ -953,7 +960,7 @@ The tests that hold the outbound boundary and the trust in the service files:
 | 14 | `e2e/tests/portal-split.spec.ts` | the staff APIs at the citizen portal, even with a forged ingress header; a civil servant in the citizen portal sees no staff page; an applicant in the back office |
 
 Still proved by hand on the running stack, not by a test: Patchbay's 401
-without `X-API-Key`; that Patchbay cannot reach Keycloak or Graylog (task 8.2
+without `X-API-Key`; that Patchbay cannot reach Keycloak (task 8.2
 of `replace-esb-with-patchbay`).
 
 ## 14. The back office

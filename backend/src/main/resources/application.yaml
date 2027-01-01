@@ -122,12 +122,6 @@ app:
     provider-secret: ${PAYMENT_PROVIDER_SECRET:payment-provider-secret-change-me}
     # This backend's own callback, called over HTTP like a real provider would.
     callback-url: ${PAYMENT_CALLBACK_URL:http://localhost:${server.port}/api/public/payments/callback}
-  # Read by logback-spring.xml in the `graylog` profile only (docs/logging.md).
-  logging:
-    service-name: ${LOG_SERVICE_NAME:backend}
-    graylog:
-      host: ${GRAYLOG_HOST:graylog}
-      port: ${GRAYLOG_GELF_UDP_PORT:12201}
   # Must equal the document service's DOCUMENTS_BACKEND_TOKEN.
   documents:
     url: ${DOCUMENTS_URL:http://localhost:8104}

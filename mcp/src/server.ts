@@ -36,7 +36,7 @@ import {
   type CaseSummary,
 } from './cases/history.js';
 import { adminRequest } from './keycloak/admin.js';
-import { log, setUserIdResolver } from './logging/gelf.js';
+import { log, setUserIdResolver } from './logging/log.js';
 import {
   findServiceByFormId,
   getManifest,
@@ -1062,7 +1062,7 @@ async function handleSendAccountInvitation(args: unknown): Promise<ToolResult> {
     );
   }
 
-  log.info(`invited ${username} <${email}>`, {
+  log.info(`invited ${username}`, {
     tool: 'send_account_invitation',
     invitee: username,
   });
@@ -1394,7 +1394,7 @@ function createMcpServer(): Server {
   }
 
   mcp.setRequestHandler(CallToolRequestSchema, async (req) => {
-    // Shows in Graylog who asked for what, and whether it worked.
+    // Shows in the log who asked for what, and whether it worked.
     const tool = req.params.name;
     log.info(`tool call ${tool}`, { tool });
     try {
@@ -1587,6 +1587,6 @@ app.listen(PORT, () => {
   const loaded = listManifests().map((e) => e.manifest.key);
 
   console.log(
-    `openregistry-mcp listening on :${PORT}\n  resource:        ${RESOURCE_URL}\n  auth server:     ${KEYCLOAK_ISSUER}\n  backend:         ${businessBaseUrl()}\n  metadata:        /.well-known/oauth-protected-resource\n  mcp endpoint:    /mcp\n  allowed hosts:   ${ALLOWED_HOSTS.join(', ')}\n  graylog:         ${log.target}\n  manifests:       ${loaded.length > 0 ? loaded.join(', ') : '(none — start_process / complete_task will fail)'}`,
+    `openregistry-mcp listening on :${PORT}\n  resource:        ${RESOURCE_URL}\n  auth server:     ${KEYCLOAK_ISSUER}\n  backend:         ${businessBaseUrl()}\n  metadata:        /.well-known/oauth-protected-resource\n  mcp endpoint:    /mcp\n  allowed hosts:   ${ALLOWED_HOSTS.join(', ')}\n  logs:            ${log.target}\n  manifests:       ${loaded.length > 0 ? loaded.join(', ') : '(none — start_process / complete_task will fail)'}`,
   );
 });

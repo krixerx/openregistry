@@ -259,24 +259,21 @@ tail -F traefik/logs/access.log
 tail -F traefik/logs/traefik.log
 ```
 
-**Centralised logs.** `cib7`, `backend`, `document-service` and `mcp`
-all ship structured GELF to the in-stack Graylog (Patchbay and
-`document-renderer` log to stdout, read with `docker compose logs <service>`), tagged with the service
-name, the log level and the Keycloak user id behind the request. Graylog is
-published on `127.0.0.1:9900` on the host only, and its GELF inputs are not
-published at all — reach the UI over an SSH tunnel, never through Traefik:
+**Centralised logs and traces.** `cib7`, `backend`, `document-service` and `mcp`
+send their logs to OpenObserve in the stack (Patchbay and `document-renderer` log
+to stdout, read with `docker compose logs <service>`), with the service name, the
+level and the Keycloak user id behind the request. Its web UI is published on
+`127.0.0.1:9900` of the host only; reach it over an SSH tunnel, never through
+Traefik:
 
 ```bash
 ssh -N -L 9900:127.0.0.1:9900 <user>@<host>
-# then open http://localhost:9900 — admin / GRAYLOG_ROOT_PASSWORD
+# then open http://localhost:9900, log in with OPENOBSERVE_USER / OPENOBSERVE_PASSWORD
 ```
 
-Set `GRAYLOG_PASSWORD_SECRET`, `GRAYLOG_ROOT_PASSWORD` and
-`GRAYLOG_ROOT_PASSWORD_SHA2` in `.env` before first start (the kit
-falls back to published dev defaults). If the UI loads but every
-request fails, `GRAYLOG_HTTP_EXTERNAL_URI` does not match the URL in your
-address bar. Full detail, including the field contract and troubleshooting,
-is in [`logging.md`](logging.md).
+Set `OPENOBSERVE_PASSWORD` in `.env` before the first start; `deploy.sh` refuses the
+published dev default and a password OpenObserve would not accept. Full detail is in
+[`logging.md`](logging.md).
 
 **Person registry.** The person registry's API (PostgREST,
 [`person-registry/README.md`](../person-registry/README.md)) is published on

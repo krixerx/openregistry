@@ -39,7 +39,7 @@ to skip. **INFO** is advice. `/review` uses these levels.
 | B18 | WARNING | A request that fails leaves a log line, at a level that fits its cause | [B18](#b18) |
 | B19 | WARNING | A lookup before a form is advisory; the process decides | [B19](#b19) |
 | B20 | BLOCKER P3 | Fixture dates that a validity period is measured against are relative | [B20](#b20) |
-| B21 | BLOCKER P3 | `MdcUserFilter` stays after Spring Security; a new profile lists `graylog` beside it | [B21](#b21) |
+| B21 | BLOCKER P3 | `MdcUserFilter` stays after Spring Security; logs and traces leave through the OpenTelemetry agent | [B21](#b21) |
 
 ## The document service
 
@@ -241,14 +241,12 @@ in the FreeMarker payload at send time.
 
 ### B21
 
-**BLOCKER P3.** `MdcUserFilter` stays after Spring Security; a new profile lists `graylog` beside it.
+**BLOCKER P3.** `MdcUserFilter` stays after Spring Security; logs and traces leave through the OpenTelemetry agent.
 
-**The `graylog` Spring profile is what turns GELF on.** `cib7` and `backend`
-define their GELF appender inside `<springProfile name="graylog">` in
-`logback-spring.xml`, and docker-compose sets `SPRING_PROFILES_ACTIVE=graylog`.
-A bare `mvn spring-boot:run` logs to the console only, on purpose — the
-`graylog` hostname does not resolve outside the compose network. Adding a
-second profile to a service means listing `graylog` alongside it.
+**`JAVA_TOOL_OPTIONS` in the compose file is what sends logs and traces.** It starts the
+OpenTelemetry agent that each Java image holds; the code has no appender and no exporter. A bare
+`mvn spring-boot:run` logs to the console only, on purpose. The agent sends only the MDC keys the
+compose file names, so a new key needs adding there (`docs/logging.md`).
 
 **`user_id` in logs comes from the MDC, set after Spring Security.**
 `MdcUserFilter` is registered at servlet order `-99`, one step after Spring

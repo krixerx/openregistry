@@ -121,7 +121,7 @@ backend ─┬─ X-API-Key, person-* only ──▶ patchbay ──▶ person-r
          ├─ Bearer secret on /v1/ ──▶ document-service/ ──▶ RustFS, its own database, document-renderer/ (Typst → PDF)
          └─ Bearer registry_backend on /rpc/ ──▶ domain-registry/ (case records: draft, submit)
 
-cib7 · backend · document-service · mcp ──GELF 12201──▶ graylog (+ opensearch, mongodb)
+cib7 · backend · document-service · mcp ──OTLP 4318──▶ otel-collector ──▶ openobserve
 patchbay ──stdout──▶ docker compose logs patchbay
 ```
 
@@ -169,13 +169,14 @@ Module responsibilities are strict and worth preserving:
   system's address; its integrations are packages in git, imported at every
   start (`/config` is a tmpfs, so console changes are lost on restart). A new
   integration is a new package, not a new config class in the engine.
-- **Logs go to Graylog, not just stdout.** The four services we write (cib7,
-  backend, document-service, mcp) ship structured GELF to `graylog:12201`; see
-  `docs/logging.md`. Patchbay and `document-renderer` log to stdout only. Graylog
-  is bound to `127.0.0.1:9900` on the host (SSH tunnel to reach it on a server)
-  and its GELF input is unpublished; Patchbay's console is on `127.0.0.1:8103`
-  the same way. The field contract is `service`, `level` + `level_name`, and
-  `user_id` where a Keycloak user is attributable.
+- **Logs go to OpenObserve, not just stdout.** The four services we write (cib7,
+  backend, document-service, mcp) send logs, and the Java ones traces, over OpenTelemetry to
+  `otel-collector:4318`, which drops every span attribute not on its allowlist
+  (`deploy/openobserve/collector.yaml`) and passes them on; see
+  `docs/logging.md`. Patchbay and `document-renderer` log to stdout only. OpenObserve
+  is bound to `127.0.0.1:9900` on the host (SSH tunnel to reach it on a server);
+  Patchbay's console is on `127.0.0.1:8103` the same way. The field contract is
+  `service_name`, `severity`, and `user_id` where a Keycloak user is attributable.
 - **`mcp/` forwards the caller's own Bearer** to the backend's `/api` and shares no network with the engine. There is no AI
   service account, so everything an agent does is attributable to a real
   Keycloak user. Its per-service schemas come from the generated
@@ -305,7 +306,7 @@ Lessons that apply to one area live in its skill in `.claude/skills/`, each with
 - A PDF template prints a value from the data with `entered(..)`, or Spanish pages double its hyphens. See `document-renderer-conventions` DR4.
 - Variables over ~4 kB must be `byte[]`. See `backend-conventions` B11.
 - A CIB seven upgrade or an entity change needs a Flyway migration. See `backend-conventions` B10.
-- The `graylog` profile turns GELF on; `MdcUserFilter` stays at order `-99`. See `backend-conventions` B21.
+- The OpenTelemetry agent, started by `JAVA_TOOL_OPTIONS`, sends logs and traces; `MdcUserFilter` stays at order `-99`. See `backend-conventions` B21.
 - The realm's `frontendUrl` outranks every `KC_HOSTNAME*` setting, and the v1 hostname options are ignored. See `deployment-conventions` D9.
 - The realm file is applied by `keycloak-config` on every `up`, the users file only when the realm is created. See `deployment-conventions` D10.
 - The realm export holds only placeholders, written `${VAR}`, never `${env.VAR}`. See `deployment-conventions` D8.
@@ -316,7 +317,7 @@ Lessons that apply to one area live in its skill in `.claude/skills/`, each with
 - Styling is plain CSS on tokens, with no component library. See `frontend-conventions` F4.
 - **Incidents are the debugger.** Connector, DMN and FreeMarker failures surface as
   engine incidents, shown on the back office's Incidents page and in the engine's
-  logs in Graylog (Cockpit has no route); an incident usually means the spec did
+  logs in OpenObserve (Cockpit has no route); an incident usually means the spec did
   not cover a case.
 
 ## Team

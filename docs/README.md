@@ -38,7 +38,7 @@ The docs are split into two layers:
 | Deploy this stack to a server (admin-facing) | [`../deploy/README.md`](../deploy/README.md) |
 | Operate a deployment: backups, upgrades, consoles, production gaps | [`deployment.md`](deployment.md) |
 | Deploy from GitHub Actions, or work out why a CI run failed | [`ci-cd.md`](ci-cd.md) |
-| Find a service's logs, add a log statement, reach Graylog | [`logging.md`](logging.md) |
+| Find a service's logs, add a log statement, follow a request, reach OpenObserve | [`logging.md`](logging.md) |
 | Change the statistics page, its counting rules or who may see it | [`statistics.md`](statistics.md) |
 | Touch React code: pages, forms, the form registry, the REST client, auth | [`frontend.md`](frontend.md) |
 | Touch Java code: Spring Boot wiring, engine config, BPMN auto-deploy, the connector, Keycloak | [`cib7.md`](cib7.md) |

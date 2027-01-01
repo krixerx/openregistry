@@ -1,6 +1,18 @@
 # The deploy kit: runs the published images of one commit, configured by .env
 # (README.md).
 
+# The OpenTelemetry agent of a Java service (docs/logging.md).
+x-otel: &otel
+  JAVA_TOOL_OPTIONS: -javaagent:/app/opentelemetry-javaagent.jar
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+  OTEL_METRICS_EXPORTER: none
+  # The polling of the engine's job executor alone would be most of all spans.
+  OTEL_INSTRUMENTATION_JDBC_ENABLED: "false"
+  OTEL_INSTRUMENTATION_HIBERNATE_ENABLED: "false"
+  OTEL_INSTRUMENTATION_SPRING_DATA_ENABLED: "false"
+  # Set by MdcUserFilter.
+  OTEL_INSTRUMENTATION_LOGBACK_APPENDER_EXPERIMENTAL_MDC_ATTRIBUTES_INCLUDED: user_id
+
 services:
 
   mailpit:
@@ -177,7 +189,7 @@ services:
     image: ${IMAGE_PREFIX:-docker.io/krixerx/openregistry}-patchbay:${TAG:-latest}
     container_name: openregistry-patchbay
     restart: unless-stopped
-    # No network with Keycloak, Postgres, RustFS or Graylog: the console can call
+    # No network with Keycloak, Postgres, RustFS or OpenObserve: the console can call
     # any host Patchbay reaches.
     networks: [integration, mail, persons, persons-integration]
     # Extra MAPPER_*_PACK_* connection variables of this host; deploy.sh checks them.
@@ -223,7 +235,7 @@ services:
     image: ${IMAGE_PREFIX:-docker.io/krixerx/openregistry}-engine:${TAG:-latest}
     container_name: openregistry-cib7
     restart: unless-stopped
-    networks: [app, integration, registry, documents-engine, gelf-cib7, db]
+    networks: [app, integration, registry, documents-engine, logs-cib7, db]
     expose:
       - "8080"
     environment:
@@ -261,12 +273,10 @@ services:
       LINK_SIGNING_SECRET: ${LINK_SIGNING_SECRET:-link-signing-secret-change-me}
       # Goes into the links in emails, so it must be the URL a recipient can open.
       FRONTEND_BASE_URL: ${PUBLIC_FRONTEND_URL:-http://localhost:3000}
-      # `graylog` turns on log shipping (docs/logging.md).
-      SPRING_PROFILES_ACTIVE: graylog,postgres
+      SPRING_PROFILES_ACTIVE: postgres
       ENGINE_DB_PASSWORD: ${ENGINE_DB_PASSWORD:-cib7-db-change-me}
-      GRAYLOG_HOST: graylog
-      GRAYLOG_GELF_UDP_PORT: "12201"
-      LOG_SERVICE_NAME: cib7
+      OTEL_SERVICE_NAME: cib7
+      <<: *otel
     depends_on:
       keycloak-config:
         condition: service_completed_successfully
@@ -431,7 +441,7 @@ services:
     image: ${IMAGE_PREFIX:-docker.io/krixerx/openregistry}-document-service:${TAG:-latest}
     container_name: openregistry-document-service
     restart: unless-stopped
-    networks: [documents-engine, documents-backend, documents-db, documents-render, storage, gelf-documents]
+    networks: [documents-engine, documents-backend, documents-db, documents-render, storage, logs-documents]
     expose:
       - "8086"
     environment:
@@ -451,12 +461,10 @@ services:
       # Origins allowed in the bucket's CORS policy; the first is also in a certificate's QR code.
       FRONTEND_BASE_URL: ${PUBLIC_FRONTEND_URL:-http://localhost:3000}
       BACKOFFICE_BASE_URL: ${PUBLIC_BACKOFFICE_URL:-http://localhost:3002}
-      # `graylog` turns on log shipping (docs/logging.md).
-      SPRING_PROFILES_ACTIVE: graylog,postgres
+      SPRING_PROFILES_ACTIVE: postgres
       DOCUMENTS_DB_PASSWORD: ${DOCUMENTS_DB_PASSWORD:-documents-db-change-me}
-      GRAYLOG_HOST: graylog
-      GRAYLOG_GELF_UDP_PORT: "12201"
-      LOG_SERVICE_NAME: document-service
+      OTEL_SERVICE_NAME: document-service
+      <<: *otel
     healthcheck:
       # The image has no curl or wget.
       test:
@@ -482,7 +490,7 @@ services:
     image: ${IMAGE_PREFIX:-docker.io/krixerx/openregistry}-backend:${TAG:-latest}
     container_name: openregistry-backend
     restart: unless-stopped
-    networks: [edge, app, gelf-backend, db, persons-integration, registry-backend, documents-backend]
+    networks: [edge, app, logs-backend, db, persons-integration, registry-backend, documents-backend]
     expose:
       - "8085"
     environment:
@@ -516,12 +524,10 @@ services:
       PAYMENT_PROVIDER_SECRET: ${PAYMENT_PROVIDER_SECRET:-payment-provider-secret-change-me}
       # The Swagger UI's login returns there.
       FRONTEND_BASE_URL: ${PUBLIC_FRONTEND_URL:-http://localhost:3000}
-      # `graylog` turns on log shipping (docs/logging.md).
-      SPRING_PROFILES_ACTIVE: graylog,postgres
+      SPRING_PROFILES_ACTIVE: postgres
       BACKEND_DB_PASSWORD: ${BACKEND_DB_PASSWORD:-backend-db-change-me}
-      GRAYLOG_HOST: graylog
-      GRAYLOG_GELF_UDP_PORT: "12201"
-      LOG_SERVICE_NAME: backend
+      OTEL_SERVICE_NAME: backend
+      <<: *otel
     depends_on:
       keycloak-config:
         condition: service_completed_successfully
@@ -539,7 +545,7 @@ services:
     image: ${IMAGE_PREFIX:-docker.io/krixerx/openregistry}-mcp:${TAG:-latest}
     container_name: openregistry-mcp
     restart: unless-stopped
-    networks: [edge, idp-mcp, gelf-mcp]
+    networks: [edge, idp-mcp, logs-mcp]
     environment:
       # Must equal cib7's.
       HIDDEN_SERVICES: ${HIDDEN_SERVICES:-}
@@ -554,9 +560,8 @@ services:
       KEYCLOAK_REALM: openregistry
       KEYCLOAK_ADMIN_CLIENT_ID: openregistry-backend
       KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_BACKEND_CLIENT_SECRET:-openregistry-backend-secret}
-      GRAYLOG_HOST: graylog
-      GRAYLOG_GELF_UDP_PORT: "12201"
-      LOG_SERVICE_NAME: mcp
+      OTEL_SERVICE_NAME: mcp
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     expose:
       - "8090"
     healthcheck:
@@ -724,86 +729,56 @@ services:
       - mailpit
       - keycloak
 
-  # Central logging (README.md): Graylog and its two stores.
-  graylog-mongodb:
-    image: mongo:7.0.43
-    container_name: openregistry-graylog-mongodb
+  # Central logging (docs/logging.md).
+  otel-collector:
+    # Takes the services' logs and traces and removes what may be personal or secret.
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    container_name: openregistry-otel-collector
     restart: unless-stopped
-    networks: [logstore]
-    volumes:
-      - graylog-mongodb-data:/data/db
-      - graylog-mongodb-config:/data/configdb
-
-  opensearch:
-    # Graylog uses OpenSearch directly, because Graylog Data Node waits in a setup UI
-    # that someone has to click through.
-    image: opensearchproject/opensearch:2.19.6
-    container_name: openregistry-opensearch
-    restart: unless-stopped
-    networks: [logstore]
+    command: ["--config", "/etc/otel/collector.yaml"]
+    # One network per sender, so logging does not connect the senders, and none of
+    # Patchbay's.
+    networks: [logs-cib7, logs-backend, logs-documents, logs-mcp, openobserve]
     environment:
-      discovery.type: single-node
-      DISABLE_SECURITY_PLUGIN: "true"
-      DISABLE_INSTALL_DEMO_CONFIG: "true"
-      # Without this the host needs vm.max_map_count=262144.
-      node.store.allow_mmap: "false"
-      OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
-    ulimits:
-      memlock:
-        soft: -1
-        hard: -1
-      nofile:
-        soft: 65536
-        hard: 65536
+      OPENOBSERVE_USER: ${OPENOBSERVE_USER:-admin@example.com}
+      OPENOBSERVE_PASSWORD: ${OPENOBSERVE_PASSWORD:-Openobserve-change-me1}
     volumes:
-      - graylog-opensearch-data:/usr/share/opensearch/data
+      - ./openobserve:/etc/otel:ro
 
-  graylog:
-    image: ${GRAYLOG_IMAGE:-graylog/graylog:7.2.3-1}
-    container_name: openregistry-graylog
+  openobserve:
+    image: openobserve/openobserve:v1.3.0
+    container_name: openregistry-openobserve
     restart: unless-stopped
-    # One gelf network per shipper, so logging does not connect the shippers, and none
-    # of Patchbay's: it could call Graylog's API there.
-    networks: [logstore, gelf-cib7, gelf-backend, gelf-documents, gelf-mcp]
+    # The image's own user is root.
+    user: "10001:10001"
+    # It sizes its caches from this, and by default refuses to start with 768m.
+    mem_limit: ${OPENOBSERVE_MEMORY:-1g}
+    networks: [openobserve]
     environment:
-      # At least 16 characters; must not change once data exists.
-      GRAYLOG_PASSWORD_SECRET: ${GRAYLOG_PASSWORD_SECRET:-openregistry-graylog-password-secret-change-me}
-      # sha256 of the admin password; the default is sha256("admin").
-      GRAYLOG_ROOT_PASSWORD_SHA2: ${GRAYLOG_ROOT_PASSWORD_SHA2:-8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918}
-      GRAYLOG_MONGODB_URI: mongodb://graylog-mongodb:27017/graylog
-      GRAYLOG_ELASTICSEARCH_HOSTS: http://opensearch:9200
-      GRAYLOG_HTTP_BIND_ADDRESS: "0.0.0.0:9000"
-      # The local end of your SSH tunnel; a mismatch gives a UI whose every request fails.
-      GRAYLOG_HTTP_EXTERNAL_URI: ${GRAYLOG_HTTP_EXTERNAL_URI:-http://127.0.0.1:9900/}
-      GRAYLOG_SKIP_PREFLIGHT_CHECKS: "true"
-      GRAYLOG_TIMEZONE: ${GRAYLOG_TIMEZONE:-UTC}
+      # Both are read only while the volume is empty.
+      ZO_ROOT_USER_EMAIL: ${OPENOBSERVE_USER:-admin@example.com}
+      ZO_ROOT_USER_PASSWORD: ${OPENOBSERVE_PASSWORD:-Openobserve-change-me1}
+      ZO_DATA_DIR: /data
+      ZO_TELEMETRY: "false"
+      ZO_MMDB_DISABLE_DOWNLOAD: "true"
+      ZO_COMPACT_DATA_RETENTION_DAYS: ${OPENOBSERVE_RETENTION_DAYS:-30}
     ports:
-      # Loopback only; 9900 because RustFS has host port 9000.
-      - "127.0.0.1:9900:9000"
+      # An ip:port binding; never publish it on 0.0.0.0, reach it over an SSH tunnel.
+      - "${OPENOBSERVE_HTTP_PORT:-127.0.0.1:9900}:5080"
     volumes:
-      - graylog-data:/usr/share/graylog/data
+      - openobserve-data:/data
     depends_on:
-      - graylog-mongodb
-      - opensearch
+      openobserve-init:
+        condition: service_completed_successfully
 
-  graylog-init:
-    # Creates the GELF input, which Graylog keeps in MongoDB, so a fresh volume has
-    # none. Safe to repeat.
-    image: curlimages/curl:8.24.0
-    container_name: openregistry-graylog-init
-    restart: on-failure
-    networks: [logstore]
-    entrypoint: ["/bin/sh"]
-    command: ["/provision-inputs.sh"]
-    environment:
-      GRAYLOG_API: http://graylog:9000/api
-      GRAYLOG_USER: admin
-      # The API takes the password, not the hash above.
-      GRAYLOG_PASSWORD: ${GRAYLOG_ROOT_PASSWORD:-admin}
+  openobserve-init:
+    # Gives the data volume to OpenObserve's user, which a new volume does not belong to.
+    image: alpine:3.25.1
+    container_name: openregistry-openobserve-init
+    network_mode: none
+    command: ["chown", "10001:10001", "/data"]
     volumes:
-      - ./graylog/provision-inputs.sh:/provision-inputs.sh:ro
-    depends_on:
-      - graylog
+      - openobserve-data:/data
 
 # Who calls whom (docs/security.md rule 9).
 networks:
@@ -860,17 +835,16 @@ networks:
     name: openregistry-integration
   mail:         # patchbay, mailpit-auth -> mailpit (+ mailpit-ui)
     name: openregistry-mail
-  gelf-cib7:    # cib7 -> graylog
-    name: openregistry-gelf-cib7
-  gelf-backend: # backend -> graylog
-    name: openregistry-gelf-backend
-  gelf-documents:  # document-service -> graylog
-    name: openregistry-gelf-documents
-  gelf-mcp:     # mcp -> graylog
-    name: openregistry-gelf-mcp
-  logstore:     # graylog <-> mongodb, opensearch; graylog-init
-    name: openregistry-logstore
-    internal: true
+  logs-cib7:    # cib7 -> otel-collector
+    name: openregistry-logs-cib7
+  logs-backend: # backend -> otel-collector
+    name: openregistry-logs-backend
+  logs-documents:  # document-service -> otel-collector
+    name: openregistry-logs-documents
+  logs-mcp:     # mcp -> otel-collector
+    name: openregistry-logs-mcp
+  openobserve:  # otel-collector -> openobserve; not internal, or its port could not be published
+    name: openregistry-openobserve
   ingress-idp:  # traefik -> keycloak (when routes.yml routes it); traefik -> mailpit-auth -> keycloak
     name: openregistry-ingress-idp
   ingress-s3:   # traefik -> rustfs (only used when routes.yml routes it)
@@ -879,9 +853,5 @@ networks:
 volumes:
   postgres-data:
   rustfs-data:
-  # Named volumes: OpenSearch and MongoDB run as non-root, and bind mounts get the
-  # ownership wrong on Windows and macOS.
-  graylog-mongodb-data:
-  graylog-mongodb-config:
-  graylog-opensearch-data:
-  graylog-data:
+  # A named volume, because a bind mount gets the owner wrong on Windows and macOS.
+  openobserve-data:

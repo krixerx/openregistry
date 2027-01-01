@@ -73,7 +73,7 @@ values.
 | `S3_ENDPOINT`, `S3_PUBLIC_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION` | RustFS; links name the public endpoint |
 | `FRONTEND_BASE_URL`, `BACKOFFICE_BASE_URL` | the origins that may upload and download; the first is also the address in a certificate's QR code |
 | `RENDERER_URL` | document-renderer; the service starts and answers everything else without it |
-| `GRAYLOG_HOST`, `GRAYLOG_GELF_UDP_PORT`, `LOG_SERVICE_NAME` | logs, in the `graylog` profile |
+| `JAVA_TOOL_OPTIONS`, `OTEL_*` | logs and traces, through the OpenTelemetry agent (`docs/logging.md`) |
 
 ## Running and testing
 

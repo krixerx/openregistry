@@ -219,14 +219,11 @@ services:
       traefik.http.routers.mobile.middlewares: "security-headers@docker"
       traefik.http.services.mobile.loadbalancer.server.port: "8080"
 
-  graylog-mongodb:
-    restart: on-failure
+  otel-collector:
+    restart: !reset null
 
-  opensearch:
-    restart: on-failure
-
-  graylog:
-    restart: on-failure
+  openobserve:
+    restart: !reset null
 
 volumes:
   rustfs-data: !reset null

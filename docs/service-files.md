@@ -633,7 +633,7 @@ and day), `time24` (`HH:MM`, 00:00 to 23:59) and their `isoDateOrEmpty` /
 - Reach the platform's own services through an integration: packages carry
   no address or secret, the deploy refuses a `patchbay-pack.env` address
   naming a core host, and Patchbay shares no network with Keycloak,
-  Postgres, RustFS, Graylog or the backend (docs/security.md rule 9).
+  Postgres, RustFS, OpenObserve or the backend (docs/security.md rule 9).
 - Add an HTTP endpoint: registries and co-signing choose an access class
   from a closed set; everything else is core (docs/security.md rule 5).
 - Touch a core table: registry migrations run in their own schema.

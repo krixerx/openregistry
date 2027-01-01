@@ -61,7 +61,7 @@ Services are spec-first. The markdown under `docs/business/services/<service>/` 
 - **The realm's `frontendUrl` outranks every `KC_HOSTNAME*` setting**, and realm placeholders are `${VAR}`, never `${env.VAR}` (Keycloak imports the latter as a literal).
 - **The realm file is applied by `keycloak-config` on every `up`**; the users file only when the realm is created.
 - **A CIB seven upgrade or an entity change needs a Flyway migration.**
-- **The `graylog` Spring profile turns GELF on**; `MdcUserFilter` stays at servlet order `-99`.
+- **The OpenTelemetry agent sends logs and traces, started by `JAVA_TOOL_OPTIONS`**; `MdcUserFilter` stays at servlet order `-99`.
 - **Incidents are the debugger.** Connector, DMN and FreeMarker failures surface on the back office's Incidents page; Cockpit has no route.
 
 Per-module rule tables with the reasoning behind each rule are the conventions skills in `.claude/skills/`.

@@ -18,7 +18,7 @@ deploy/
 ├── keycloak/themes/                   login theme
 ├── branding/                          login-page branding (not in the kit; the Deploy
 │                                        to VM workflow copies frontend/public/branding)
-├── graylog/provision-inputs.sh        creates the GELF inputs on first start
+├── openobserve/collector.yaml         what logs and traces may hold on their way to OpenObserve
 ├── traefik/dynamic/routes.yml.example ingress routing (only for the HTTPS setup)
 └── traefik/dynamic/tls.yml.example    supplied-cert TLS config (optional)
 ```
@@ -45,8 +45,7 @@ deploy/
   refuses the file. Checked with Compose v5.5.0 (Docker Engine 29.7.2); the
   VM's own version has not been checked yet: run `docker compose version`
   there before the first deploy of this kit.
-- ~6 GB free RAM for the stack (about 5 GB in use on the demo server, Graylog and its
-  stores 1.8 GB of it).
+- ~6 GB free RAM for the stack (OpenObserve may take 1 GB of it).
 - Free host ports — single-machine mode: **3000** (app), **3001** (mobile
   app direct door), **8180** (Keycloak), **9000** (object storage),
   **127.0.0.1:8103** (Patchbay console, loopback only), optionally 9901
@@ -109,7 +108,7 @@ with `docker compose logs -f` until things go quiet, then open
 | Keycloak admin console | <http://localhost:8180/admin/> | `admin` / `admin` |
 | Process-sent emails (Mailpit) | <http://localhost:9901/mailpit/> — needs `docker compose --profile mail up -d mailpit-ui`; on a TLS host `${PUBLIC_FRONTEND_URL}/mailpit/` behind a Keycloak login | — locally; any account on TLS |
 | MCP endpoint for AI clients | `http://localhost:3000/mcp` | OAuth2 (browser pops; log in as `bart`) |
-| Graylog (logs from every service) | <http://localhost:9900> — loopback only; SSH-tunnel it on a real server | `admin` / `admin` |
+| OpenObserve (logs and traces) | <http://localhost:9900>, loopback only; SSH-tunnel it on a real server | `admin@example.com` / `Openobserve-change-me1` |
 
 The emails the processes send (approvals, owner confirmations with
 clickable links, reminders) never leave the machine — they land in the
@@ -184,12 +183,11 @@ docker compose up -d        # recreates only the affected containers
 | `REGISTRY_TOKEN` | dev token | The token the engine sends to the domain registry's `/rpc/`: `./domain-registry-token.sh --no-expiry`, minted from `REGISTRY_JWT_SECRET`, so mint it again after rotating that. |
 | `REGISTRY_BACKEND_TOKEN` | dev token | The same for the backend, in its own role: `./domain-registry-token.sh --role backend --no-expiry`. |
 | `REGISTRY_PORT` | `127.0.0.1:9911` | The domain registry API's `ip:port` binding, for administrators over an SSH tunnel with a one-hour token from `./domain-registry-token.sh`. Keep it on loopback. |
-| `GRAYLOG_PASSWORD_SECRET` | dev value | Encrypts secrets Graylog stores in MongoDB. At least 16 characters; must NOT change once there is data. |
-| `GRAYLOG_ROOT_PASSWORD` | `admin` | Graylog web UI password for `admin`, in plaintext. Used by the `graylog-init` sidecar, which calls the REST API. |
-| `GRAYLOG_ROOT_PASSWORD_SHA2` | sha256 of `admin` | The same password as a SHA-256 hash, which is the only form Graylog itself takes. |
-| `GRAYLOG_HTTP_EXTERNAL_URI` | `http://127.0.0.1:9900/` | What the browser types once the SSH tunnel is up. Change it if you tunnel to a different local port. |
-| `GRAYLOG_TIMEZONE` | `UTC` | The time zone of the `admin` user in Graylog's web UI. |
-| `GRAYLOG_IMAGE` | `graylog/graylog:7.2.3-1` | Pin a different Graylog line without editing the compose file. |
+| `OPENOBSERVE_USER` | `admin@example.com` | OpenObserve's login, an email address. Read only while its volume is empty. |
+| `OPENOBSERVE_PASSWORD` | dev value | Its password: at least 20 characters with a lower-case and an upper-case letter, a digit and one of `-` `_` `.`, and no other character, e.g. `echo "Aa1-$(openssl rand -hex 16)"`. To change it later, see [`docs/logging.md`](../docs/logging.md#retention-memory-and-the-password). |
+| `OPENOBSERVE_RETENTION_DAYS` | `30` | How long logs and traces are kept; at least 3. |
+| `OPENOBSERVE_MEMORY` | `1g` | Its memory limit. It does not start with `768m`. |
+| `OPENOBSERVE_HTTP_PORT` | `127.0.0.1:9900` | Its web UI. Keep the loopback address. |
 
 > **Rule of thumb:** `.env` is the only place the three
 > `KEYCLOAK_*_CLIENT_SECRET` values live. `keycloak/openregistry-realm.json`
@@ -377,64 +375,34 @@ docker compose logs -f patchbay       # every outbound integration call
 tail -F traefik/logs/access.log       # ingress access log (TLS mode)
 ```
 
-Every application service also ships structured logs to **Graylog**, which is
-the tool for anything spanning more than one container — see
-[Centralised logging (Graylog)](#centralised-logging-graylog) below.
+Every application service also sends its logs to **OpenObserve**, which is
+the tool for anything spanning more than one container.
 
-### Centralised logging (Graylog)
+### Centralised logs and traces (OpenObserve)
 
-`cib7`, `backend`, `document-service` and `mcp` all send their logs to a
-Graylog instance inside the stack, as structured GELF. Patchbay is the one
-service that does not: it logs one line per call to stdout, read with
-`docker compose logs patchbay` (rotated by Docker's json-file driver). Each message carries the
-**service name**, the **log level** (`level` as a numeric syslog severity plus a
-readable `level_name`), and the **Keycloak user id** of whoever's request
-produced it, where there is one. That makes questions like "what failed for
-`bart` this morning, across all services" a single search instead of five
-`docker compose logs` invocations.
+`cib7`, `backend`, `document-service` and `mcp` send their logs to OpenObserve
+inside the stack, and the first three their traces. Each message carries the
+service name, the level and, where there is one, the Keycloak user id of whoever's
+request produced it. Patchbay and `document-renderer` log to stdout only.
 
-**Access is loopback plus an SSH tunnel — never public.** The web UI is
-published on `127.0.0.1:9900` on this host, the GELF inputs are not published at
-all, and Traefik has no route to Graylog. From your workstation:
+**Access is loopback plus an SSH tunnel, never public.** From your workstation:
 
 ```bash
 ssh -N -L 9900:127.0.0.1:9900 <user>@<host>
 ```
 
-Then open <http://localhost:9900> and log in as `admin` with
-`GRAYLOG_ROOT_PASSWORD`. If you tunnel to a different local port, set
-`GRAYLOG_HTTP_EXTERNAL_URI` in `.env` to match — Graylog hands that URI to the
-browser for its own API calls, so a mismatch shows up as a UI that loads and
-then fails every request.
+Then open <http://localhost:9900> and log in with `OPENOBSERVE_USER` and
+`OPENOBSERVE_PASSWORD`. Set the password in `.env` before the first start.
 
-Searches worth knowing:
+If no messages appear, look at `docker compose logs otel-collector openobserve`.
+Fields, example searches, retention and troubleshooting are in
+[`docs/logging.md`](../docs/logging.md).
 
-```
-service:cib7 AND level_name:ERROR
-user_id:bart
-service:mcp AND _tool:start_process
-```
-
-Before first use, set real values for `GRAYLOG_PASSWORD_SECRET`,
-`GRAYLOG_ROOT_PASSWORD` and `GRAYLOG_ROOT_PASSWORD_SHA2` in `.env`:
-
-```bash
-head -c 96 /dev/urandom | base64 | tr -d '\n=+/' | head -c 96   # PASSWORD_SECRET
-echo -n 'your-password' | sha256sum                             # ROOT_PASSWORD_SHA2
-```
-
-The GELF UDP input is created automatically on first start by the one-shot
-`graylog-init` sidecar (Graylog keeps inputs in MongoDB, so a fresh volume has
-nothing listening on 12201). If no messages ever appear, that is the first place
-to look:
-
-```bash
-docker compose logs graylog-init      # echoes every API response
-docker compose logs graylog           # cold start takes a couple of minutes
-```
-
-Budget roughly **2 GB of extra memory** for the three Graylog containers
-(Graylog, OpenSearch, MongoDB) on top of the rest of the stack.
+**Coming from a kit with Graylog:** set `OPENOBSERVE_PASSWORD` before the deploy.
+The deploy removes the containers of Graylog, OpenSearch and MongoDB. Their old
+messages are not carried over: the four `graylog-*` volumes and the `gelf-*` and
+`logstore` networks stay until you remove them by hand, and the `GRAYLOG_*` lines
+in `.env` have no effect. Until then the host needs room for five more Docker networks.
 
 A failed connector, DMN or FreeMarker template also shows up as a retryable
 incident on the back office's **Incidents** page.
@@ -592,7 +560,7 @@ appear.
 | Keycloak accounts, passwords, groups | `keycloak` database, volume `postgres-data` | **yes** (also across a Keycloak recreate and image bump) |
 | Emails | Mailpit (in-memory) | no |
 | Changes made in the Patchbay console | Patchbay's `tmpfs` `/config` | **no** (packages re-imported from the image) |
-| Logs | named volumes `graylog-data`, `graylog-opensearch-data`, `graylog-mongodb-data` | **yes** (wiped by `docker compose down -v`) |
+| Logs | volume `openobserve-data` | **yes** (wiped by `docker compose down -v`) |
 
 `deploy.sh` backs up the databases and the documents before every deploy:
 `pg-<db>-<stamp>.dump` for each database and `rustfs-backup-<stamp>.tgz`,

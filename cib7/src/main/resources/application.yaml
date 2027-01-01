@@ -70,12 +70,6 @@ app:
   keycloak:
     # Must equal principal-claim-name above, so logs and engine name the same user.
     user-name-attribute: preferred_username
-  # Read by logback-spring.xml in the `graylog` profile only (docs/logging.md).
-  logging:
-    service-name: ${LOG_SERVICE_NAME:cib7}
-    graylog:
-      host: ${GRAYLOG_HOST:graylog}
-      port: ${GRAYLOG_GELF_UDP_PORT:12201}
   # OutboundCredentialsInterceptor sends each of these only to its own destination.
   patchbay:
     # Must equal Patchbay's INBOUND_API_KEY.

@@ -22,6 +22,10 @@ RUN apt-get update \
  && rm -f /usr/bin/pebble
 WORKDIR /app
 COPY --from=build /build/document-service/target/*.jar app.jar
+# Started only when JAVA_TOOL_OPTIONS names it (docs/logging.md).
+ADD --chmod=0444 --checksum=sha256:da44154cea128257779c8a782b9651fd7c0c6aa177cd3810f9a867ac8509555d \
+    https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v2.34.0/opentelemetry-javaagent.jar \
+    opentelemetry-javaagent.jar
 RUN chown app:app /app
 USER 10001:10001
 ENV SERVER_PORT=8086

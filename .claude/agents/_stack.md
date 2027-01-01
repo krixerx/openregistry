@@ -11,4 +11,4 @@
 - **Mobile (`mobile/`):** Flutter web, no platform folders committed.
 - **Integrations (`patchbay/`):** Patchbay (`krixerx/patchbay`, pinned in `patchbay/Dockerfile`), packages as exported JSON, no code.
 - **Service files (`docs/service-files.md`):** BPMN, DMN, FreeMarker, form definitions and descriptors in the modules that read them, generated from the markdown specs in `docs/business/services/`.
-- **Platform:** Keycloak OIDC, Graylog over GELF, nginx or Traefik ingress, Docker Compose.
+- **Platform:** Keycloak OIDC, OpenObserve over OpenTelemetry, nginx or Traefik ingress, Docker Compose.

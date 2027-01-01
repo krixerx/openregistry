@@ -20,7 +20,6 @@
 
   <properties>
     <java.version>25</java.version>
-    <logback-gelf.version>6.1.2</logback-gelf.version>
     <cibseven.version>3.0.0</cibseven.version>
     <!-- 2.2 is the line for Spring Framework 7. 2.1 fails in the running engine, which
          the tests do not show because they mock Keycloak. -->
@@ -28,14 +27,6 @@
   </properties>
 
   <dependencies>
-    <!-- Sends the logs to Graylog: Spring Boot formats GELF but cannot send it
-         (docs/logging.md). -->
-    <dependency>
-      <groupId>de.siegmar</groupId>
-      <artifactId>logback-gelf</artifactId>
-      <version>${logback-gelf.version}</version>
-    </dependency>
-
     <!-- The engine and its webapps. It does not mount /engine-rest; the REST starter
          below does. -->
     <dependency>

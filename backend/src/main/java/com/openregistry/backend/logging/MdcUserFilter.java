@@ -18,7 +18,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 public class MdcUserFilter extends OncePerRequestFilter {
 
-  /** Also the field name in Graylog. */
+  /** Also the field name in OpenObserve. */
   static final String USER_ID = "user_id";
 
   private final String userNameAttribute;

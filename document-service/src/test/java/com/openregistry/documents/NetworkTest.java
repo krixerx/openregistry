@@ -31,7 +31,7 @@ class NetworkTest {
     }
     neighbours.remove("document-service");
     assertEquals(
-        Set.of("backend", "cib7", "document-renderer", "graylog", "postgres", "rustfs"),
+        Set.of("backend", "cib7", "document-renderer", "otel-collector", "postgres", "rustfs"),
         neighbours);
     assertFalse(INGRESSES.stream().anyMatch(neighbours::contains));
     assertFalse(services.get("document-service").containsKey("ports"));
