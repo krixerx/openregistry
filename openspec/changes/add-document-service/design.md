@@ -270,3 +270,7 @@ Checked on a local stack that started on the live images (`3b0aea0`) and switche
 | Negative: a caller who does not own the document | `DocumentsControllerWebTest.anUnknownAForeignAndACaselessDocumentAnswerTheSame404` |
 | Negative: a request that sends HTML | `GenerationTest.htmlIsRefused` |
 | Architecture, security and service specifications updated | in the commits of phases A, B and C |
+
+### Live on companylab.ai (2027-01-01)
+
+`a8eccd8` is deployed. All 22 documents are still listed, the old table is gone, and there is no incident and no failed job. The three unused networks and the Gotenberg images were removed by hand; the server had no PDF variable in its `.env`. The browser tests that create no data passed. No new case was run there after this deployment.
