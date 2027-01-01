@@ -38,7 +38,7 @@ http-connector like any other REST service.
 | Connectors | `cibseven-engine-plugin-connect` + `cibseven-connect-http-client` (official `http-connector`) |
 | Template engine | `cibseven-template-engines-freemarker` — renders connector payloads from `templates/*.ftl` |
 | DMN | Bundled with the engine; each service's `.dmn` files deploy in the same per-service deployment as its BPMN (`decisionRefBinding="deployment"`) |
-| PDF generation | The document service ([`document-service/`](../document-service/README.md)) makes and keeps them. Only cases on earlier process versions use [Gotenberg](https://gotenberg.dev/) (headless Chromium) fronted by a tiny [`pdf-renderer/`](../pdf-renderer/) Node sidecar that does JSON-in / JSON-out so the http-connector can call it like any other REST endpoint; every page is A4 |
+| PDF generation | The document service ([`document-service/`](../document-service/README.md)) makes and keeps them. |
 | Webapp SSO | `spring-boot-starter-oauth2-client` + `ContainerBasedAuthenticationFilter` (cibseven-keycloak plugin recipe) |
 | Build | Maven, `spring-boot-maven-plugin` |
 
@@ -57,14 +57,14 @@ cib7/
     │   ├── OutboundCredentialsInterceptor.java — X-API-Key to Patchbay, X-Internal-Token to the backend's /api/internal/, the registry token to /rpc/, the documents token to /v1/, nothing elsewhere
     │   ├── FrontendConfiguration.java     — exposes ${frontendBaseUrl} (links in emails)
     │   ├── PayloadTemplatesPlugin.java    — refuses ?new and ?api in payload templates
-    │   ├── PdfHelper.java                 — @Component("pdf") — base64 ↔ byte[] bridge
+    │   ├── PdfHelper.java                 — @Component("pdf") — keeps the certificate token out of storage
     │   ├── ReservedBeansPlugin.java       — only the reserved beans reach expressions, and they win over same-named variables
     │   ├── authorization/                 — InitiatorAuthorizationListener + plugin: per-case grants for the initiator
     │   ├── casehistory/                   — reports case events to the backend through an outbox
     │   ├── casenumber/                    — sets the case number at process start
     │   ├── consent/                       — ConsentPartiesListener: resets the co-signing round on submit
     │   ├── db/                            — the Flyway baseline of the engine's schema
-    │   ├── documents/                     — @Component("documents"): renders email texts, and the PDFs of cases on earlier process versions
+    │   ├── documents/                     — @Component("documents"): renders email texts
     │   ├── identity/                      — fills and checks the variables that come from the user's account
     │   ├── keycloak/                      — users and groups from Keycloak; closes the REST paths the starter leaves open
     │   ├── language/                      — CaseLanguageListener: sets caseLanguage at process start
@@ -86,12 +86,11 @@ cib7/src/main/resources/                        — the services' engine files (
     │   └── schemas/<form-id>.json         — which values they may hold (generated, see below)
     ├── templates/*.json.ftl               — FreeMarker payloads for the http-connector: Mailpit
     │                                        emails, document requests, registry calls
-    └── documents/                         — hand-designed documents, rendered by the `documents` bean
-        ├── _brand.ftlh, pdf/*.ftlh        — PDFs, only for cases on earlier process versions
+    └── documents/                         — hand-written email texts, rendered by the `documents` bean
         └── email/*.ftl                    — email bodies (plain text) and the shared _footer.ftl
 
-frontend/public/branding/                      — on the classpath as branding/: portal name, primary
-                                             colour and logo for the documents (also the SPA's brand)
+frontend/public/branding/                      — on the classpath as branding/: the portal name for the
+                                             emails (also the SPA's brand)
 ```
 
 Most of this runs inside the engine or guards it. `documents/` is the exception: it is
@@ -185,22 +184,15 @@ backend only at its own address, and the domain registry and the document
 service directly; it calls nothing else.
 
 Defaults target `localhost` ports for `mvn spring-boot:run`; docker-compose
-overrides them to docker-network aliases (`mailpit`, `pdf-renderer`,
-`backend`).
+overrides them to docker-network aliases (`patchbay`, `backend`).
 
 ### `PdfHelper.java`
 
-`@Component("pdf")`: `decode(String)` → `byte[]` and `encode(byte[])` →
-`String` bridge base64 ↔ raw bytes for the BPMN, where JUEL/FreeMarker have no
-built-in base64. `transientBytes(String)` and `transientName(String)` give the
-same bytes, and a file name, as transient typed values: a connector output
-mapped through them is read by the store and mail tasks of the same
-transaction (no async boundary between them) and is never written to
-`ACT_RU_VARIABLE`, `ACT_HI_VARINST` or `ACT_HI_DETAIL` (`TransientPdfTest`).
-`transientName` carries the certificate's token; the rest serves cases on earlier
-process versions, whose PDFs passed through the engine.
-See [§ Large process variables](#large-process-variables-bytes-typed) for the
-persisted pattern.
+`@Component("pdf")`, the name running processes call. `transientName(String)`
+gives a text as a transient typed value: a connector output mapped through it
+is read by the next tasks of the same transaction (no async boundary between
+them) and is never written to `ACT_RU_VARIABLE`, `ACT_HI_VARINST` or
+`ACT_HI_DETAIL` (`TransientTokenTest`). It carries the certificate's token.
 
 ### `records/CaseRecords.java` and `identity/OwnerIdentity.java`
 
@@ -225,19 +217,15 @@ shadow it.
 
 `@Component("documents")`. Payload templates call
 `${documents.text("<name>", execution)?json_string}` for an email body, the
-document `documents/email/<name>.ftl`. `documents.html`, `documents/pdf/`,
-`_brand.ftlh` and `marks` below serve only cases on earlier process versions
-([Files of earlier process versions](service-files.md#files-of-earlier-process-versions)). It exists because the engine's FreeMarker
+document `documents/email/<name>.ftl`. It exists because the engine's FreeMarker
 script engine builds its `Configuration` with no template loader (checked in
-the 2.2.0 and 3.0.0 jars), so a payload template cannot `<#include>` or `<#import>`;
-every document used to repeat its layout and the brand inside its payload.
-The bean's own configuration loads from the classpath, so documents share
-`_brand.ftlh` and `_footer.ftl`.
+the 2.2.0 and 3.0.0 jars), so a payload template cannot `<#include>` or `<#import>`.
+The bean's own configuration loads from the classpath, so the emails share
+`_footer.ftl`. PDFs are templates of the document service.
 
 A document sees the case's variables (`execution.getVariables()`, loop
-variables included), then `frontendBaseUrl`, `links`, `execution`, `brand`
-and `marks`, which win over variables of the same name. `.ftlh` escapes every
-value for HTML (no `?html` needed or allowed); `?new` and `?api` are off;
+variables included), then `frontendBaseUrl`, `links`, `execution`, `record`
+and `brand`, which win over variables of the same name. `?new` and `?api` are off;
 the locale is `en_US` with number format `computer`, so a year prints as
 2017, not 2,017. A name outside lowercase-kebab is refused. A subject
 document (`email/<name>-subject.ftl`, called with `documents.text`) comes
@@ -245,69 +233,22 @@ back collapsed to one line, because a mail header must not end in the
 file's newline and an applicant-written name with a line break in it must
 not add a header of its own.
 
-Documents follow the case language. The bean renders `<name>_<lang>.ftl(h)`
+Documents follow the case language. The bean renders `<name>_<lang>.ftl`
 for the case's `caseLanguage` and the base file for `en`; a case without the
 variable, or with a value not in `openregistry.languages`, renders in the
 default language (the list's first). A
-missing variant fails the render ("Document pdf/x.ftlh has no es variant:
-pdf/x_es.ftlh is missing"), which is an engine incident; a partial
-(`_brand.ftlh`, `_footer.ftl`) may stay one shared file and falls back to it.
+missing variant fails the render ("Document email/x.ftl has no es variant:
+email/x_es.ftl is missing"), which is an engine incident; a partial
+(`_footer.ftl`) may stay one shared file and falls back to it.
 The pick is a custom `TemplateLookupStrategy` keyed on the language as
 FreeMarker's custom lookup condition, so the locale stays `en_US` and
 amounts print the same in every language. A document sees the language it
-is rendered in as `caseLanguage` (for `<html lang>` and `dir`), and
+is rendered in as `caseLanguage`, and
 `brand.name` in that language. `PackDocumentsTest` (tagged `pack`) checks
 that the variants exist.
 
 `documents/DocumentBrand.java` reads `branding/` once: the portal name per
-language (`locales/<lang>/brand.json`, else the English one), the light `primary` colour (hex only, since it lands in a `<style>`
-block) and the light logo as a data URI, because Gotenberg renders the HTML
-with no base URL. Missing or invalid values fall back to built-in defaults.
-
-`documents/DocumentMarks.java` is `marks`: the QR code (`com.google.zxing:core`,
-error correction M) and the case's rosette of a certificate, both as inline SVG.
-It returns FreeMarker markup output, so `.ftlh` does not escape it, and builds
-the SVG only from numbers and a checked `#rrggbb` colour. A certificate places
-them with the macro `verification` of `_brand.ftlh`, 30 mm wide each, next to
-the portal's address, the certificate number and the issue date.
-`RosettePaths.java` repeats the geometry of the portal's `rosettePaths.ts`; the
-tests of both modules read `frontend/src/components/rosette-vectors.json`, so
-the paper and the page draw the same shape. The certificate's token reaches a
-document as a transient variable (`pdf.transientName`), read in the transaction
-that issued it and never stored (`TransientTokenDocumentTest`).
-
-**The PDF layout.** `documents/_brand.ftlh` holds the page skeleton, the house
-style and the brand bar. A document imports it and wraps its body:
-
-```ftl
-<#import "/_brand.ftlh" as b>
-<@b.page title="Vehicle Registration Certificate" accent="#003c7a"> … </@b.page>
-```
-
-`accent` is the colour of the issuing authority, by default the brand's primary
-colour. `issuedThrough` is the text before the portal name in the brand bar; a
-`_<lang>` variant passes it translated. The body may use the classes `border`,
-`header` (with `rule`), `org`, `meta`, `code`, `lead`, `party-list`, `muted`,
-`amount-due`, `stamp`, `ref` and `footer`.
-
-A certificate ends with the block that lets anyone check it. Its texts have no
-defaults, so a variant cannot print those of another language by mistake:
-
-```ftl
-<@b.verification token=certificateToken number=certificateNumber
-  issuedOn=certificateIssuedOn seed=execution.processInstanceId colour="#16294a"
-  heading="Check this certificate"
-  instruction="Scan the code, then compare the details on the page with this paper."
-  addressLabel="The page opens at" numberLabel="Certificate number"
-  issuedOnLabel="Issued on" />
-```
-
-`seed` is the case number, or the process instance id when there is none, and
-`colour` is the colour of the service's category. No text may call the rosette
-proof. A document in two languages names the second one with `also="es"` on
-`page`, passes `alsoIssuedThrough`, prints `<@b.also "…" />` after each text
-(`inline=true` within a line) and gives `verification` its five texts as the
-hash `also`.
+language (`locales/<lang>/brand.json`, else the English one, else a built-in default).
 
 ### `AuthorizationBootstrap.java`
 
@@ -929,20 +870,9 @@ CIB seven on H2 and Postgres alike stores String/Text-typed variables inline in
 history flush. Only `bytes` / `file` / `object` typed variables spill to
 `ACT_GE_BYTEARRAY`, which is uncapped.
 
-A PDF therefore stays in the document service and the case holds its id. On
-earlier process versions, which carried the PDF, `Task_GeneratePdf` decodes the
-base64 response into a `byte[]`:
-
-```xml
-<camunda:outputParameter name="approvalPdfBytes">${pdf.decode(S(response).prop('base64').stringValue())}</camunda:outputParameter>
-```
-
-A `byte[]` returned from JUEL is auto-typed as `BytesValue` and the engine
-writes the payload to `ACT_GE_BYTEARRAY` with only a reference in
-`BYTEARRAY_ID_`.
-
-Apply the same pattern to any payload above ~3 kB — large JSON snapshots,
-signed documents, OCR scans, etc.
+A PDF therefore stays in the document service and the case holds its id. Any
+other payload above ~3 kB goes into a `byte[]` variable, which the engine writes to
+`ACT_GE_BYTEARRAY` with only a reference in `BYTEARRAY_ID_`.
 
 ## Connect plugin and connector
 
@@ -1007,13 +937,6 @@ language, data}` to `${documentsBaseUrl}/v1/documents`. The document service
 renders the template, stores the PDF and answers with its `id`; a repeated
 request answers with the same document. The request and its data are in
 [`document-service/README.md`](../document-service/README.md#creating-a-pdf).
-
-Cases on earlier process versions still post `{html, filename}` to Patchbay's
-`pdf-render`, which maps to the [`pdf-renderer/`](../pdf-renderer/) sidecar.
-pdf-renderer is a 20-line Express app that hides two warts Gotenberg
-exposes: it accepts JSON (Gotenberg requires multipart/form-data) and
-returns base64 inside JSON (Gotenberg returns raw binary, which the
-http-connector mangles when it surfaces the response as a Java `String`).
 
 The non-interrupting timer boundary event on `Task_Review`
 (`cancelActivity="false"`, `R/PT2M`) is what schedules the reminder branch.

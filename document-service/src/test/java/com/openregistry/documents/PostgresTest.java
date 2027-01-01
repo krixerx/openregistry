@@ -16,10 +16,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** What H2 cannot prove: the migrations and parallel requests on the database we run. */
 @Testcontainers(disabledWithoutDocker = true)
@@ -28,6 +33,7 @@ class PostgresTest extends ApiTest {
   @Container @ServiceConnection
   static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17.11-alpine3.24");
 
+  private static final RendererStub RENDERER = new RendererStub();
   private static final int REQUESTS = 8;
   private static final int ROUNDS = 10;
 
@@ -43,6 +49,12 @@ class PostgresTest extends ApiTest {
     super(client, documents, files);
     this.flyway = flyway;
     this.jdbc = jdbc;
+  }
+
+  @DynamicPropertySource
+  static void renderer(DynamicPropertyRegistry properties) {
+    RENDERER.register(properties);
+    properties.add("app.portal-url", () -> "https://portal.example/");
   }
 
   @Test
@@ -84,43 +96,21 @@ class PostgresTest extends ApiTest {
 
   @Test
   void parallelRequestsForOneCertificateFileOneDocumentAndOneFile() throws Exception {
+    JsonMapper json = new JsonMapper();
+    ObjectNode certificate =
+        Examples.all().stream()
+            .filter(e -> e.name().equals("vehicle-certificate.short"))
+            .findFirst()
+            .orElseThrow()
+            .request();
+    certificate.remove(List.of("texts", "pages"));
     for (int round = 0; round < ROUNDS; round++) {
-      Map<String, Object> request =
-          Map.of(
-              "owner", owner("case", "c-" + round),
-              "category", "generated-certificate",
-              "filename", "cert.pdf",
-              "contentType", "application/pdf",
-              "base64", "AQI=");
-      assertThat(inParallel(() -> id(post(BACKEND, "/v1/documents/store", request)))).hasSize(1);
+      JsonNode request =
+          certificate.deepCopy().set("owner", json.valueToTree(owner("case", "c-" + round)));
+      assertThat(inParallel(() -> id(post(ENGINE, "/v1/documents", request)))).hasSize(1);
     }
     assertThat(documents.count()).isEqualTo(ROUNDS);
     assertThat(files.keys()).hasSize(ROUNDS);
-  }
-
-  @Test
-  void parallelImportsOfARecordWhoseRequestKeyIsTakenAllSucceed() throws Exception {
-    for (int round = 0; round < ROUNDS; round++) {
-      String caseId = "c-" + round;
-      post(BACKEND, "/v1/documents/import", old("first-" + round, caseId))
-          .expectStatus()
-          .isCreated();
-      Map<String, Object> second = old("second-" + round, caseId);
-      assertThat(inParallel(() -> id(post(BACKEND, "/v1/documents/import", second))))
-          .containsExactly("second-" + round);
-    }
-    assertThat(documents.count()).isEqualTo(2 * ROUNDS);
-  }
-
-  private static Map<String, Object> old(String id, String caseId) {
-    return Map.of(
-        "id", id,
-        "owner", owner("case", caseId),
-        "category", "applicant-id-document",
-        "filename", "id.pdf",
-        "contentType", "application/pdf",
-        "s3Key", "process/" + caseId + "/7/id.pdf",
-        "createdAt", "2026-12-28T10:15:30Z");
   }
 
   /** The different answers. */

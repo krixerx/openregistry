@@ -27,9 +27,9 @@ import org.w3c.dom.NodeList;
  */
 final class TransientOutputs {
 
-  private static final Pattern TRANSIENT = Pattern.compile("pdf\\.transient(Bytes|Name)\\(");
+  private static final Pattern TRANSIENT = Pattern.compile("pdf\\.transientName\\(");
 
-  private static final Pattern DOCUMENT = Pattern.compile("documents\\.html\\(\"([a-z0-9-]+)\"");
+  private static final Pattern DOCUMENT = Pattern.compile("documents\\.text\\(\"([a-z0-9-]+)\"");
 
   private static final String TOKEN = "certificateToken";
   private static final String ISSUE = "/rpc/issue_certificate";
@@ -260,14 +260,14 @@ final class TransientOutputs {
 
   private static void appendDocument(Path resources, String name, StringBuilder out)
       throws IOException {
-    Path folder = resources.resolve("documents/pdf");
+    Path folder = resources.resolve("documents/email");
     if (!Files.isDirectory(folder)) {
       return;
     }
     try (Stream<Path> files = Files.list(folder)) {
       for (Path file :
           files
-              .filter(f -> f.getFileName().toString().matches(name + "(_[a-z]{2})?\\.ftlh"))
+              .filter(f -> f.getFileName().toString().matches(name + "(_[a-z]{2})?\\.ftl"))
               .toList()) {
         out.append(Files.readString(file)).append('\n');
       }

@@ -48,7 +48,7 @@ class OutboundCredentialsInterceptorTest {
   @Test
   void tokenOnlyOnBackendInternal() throws Exception {
     BasicClassicHttpRequest request =
-        send("POST", "http://backend:8085/api/internal/documents/move-pending");
+        send("POST", "http://backend:8085/api/internal/payments/quote/pi-1");
     assertEquals(TOKEN, request.getFirstHeader(INTERNAL_TOKEN_HEADER).getValue());
     assertNull(request.getFirstHeader(API_KEY_HEADER));
     assertNull(request.getFirstHeader(AUTHORIZATION_HEADER));
@@ -108,7 +108,7 @@ class OutboundCredentialsInterceptorTest {
             "r",
             "d");
     BasicClassicHttpRequest request =
-        new BasicClassicHttpRequest("POST", "HTTP://PatchBay:80/api/v1/integrations/pdf-render");
+        new BasicClassicHttpRequest("POST", "HTTP://PatchBay:80/api/v1/integrations/mail-send");
     onDefaultPort.handleInvocation(invocation(request));
     assertEquals(KEY, request.getFirstHeader(API_KEY_HEADER).getValue());
   }
@@ -123,7 +123,7 @@ class OutboundCredentialsInterceptorTest {
         "http://backend:8085/api/internal/./../../api/public/x",
         "http://patchbay:8080/admin/integrations",
         "http://patchbay:8080/api/v1/integrations/../../../admin/api/x",
-        "http://patchbay:8080/api/internal/documents/move-pending",
+        "http://patchbay:8080/api/internal/payments/quote/pi-1",
         "http://backend:8085/api/v1/integrations/mail-send",
         "http://evil.example/api/internal/x",
         "http://evil.example/api/v1/integrations/mail-send",

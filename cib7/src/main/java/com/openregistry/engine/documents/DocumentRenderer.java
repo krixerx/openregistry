@@ -25,8 +25,8 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Component;
 
 /**
- * The bean {@code documents}: renders the PDF documents and email bodies in the case's language for
- * the payload templates, which cannot include files (docs/cib7.md).
+ * The bean {@code documents}: renders the email texts in the case's language for the payload
+ * templates, which cannot include files (docs/cib7.md).
  */
 @Component("documents")
 public class DocumentRenderer {
@@ -42,7 +42,6 @@ public class DocumentRenderer {
   private final Function<String, Object> beans;
   private final Languages languages;
   private final Map<String, Map<String, Object>> brands;
-  private final DocumentMarks marks = new DocumentMarks();
 
   @Autowired
   public DocumentRenderer(ApplicationContext applicationContext) {
@@ -76,7 +75,6 @@ public class DocumentRenderer {
     // A year prints as 2019, not 2,019.
     c.setLocale(Locale.US);
     c.setNumberFormat("computer");
-    c.setRecognizeStandardFileExtensions(true);
     c.setNewBuiltinClassResolver(TemplateClassResolver.ALLOWS_NOTHING_RESOLVER);
     c.setAPIBuiltinEnabled(false);
     c.setTemplateExceptionHandler(TemplateExceptionHandler.RETHROW_HANDLER);
@@ -86,18 +84,9 @@ public class DocumentRenderer {
     this.configuration = c;
   }
 
-  public String html(String name, VariableScope execution) {
-    return render("pdf/" + checked(name) + ".ftlh", execution, null);
-  }
-
-  /** For a document whose language the law sets, not the case. */
-  public String html(String name, String language, VariableScope execution) {
-    return render("pdf/" + checked(name) + ".ftlh", execution, language);
-  }
-
   /** A subject comes back as one line, or a line break in a name could add a mail header. */
   public String text(String name, VariableScope execution) {
-    String text = render("email/" + checked(name) + ".ftl", execution, null);
+    String text = render("email/" + checked(name) + ".ftl", execution);
     return name.endsWith("-subject") ? oneLine(text) : text;
   }
 
@@ -112,7 +101,7 @@ public class DocumentRenderer {
     return name;
   }
 
-  private String render(String path, VariableScope execution, String forced) {
+  private String render(String path, VariableScope execution) {
     Map<String, Object> model = new HashMap<>(execution.getVariables());
     for (String name : BEANS) {
       Object bean = ReservedBeansPlugin.RESERVED_NAMES.contains(name) ? beans.apply(name) : null;
@@ -120,7 +109,7 @@ public class DocumentRenderer {
         model.put(name, bean);
       }
     }
-    String language = language(forced != null ? forced : model.get(CaseLanguage.VARIABLE));
+    String language = language(model.get(CaseLanguage.VARIABLE));
     model.put("execution", execution);
     if (ReservedBeansPlugin.RESERVED_NAMES.contains("records")
         && beans.apply("records") instanceof RecordSource records) {
@@ -128,7 +117,6 @@ public class DocumentRenderer {
           "record", new LazyRecord(() -> records.get(execution), configuration.getObjectWrapper()));
     }
     model.put("brand", brands.get(language));
-    model.put("marks", marks);
     model.put(CaseLanguage.VARIABLE, language);
     Object condition = "en".equals(language) ? null : language;
     StringWriter out = new StringWriter();

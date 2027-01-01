@@ -1,10 +1,8 @@
 # MCP sidecar (`mcp/`)
 
 Standalone Node sidecar that exposes the CIB seven engine as a Model
-Context Protocol (MCP) server. Mirrors the `pdf-renderer/` shape — Node 20
-
-- Express + a TypeScript entry — and runs as its own docker-compose
-  service behind nginx at `http://localhost:3000/mcp`.
+Context Protocol (MCP) server. It is Node and Express with a TypeScript entry,
+and runs as its own docker-compose service behind nginx at `http://localhost:3000/mcp`.
 
 **See [`docs/mcp.md`](../docs/mcp.md) for the full module reference**
 (architecture decisions, file layout, the sixteen tools, the OAuth flow,

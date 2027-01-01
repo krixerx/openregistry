@@ -86,9 +86,7 @@ This POC chose the sidecar pattern because:
    MCP SDK in 2026; Java MCP support lags by a year.
 3. **Independent release cycle.** Engine upgrades don't drag MCP changes
    along, and vice versa.
-4. **Mirrors `pdf-renderer/`.** The "JSON-in/JSON-out sidecar" pattern is
-   already established in this repo for the same reasons.
-5. **Cleaner JWT story.** Bearer forwarding reuses the token validation the
+4. **Cleaner JWT story.** Bearer forwarding reuses the token validation the
    backend and the engine already have — no in-engine identity-binding magic
    required.
 
@@ -674,8 +672,8 @@ Every control has a negative test under `mcp/src/`.
   variable values) goes under `untrustedData`; server guidance stays in
   the trusted fields.
 - **Adding a new MCP tool that doesn't wrap the backend** (e.g., a
-  tool that calls `pdf-renderer` directly, or a future
-  `document-signer` microservice) is fine — add a new `mcp/src/<area>/client.ts`
+  tool that calls a future `document-signer`
+  microservice) is fine — add a new `mcp/src/<area>/client.ts`
   wrapper alongside `engine/client.ts` and register the tool in
   `server.ts`. The sidecar's "wrap any backend" composability is the
   rationale for the sidecar pattern.

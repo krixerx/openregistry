@@ -16,7 +16,7 @@ class InternalTokenAuthenticationFilterTest {
       new InternalTokenAuthenticationFilter(SECRET);
 
   private static MockHttpServletRequest request() {
-    return new MockHttpServletRequest("POST", "/api/documents/move-pending");
+    return new MockHttpServletRequest("POST", "/api/internal/case-history/events");
   }
 
   @Test

@@ -9,6 +9,8 @@ import com.openregistry.documents.RendererStub;
 import com.openregistry.documents.config.Caller;
 import com.openregistry.documents.records.Document;
 import com.openregistry.documents.records.DocumentRepository;
+import com.openregistry.documents.records.Owner;
+import com.openregistry.documents.records.OwnerType;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
@@ -78,6 +80,15 @@ class GenerationTest extends ApiTest {
     assertThat(files.keys()).isEmpty();
   }
 
+  private static void assertKeyTaken(RestTestClient.ResponseSpec response) {
+    response
+        .expectStatus()
+        .isEqualTo(409)
+        .expectBody()
+        .jsonPath("$.code")
+        .isEqualTo("request_key_taken");
+  }
+
   @ParameterizedTest
   @MethodSource("examples")
   void everyExampleIsAcceptedAndFiled(Examples example) throws IOException {
@@ -126,6 +137,24 @@ class GenerationTest extends ApiTest {
   }
 
   @Test
+  void anUploadUnderTheRequestKeyIsNotReturnedInItsPlace() throws IOException {
+    ObjectNode request = request("vehicle-certificate.short");
+    documents.save(
+        Document.upload(
+            new Owner(OwnerType.CASE, request.at("/owner/id").asString()),
+            "generated-certificate",
+            "applicant-id-document",
+            "id.pdf",
+            "application/pdf",
+            "bart",
+            Caller.ENGINE));
+
+    assertKeyTaken(post(ENGINE, PATH, request));
+    assertThat(documents.count()).isOne();
+    assertThat(files.keys()).isEmpty();
+  }
+
+  @Test
   void aDocumentOfAnotherTemplateFiledMeanwhileIsNotReturnedEither() throws IOException {
     ObjectNode certificate = request("vehicle-certificate.short");
     ObjectNode extract = request("bcard-extract.short");
@@ -142,34 +171,6 @@ class GenerationTest extends ApiTest {
         .extracting(Document::getTemplate)
         .containsExactly("vehicle-certificate");
     assertThat(files.keys()).hasSize(1);
-  }
-
-  @Test
-  void aCertificateFiledByAnOldProcessVersionIsReturned() throws IOException {
-    ObjectNode request = request("vehicle-certificate.short");
-    String old =
-        id(
-            post(
-                    BACKEND,
-                    PATH + "/store",
-                    Map.of(
-                        "owner", owner("case", request.at("/owner/id").asString()),
-                        "category", "generated-certificate",
-                        "filename", "certificate.pdf",
-                        "contentType", "application/pdf",
-                        "base64", "JVBERi0="))
-                .expectStatus()
-                .isCreated());
-    assertThat(id(post(ENGINE, PATH, request).expectStatus().isOk())).isEqualTo(old);
-  }
-
-  private static void assertKeyTaken(RestTestClient.ResponseSpec response) {
-    response
-        .expectStatus()
-        .isEqualTo(409)
-        .expectBody()
-        .jsonPath("$.code")
-        .isEqualTo("request_key_taken");
   }
 
   @Test

@@ -4,29 +4,18 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.Base64;
 import java.util.Map;
-import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
 
-/**
- * The portal's name, colour and logo from {@code branding/}. The logo is a data URI because the
- * PDF's HTML has no base URL; a bad value falls back to a default.
- */
+/** The portal's name from {@code branding/}, for the emails. */
 public final class DocumentBrand {
 
   private static final Logger log = LoggerFactory.getLogger(DocumentBrand.class);
   private static final ObjectMapper JSON = new ObjectMapper();
-  private static final Pattern HEX = Pattern.compile("^#[0-9a-fA-F]{6}$");
-  private static final Pattern IMAGE =
-      Pattern.compile("^[a-z0-9][a-z0-9-]{0,62}\\.(svg|png|webp)$");
-  private static final Map<String, String> IMAGE_TYPES =
-      Map.of("svg", "image/svg+xml", "png", "image/png", "webp", "image/webp");
 
   static final String DEFAULT_NAME = "OpenRegistry";
-  static final String DEFAULT_PRIMARY = "#16294a";
 
   private final String root;
 
@@ -34,75 +23,26 @@ public final class DocumentBrand {
     this.root = root;
   }
 
-  /** The logo may be null. A language without a name of its own gets the English one. */
+  /** A language without a name of its own gets the English one. */
   Map<String, Object> model(String language) {
     String name = name(language);
     if (name == null && !"en".equals(language)) {
       name = name("en");
     }
-    if (name == null) {
-      name = DEFAULT_NAME;
-    }
-    String primary = DEFAULT_PRIMARY;
-    String logo = null;
-    JsonNode tokens = read("tokens.json");
-    if (tokens != null) {
-      String value = tokens.path("light").path("primary").asText("");
-      if (HEX.matcher(value).matches()) {
-        primary = value;
-      } else if (!value.isEmpty()) {
-        log.warn("branding/tokens.json light.primary is not a #rrggbb colour; using the default");
-      }
-    }
-    JsonNode brand = read("brand.json");
-    if (brand != null) {
-      String file = brand.path("logo").path("light").asText("");
-      if (IMAGE.matcher(file).matches()) {
-        logo = dataUri(file);
-      } else if (!file.isEmpty()) {
-        log.warn("branding/brand.json logo.light is not a bare image file name; no logo");
-      }
-    }
-    // Map.of refuses the null logo.
-    Map<String, Object> model = new java.util.HashMap<>();
-    model.put("name", name);
-    model.put("primary", primary);
-    model.put("logo", logo);
-    return model;
+    return Map.of("name", name == null ? DEFAULT_NAME : name);
   }
 
   private String name(String language) {
-    JsonNode texts = read("locales/" + language + "/brand.json");
-    if (texts != null && texts.path("name").isTextual() && !texts.get("name").asText().isBlank()) {
-      return texts.get("name").asText();
-    }
-    return null;
-  }
-
-  private JsonNode read(String path) {
+    String path = "locales/" + language + "/brand.json";
     ClassPathResource resource = new ClassPathResource(root + "/" + path);
     if (!resource.exists()) {
       return null;
     }
     try (InputStream in = resource.getInputStream()) {
-      return JSON.readTree(in);
+      JsonNode name = JSON.readTree(in).path("name");
+      return name.isTextual() && !name.asText().isBlank() ? name.asText() : null;
     } catch (IOException e) {
-      log.warn("branding/{} is not readable JSON; using the defaults", path, e);
-      return null;
-    }
-  }
-
-  private String dataUri(String file) {
-    ClassPathResource resource = new ClassPathResource(root + "/" + file);
-    if (!resource.exists()) {
-      log.warn("branding/{} is named in brand.json but missing; no logo", file);
-      return null;
-    }
-    try (InputStream in = resource.getInputStream()) {
-      String type = IMAGE_TYPES.get(file.substring(file.lastIndexOf('.') + 1));
-      return "data:" + type + ";base64," + Base64.getEncoder().encodeToString(in.readAllBytes());
-    } catch (IOException e) {
-      log.warn("branding/{} is not readable; no logo", file, e);
+      log.warn("branding/{} is not readable JSON; using the default name", path, e);
       return null;
     }
   }

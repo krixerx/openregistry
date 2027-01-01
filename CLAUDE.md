@@ -111,9 +111,8 @@ cib7/ (Spring Boot 4 + CIB seven 3.0 engine, Postgres) has no public route: /eng
 /camunda answer 404 at every ingress, the back office's included. Only the backend
 (network `app`) reaches it.
 
-cib7 engine ─┬─ X-API-Key ──▶ patchbay/ (Patchbay: mail-send, pdf-render)
+cib7 engine ─┬─ X-API-Key ──▶ patchbay/ (Patchbay: mail-send)
              │                  ├─▶ mailpit  (notification emails)
-             │                  ├─▶ pdf-renderer/ ──▶ gotenberg (HTML → PDF)
              │                  └─▶ person-registry/ (PostgREST, /rpc/<function>, persons_api token)
              ├─ X-Internal-Token on /api/internal/ ──▶ backend (payments, case index)
              ├─ Bearer secret on /v1/ ──▶ document-service/ (create a PDF, file an upload)
@@ -122,7 +121,7 @@ backend ─┬─ X-API-Key, person-* only ──▶ patchbay ──▶ person-r
          ├─ Bearer secret on /v1/ ──▶ document-service/ ──▶ RustFS, its own database, document-renderer/ (Typst → PDF)
          └─ Bearer registry_backend on /rpc/ ──▶ domain-registry/ (case records: draft, submit)
 
-cib7 · backend · document-service · mcp · pdf-renderer ──GELF 12201──▶ graylog (+ opensearch, mongodb)
+cib7 · backend · document-service · mcp ──GELF 12201──▶ graylog (+ opensearch, mongodb)
 patchbay ──stdout──▶ docker compose logs patchbay
 ```
 
@@ -131,8 +130,8 @@ Module responsibilities are strict and worth preserving:
 - **`cib7/` is the engine plus plugins, and no business endpoints.** It
   holds Keycloak identity wiring, the variable policy filter and the Connect
   http-connector config in Java, and the services' BPMN/DMN, variable
-  policies, FreeMarker connector payloads and hand-designed PDF and email
-  documents in `src/main/resources/{processes,templates,documents}`. The
+  policies, FreeMarker connector payloads and hand-written email
+  texts in `src/main/resources/{processes,templates,documents}`. The
   branding (`frontend/public/branding`) is added to its classpath as
   `branding/` by the pom. Every module's `<module>/Dockerfile` builds one
   complete image (`openregistry-<module>`), from the repository root where it
@@ -156,8 +155,8 @@ Module responsibilities are strict and worth preserving:
   secret, and it calls neither (`document-service/README.md`).
 - **The engine reaches external systems only through Patchbay integrations,
   the backend only at its own address, and the platform's own domain data and documents
-  directly in the domain registry and the document service; it calls nothing else.** Mailpit, the
-  pdf-renderer and the person registry count as external; the domain registry
+  directly in the domain registry and the document service; it calls nothing else.** Mailpit
+  and the person registry count as external; the domain registry
   does not, so no Patchbay sits in front of it. `OutboundConfiguration` exposes
   `${patchbayBaseUrl}` (`PATCHBAY_URL`, `http://patchbay:8080`),
   `${backendBaseUrl}` (`BACKEND_URL`), `${registryBaseUrl}` (`REGISTRY_URL`,
@@ -170,8 +169,8 @@ Module responsibilities are strict and worth preserving:
   system's address; its integrations are packages in git, imported at every
   start (`/config` is a tmpfs, so console changes are lost on restart). A new
   integration is a new package, not a new config class in the engine.
-- **Logs go to Graylog, not just stdout.** The five services we write (cib7,
-  backend, document-service, mcp, pdf-renderer) ship structured GELF to `graylog:12201`; see
+- **Logs go to Graylog, not just stdout.** The four services we write (cib7,
+  backend, document-service, mcp) ship structured GELF to `graylog:12201`; see
   `docs/logging.md`. Patchbay and `document-renderer` log to stdout only. Graylog
   is bound to `127.0.0.1:9900` on the host (SSH tunnel to reach it on a server)
   and its GELF input is unpublished; Patchbay's console is on `127.0.0.1:8103`
@@ -208,7 +207,7 @@ functions, and checks in `sh domain-registry/test/run-tests.sh`. `docker compose
 ## Images and deployment
 
 **Images.** Every push to `main` publishes `openregistry-<module>`
-(`frontend`, `backoffice`, `mobile`, `engine`, `backend`, `document-service`, `document-renderer`, `mcp`, `pdf-renderer`,
+(`frontend`, `backoffice`, `mobile`, `engine`, `backend`, `document-service`, `document-renderer`, `mcp`,
 `patchbay`, `person-registry`, `domain-registry`), tagged with the commit's short SHA (`docker-publish.yml`). An
 image whose scan failed is not pushed, so a commit with a red publish run
 cannot be deployed.
@@ -293,13 +292,12 @@ you write or change. The short form of the project rules:
 
 ## Contracts and gotchas that bite
 
-Lessons that apply to one area live in its skill in `.claude/skills/`, each with a rule table and the full story behind every rule: `backend-conventions` (B), `frontend-conventions` (F), `deployment-conventions` (D), `process-artifacts` (P), `patchbay-conventions` (PB), `mcp-conventions` (MCP), `mobile-conventions` (MOB), `pdf-renderer-conventions` (PDF) and `document-renderer-conventions` (DR). A new lesson goes into the skill with one line here, so this file stays small: it is loaded into every session and every agent. `.claude/rules/` points each module at its skill when its files are touched.
+Lessons that apply to one area live in its skill in `.claude/skills/`, each with a rule table and the full story behind every rule: `backend-conventions` (B), `frontend-conventions` (F), `deployment-conventions` (D), `process-artifacts` (P), `patchbay-conventions` (PB), `mcp-conventions` (MCP), `mobile-conventions` (MOB) and `document-renderer-conventions` (DR). A new lesson goes into the skill with one line here, so this file stays small: it is loaded into every session and every agent. `.claude/rules/` points each module at its skill when its files are touched.
 
 - A user task's `camunda:formRef` must name a `.form` in its own service folder; the engine does not check it, the pack checks do. See `process-artifacts` P1.
 - One engine deployment per service folder; its DMNs live there too. See `process-artifacts` P2.
 - Group ids have no leading slash (`civil-servant`). See `process-artifacts` P3.
 - A payload template cannot `<#include>`; call the `documents` bean. A new PDF is a document service template. See `process-artifacts` P4.
-- A file in `cib7/src/test/resources/legacy-cases/files.txt` serves running cases: never change or reuse it. See `process-artifacts` P4.
 - DMN files declare `historyTimeToLive`, and the namespace is `camunda:`. See `process-artifacts` P5, P6.
 - An inline FreeMarker script starting with `${` is evaluated as JUEL first; start it with a FreeMarker comment. See `process-artifacts` P7.
 - Every document needs a `<name>_<lang>` variant per language other than `en`; a missing one is an incident. See `process-artifacts` P8.

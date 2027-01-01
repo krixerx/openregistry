@@ -11,13 +11,13 @@ Run by `FlowScenariosTest.theFlowPatternsRunWithJobsAndTimers` on `flow-patterns
     {"runJobs": true},
     {"expectVariables": {"personFound": "no", "personName": ""}},
     {"expectWaitingAt": "Timer_Wait"},
-    {"expectCalls": {"POST /rpc/lookup_persons": 1, "POST /api/v1/integrations/pdf-render": 0}},
+    {"expectCalls": {"POST /rpc/lookup_persons": 1, "POST /v1/documents": 0}},
     {"fireTimer": "Timer_Wait"},
-    {"expectWaitingAt": "Task_Render"},
+    {"expectWaitingAt": "Task_Create"},
     {"runJobs": true},
     {"expectWaitingAt": "Task_Done"},
-    {"expectCalls": {"POST /api/v1/integrations/pdf-render": 2, "POST /api/internal/documents/server-upload": 2}},
-    {"expectVariables": {"docBytes": null, "docName": null, "docId": null}}
+    {"expectCalls": {"POST /v1/documents": 2, "POST /api/v1/integrations/mail-send": 2}},
+    {"expectVariables": {"docId": null, "mailId": null}}
   ]
 }
 ```
@@ -46,7 +46,7 @@ Run by `FlowScenariosTest.theFlowPatternsRunWithJobsAndTimers` on `flow-patterns
   "steps": [
     {"runJobs": true},
     {"expectWaitingAt": "Task_Done"},
-    {"expectCalls": {"POST /api/v1/integrations/pdf-render": 1, "POST /api/internal/documents/server-upload": 1}}
+    {"expectCalls": {"POST /v1/documents": 1, "POST /api/v1/integrations/mail-send": 1}}
   ]
 }
 ```

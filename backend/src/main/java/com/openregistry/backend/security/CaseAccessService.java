@@ -80,20 +80,6 @@ public class CaseAccessService {
     return engine.getStringVariable(processInstanceId, INITIATOR);
   }
 
-  /** Null when the owner started the case. */
-  public String assistedByOf(String processInstanceId) {
-    return records
-        .find(processInstanceId)
-        .filter(record -> !record.isDeleted())
-        .map(CaseHistory::getAssistedBy)
-        .orElse(null);
-  }
-
-  /** They may have staged an upload for the case. */
-  public Set<String> completedStepAssignees(String processInstanceId) {
-    return records.completedUserStepAssignees(processInstanceId);
-  }
-
   /** For a reviewer too, only the cases they applied for. */
   public List<String> ownCaseIds() {
     String me = callerUsername();

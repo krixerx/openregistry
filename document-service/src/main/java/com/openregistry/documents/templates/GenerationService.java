@@ -88,10 +88,8 @@ public class GenerationService {
     return sameTemplate(filing.file(document), template);
   }
 
-  /** A document without a template is a certificate filed for a case on an old process version. */
   private static Filed sameTemplate(Filed filed, DocumentTemplate template) {
-    String madeFrom = filed.document().getTemplate();
-    if (madeFrom != null && !madeFrom.equals(template.name())) {
+    if (!template.name().equals(filed.document().getTemplate())) {
       throw new Refusal(
           HttpStatus.CONFLICT,
           "request_key_taken",

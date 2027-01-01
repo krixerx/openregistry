@@ -176,7 +176,7 @@ verification page draws it with an empty centre (`icon={false}`) and a text equi
 (`label`), as the certificate prints it. No text may present it as proof that a case or
 document is genuine.
 
-The engine draws the same geometry in Java for the certificate PDF.
+The document service draws the same geometry in Java for the certificate PDF.
 `src/components/rosette-vectors.json` holds seeds with their expected paths, and the tests
 of both modules read it. After an intended change to `rosettePaths.ts`, regenerate it from
 `frontend/` and update the Java code:

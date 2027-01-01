@@ -55,9 +55,9 @@ Java code for `document-service/` is written with the `spring-boot-template` plu
 
 ## 6. Remove the old path (phase C)
 
-- [ ] 6.1 Count the running cases on earlier process versions, on the VM. Verify the count is zero, or that the maintainer has decided about each that remains.
+- [x] 6.1 Count the running cases on earlier process versions, on the VM. Verify the count is zero, or that the maintainer has decided about each that remains.
 - [ ] 6.2 Remove `pdf-renderer/`, Gotenberg, Patchbay's `pdf-render`, their networks, images, CI entries, skill and rule file, and the variable names on the VM. Verify the stack starts, and that no file outside `openspec/` names them.
-- [ ] 6.3 Remove the legacy templates, `documents.html`, the PDF helpers no template uses, and the engine's QR code and rosette copy. Verify the legacy list is empty and the engine's checks pass.
+- [x] 6.3 Remove the legacy templates, `documents.html`, the PDF helpers no template uses, and the engine's QR code and rosette copy. Verify the legacy list is empty and the engine's checks pass.
 - [ ] 6.4 Remove `server-upload`, `move-pending`, `import`, `store` and the startup copy, and drop the backend's table in a new migration. Verify that the engine no longer calls the backend about documents, and that every document on the VM is still listed.
 - [ ] 6.5 Update the docs changed in phase B to the final state and tick the acceptance list of #79. Verify each item against a test or a check named here.
 

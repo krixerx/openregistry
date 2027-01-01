@@ -152,8 +152,7 @@ be downloaded for 30 days, and the payment page. After the payment the certifica
 made the same way. A repeated request returns the same document, so a retry never
 makes a second one.
 
-Cases started before this still render their PDFs through Patchbay's `pdf-render`,
-`pdf-renderer/` and Gotenberg. How to add a document is in
+How to add a document is in
 [`docs/service-files.md`](service-files.md#pdf-documents).
 
 ## Cockpit / Tasklist / Admin webapps with Keycloak SSO
@@ -271,13 +270,8 @@ openregistry/
 ├── document-service/               Spring Boot: document records and files; documents.json (generated)
 ├── domain-registry/                PostgREST registries: db/migration (V1 baseline + one
 │                                   generated V1.<n>__<entity>.sql each), test/run-tests.sh
-├── pdf-renderer/                   Node sidecar over Gotenberg, for cases on earlier process versions
-│   ├── server.js                   ~25 LOC Express wrapper
-│   ├── gelf.js                     GELF UDP logger (service / level / no user)
-│   ├── package.json
-│   └── Dockerfile
 ├── patchbay/                       Integration service (Patchbay, pinned release)
-│   ├── packages/                   integration packages as exported JSON: mail-send, pdf-render
+│   ├── packages/                   integration packages as exported JSON: mail-send, the person integrations
 │   ├── README.md                   how a package is changed (console export, never by hand)
 │   └── Dockerfile                  zips the packages into /import
 ├── mcp/                            MCP sidecar — AI-callable surface (see docs/mcp.md)

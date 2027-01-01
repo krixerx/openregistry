@@ -2,7 +2,6 @@ package com.openregistry.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.openregistry.engine.documents.QrSvg;
 import com.openregistry.engine.keycloak.KeycloakIdentityProvider;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -24,21 +23,19 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import tools.jackson.databind.ObjectMapper;
 
 /**
- * A certificate's token reaches the document of the same transaction, and no database table ever
+ * A certificate's token reaches the next task of the same transaction, and no database table ever
  * holds it.
  */
 @SpringBootTest(
     properties = {
       "camunda.bpm.job-execution.enabled=false",
       "BACKEND_URL=http://localhost:8085",
-      "PATCHBAY_URL=http://localhost:8090",
-      "FRONTEND_BASE_URL=https://portal.example"
+      "PATCHBAY_URL=http://localhost:8090"
     })
 @ActiveProfiles("test")
-class TransientTokenDocumentTest {
+class TransientTokenTest {
 
   private static final String TOKEN = "Zk3-uQ_9bXv0LmT7rYpAeg";
   private static final Map<String, String> RECEIVED = new ConcurrentHashMap<>();
@@ -79,7 +76,7 @@ class TransientTokenDocumentTest {
   }
 
   @Test
-  void aDocumentReadsTheTransientTokenAndNoTableKeepsIt() {
+  void theNextTaskReadsTheTransientTokenAndNoTableKeepsIt() {
     engine
         .getRepositoryService()
         .createDeployment()
@@ -97,8 +94,7 @@ class TransientTokenDocumentTest {
     Job job = engine.getManagementService().createJobQuery().processInstanceId(id).singleResult();
     engine.getManagementService().executeJob(job.getId());
 
-    String html = new ObjectMapper().readTree(RECEIVED.get("/render")).path("html").asString();
-    assertThat(QrSvg.decode(html)).isEqualTo("https://portal.example/verify/" + TOKEN);
+    assertThat(RECEIVED.get("/render")).contains("{\"token\": \"" + TOKEN + "\"}");
     assertThat(engine.getTaskService().createTaskQuery().processInstanceId(id).count())
         .as("the transaction committed")
         .isEqualTo(1);

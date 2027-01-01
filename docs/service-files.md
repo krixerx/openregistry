@@ -25,7 +25,7 @@ cib7/src/main/resources/                 on the engine's classpath
 │   ├── variable-policy.json
 │   └── schemas/<form-id>.json, <form-id>.engine.json, start.json
 ├── templates/*.json.ftl                 connector payloads
-└── documents/                           email/*.ftl; _brand.ftlh, pdf/*.ftlh for old cases
+└── documents/                           email/*.ftl
 domain-registry/db/migration/            the domain registry's Flyway baseline
 └── V1.<n>__<entity>.sql                 one per registry (V1__baseline.sql is core)
 backend/src/main/resources/              on the backend's classpath
@@ -74,12 +74,12 @@ of it.
 | `cib7/src/main/resources/processes/<service>/variable-policy.json` | `processDefinitionKey`, `start` and `forms.<form-id>`: the variables a client may write; `identity`: variable to `givenName`, `familyName`, `fullName` (3.2) or `email`, set from the account and re-checked on completion; `completedBy` (3.2, optional): form id to (variable to `fullName`, `email` or `userId`), set from the user who completes that form's task and never client-writable; `caseNumber` (3.2, optional): `{prefix, width}`, the engine mints `<prefix><zero-padded counter>` per process at start as business key and variable `caseNumber` (unique and increasing, not gapless), and a client may then send no `businessKey`; `record` (optional): the entity of the service's [case record](#case-records), whose `get_<name>` the `records` bean and the `documents` bean read. A record-backed form lists only its engine fields, and a service with a case record has no `identity` section | `VariablePolicyRegistry`, `VariableWritePolicyFilter`, `IdentityFieldRegistry`, `CompletedByListener`, `CaseNumberProcessEnginePlugin` | `VariablePolicyFilesTest`, `IdentityFieldRegistryTest`, `CaseNumberPolicyTest`, `VariableWritePolicyFilterTest` |
 | `cib7/src/main/resources/processes/<service>/schemas/*.json` | JSON Schema 2020-12 with `x-process` and `x-form`; may `$ref` the [shared value rules](#shared-value-rules). `<form-id>.json` is the form's full value schema; a [record-backed form](#case-records) also has `<form-id>.engine.json`, marked `"x-scope": "engine"`, the same shape over its engine fields only | `FormSchemaRegistry` (the engine-scope schema where there is one), the backend's form gateway, the MCP sidecar and `SubmissionExamplesTest` (the full schema) | `FormSchemaRegistryTest`, `FormDescriptorsTest` |
 | `cib7/src/main/resources/templates/*.json.ftl` | FreeMarker producing JSON; every string `?json_string`; no `<#include>` | the engine's FreeMarker script engine (BPMN `resource=`) | `PackConformanceTest`, `ServiceSpecsTest` |
-| `cib7/src/main/resources/documents/` | `email/<name>.ftl` (text), `pdf/<name>.ftlh` (HTML, only for [cases on earlier process versions](#files-of-earlier-process-versions)), subject documents `email/<name>-subject.ftl`, partials named `_*` (shared `_brand.ftlh`). The base file is English. Each language other than `en` has `<name>_<lang>` with the same extension; a partial may stay one shared file, but once it has a variant it needs all of them; no variant for an undeclared language or without its base file | `DocumentRenderer` (`documents` bean), with `LanguageLookupStrategy` | `PackConformanceTest`; `PackDocumentsTest` (the variants, per file and language) |
+| `cib7/src/main/resources/documents/` | `email/<name>.ftl` (text), subject documents `email/<name>-subject.ftl`, partials named `_*`. The base file is English. Each language other than `en` has `<name>_<lang>` with the same extension; a partial may stay one shared file, but once it has a variant it needs all of them; no variant for an undeclared language or without its base file | `DocumentRenderer` (`documents` bean), with `LanguageLookupStrategy` | `PackConformanceTest`; `PackDocumentsTest` (the variants, per file and language); `UsedFilesTest` (every file is used by a process) |
 | `domain-registry/db/migration/V1.<n>__<entity>.sql` | PostgreSQL, part of the V1 baseline and rewritten in place: table `data.<name>` (`<name>` is the entity id with `-` as `_`), its seed, and `SECURITY DEFINER` functions `api.list_<name>()`, `api.lookup_<name>(<key>)`, and the writes `api.upsert_<name>(<key>, row jsonb)` and `api.increment_<name>(<key>, by integer)`; each function's PUBLIC execute revoked, `registry_anon` granted only a public list, `registry_engine` every function. A [case record](#case-records) has no seed and the six functions `get_`, `save_draft_`, `submit_`, `delete_draft_`, `facts_` and `update_<name>` instead, split between `registry_backend` and `registry_engine` | PostgREST (`domain-registry` container), Flyway one-shot `domain-registry-migrate` | `DomainRegistrySpecsTest` (functions, grants and seed against the spec); `domain-registry/test/run-tests.sh` (SQL and live HTTP, the anonymous refusals included) |
 | `backend/src/main/resources/consent/<purpose>.yaml` | co-signing descriptor, `platform: 3`: process, variables, messages, wording; `platform: 4` adds `record: <entity>`, and then the applicant name fields, each detail's `variable` and the party names (looked up by `partyId` in the record list named like `variables.parties`) are case-record fields | `ConsentCatalog`, `ConsentController` | `ConsentCatalogTest`; `ConsentTextsTest` (the page texts in `frontend/public/content/locales/<lang>/consent.json` for every purpose, detail and document) |
 | `backend/src/main/resources/payment/<service>.yaml` | state fee (its process waits in [`Task_WaitForPayment`](#the-payment-step)), `platform: 4`: process, fee name, recipient, currency, `invoice` (the category of the PDF the [invoice link](#the-payment-step) opens), `version` (optional, the fee rule's version as text, returned by the quote), `amount` flat or tiered by one engine-set variable | `FeeCatalog`, `FeeSchedule` (checkout, callback, `/api/internal/payments/quote/<id>`) | `FeeCatalogTest`; `PackConformanceTest` (tier variable not client-writable, `invoice` a document the process creates) |
 | `backend/src/main/resources/forms/<service>.yaml` | form descriptor, `platform: 1`: `process`, `record` (the case record's entity; omitted without one), `start: {engine: [...]}`, and per form `record`, `identity`, `engine` and `reads` (field lists; an empty list is left out). See [Case records](#case-records) | the backend's form gateway (`/api/forms/**`) | `FormDescriptorsTest` (each list against the schemas, the policy and the data spec) |
-| `document-service/src/main/resources/documents.json` | document categories, `platform: 3`: `by: applicant` (a signed-in user may upload) or `by: system` (only the engine files it; name starts `generated-`); the core adds `generated-certificate` | `DocumentCategories` in the document service (uploads accept only applicant categories, `server-upload` only system ones) | `DocumentCategoriesTest`; `PackConformanceTest` and `src/pack/pack.test.ts` (every category used is declared and labelled) |
+| `document-service/src/main/resources/documents.json` | document categories, `platform: 3`: `by: applicant` (a signed-in user may upload) or `by: system` (only a PDF the document service makes; name starts `generated-`); the core adds `generated-certificate` | `DocumentCategories` in the document service (uploads accept only applicant categories) | `DocumentCategoriesTest`; `PackConformanceTest` and `src/pack/pack.test.ts` (every category used is declared and labelled) |
 | `document-service/src/main/resources/documents/<name>.yaml`, `<name>.schema.json`, `document-renderer/templates/openregistry/<name>[_<lang>].typ` | a [PDF document](#pdf-documents) | the document service, `document-renderer` | `DocumentTemplatesTest`, `document-renderer/test/run-tests.sh` |
 | `deploy/keycloak/<realm>-users-0.json` | Keycloak users file (`realm`, `users`), imported after the core realm `deploy/keycloak/openregistry-realm.json` from the same directory, only when the realm is created on an empty `keycloak` database; users join core groups only (`/applicant`, `/civil-servant`, `/openregistry-admin`) and get their roles from them | Keycloak (`--import-realm`) | `RealmFilesTest` |
 | `frontend/public/content/catalog.json` | catalog v1: namespaces, services (category, issuer), issuers (tone), `languages` (the same list as `openregistry.languages`), optional `dateFormat` (`dd/mm/yyyy`, `mm/dd/yyyy` or `yyyy-mm-dd`: every date shown and typed in it, values stay ISO `YYYY-MM-DD`). Without a readable catalog the SPA offers `en` only | `src/pack/catalog.ts` (`parseCatalog`, `loadPack`), then `src/i18n/languages.ts` restricts the portal to the list | `src/pack/pack.test.ts` (parses the catalog); `src/pack/catalog.test.ts` (the `languages` rules); the engine's language agreement test |
@@ -146,13 +146,12 @@ The form model v1 the `openregistry` keys describe: 3.3 adds conditions, rules, 
 | `documentsBaseUrl` | BPMN, templates | the document service, for its two [paths](#integrations-a-service-may-call) |
 | `frontendBaseUrl` | BPMN, templates, documents | the portal's public URL, for links in emails |
 | `links` | templates, documents | mints capability tokens: `consent(execution, purpose, partyId)` for a purpose in `backend/consent/`, `payment(execution)`, `invoice(execution)` |
-| `pdf` | BPMN, templates | `decode(base64)` to `byte[]`, `encode(byte[])` to base64; `transientBytes(base64)` and `transientName(text)` give the same as a transient value (below) |
+| `pdf` | BPMN, templates | `transientName(text)`: the text as a transient value (below) |
 | `records` | templates | `get(execution)`: the calling case's [case record](#case-records) as a map (camelCase fields, a list as a list of maps), from `get_<name>` of the policy's `record`; it takes no key, so a template reads only its own case |
 | `caseOwner` | templates | `of(execution)`: the case owner's `givenName`, `familyName` and `email` as a map, a key absent when unknown; from Keycloak, or from `personSnapshot` in an assisted case |
 | `record` | documents | the case record, the same map as `records.get(execution)`, loaded on first access, so a document that does not use it makes no call |
-| `documents` | templates | `text("<name>", execution)`; `html(...)` only for [earlier process versions](#files-of-earlier-process-versions); `text("<name>-subject", execution)` comes back collapsed to one line |
-| `brand` | documents | `name` (in the document's language), `primary`, `logo` (data URI or null) |
-| `marks` | documents | only for [earlier process versions](#files-of-earlier-process-versions): `qr(url)` and `rosette(seed, colour)`, each an `<svg>` element: the QR code of an address with its quiet zone, and the sealed rosette of a case in the `#rrggbb` colour given. A certificate uses them through the macro `verification` of `_brand.ftlh`, which lists its parameters |
+| `documents` | templates | `text("<name>", execution)`; `text("<name>-subject", execution)` comes back collapsed to one line |
+| `brand` | documents | `name`, in the document's language |
 | `caseLanguage` | BPMN, templates, documents | the case language (below) |
 | `S(…)` | BPMN, templates | Spin JSON |
 
@@ -162,7 +161,7 @@ over case variables of the same name
 (`ReservedBeansPlugin.RESERVED_NAMES`), so a client cannot redirect a
 connector or a link by writing a variable. No other
 Spring bean resolves by name in an expression or a template
-(`BeanExposureTest`). `brand`, `marks` and `record` exist only in a document,
+(`BeanExposureTest`). `brand` and `record` exist only in a document,
 where they win over case variables too.
 
 **The case language.** `caseLanguage` is a case variable the engine sets
@@ -174,8 +173,7 @@ present that is offered is kept, so a called process can receive its parent's
 language. In BPMN and payload templates it is that stored value; a case
 started before languages existed has none. In documents it is the language
 the document is rendered in: the stored value or, when it is missing or not
-offered, the default. A document writes `<html lang>` and
-`dir` from it; FreeMarker's `.lang` stays `en`.
+offered, the default. FreeMarker's `.lang` stays `en`.
 
 **Reserved.** `caseLanguage` is in `VariablePolicyRegistry.NEVER_WRITABLE`,
 like `initiator` and the payment facts: no policy may list it (the engine
@@ -242,13 +240,6 @@ To add a document:
 
 A wrong descriptor, an unknown key or a missing schema stops the service's start.
 
-### Files of earlier process versions
-
-A case keeps the process version it started on. Cases started before the document service made the
-PDFs still use the templates, email texts and `documents/pdf/` files listed in
-`cib7/src/test/resources/legacy-cases/files.txt`. Such a file is never changed, deleted or used by a
-new step; a changed text gets a new file name (`LegacyFilesTest`, `LegacyCaseTest`).
-
 ## Integrations a service may call
 
 A connector's `url` is one of these destinations, a plain value with no
@@ -256,8 +247,7 @@ query, fragment, `..` or escape (`%2e`, `%2f`, `%3f`, `\`) (`PackIntegrationTest
 
 - `${patchbayBaseUrl}/api/v1/integrations/<slug>`, where `<slug>` is an
   integration a package under `patchbay/packages/` declares (`mail-send`
-  today), except `pdf-render`, which only
-  [earlier process versions](#files-of-earlier-process-versions) call, and the [person integrations](#person-integrations-backend-only),
+  today), except the [person integrations](#person-integrations-backend-only),
   which are reserved for the backend;
 - `${backendBaseUrl}<path>` for one of the [backend paths](#backend-paths);
 - `${documentsBaseUrl}/v1/documents` ([PDF documents](#pdf-documents)) and
@@ -308,19 +298,6 @@ It checks that a field is present, not that a list has items: `"to": []` passes 
 connector's answer; no mail is sent either way. A service task whose
 recipient can be missing is guarded in the BPMN, before the call.
 
-### `pdf-render` v1
-
-Only for [earlier process versions](#files-of-earlier-process-versions). Renders one HTML document to PDF. Patchbay maps it to the core PDF renderer.
-
-| Field | Type | Required |
-|---|---|---|
-| `html` | text, a whole HTML document (`documents.html(...)`) | yes |
-| `filename` | text | yes |
-
-The answer is `{ "filename": "…", "base64": "…" }` (both optional in the
-model), the rendered file's bytes in base64; a response mapping reads it as
-`${pdf.decode(S(response).prop('base64').stringValue())}`.
-
 ### Changing a model
 
 Adding an optional field is safe; adding a required field, renaming or
@@ -339,7 +316,7 @@ folder. Every package there is imported at start, and a service may call any
 integration they declare. A package
 holds no address and no secret: those come from the deployment's
 environment, `MAPPER_URL_*` on the `patchbay` service, named after the
-contract (`pdf-renderer` reads `MAPPER_URL_PDF_RENDERER`). A contract whose
+contract (`mailpit` reads `MAPPER_URL_MAILPIT`). A contract whose
 id starts with `pack-` is configured per instance: its
 `MAPPER_URL_PACK_*`, `MAPPER_HEADER_PACK_*` and `MAPPER_SECRET_PACK_*`
 variables are not in the deploy kit but in each host's `patchbay-pack.env`,
@@ -410,8 +387,6 @@ the snapshot's primary email.
 
 `/api/internal/payments/quote/<processInstanceId>` (the case's state fee, as
 `amount`, `currency` and, when the payment descriptor has one, `version`).
-`/api/internal/documents/move-pending` and `/api/internal/documents/server-upload`
-remain for [earlier process versions](#files-of-earlier-process-versions).
 
 ### The payment step
 
@@ -664,8 +639,8 @@ and day), `time24` (`HH:MM`, 00:00 to 23:59) and their `isoDateOrEmpty` /
 - Touch a core table: registry migrations run in their own schema.
 - Grant access: authorization is core (docs/security.md rule 1); a service's
   BPMN names candidate groups, it creates no grants.
-- Inject markup or CSS: values are escaped by format (`?json_string`,
-  `.ftlh`), colours are hex, fonts are names, images are bare file names.
+- Inject markup or CSS: values are escaped by format (`?json_string`), colours
+  are hex, fonts are names, images are bare file names.
 
 ## Checking the service files
 

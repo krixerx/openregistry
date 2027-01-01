@@ -34,21 +34,6 @@ services:
     depends_on:
       - mailpit
 
-  gotenberg:
-    # Whatever a template makes Chromium fetch, it reaches only pdf-renderer.
-    image: gotenberg/gotenberg:9.12.0
-    container_name: openregistry-gotenberg
-    restart: unless-stopped
-    networks: [render]
-    # Templates need no JavaScript. The deny list keeps Gotenberg's file:// rule and adds
-    # internal addresses and single-label hosts; `$$` is compose's escape for `$`.
-    command:
-      - gotenberg
-      - --chromium-disable-javascript=true
-      - '--chromium-deny-list=^file:(?!//\/tmp/).*|^https?://[^/]*@.*|^https?://(localhost|127\.|0\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.|169\.254\.|\[|[^./:]+([:/]|$$)).*'
-    expose:
-      - "3000"
-
   rustfs:
     # Object storage for uploads and generated PDFs. Published directly, because the
     # presigned URLs sign the host header, which a proxy would change.
@@ -187,23 +172,6 @@ services:
         condition: service_healthy
     restart: "no"
 
-  pdf-renderer:
-    # JSON facade for Gotenberg: the engine's http-connector can neither send
-    # multipart nor receive binary.
-    image: ${IMAGE_PREFIX:-docker.io/krixerx/openregistry}-pdf-renderer:${TAG:-latest}
-    container_name: openregistry-pdf-renderer
-    restart: unless-stopped
-    networks: [pdf, render, gelf-pdf]
-    environment:
-      GOTENBERG_URL: http://gotenberg:3000
-      GRAYLOG_HOST: graylog
-      GRAYLOG_GELF_UDP_PORT: "12201"
-      LOG_SERVICE_NAME: pdf-renderer
-    expose:
-      - "8088"
-    depends_on:
-      - gotenberg
-
   patchbay:
     # The integration service: the engine reaches every external system through it.
     image: ${IMAGE_PREFIX:-docker.io/krixerx/openregistry}-patchbay:${TAG:-latest}
@@ -211,7 +179,7 @@ services:
     restart: unless-stopped
     # No network with Keycloak, Postgres, RustFS or Graylog: the console can call
     # any host Patchbay reaches.
-    networks: [integration, mail, pdf, persons, persons-integration]
+    networks: [integration, mail, persons, persons-integration]
     # Extra MAPPER_*_PACK_* connection variables of this host; deploy.sh checks them.
     env_file:
       - path: patchbay-pack.env
@@ -219,7 +187,6 @@ services:
     environment:
       # /mailpit is the mailpit service's MP_WEBROOT; process email breaks if they differ.
       MAPPER_URL_MAILPIT: http://mailpit:8025/mailpit
-      MAPPER_URL_PDF_RENDERER: http://pdf-renderer:8088
       MAPPER_URL_PERSON_REGISTRY: http://person-registry:3000
       # A persons_api token from ./person-registry-token.sh --no-expiry; the default
       # matches the dev secret.
@@ -231,10 +198,10 @@ services:
       # No lockout, so deploy.sh wants at least 20 characters on a public host.
       MAPPER_ADMIN_USER: ${PATCHBAY_ADMIN_USER:-admin}
       MAPPER_ADMIN_PASSWORD: ${PATCHBAY_ADMIN_PASSWORD:-patchbay-admin-change-me}
-      # Off: it keeps payloads with names, capability links and whole PDFs, readable with
+      # Off: it keeps payloads with names and capability links, readable with
       # the console password.
       MAPPER_CALL_LOG: ${PATCHBAY_CALL_LOG:-off}
-      # PDF rendering is the slowest call; 30 s leaves twice the measured time.
+      # A call cut off too early is retried, and its mail goes out twice.
       MAPPER_OUTBOUNDTIMEOUTMS: "30000"
     # Not persisted: every start imports the packages again.
     tmpfs:
@@ -250,7 +217,6 @@ services:
         max-file: "5"
     depends_on:
       - mailpit
-      - pdf-renderer
 
   cib7:
     # No published port and no route at any ingress: only the backend calls it.
@@ -798,7 +764,7 @@ services:
     restart: unless-stopped
     # One gelf network per shipper, so logging does not connect the shippers, and none
     # of Patchbay's: it could call Graylog's API there.
-    networks: [logstore, gelf-cib7, gelf-backend, gelf-documents, gelf-pdf, gelf-mcp]
+    networks: [logstore, gelf-cib7, gelf-backend, gelf-documents, gelf-mcp]
     environment:
       # At least 16 characters; must not change once data exists.
       GRAYLOG_PASSWORD_SECRET: ${GRAYLOG_PASSWORD_SECRET:-openregistry-graylog-password-secret-change-me}
@@ -894,19 +860,12 @@ networks:
     name: openregistry-integration
   mail:         # patchbay, mailpit-auth -> mailpit (+ mailpit-ui)
     name: openregistry-mail
-  pdf:          # patchbay -> pdf-renderer
-    name: openregistry-pdf
-  render:       # pdf-renderer -> gotenberg
-    name: openregistry-render
-    internal: true
   gelf-cib7:    # cib7 -> graylog
     name: openregistry-gelf-cib7
   gelf-backend: # backend -> graylog
     name: openregistry-gelf-backend
   gelf-documents:  # document-service -> graylog
     name: openregistry-gelf-documents
-  gelf-pdf:     # pdf-renderer -> graylog
-    name: openregistry-gelf-pdf
   gelf-mcp:     # mcp -> graylog
     name: openregistry-gelf-mcp
   logstore:     # graylog <-> mongodb, opensearch; graylog-init

@@ -32,8 +32,7 @@ deployment host's loopback interface and reached over an SSH tunnel.
 cib7          ──GELF/UDP 12201──┐
 backend       ──GELF/UDP 12201──┤
 document-service ─GELF/UDP 12201┼──▶ graylog ──▶ opensearch   (message store)
-mcp           ──GELF/UDP 12201──┤        │
-pdf-renderer  ──GELF/UDP 12201──┘        └────▶ graylog-mongodb (config store)
+mcp           ──GELF/UDP 12201──┘        └────▶ graylog-mongodb (config store)
 
 graylog-init  ──REST /api/system/inputs──▶ graylog   (creates the input, once)
 
@@ -72,7 +71,7 @@ dashboards should be built on them:
 
 | Field | Example | Where it comes from |
 |---|---|---|
-| `service` | `cib7`, `backend`, `document-service`, `mcp`, `pdf-renderer` | static per service, overridable with `LOG_SERVICE_NAME` |
+| `service` | `cib7`, `backend`, `document-service`, `mcp` | static per service, overridable with `LOG_SERVICE_NAME` |
 | `level` | `3` (error), `6` (info) | GELF numeric **syslog severity**, not a log4j ordinal |
 | `level_name` | `ERROR`, `INFO` | the readable level, so a search can say `level_name:ERROR` |
 | `user_id` | `bart`, `homer` | Keycloak `preferred_username` of the caller — **present only when a user is attributable** |
@@ -81,7 +80,7 @@ dashboards should be built on them:
 | `logger_name`, `thread_name` | | JVM services only |
 
 `user_id` is absent, not empty, when there is no user behind a request. That is
-the honest answer for the `pdf-renderer` facade, the backend's
+the honest answer for the backend's
 `/api/public/**` token-link endpoints (the URL token is the credential, there is
 no session) the engine→backend calls authenticated with `X-Internal-Token` and every call to
 the document service, whose callers are the engine and the backend.
@@ -157,18 +156,15 @@ additional fields. The filter is registered at servlet order `-99`, one step
 **after** Spring Security's filter chain at `-100`, which is what guarantees the
 `SecurityContext` is populated by the time it runs.
 
-### mcp and pdf-renderer (Node)
+### mcp (Node)
 
-A ~60-line GELF UDP module each: `mcp/src/logging/gelf.ts` (TypeScript, with
-unit tests on the payload shape) and `pdf-renderer/gelf.js` (CommonJS). Written
-by hand rather than taken from npm because the protocol we need is "JSON object
+A ~60-line GELF UDP module, `mcp/src/logging/gelf.ts`, with unit tests on the payload
+shape. Written by hand rather than taken from npm because the protocol we need is "JSON object
 in a datagram", and the MCP sidecar's dependency list is deliberately short —
 it forwards user Bearer tokens, so every package in it sits in the trust path.
 
-They are duplicated rather than shared: the two sidecars have no build step and
-no common package, and a workspace for 60 lines is a worse trade. **The field
-contract above is the thing that must stay in sync**, and it is written down
-here rather than in either copy.
+**The field contract above is the thing that must stay in sync** with the JVM
+services.
 
 Neither implements UDP chunking, so messages are truncated to fit one datagram
 and marked `_truncated: true` when that happens.
@@ -231,7 +227,7 @@ civil ids and scanned identity documents.
   among the demo exemptions. Its console's Calls view keeps the last 100
   payloads per integration in memory when the call log is on (locally; off
   on the VM).
-- **Infrastructure containers**: Keycloak, Mailpit, Gotenberg, RustFS,
+- **Infrastructure containers**: Keycloak, Mailpit, RustFS,
   OpenSearch, MongoDB and Traefik log to stdout only. They are third-party
   images, and instrumenting them would mean either a log-driver change on the
   docker daemon or a sidecar per container. `docker compose logs <service>` is

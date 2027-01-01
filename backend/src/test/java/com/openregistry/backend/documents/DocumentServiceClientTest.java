@@ -3,7 +3,6 @@ package com.openregistry.backend.documents;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.openregistry.backend.documents.DocumentServiceClient.OldRecord;
 import com.openregistry.backend.documents.StoredDocument.Owner;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -125,7 +124,7 @@ class DocumentServiceClientTest {
     answer = "{\"code\":\"x\",\"detail\":\"internal detail\"}";
     assertUnavailable(() -> client.find("d-1"));
     assertUnavailable(() -> client.ofCases(List.of("pi-1")));
-    assertUnavailable(() -> client.store("pi-1", "c", "f.pdf", "application/pdf", "AA=="));
+    assertUnavailable(() -> client.fileUpload("pi-1", "k", "c", "f.pdf", "application/pdf"));
   }
 
   @Test
@@ -213,38 +212,18 @@ class DocumentServiceClientTest {
     client.uploadLink("bart", "f.pdf", "application/pdf", 1);
     client.stage("bart", "f.pdf", "application/pdf", "c", "AA==");
     client.fileUpload("pi-1", "k", "c", "f.pdf", "application/pdf");
-    client.store("pi-1", "c", "f.pdf", "application/pdf", "AA==");
-    client.importRecord(
-        new OldRecord(
-            "d-1",
-            Owner.ofCase("pi-1"),
-            "c",
-            "f.pdf",
-            "application/pdf",
-            "k",
-            "bart",
-            null,
-            Instant.parse("2026-11-01T08:00:00Z")));
 
     assertThat(requests)
         .containsExactly(
-            "POST /v1/uploads/link",
-            "POST /v1/uploads/stage",
-            "POST /v1/uploads/file",
-            "POST /v1/documents/store",
-            "POST /v1/documents/import");
+            "POST /v1/uploads/link", "POST /v1/uploads/stage", "POST /v1/uploads/file");
     assertThat(bodies)
         .extracting(
             b -> String.join(" ", json.readTree(b).propertyNames().stream().sorted().toList()))
         .containsExactly(
             "contentType filename size userId",
             "base64 category contentType filename userId",
-            "category contentType filename owner pendingKey",
-            "base64 category contentType filename owner",
-            "category contentType createdAt filename id owner s3Key systemCategory uploaderUserId");
-    assertThat(json.readTree(bodies.get(4)).path("owner").propertyNames())
+            "category contentType filename owner pendingKey");
+    assertThat(json.readTree(bodies.get(2)).path("owner").propertyNames())
         .containsExactlyInAnyOrder("type", "id");
-    assertThat(json.readTree(bodies.get(4)).path("createdAt").asString())
-        .isEqualTo("2026-11-01T08:00:00Z");
   }
 }

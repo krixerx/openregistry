@@ -50,22 +50,21 @@
     <bpmn:subProcess id="SubProcess_PerItem" name="One document per item">
       <bpmn:extensionElements>
         <camunda:inputOutput>
-          <camunda:inputParameter name="docBytes" />
-          <camunda:inputParameter name="docName" />
           <camunda:inputParameter name="docId" />
+          <camunda:inputParameter name="mailId" />
         </camunda:inputOutput>
       </bpmn:extensionElements>
       <bpmn:multiInstanceLoopCharacteristics isSequential="true"
                                              camunda:collection="${items.elements()}"
                                              camunda:elementVariable="item" />
       <bpmn:startEvent id="Start_Item" />
-      <bpmn:sequenceFlow id="FI1" sourceRef="Start_Item" targetRef="Task_Render" />
-      <bpmn:serviceTask id="Task_Render" name="Render" camunda:asyncBefore="true">
+      <bpmn:sequenceFlow id="FI1" sourceRef="Start_Item" targetRef="Task_Create" />
+      <bpmn:serviceTask id="Task_Create" name="Create" camunda:asyncBefore="true">
         <bpmn:extensionElements>
           <camunda:connector>
             <camunda:connectorId>http-connector</camunda:connectorId>
             <camunda:inputOutput>
-              <camunda:inputParameter name="url">${patchbayBaseUrl}/api/v1/integrations/pdf-render</camunda:inputParameter>
+              <camunda:inputParameter name="url">${documentsBaseUrl}/v1/documents</camunda:inputParameter>
               <camunda:inputParameter name="method">POST</camunda:inputParameter>
               <camunda:inputParameter name="headers">
                 <camunda:map>
@@ -73,21 +72,20 @@
                 </camunda:map>
               </camunda:inputParameter>
               <camunda:inputParameter name="payload">
-                <camunda:script scriptFormat="freemarker" resource="flow-patterns/render.json.ftl" />
+                <camunda:script scriptFormat="freemarker" resource="flow-patterns/create.json.ftl" />
               </camunda:inputParameter>
-              <camunda:outputParameter name="docBytes">${pdf.decode(S(response).prop('base64').stringValue())}</camunda:outputParameter>
-              <camunda:outputParameter name="docName">${S(response).prop('filename').stringValue()}</camunda:outputParameter>
+              <camunda:outputParameter name="docId">${S(response).prop('id').stringValue()}</camunda:outputParameter>
             </camunda:inputOutput>
           </camunda:connector>
         </bpmn:extensionElements>
       </bpmn:serviceTask>
-      <bpmn:sequenceFlow id="FI2" sourceRef="Task_Render" targetRef="Task_Store" />
-      <bpmn:serviceTask id="Task_Store" name="Store" camunda:asyncBefore="true">
+      <bpmn:sequenceFlow id="FI2" sourceRef="Task_Create" targetRef="Task_Send" />
+      <bpmn:serviceTask id="Task_Send" name="Send" camunda:asyncBefore="true">
         <bpmn:extensionElements>
           <camunda:connector>
             <camunda:connectorId>http-connector</camunda:connectorId>
             <camunda:inputOutput>
-              <camunda:inputParameter name="url">${backendBaseUrl}/api/internal/documents/server-upload</camunda:inputParameter>
+              <camunda:inputParameter name="url">${patchbayBaseUrl}/api/v1/integrations/mail-send</camunda:inputParameter>
               <camunda:inputParameter name="method">POST</camunda:inputParameter>
               <camunda:inputParameter name="headers">
                 <camunda:map>
@@ -95,14 +93,14 @@
                 </camunda:map>
               </camunda:inputParameter>
               <camunda:inputParameter name="payload">
-                <camunda:script scriptFormat="freemarker" resource="flow-patterns/store.json.ftl" />
+                <camunda:script scriptFormat="freemarker" resource="flow-patterns/send.json.ftl" />
               </camunda:inputParameter>
-              <camunda:outputParameter name="docId">${S(response).prop('attachmentId').stringValue()}</camunda:outputParameter>
+              <camunda:outputParameter name="mailId">${S(response).prop('messageId').stringValue()}</camunda:outputParameter>
             </camunda:inputOutput>
           </camunda:connector>
         </bpmn:extensionElements>
       </bpmn:serviceTask>
-      <bpmn:sequenceFlow id="FI3" sourceRef="Task_Store" targetRef="End_Item" />
+      <bpmn:sequenceFlow id="FI3" sourceRef="Task_Send" targetRef="End_Item" />
       <bpmn:endEvent id="End_Item" />
     </bpmn:subProcess>
     <bpmn:sequenceFlow id="F4" sourceRef="SubProcess_PerItem" targetRef="Task_Done" />

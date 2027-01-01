@@ -3,7 +3,6 @@ package com.openregistry.backend.documents;
 import com.openregistry.backend.documents.StoredDocument.Owner;
 import java.net.http.HttpClient;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -89,23 +88,12 @@ public class DocumentServiceClient {
         new FileRequest(Owner.ofCase(caseId), pendingKey, category, filename, contentType));
   }
 
-  public String store(
-      String caseId, String category, String filename, String contentType, String base64) {
-    return filed(
-        "/v1/documents/store",
-        new StoreRequest(Owner.ofCase(caseId), category, filename, contentType, base64));
-  }
-
   /**
    * A PDF from an approved template. The owner has one document for each request key; without a key
    * or a language the service uses its defaults.
    */
   public String create(NewDocument document) {
     return post(rendering, "/v1/documents", document, FiledId.class).getBody().id();
-  }
-
-  public void importRecord(OldRecord row) {
-    filed("/v1/documents/import", row);
   }
 
   public Optional<StoredDocument> find(String id) {
@@ -230,18 +218,6 @@ public class DocumentServiceClient {
     }
   }
 
-  /** A row of the backend's old table, under the names the service gives the fields. */
-  public record OldRecord(
-      String id,
-      Owner owner,
-      String category,
-      String filename,
-      String contentType,
-      String s3Key,
-      String uploaderUserId,
-      String systemCategory,
-      Instant createdAt) {}
-
   private record LinkRequest(String userId, String filename, String contentType, long size) {}
 
   private record StageRequest(
@@ -251,9 +227,6 @@ public class DocumentServiceClient {
 
   private record FileRequest(
       Owner owner, String pendingKey, String category, String filename, String contentType) {}
-
-  private record StoreRequest(
-      Owner owner, String category, String filename, String contentType, String base64) {}
 
   private record FiledId(String id) {}
 

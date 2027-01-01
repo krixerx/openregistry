@@ -24,14 +24,13 @@ is and how to install it) and [`deployment.md`](deployment.md)
 | Workflow | Runs when | Does |
 |---|---|---|
 | [`quality.yml`](../.github/workflows/quality.yml) | every PR; on `main` as the first job of `docker-publish.yml` (reusable workflow); Mondays 04:41 UTC; by hand | A first job, `changes`, picks the jobs a change's files can affect (see [CI path filters](#ci-path-filters)); a scheduled or manual run, a tag and any doubt run all of them. The jobs: `mvn verify` for `cib7`, `backend` and `document-service` (Spotless included), format/lint/typecheck/test/build for `frontend` and `mcp` (these include the checks of the service files), the person registry's SQL checks (`person-registry/test/run-tests.sh`), the check of the finished PDFs (`document-renderer/test/run-tests.sh`), the domain registry's SQL and HTTP checks (`domain-registry/test/run-tests.sh`, run when `domain-registry/`, `deploy/postgres/init/` or its token script changes) and the Keycloak persistence check. The same commands as the ones in `CLAUDE.md`, so a green local run means a green CI run. `ci-ok` is the one result to read: green when `changes` succeeded and every other job passed or was skipped. The Playwright suite in `e2e/` does not run in CI (`e2e/README.md`); only `e2e/persistence/check.sh` does. |
-| [`docker-publish.yml`](../.github/workflows/docker-publish.yml) | every push to `main`, a `v<x.y.z>` tag, or by hand | Runs `quality.yml`, and only if it passes builds the twelve images, one complete image per module (`krixerx/openregistry-<module>` for frontend, backoffice, mobile, engine, backend, document-service, document-renderer, mcp, pdf-renderer, patchbay, person-registry and domain-registry; patchbay is the pinned Patchbay release with the integration packages), scans each with Trivy (fails on a fixable HIGH or CRITICAL vulnerability, before anything is pushed) and pushes them, each tagged `latest` and the commit's 7-character SHA, and on a `v<x.y.z>` tag also `<x.y.z>`. |
-| [`security.yml`](../.github/workflows/security.yml) | every PR, every push to `main`, Mondays 05:17 UTC | `npm audit --audit-level=high` for `frontend`, `mcp`, `scripts` and `pdf-renderer`, and a Trivy filesystem scan (Maven poms, npm locks, committed secrets; HIGH and CRITICAL with a fix). Not a publish gate, so a new advisory turns it red without blocking unrelated merges. |
-| [`codeql.yml`](../.github/workflows/codeql.yml) | **only when you ask** (`workflow_dispatch`) | CodeQL static analysis with the `security-extended` queries for `java-kotlin` (`cib7`, `backend`, `document-service`), `javascript-typescript` (`frontend`, `mcp`, `pdf-renderer`, `scripts`) and `actions`, all in build-mode none. Findings go to Security > Code scanning. Fails only if the analysis itself fails, not on findings. |
+| [`docker-publish.yml`](../.github/workflows/docker-publish.yml) | every push to `main`, a `v<x.y.z>` tag, or by hand | Runs `quality.yml`, and only if it passes builds the eleven images, one complete image per module (`krixerx/openregistry-<module>` for frontend, backoffice, mobile, engine, backend, document-service, document-renderer, mcp, patchbay, person-registry and domain-registry; patchbay is the pinned Patchbay release with the integration packages), scans each with Trivy (fails on a fixable HIGH or CRITICAL vulnerability, before anything is pushed) and pushes them, each tagged `latest` and the commit's 7-character SHA, and on a `v<x.y.z>` tag also `<x.y.z>`. |
+| [`security.yml`](../.github/workflows/security.yml) | every PR, every push to `main`, Mondays 05:17 UTC | `npm audit --audit-level=high` for `frontend`, `mcp` and `scripts`, and a Trivy filesystem scan (Maven poms, npm locks, committed secrets; HIGH and CRITICAL with a fix). Not a publish gate, so a new advisory turns it red without blocking unrelated merges. |
+| [`codeql.yml`](../.github/workflows/codeql.yml) | **only when you ask** (`workflow_dispatch`) | CodeQL static analysis with the `security-extended` queries for `java-kotlin` (`cib7`, `backend`, `document-service`), `javascript-typescript` (`frontend`, `mcp`, `scripts`) and `actions`, all in build-mode none. Findings go to Security > Code scanning. Fails only if the analysis itself fails, not on findings. |
 | [`deploy.yml`](../.github/workflows/deploy.yml) | after every green `docker-publish.yml` run of a push to `main`, or by hand (`workflow_dispatch`) | Ships the `deploy/` bundle to the VM over SSH and runs the host's `deploy.sh`. Builds nothing. |
 
 [`dependabot.yml`](../.github/dependabot.yml) opens weekly update PRs for
-Maven (`cib7`, `backend`, `document-service`), npm (`frontend`, `mcp`, `scripts`,
-`pdf-renderer`), the Dockerfiles' base images, the images pinned in both
+Maven (`cib7`, `backend`, `document-service`), npm (`frontend`, `mcp`, `scripts`), the Dockerfiles' base images, the images pinned in both
 compose files, and the GitHub Actions themselves. Minor and patch bumps come
 grouped; majors one at a time. MUI majors, Node majors and Java majors are
 ignored on purpose (see the comments in the file).
@@ -100,11 +99,11 @@ the rule and the file:
 `CONTRIBUTING.md`, `TODOS.md`, `.gitignore`, `docker-compose.yml`,
 `docker-compose.dev.yml`, `deploy/traefik/`, `deploy/README.md`, `deploy/deploy.sh` (only `deploy.yml`
 runs it), `deploy/backup.sh`, `deploy/backup.env.example`, `deploy/.env.example`, `deploy/graylog/`, and `e2e/`,
-`mobile/`, `pdf-renderer/`, `patchbay/` and `scripts/` outside the folders a
-filter names. A change to only these runs `changes` and `ci-ok`. `mobile/`,
-`pdf-renderer/` and `scripts/` have no quality job; their images are still
+`mobile/`, `patchbay/` and `scripts/` outside the folders a
+filter names. A change to only these runs `changes` and `ci-ok`. `mobile/`
+and `scripts/` have no quality job; the mobile image is still
 built and scanned on every push to `main`, and `security.yml` still audits
-`pdf-renderer` and `scripts`.
+`scripts`.
 
 **The comment check.** `changes` runs `node scripts/check-comments.mjs` on every
 run, because every module has comments: it fails when a header comment is longer
@@ -178,7 +177,7 @@ What the run does:
 6. **Runs `deploy.sh --yes --no-git`** on the host: volume backup,
    `compose pull`, `up -d --remove-orphans`, then the public smoke tests
    and, inside the `patchbay` container, a check that its admin API lists
-   `mail-send` and `pdf-render` active and nothing broken.
+   `mail-send` active and nothing broken.
    Those tests run on the host deliberately — the runner's only route in
    is port 22, so probing from the runner would fail a good deploy.
 7. **Asserts the running images are the expected builds**: every

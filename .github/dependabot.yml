@@ -15,7 +15,7 @@ updates:
         update-types: [version-update:semver-major]
 
   - package-ecosystem: npm
-    directories: ["/frontend", "/mcp", "/scripts", "/pdf-renderer"]
+    directories: ["/frontend", "/mcp", "/scripts"]
     schedule:
       interval: weekly
     groups:
@@ -35,7 +35,6 @@ updates:
       - "/frontend"
       - "/mobile"
       - "/mcp"
-      - "/pdf-renderer"
       - "/patchbay"
     schedule:
       interval: weekly

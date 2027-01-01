@@ -24,18 +24,18 @@ class TransientOutputsTest {
   private static final String RENDER =
       "<bpmn:serviceTask id=\"Task_Render\" %s><bpmn:extensionElements><camunda:connector>"
           + "<camunda:connectorId>http-connector</camunda:connectorId><camunda:inputOutput>"
-          + "<camunda:outputParameter name=\"pdfBytes\">"
-          + "${pdf.transientBytes(S(response).prop('base64').stringValue())}"
+          + "<camunda:outputParameter name=\"token\">"
+          + "${pdf.transientName(S(response).prop('token').stringValue())}"
           + "</camunda:outputParameter></camunda:inputOutput></camunda:connector>"
           + "</bpmn:extensionElements></bpmn:serviceTask>";
 
   private static String store(String attributes) {
     return "<bpmn:serviceTask id=\"Task_Store\" "
         + attributes
-        + "><bpmn:documentation>stores the pdf</bpmn:documentation><bpmn:extensionElements>"
+        + "><bpmn:documentation>stores the token</bpmn:documentation><bpmn:extensionElements>"
         + "<camunda:connector><camunda:connectorId>http-connector</camunda:connectorId>"
         + "<camunda:inputOutput><camunda:inputParameter name=\"payload\">"
-        + "${pdf.encode(pdfBytes)}</camunda:inputParameter></camunda:inputOutput>"
+        + "${token}</camunda:inputParameter></camunda:inputOutput>"
         + "</camunda:connector></bpmn:extensionElements></bpmn:serviceTask>";
   }
 
@@ -74,19 +74,6 @@ class TransientOutputsTest {
   }
 
   @Test
-  void aFlowThatHandsOnAPdfIsRefusedOnceItsStoreTaskIsAsync() throws Exception {
-    Path bpmn = Path.of("src/test/resources/legacy-cases/business-registration.bpmn");
-    String xml =
-        Files.readString(bpmn)
-            .replace(
-                "<bpmn:serviceTask id=\"Task_StoreFeeInvoicePdf\"",
-                "<bpmn:serviceTask camunda:asyncBefore=\"true\" id=\"Task_StoreFeeInvoicePdf\"");
-
-    assertThat(TransientOutputs.problems("mutated", xml, RepoPaths.ENGINE))
-        .anySatisfy(p -> assertThat(p).contains("Task_StoreFeeInvoicePdf", "feeInvoicePdfBytes"));
-  }
-
-  @Test
   void aReaderRightAfterItsProducerPasses() {
     assertThat(check("camunda:asyncBefore=\"true\"", null, "")).isEmpty();
   }
@@ -96,7 +83,7 @@ class TransientOutputsTest {
     assertThat(check("", null, "camunda:asyncBefore=\"true\""))
         .singleElement()
         .asString()
-        .contains("Task_Store", "pdfBytes", "Task_Render");
+        .contains("Task_Store", "token", "Task_Render");
   }
 
   @Test
@@ -210,7 +197,7 @@ class TransientOutputsTest {
     String xml =
         HEAD
             + RENDER.formatted("")
-            + "<bpmn:userTask id=\"Later\"><bpmn:documentation>pdfBytes was stored</bpmn:documentation>"
+            + "<bpmn:userTask id=\"Later\"><bpmn:documentation>token was stored</bpmn:documentation>"
             + "</bpmn:userTask>"
             + flow("F1", "Task_Render", "Later")
             + TAIL;

@@ -137,7 +137,7 @@ into another service's folder.
 
 Everything outside this list is hand-written platform code — don't touch it.
 In particular: **do not edit** anything under `cib7/src/main/java/`,
-`frontend/src/api/`, `frontend/src/pages/`, `deploy/`, `pdf-renderer/`,
+`frontend/src/api/`, `frontend/src/pages/`, `deploy/`,
 `mcp/src/`, `docker-compose*.yml`, or `application.yaml` from this skill.
 
 ---
@@ -1069,7 +1069,7 @@ JUEL variables exposed by the engine (use these in URLs; don't hard-code):
 | `${documentsBaseUrl}` | `OutboundConfiguration.java` | the document service: files uploads and makes PDFs |
 | `${registryBaseUrl}` | `OutboundConfiguration.java` | the domain registry (PostgREST): the registries of `data/<entity>.md` (step 9b) |
 | `${frontendBaseUrl}` | `FrontendConfiguration.java` | browser links embedded in emails |
-| `${pdf}` | `PdfHelper.java` bean | `${pdf.transientName(...)}` for a certificate token; the rest is for cases on earlier process versions |
+| `${pdf}` | `PdfHelper.java` bean | `${pdf.transientName(...)}` for a certificate token |
 | `${links}`, `${documents}` | `CapabilityLinks`, `DocumentRenderer` | capability links; email texts (§ 7) |
 | `records`, `caseOwner` | engine beans, templates only | `records.get(execution)`: the case record; `caseOwner.of(execution)`: the owner's `givenName`, `familyName`, `email` (§ 7) |
 
@@ -1240,11 +1240,6 @@ A payload follows the neutral model of its integration (docs/service-files.md,
 An invoice or a certificate is never attached to an email. The invoice email
 links to `${frontendBaseUrl}/invoice/${links.invoice(execution)}`, and the
 certificate email names the portal.
-
-**Files of earlier process versions.** `cib7/src/test/resources/legacy-cases/files.txt`
-lists templates and documents that only running cases still use. Never change,
-delete or reuse one; a changed payload or text gets a new file name
-(`LegacyFilesTest`).
 
 The template starts with one comment of one to three lines, the same in the spec
 and in the file: which payload it is, for which task of which BPMN file, and

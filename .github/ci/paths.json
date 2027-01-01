@@ -98,7 +98,6 @@
     "deploy/graylog/",
     "e2e/",
     "mobile/",
-    "pdf-renderer/",
     "patchbay/",
     "scripts/"
   ]

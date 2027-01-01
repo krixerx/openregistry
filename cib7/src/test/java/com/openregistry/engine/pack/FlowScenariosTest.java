@@ -60,8 +60,6 @@ class FlowScenariosTest {
   private static final ObjectMapper JSON = new ObjectMapper();
 
   /** "%PDF-1.4\n" */
-  private static final String PDF_BASE64 = "JVBERi0xLjQK";
-
   private static final int MAX_JOB_RUNS = 200;
 
   /** By "METHOD path[?raw query]"; set per scenario. */
@@ -551,16 +549,9 @@ class FlowScenariosTest {
     if (configured.isObject()) {
       status = configured.path("status").asInt(200);
       body = configured.path("body").toString();
-    } else if (call.equals("POST /api/v1/integrations/pdf-render")) {
-      String filename = JSON.readTree(request).path("filename").asText("document.pdf");
-      status = 200;
-      body = JSON.createObjectNode().put("filename", filename).put("base64", PDF_BASE64).toString();
     } else if (call.equals("POST /api/v1/integrations/mail-send")) {
       status = 200;
       body = "{\"messageId\": \"stub-message\"}";
-    } else if (call.equals("POST /api/internal/documents/server-upload")) {
-      status = 200;
-      body = "{\"attachmentId\": \"stub-attachment-" + CALLS.size() + "\"}";
     } else if (call.equals("POST /v1/documents") || call.equals("POST /v1/uploads/file")) {
       status = 201;
       body = "{\"id\": \"stub-document-" + CALLS.size() + "\"}";

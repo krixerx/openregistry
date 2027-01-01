@@ -16,7 +16,6 @@ import com.openregistry.backend.security.RealmRoleAuthorities;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -62,20 +61,6 @@ class CaseAccessServiceTest {
     CaseHistory record = mock(CaseHistory.class);
     when(record.isDeleted()).thenReturn(true);
     when(records.find(PI)).thenReturn(Optional.of(record));
-  }
-
-  @Test
-  void theOperatorOfAnAssistedCaseIsReadFromTheRecordAndNotFromADeletedOne() {
-    CaseHistory record = mock(CaseHistory.class);
-    when(record.getAssistedBy()).thenReturn("homer");
-    when(records.find(PI)).thenReturn(Optional.of(record));
-    assertThat(service.assistedByOf(PI)).isEqualTo("homer");
-
-    givenTombstone();
-    assertThat(service.assistedByOf(PI)).isNull();
-
-    givenRecord("bart");
-    assertThat(service.assistedByOf(PI)).isNull();
   }
 
   @Test
@@ -203,14 +188,6 @@ class CaseAccessServiceTest {
     givenRecord("subject-uuid");
 
     assertThat(service.canAccessCase(PI)).isFalse();
-  }
-
-  @Test
-  void completedStepAssigneesComeFromTheRecord() {
-    when(records.completedUserStepAssignees(PI)).thenReturn(Set.of("homer"));
-
-    assertThat(service.completedStepAssignees(PI)).containsExactly("homer");
-    verifyNoInteractions(engine);
   }
 
   @Test

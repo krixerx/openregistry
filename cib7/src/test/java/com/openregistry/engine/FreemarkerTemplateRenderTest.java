@@ -2,7 +2,6 @@ package com.openregistry.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -17,7 +16,6 @@ import freemarker.template.Configuration;
 import freemarker.template.Template;
 import java.io.IOException;
 import java.io.StringWriter;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -32,8 +30,8 @@ import org.cibseven.spin.Spin;
 import org.junit.jupiter.api.Test;
 
 /**
- * The {@code documents} bean escapes values, carries the brand, and lets no variable replace a bean
- * or name a file outside its folder.
+ * The email templates escape values, and the {@code documents} bean carries the brand and lets no
+ * variable replace a bean or name a file outside its folder.
  */
 class FreemarkerTemplateRenderTest {
 
@@ -179,11 +177,6 @@ class FreemarkerTemplateRenderTest {
     m.put("applicantResidency", "e-resident");
     m.put("objectId", "VIN-1234567");
     m.put("stateFee", 75.0);
-    m.put("approvalPdfBytes", "fake-approval-pdf".getBytes(StandardCharsets.UTF_8));
-    m.put("feeInvoicePdfBytes", "fake-invoice-pdf".getBytes(StandardCharsets.UTF_8));
-    m.put("bcardPdfBytes", "fake-bcard-pdf".getBytes(StandardCharsets.UTF_8));
-    m.put("certificatePdfBytes", "fake-certificate-pdf".getBytes(StandardCharsets.UTF_8));
-    m.put("permitPdfBytes", "fake-permit-pdf".getBytes(StandardCharsets.UTF_8));
     return m;
   }
 
@@ -396,15 +389,17 @@ class FreemarkerTemplateRenderTest {
         Map.of(
             "owner-confirmation-email.json.ftl", HOSTILE_NAME,
             "founder-signing-email.json.ftl", HOSTILE_NAME,
-            "approval-email.json.ftl", applicant,
+            "vehicle-fee-invoice-email.json.ftl", applicant,
             "applicant-tracking-email.json.ftl", applicant,
             "vehicle-sendback-email.json.ftl", applicant,
             "founder-tracking-email.json.ftl", applicant,
-            "business-approval-email.json.ftl", applicant);
+            "business-fee-invoice-email.json.ftl", applicant);
     for (Map.Entry<String, String> template : expectedName.entrySet()) {
       Map<String, Object> m = hostileModel();
+      m.put("price", 38_000);
       m.put("owner", spinJson(Map.of("partyId", "p1")));
       m.put("founder", spinJson(Map.of("partyId", "p1")));
+      withDocuments(m, HOSTILE_DOCUMENTS);
 
       var to = MAPPER.readTree(render(template.getKey(), m)).path("to");
 
@@ -413,30 +408,6 @@ class FreemarkerTemplateRenderTest {
       assertThat(to.get(0).path("name").asText())
           .as(template.getKey())
           .isEqualTo(template.getValue());
-    }
-  }
-
-  @Test
-  void pdfDocumentsEscapeValuesForHtml() throws Exception {
-    String html =
-        MAPPER.readTree(render("approval-pdf.json.ftl", hostileModel())).path("html").asText();
-
-    assertTrue(html.contains("ldaja\t&lt;b&gt;"), html);
-    assertTrue(html.contains("via\t&lt;b&gt;"), html);
-    assertFalse(html.contains("<b>"), "a variable's markup reached the PDF");
-  }
-
-  @Test
-  void pdfDocumentsCarryTheBrand() throws Exception {
-    for (String template :
-        List.of(
-            "approval-pdf.json.ftl",
-            "certificate-pdf.json.ftl",
-            "bcard-pdf.json.ftl",
-            "business-fee-invoice-pdf.json.ftl")) {
-      String html = MAPPER.readTree(render(template, cleanModel())).path("html").asText();
-      assertTrue(html.contains("Issued through OpenRegistry"), template);
-      assertTrue(html.contains("<img src=\"data:image/svg+xml;base64,"), template);
     }
   }
 
@@ -449,10 +420,9 @@ class FreemarkerTemplateRenderTest {
     withDocuments(m, DOCUMENTS);
     DelegateExecution execution = (DelegateExecution) m.get("execution");
 
-    String html = DOCUMENTS.html("vehicle-certificate", execution);
-    assertTrue(html.contains("Issued through OpenRegistry"), html);
-    assertFalse(html.contains("Evil Corp"), html);
-    String text = DOCUMENTS.text("vehicle-approval", execution);
+    String text = DOCUMENTS.text("vehicle-invoice-ready", execution);
+    assertTrue(text.contains("OpenRegistry · "), text);
+    assertFalse(text.contains("Evil Corp"), text);
     assertTrue(text.matches("(?s).*/pay/[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+.*"), text);
   }
 
@@ -460,16 +430,7 @@ class FreemarkerTemplateRenderTest {
   void documentNamesCannotLeaveTheirFolder() {
     DelegateExecution execution = (DelegateExecution) cleanModel().get("execution");
     for (String name : List.of("../templates/approval-email.json", "Pdf", "a/b", "")) {
-      assertThrows(IllegalArgumentException.class, () -> DOCUMENTS.html(name, execution), name);
+      assertThrows(IllegalArgumentException.class, () -> DOCUMENTS.text(name, execution), name);
     }
-  }
-
-  @Test
-  void pdfHelperEncodeDecodeRoundTrips() {
-    PdfHelper pdf = new PdfHelper();
-    byte[] bytes = "some pdf bytes  ÿ".getBytes(StandardCharsets.ISO_8859_1);
-    assertEquals(
-        new String(bytes, StandardCharsets.ISO_8859_1),
-        new String(pdf.decode(pdf.encode(bytes)), StandardCharsets.ISO_8859_1));
   }
 }

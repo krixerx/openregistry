@@ -74,10 +74,8 @@ slash-less form; the realm export keeps the canonical paths.
 **A payload template cannot `<#include>`.** The engine's FreeMarker script
 engine has no template loader, so email texts live in `cib7/src/main/resources/documents/email/`
 and a payload calls `${documents.text("<name>", execution)}` (`DocumentRenderer.java`).
-PDFs are templates of the document service (`document-renderer-conventions`). The engine's own
-`documents/pdf/` and `documents.html(...)` serve only cases on earlier process versions: the files
-in `cib7/src/test/resources/legacy-cases/files.txt` are never changed, deleted or used by a new
-step (`LegacyFilesTest`).
+PDFs are templates of the document service (`document-renderer-conventions`). The engine
+holds none, and no template that no process uses (`UsedFilesTest`).
 
 ### P5
 
@@ -110,15 +108,13 @@ loaded with `resource=` were not checked against this rule.
 The base file (`documents/email/<name>.ftl`) is English. Each other
 language of `openregistry.languages` adds `<name>_<lang>` with the same extension, and the `documents` bean renders the one for the case's `caseLanguage` with no fallback:
 a missing variant is a render failure, so an incident in Cockpit. Subject documents
-(`email/<name>-subject.ftl`) follow the same rule. A partial (`_brand.ftlh`, `email/_footer.ftl`)
+(`email/<name>-subject.ftl`) follow the same rule. A partial (`email/_footer.ftl`)
 may stay one shared file when it holds no words; once it has one variant it needs all of them. A
 variant for a language that is not declared, or one without its base file, is an error too.
-The rule holds for every file under `documents/`, not only `pdf/` and `email/`, because the lookup is
+The rule holds for every file under `documents/`, not only `email/`, because the lookup is
 strict everywhere. A name ending in `_<code>` for a language the core supports (`en`, `ar`, `es`)
-reads as a variant, so a document's own name must not end that way; `form_id.ftlh` is a document.
-`PackDocumentsTest` (tagged `pack`) checks all of this and names each file and language. A
-document writes `lang` and `dir` from `caseLanguage`, never from FreeMarker's `.lang`, which stays
-`en` because the renderer keeps the locale at `en_US` for numbers.
+reads as a variant, so a document's own name must not end that way; `form_id.ftl` is a document.
+`PackDocumentsTest` (tagged `pack`) checks all of this and names each file and language.
 
 ### P9
 

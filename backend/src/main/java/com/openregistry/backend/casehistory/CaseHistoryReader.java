@@ -160,10 +160,6 @@ public class CaseHistoryReader {
     return cases.draftIdsStartedBy(username);
   }
 
-  public Set<String> completedUserStepAssignees(String processInstanceId) {
-    return steps.completedUserStepAssignees(processInstanceId);
-  }
-
   public Optional<CaseHistoryStep> lastCompletedUserStep(String processInstanceId) {
     return steps.completedUserStepsLatestFirst(processInstanceId, PageRequest.of(0, 1)).stream()
         .findFirst();

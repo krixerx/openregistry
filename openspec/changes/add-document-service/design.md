@@ -142,7 +142,7 @@ A contributor without the plugin finds the same rules in this repository, becaus
 3. **Phase B.** New cases start on the new process versions.
 4. **Phase C** starts when the engine has no running instance of an earlier version of either process. If one remains, the maintainer decides whether to wait or to end it. The backend's `documents` table is dropped by a new migration.
 
-**Rollback.** Phase A: deploy the previous commit, which ignores the new column. Documents filed since then are missing from the old table, but their files and records stay in the service. What is filed during the rollback has no `moved_at` and is copied when phase A is deployed again. Phase B: the same, and cases already on the new version stop with incidents, and invoice links in emails already sent do not open, until the fix is deployed. Phase C: from the backup made before each deployment.
+**Rollback.** Phase A: deploy the previous commit, which ignores the new column. Documents filed since then are missing from the old table, but their files and records stay in the service. What is filed during the rollback has no `moved_at` and is copied when phase A is deployed again. Phase B: the same, and cases already on the new version stop with incidents, and invoice links in emails already sent do not open, until the fix is deployed. Phase C: the previous release does not start on the new schema, so restore the backup of `openregistry_backend` made before the deployment together with it.
 
 ## Results of task group 1 (2026-12-29)
 
@@ -248,3 +248,25 @@ A separate stack started on the live images (`1e87252`). Two cases of each servi
 - All nine documents download, the three QR codes lead to valid certificates, and there is no incident and no failed job.
 - The browser tests that create no data passed against companylab.ai; the others ran on the local stack only.
 - Mailpit keeps its mail in memory, so the restart emptied the demo inbox.
+
+## Results of phase C (2027-01-01)
+
+On the VM the last case on an earlier process version was a test. The maintainer had it cancelled, after a backup of both databases. No case runs on an earlier version, and all 7 records of the backend's old table are copied.
+
+Checked on a local stack that started on the live images (`3b0aea0`) and switched to this version with a case of each service at four stages:
+
+- The 8 waiting cases and 2 new ones reached their certificates without Gotenberg and `pdf-renderer`. All 30 documents download, the 10 QR codes lead to valid certificates, and there is no incident and no failed job.
+- `V3__drop_documents.sql` dropped the table on Postgres with a copied record in it, and refused one that was not copied.
+- `up --remove-orphans` removes the two containers but not their networks `pdf`, `render` and `gelf-pdf`; those go by hand.
+- The Playwright suite passed (23 tests).
+
+| Acceptance item of #79 | Proven by |
+|---|---|
+| A design accepted before code | this change, accepted on 2026-12-29 |
+| Both services create their documents through the document service, no PDF content in the engine | `PackConformanceTest`, `UsedFilesTest`; no PDF in the engine's database on the local stack |
+| The engine does not call the backend about documents | `PackIntegrationTest.otherDestinationsThePackMayNotCallAreRefused` |
+| A document without a process, through the backend | `DocumentServiceClientTest.aDocumentForAPersonNamesTheUserAndNoCase` and the test of that name in `GenerationTest` |
+| Negative: a caller who may not use a template | `GenerationTest.theBackendMayNotMakeACertificate` |
+| Negative: a caller who does not own the document | `DocumentsControllerWebTest.anUnknownAForeignAndACaselessDocumentAnswerTheSame404` |
+| Negative: a request that sends HTML | `GenerationTest.htmlIsRefused` |
+| Architecture, security and service specifications updated | in the commits of phases A, B and C |

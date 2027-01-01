@@ -44,15 +44,6 @@ services:
       # so only this dev Traefik uses it.
       - /var/run/docker.sock:/var/run/docker.sock:ro
 
-  gotenberg:
-    restart: !reset null
-
-  pdf-renderer:
-    image: !reset null
-    build:
-      context: ../pdf-renderer
-    restart: !reset null
-
   rustfs:
     restart: !reset null
     networks: !override [storage]

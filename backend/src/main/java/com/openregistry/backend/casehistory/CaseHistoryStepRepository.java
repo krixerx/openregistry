@@ -4,7 +4,6 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -31,11 +30,6 @@ public interface CaseHistoryStepRepository extends JpaRepository<CaseHistoryStep
       "select count(s) > 0 from CaseHistoryStep s where s.processInstanceId = :id"
           + " and s.kind = 'user' and s.status = 'completed'")
   boolean hasCompletedUserStep(@Param("id") String processInstanceId);
-
-  @Query(
-      "select s.completedBy from CaseHistoryStep s where s.processInstanceId = :id"
-          + " and s.kind = 'user' and s.status = 'completed' and s.completedBy is not null")
-  Set<String> completedUserStepAssignees(@Param("id") String processInstanceId);
 
   @Query(
       "select s from CaseHistoryStep s where s.processInstanceId = :id and s.kind = 'user'"

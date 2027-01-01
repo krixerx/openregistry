@@ -22,7 +22,6 @@
     <java.version>25</java.version>
     <logback-gelf.version>6.1.2</logback-gelf.version>
     <cibseven.version>3.0.0</cibseven.version>
-    <zxing.version>3.6.0</zxing.version>
     <!-- 2.2 is the line for Spring Framework 7. 2.1 fails in the running engine, which
          the tests do not show because they mock Keycloak. -->
     <cibseven.keycloak.version>2.2.1</cibseven.keycloak.version>
@@ -156,13 +155,6 @@
       <groupId>com.networknt</groupId>
       <artifactId>json-schema-validator</artifactId>
       <version>2.0.8</version>
-    </dependency>
-
-    <!-- The QR code on certificates (DocumentMarks). -->
-    <dependency>
-      <groupId>com.google.zxing</groupId>
-      <artifactId>core</artifactId>
-      <version>${zxing.version}</version>
     </dependency>
 
     <dependency>

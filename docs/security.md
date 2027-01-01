@@ -268,9 +268,7 @@ credential) is listed in `docs/service-files.md`, "What a service cannot do".
   value. A PDF never enters the engine: the document service creates and keeps
   it, and the case holds its id. The certificate's token is a transient variable
   (`pdf.transientName`), read by the create task in the same transaction and
-  written to no table (`CertificateRetryTest`). Cases on earlier process
-  versions still carry their PDFs, business registration's as transient
-  variables (`TransientPdfTest`).
+  written to no table (`CertificateRetryTest`).
 - Who completed a task (a registrar's name on a review) is a `completedBy`
   variable of the policy: `CompletedByListener` sets it on
   completion from the signed-in user (`fullName`, `email` or `userId`), after
@@ -366,10 +364,11 @@ uses `MockPaymentProvider` as that authority.
 The same holds for documents: an issued document is a fact only the engine
 can state. Every document category says who may create it
 (`documents.json`, `DocumentCategories` in the document service): an upload
-is staged and filed only under a `by: applicant` category, and `server-upload`
-files only `by: system` ones. Otherwise a signed-in applicant could file their
-own PDF as their case's `generated-certificate`, which the mobile wallet and
-the approval signal show as issued (`UploadsTest`, `LegacyTest`).
+is staged and filed only under a `by: applicant` category, and a
+`by: system` one is filled only by a PDF the service makes itself. Otherwise a
+signed-in applicant could file their own PDF as their case's
+`generated-certificate`, which the mobile wallet and the approval signal show as
+issued (`UploadsTest`).
 
 How it is built: `POST /api/public/payments/{token}/checkout` only creates a
 `PaymentSession` (random session id, amount from `FeeSchedule`, which
@@ -543,7 +542,6 @@ The internal paths, all under `SecurityConfig`'s internal chain:
 
 | Path | What the engine sends |
 |---|---|
-| `/api/internal/documents/**` | uploads and PDFs of cases on earlier process versions |
 | `/api/internal/payments/quote/{id}` | the fee quote of a case |
 | `/api/internal/case-history/events` | one case's batch of case events for the case history |
 
@@ -641,8 +639,9 @@ field, and the service does not start when a secret is empty or both are
 equal. The engine may file a staged upload and create a PDF; everything else under `/v1`
 is the backend's, and any other path but health is refused
 (`CallerAccessTest`, `CallerTokensTest`). It enforces the categories of rule 4
-itself: an upload takes only `by: applicant` ones, and only the backend's
-`store` files a `by: system` one (`UploadsTest`, `LegacyTest`).
+itself: an upload takes only `by: applicant` ones (`UploadsTest`), and a
+`by: system` one is filled only by a PDF made from a template of that category
+(`DocumentTemplatesTest`).
 
 The engine's `OutboundCredentialsInterceptor` adds the engine's secret only
 when the target has the origin of `documentsBaseUrl` and a path under `/v1/`,
@@ -768,8 +767,7 @@ caller's grant on the task.
   internal), for its form gateway and the certificate register; Patchbay has no network to it. The backend calls Patchbay for the `person-*`
   integrations only, over `persons-integration` (backend and Patchbay only,
   internal); see the exception below. Patchbay reaches
-  Mailpit (`mail`) and the PDF renderer (`pdf`); only the PDF renderer reaches
-  Gotenberg. The map is in `docs/architecture.md` § Networks.
+  Mailpit (`mail`) and the person registry (`persons`). The map is in `docs/architecture.md` § Networks.
 - Keycloak reaches Postgres only over `idp-db`, which it shares with nothing
   but `postgres`; it is not on `db`, where the engine and the backend reach
   their databases.
@@ -800,7 +798,7 @@ caller's grant on the task.
   console's Test button and an integration can call any host Patchbay
   reaches, so what it cannot reach is the bound. Graylog therefore gets each
   GELF shipper on its own network (`gelf-cib7`, `gelf-backend`, `gelf-documents`,
-  `gelf-pdf`, `gelf-mcp`) and sits on none of Patchbay's.
+  `gelf-mcp`) and sits on none of Patchbay's.
 - The backend's person calls are a deliberate exception to "the backend
   does not call Patchbay": a civil servant finds and corrects a person before
   any case exists, so the engine cannot make the call, and going through
@@ -844,8 +842,6 @@ caller's grant on the task.
   network, which has no route off the host. It runs read-only and without
   capabilities. Its answers and log can hold a piece of a name: only its error
   type is passed on, and its log goes to stdout and not to Graylog.
-- Gotenberg renders with JavaScript disabled and a deny list covering every
-  internal host.
 
 ## 10. MCP and LLM agents
 
@@ -932,7 +928,6 @@ The tests that hold the outbound boundary and the trust in the service files:
 | 5 | `CallerAccessTest` (document service) | any call without a token, with an unknown one or outside a `Bearer` header; the engine on every call but filing an upload; a caller named in the body; an actuator endpoint other than health |
 | 5, 12 | `CallerTokensTest` (document service) | starting with an empty secret or the same one for both callers; a secret in the settings' text |
 | 4, 6 | `UploadsTest` (document service) | a system category for an upload; a key that is not a staged file's, `..` included; a username that is no single segment; a person named by a username or a personal code; a type or size outside the limits |
-| 4 | `LegacyTest` (document service) | an applicant category filed as a system document; an import changing a record that exists |
 | 6 | `DocumentsTest` (document service) | the storage key in an answer; documents of an owner the search did not name |
 | 6, 7 | `StorageKeysTest`, `S3FileStoreTest` (document service) | keys of any other shape; a file name that leaves its place or breaks the download header |
 | 6 | `FormsControllerTest`, `PendingKeysTest` (backend) | a draft, submit or start naming another user's staged upload, also inside a list |
@@ -943,13 +938,12 @@ The tests that hold the outbound boundary and the trust in the service files:
 | 12 | `DefaultSecretsGuardTest` (engine, backend and document service) | starting with a `-change-me` default when real secrets are required |
 | 14 | `BackofficeAccessFilterTest` (engine), `BackofficeAccessTest` (backend) | a staff role with a citizen-portal, MCP or client-less token, or without, with an empty or with a wrong ingress token, counts for nothing; a staff member's own review task cannot be completed from outside; an administrator who is no applicant is refused |
 | 14 | `FormsControllerTest`, `ReviewerAssignmentTest` | a civil servant drafting or submitting the review of a case they applied for; automatic assignment of a case to its own applicant |
-| 3 | `TransientTokenDocumentTest` | a token mapped through `pdf.transientName` in any table of the engine's database |
+| 3 | `TransientTokenTest` | a token mapped through `pdf.transientName` in any table of the engine's database |
 | 3, 5 | `CertificateVerificationControllerTest` | a malformed token told apart from an unknown one; a withdrawal's reason or civil servant in the public answer; an outage answered as "not in the register"; the token in the backend's logs |
 | 5, 6, 14 | `BackofficeCertificateControllerTest` | reading or withdrawing a certificate without a token, as an applicant or administrator, or as a civil servant outside the back office; withdrawing the certificate of one's own case, twice, without a reason, or under another username |
 | 5 | `domain-registry/test/run-tests.sh` | issuing with the backend's token, checking or withdrawing with the engine's, any of it without one; the second of two parallel withdrawals |
 | 5, 6 | `NotificationsControllerTest` | reading or marking notifications without a token; another person's, listed, counted or marked; a foreign id told apart from an unknown one; a civil servant seeing any but their own, in the back office too; 0 or 201 ids |
 | 5, 6 | `ChangeStreamHttpTest`, `ChangeStreamsTest`, `CaseChangeListenerTest` | the event stream without a valid token or a username; another person's case on it; a stream over the limits or past 30 minutes; an event for a change that was rolled back or for a deleted draft |
-| 7 | `DocumentMarksTest` | a rosette colour that is not `#rrggbb`; a case variable replacing `marks` in a document |
 | 14 | `CaseSearchControllerWebTest` | a civil servant at the citizen portal finds only their own cases |
 | 5, 6 | `TasksControllerTest`, `ServiceModelControllerTest` | the task and flow reads without a token, another person's task or form (404, as an unknown one), a malformed id or key, which never reaches the engine |
 | 8 | `EngineNetworkTest` | a container on `edge`, MCP included, that shares a network with the engine; only the backend may |

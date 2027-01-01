@@ -69,9 +69,6 @@ class PackIntegrationTest {
 
   private static final Set<String> CORE_SLUGS = Set.of("mail-send");
 
-  /** Only cases on earlier process versions call it (LegacyFilesTest). */
-  private static final Set<String> LEGACY_SLUGS = Set.of("pdf-render");
-
   /** A process reads the person from the variables of an assisted start, not from the registry. */
   private static final Set<String> BACKEND_SLUGS =
       Set.of("person-find", "person-create", "person-update");
@@ -120,9 +117,6 @@ class PackIntegrationTest {
       if (slug.startsWith(BACKEND_SLUG_PREFIX)) {
         return Optional.of(
             "integration '" + slug + "' is the backend's person integration, not a process's");
-      }
-      if (LEGACY_SLUGS.contains(slug)) {
-        return Optional.of("integration '" + slug + "' is only for running legacy cases");
       }
       if (!CORE_SLUGS.contains(slug) && !packSlugs.contains(slug)) {
         return Optional.of(
@@ -419,8 +413,7 @@ class PackIntegrationTest {
     refused.put(REGISTRY_RPC + "lookup_vehicles/../../internal", "plain path");
     refused.put(REGISTRY_RPC + "lookup_vehicles?vin=${objectId}", "plain path");
     refused.put(BACKEND + "/api/internal/case-index", "not a backend path");
-    // Only cases on earlier process versions use these.
-    refused.put(INTEGRATIONS + "pdf-render", "running legacy cases");
+    refused.put(INTEGRATIONS + "pdf-render", "not declared by a package");
     refused.put(BACKEND + "/api/internal/documents/server-upload", "not a backend path");
     refused.put(BACKEND + "/api/internal/documents/move-pending", "not a backend path");
     // The backend's calls, the health check and other hosts.
@@ -518,7 +511,6 @@ class PackIntegrationTest {
   void thePackagesDeclareTheCoreAndThePersonIntegrations() throws IOException {
     Set<String> expected = new TreeSet<>(CORE_SLUGS);
     expected.addAll(BACKEND_SLUGS);
-    expected.addAll(LEGACY_SLUGS);
     assertEquals(expected, declaredSlugs(PATCHBAY_PACKAGES));
     assertTrue(BACKEND_SLUGS.stream().allMatch(slug -> slug.startsWith(BACKEND_SLUG_PREFIX)));
   }

@@ -120,16 +120,14 @@ pack_env_checks() {
 
 # patchbay_integrations_ok: reads GET /admin/integrations on stdin.
 patchbay_integrations_ok() {
-  local body slug ok=0
+  local body ok=0
   body=$(tr -d ' \t\r\n')
   case "$body" in *'"broken":{}'*) ;; *)
     echo "FAIL  patchbay integrations: broken is not empty: $(printf '%s' "$body" | grep -oE '"broken":\{[^}]*\}')"; ok=1 ;;
   esac
-  for slug in mail-send pdf-render; do
-    printf '%s' "$body" | grep -qE "\"active\":\{[^}]*\"$slug\":\"" \
-      || { echo "FAIL  patchbay integrations: $slug is not active"; ok=1; }
-  done
-  [ "$ok" = 0 ] && echo "PASS  patchbay integrations (mail-send, pdf-render active; none broken)"
+  printf '%s' "$body" | grep -qE '"active":\{[^}]*"mail-send":"' \
+    || { echo "FAIL  patchbay integrations: mail-send is not active"; ok=1; }
+  [ "$ok" = 0 ] && echo "PASS  patchbay integrations (mail-send active; none broken)"
   return "$ok"
 }
 

@@ -28,7 +28,6 @@ Each is required where its section exists; flow scenarios are recommended.
 
 - **Decisions:** the test runs the service's DMN directly, and each row must match exactly one rule. `## Examples without <rule>` removes a demo rule first.
 - **Flow scenarios:** steps are `expectTask`, `complete`, `expectVariables`, `expectWaitingAt`. The job executor is off, so a case stops at its first async step and no connector calls out. A flow scenario proves routing; a template example proves the integration payload.
-- **Running cases:** `LegacyCaseTest` takes the frozen process models in `legacy-cases/` through invoice and certificate, and `LegacyFilesTest` refuses a change to a file they use.
 - **`ServiceSpecsTest`** ties specs to the BPMN: one spec per service task naming its `**BPMN task id:**`, no stale specs, the spec's template block equal to the template file, and a `decisions/<id>.md` for every `decisionRef`.
 
 ## End to end

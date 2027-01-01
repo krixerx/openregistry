@@ -27,7 +27,7 @@ import org.junit.jupiter.api.io.TempDir;
 @Tag("pack")
 class PackDocumentsTest {
 
-  private static final Pattern TEMPLATE = Pattern.compile("^(.+)\\.(ftlh?)$");
+  private static final Pattern TEMPLATE = Pattern.compile("^(.+)\\.(ftl)$");
 
   private static final Pattern LANGUAGE_SUFFIX = Pattern.compile("^(.+)_([a-z]{2})$");
 
@@ -120,15 +120,16 @@ class PackDocumentsTest {
 
   @Test
   void aMissingDocumentVariantIsNamedWithItsLanguage(@TempDir Path documents) throws IOException {
-    write(documents, "pdf/vehicle-certificate.ftlh", "email/approval.ftl", "email/approval_es.ftl");
+    write(
+        documents, "email/vehicle-certificate.ftl", "email/approval.ftl", "email/approval_es.ftl");
     assertEquals(
-        List.of("pdf/vehicle-certificate.ftlh has no es variant pdf/vehicle-certificate_es.ftlh"),
+        List.of("email/vehicle-certificate.ftl has no es variant email/vehicle-certificate_es.ftl"),
         problems(documents, List.of("en", "es")));
   }
 
   @Test
   void aPartialTranslatedForSomeLanguagesOnlyIsNamed(@TempDir Path documents) throws IOException {
-    write(documents, "email/_footer.ftl", "email/_footer_es.ftl", "_brand.ftlh");
+    write(documents, "email/_footer.ftl", "email/_footer_es.ftl", "_brand.ftl");
     assertEquals(
         List.of("email/_footer.ftl has no ar variant email/_footer_ar.ftl"),
         problems(documents, List.of("en", "ar", "es")));
@@ -138,10 +139,10 @@ class PackDocumentsTest {
   void aCompleteSetAndSharedPartialsPass(@TempDir Path documents) throws IOException {
     write(
         documents,
-        "_brand.ftlh",
+        "_brand.ftl",
         "email/_footer.ftl",
-        "pdf/certificate.ftlh",
-        "pdf/certificate_es.ftlh",
+        "email/certificate.ftl",
+        "email/certificate_es.ftl",
         "email/approval.ftl",
         "email/approval_es.ftl",
         "email/approval-subject.ftl",
@@ -151,40 +152,41 @@ class PackDocumentsTest {
 
   @Test
   void aVariantForAnUndeclaredLanguageIsNamed(@TempDir Path documents) throws IOException {
-    write(documents, "pdf/certificate.ftlh", "pdf/certificate_es.ftlh", "pdf/certificate_ar.ftlh");
+    write(
+        documents, "email/certificate.ftl", "email/certificate_es.ftl", "email/certificate_ar.ftl");
     assertEquals(
         List.of(
-            "pdf/certificate_ar.ftlh is a variant for ar, which openregistry.languages does not list"
+            "email/certificate_ar.ftl is a variant for ar, which openregistry.languages does not list"
                 + " besides en (declared: en, es)"),
         problems(documents, List.of("en", "es")));
   }
 
   @Test
   void aVariantWithoutItsBaseFileIsNamed(@TempDir Path documents) throws IOException {
-    write(documents, "pdf/certificate_es.ftlh");
+    write(documents, "email/certificate_es.ftl");
     assertEquals(
         List.of(
-            "pdf/certificate_es.ftlh (es) has no base file pdf/certificate.ftlh; a document"
+            "email/certificate_es.ftl (es) has no base file email/certificate.ftl; a document"
                 + " name must not end in _es"),
         problems(documents, List.of("en", "es")));
   }
 
   @Test
   void aDocumentOutsidePdfAndEmailNeedsItsVariantsToo(@TempDir Path documents) throws IOException {
-    write(documents, "_brand.ftlh", "shared/letterhead.ftlh");
+    write(documents, "_brand.ftl", "shared/letterhead.ftl");
     assertEquals(
-        List.of("shared/letterhead.ftlh has no es variant shared/letterhead_es.ftlh"),
+        List.of("shared/letterhead.ftl has no es variant shared/letterhead_es.ftl"),
         problems(documents, List.of("en", "es")));
   }
 
   @Test
   void aNameEndingInAnUnsupportedTwoLetterSuffixIsADocumentOfItsOwn(@TempDir Path documents)
       throws IOException {
-    write(documents, "pdf/form_id.ftlh");
+    write(documents, "email/form_id.ftl");
     assertEquals(
-        List.of("pdf/form_id.ftlh has no es variant pdf/form_id_es.ftlh"),
+        List.of("email/form_id.ftl has no es variant email/form_id_es.ftl"),
         problems(documents, List.of("en", "es")));
-    write(documents, "pdf/form_id_es.ftlh");
+    write(documents, "email/form_id_es.ftl");
     assertEquals(List.of(), problems(documents, List.of("en", "es")));
   }
 }

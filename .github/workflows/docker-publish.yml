@@ -55,9 +55,6 @@ jobs:
           - image: openregistry-mcp
             context: .
             dockerfile: ./mcp/Dockerfile
-          - image: openregistry-pdf-renderer
-            context: ./pdf-renderer
-            dockerfile: ./pdf-renderer/Dockerfile
           - image: openregistry-person-registry
             context: ./person-registry
             dockerfile: ./person-registry/Dockerfile

@@ -123,10 +123,10 @@ class ApiEndpointClassesTest {
   }
 
   @Test
-  void documentEndpointsOfTheEngineAreNotUnderTheUserPrefixAnymore() throws Exception {
+  void anUnknownDocumentPathNeedsABearer() throws Exception {
     // Outside /api/internal/, so it needs a Bearer.
     mvc.perform(
-            post("/api/documents/move-pending")
+            post("/api/documents/server-upload")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}"))
         .andExpect(status().isUnauthorized());

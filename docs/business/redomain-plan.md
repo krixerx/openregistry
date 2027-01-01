@@ -4,7 +4,7 @@
 
 ## Why
 
-The POC has two working BPMN flows that exercise every CIB seven feature we wanted to try: a multi-instance subprocess with message correlation, a DMN business rule, civil-servant review with a non-interrupting timer, ID-document upload to RustFS, two generated PDFs via Gotenberg. **The plumbing works. The story doesn't.**
+The POC has two working BPMN flows that exercise every CIB seven feature we wanted to try: a multi-instance subprocess with message correlation, a DMN business rule, civil-servant review with a non-interrupting timer, ID-document upload to RustFS, two generated PDFs via a headless browser. **The plumbing works. The story doesn't.**
 
 - `personRegistration` is named "Person Registration" but the applicant form asks them to *pick a product from a restful-api.dev catalog*, fetches a *product price*, and the DMN routes on `age + price`. Anyone watching the demo asks "what is this service for?" — and the honest answer is "nothing real."
 - `businessRegistration` is the opposite: the name and domain are honest (Estonian OÜ), but the flow is bare — submit → DMN → review → email. No documents, no co-founder sign-off, no fee, no certificate. The technology depth of the person flow isn't visible here.
@@ -79,7 +79,7 @@ Keep the existing layout; rename fields and add two:
    - Reminder email: "Vehicle registration application waiting for review"
    - Send-back email: "Your vehicle registration needs corrections"
    - Approval email: "Your Vehicle Registration Certificate is ready" — attach the new certificate PDF
-4. **PDF templates** — rewrite the bodies (HTML in `templates/*.html.ftl`) to look like real Transpordiamet output. Keep the JSON wrapper exactly as it is (don't break the `{html, filename}` contract with `pdf-renderer`).
+4. **PDF templates** — rewrite the bodies (HTML in `templates/*.html.ftl`) to look like real Transpordiamet output. Keep the JSON wrapper exactly as it is.
 
 ### What stays unchanged
 

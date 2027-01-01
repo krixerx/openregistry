@@ -10,6 +10,5 @@
 - **MCP (`mcp/`):** TypeScript, Vitest. Node 24.
 - **Mobile (`mobile/`):** Flutter web, no platform folders committed.
 - **Integrations (`patchbay/`):** Patchbay (`krixerx/patchbay`, pinned in `patchbay/Dockerfile`), packages as exported JSON, no code.
-- **pdf-renderer (`pdf-renderer/`):** Node 24, Express, over Gotenberg.
 - **Service files (`docs/service-files.md`):** BPMN, DMN, FreeMarker, form definitions and descriptors in the modules that read them, generated from the markdown specs in `docs/business/services/`.
 - **Platform:** Keycloak OIDC, Graylog over GELF, nginx or Traefik ingress, Docker Compose.

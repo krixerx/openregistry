@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dir: [frontend, mcp, scripts, pdf-renderer]
+        dir: [frontend, mcp, scripts]
     defaults:
       run:
         working-directory: ${{ matrix.dir }}

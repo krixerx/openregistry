@@ -24,7 +24,7 @@ class CaseHistoryReaderTest {
   @MockitoBean EngineClient engine;
 
   @Test
-  void aReviewerWhoCompletedAStepIsAmongTheAssigneesWhoMayFileAnUpload() {
+  void aFinishedWaitIsNotTheLastStepAPersonCompleted() {
     String bart = "bart-" + UUID.randomUUID();
     String pi =
         new CaseFixtures(ingest, json)
@@ -38,7 +38,6 @@ class CaseHistoryReaderTest {
             .complete("pay-1", "carl", null)
             .apply();
 
-    assertThat(reader.completedUserStepAssignees(pi)).containsExactlyInAnyOrder(bart, "homer");
     assertThat(reader.lastCompletedUserStep(pi).orElseThrow().getTaskKey())
         .isEqualTo("Task_Review");
   }

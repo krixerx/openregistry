@@ -1,6 +1,6 @@
 ---
 name: patchbay-conventions
-description: Rules for writing, changing or reviewing the Patchbay integration service in patchbay/ (the integration packages under patchbay/packages/ and the Dockerfile). Use before adding or changing an outbound integration, when a mail-send or pdf-render call fails, and when running /review.
+description: Rules for writing, changing or reviewing the Patchbay integration service in patchbay/ (the integration packages under patchbay/packages/ and the Dockerfile). Use before adding or changing an outbound integration, when a mail-send call fails, and when running /review.
 ---
 
 # Patchbay conventions
@@ -26,7 +26,7 @@ to skip. **INFO** is advice. `/review` uses these levels.
 | PB2 | BLOCKER P2 | A package lives in `patchbay/packages/<nn>-<name>/`; the image zips each folder to `/import/` and Patchbay imports them in folder-name order | `docs/service-files.md`; `patchbay/Dockerfile` |
 | PB3 | BLOCKER P1 | A package holds no `connections/`, no `secrets/` and no `target.baseUrl`; addresses and secrets come from `MAPPER_URL_*`, `MAPPER_HEADER_*`, `MAPPER_SECRET_*` (a connection set per instance has a `pack-` contract id, so its variables carry the `PACK_` prefix that the host-local `patchbay-pack.env` requires) | `PackIntegrationTest`; `docs/security.md` §9 |
 | PB4 | BLOCKER P2 | `/config` is a `tmpfs`: a console change is gone after a restart until it is exported into git | [PB4](#pb4) |
-| PB5 | BLOCKER P2 | `mail-send` and `pdf-render` v1 are shared by every service: an optional field is safe; a new required field, a rename, a removal, a type change or a renamed slug changes every BPMN and template that calls it in the same commit | `docs/service-files.md` "Changing a model" |
+| PB5 | BLOCKER P2 | `mail-send` v1 is shared by every service: an optional field is safe; a new required field, a rename, a removal, a type change or a renamed slug changes every BPMN and template that calls it in the same commit | `docs/service-files.md` "Changing a model" |
 | PB6 | BLOCKER P1 | No BPMN connector sets `X-API-Key`, `X-Internal-Token` or `Authorization`; the engine adds each only for its own destination | `OutboundCredentialsInterceptorTest`; `PackIntegrationTest` |
 
 ## Details

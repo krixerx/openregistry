@@ -79,10 +79,10 @@ image does not run on the migrated schema. To go back after one, restore the
 dump taken before it and run the older image (the previous commit) together.
 
 A backup from before the document service has no `openregistry_documents` dump,
-so its `pg_restore` line fails. That is expected: the backend copies the
-document records from its own database at the next start. `backup.sh fetch` and
-`verify` end with an error on such a backup, so run `backup.sh run` right after the first
-deploy with the document service.
+so its `pg_restore` line fails, and its document records are still in the backend's
+database. This release no longer copies them: start the restored data once with commit
+`3b0aea0`, which does, and then this one. The backend refuses to start on records that were
+never copied (`V3__drop_documents.sql`).
 
 Uploaded files live in RustFS, not in Postgres; back up its volume at the
 same time.
@@ -259,7 +259,7 @@ tail -F traefik/logs/access.log
 tail -F traefik/logs/traefik.log
 ```
 
-**Centralised logs.** `cib7`, `backend`, `document-service`, `mcp` and `pdf-renderer`
+**Centralised logs.** `cib7`, `backend`, `document-service` and `mcp`
 all ship structured GELF to the in-stack Graylog (Patchbay and
 `document-renderer` log to stdout, read with `docker compose logs <service>`), tagged with the service
 name, the log level and the Keycloak user id behind the request. Graylog is
@@ -420,8 +420,8 @@ changing it (the rules themselves are in [`security.md`](security.md)):
   must answer `404`.
 - **Networks.** Each pair of containers that talk shares a network, and no
   other pair does (map in [`architecture.md`](architecture.md#networks)).
-  Gotenberg sits on an `internal` network with only `pdf-renderer`, renders
-  with JavaScript disabled and with a deny list for internal hosts.
+  The document renderer sits on an `internal` network with only the document
+  service.
 - **Non-root images, pinned versions.** Every image built here runs as a
   non-root user; frontend and mobile listen on 8080 inside the container
   for that reason. Base and third-party images carry exact version tags,

@@ -135,7 +135,7 @@ Keycloak signs users in throughout. The engine has no public route.
 | [`mobile/`](mobile/) | The Flutter app for applicants |
 | [`mcp/`](mcp/) | The MCP server |
 | [`domain-registry/`](domain-registry/), [`person-registry/`](person-registry/) | Registries: PostgREST over Postgres |
-| [`patchbay/`](patchbay/), [`pdf-renderer/`](pdf-renderer/) | Integrations with external systems, and PDF rendering |
+| [`patchbay/`](patchbay/) | Integrations with external systems |
 | [`deploy/`](deploy/) | Everything a server needs to run the published images |
 
 ## Documentation

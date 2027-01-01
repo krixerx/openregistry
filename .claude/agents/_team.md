@@ -22,7 +22,7 @@ Implementation across modules, for work that crosses the backend and frontend va
 
 ## Programmer (backend)
 
-Java 25, Spring Boot 4, CIB seven 3.0 (`cib7/`, `backend/`), Patchbay packages (`patchbay/`), Node services (`mcp/`, `pdf-renderer/`).
+Java 25, Spring Boot 4, CIB seven 3.0 (`cib7/`, `backend/`), Patchbay packages (`patchbay/`), a Node service (`mcp/`).
 
 ## Programmer (frontend)
 

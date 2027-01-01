@@ -132,9 +132,6 @@ app:
   documents:
     url: ${DOCUMENTS_URL:http://localhost:8104}
     token: ${DOCUMENTS_BACKEND_TOKEN:documents-backend-token-change-me}
-    # How long OldRecordsMove waits for the service at a start with records to copy.
-    move-wait: 60s
-    move-pause: 2s
 
 logging:
   level:

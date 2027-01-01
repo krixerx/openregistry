@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 /** Reading records, searching by owner and download links. */
@@ -63,13 +64,7 @@ class DocumentsTest extends ApiTest {
     documents.save(invoice("c-1"));
     documents.save(invoice("c-999"));
     documents.save(invoice("other"));
-    documents.save(
-        Document.system(
-            new Owner(OwnerType.COMPANY, "c-2"),
-            "generated-approval-pdf",
-            "a.pdf",
-            "application/pdf",
-            Caller.ENGINE));
+    documents.save(invoice(new Owner(OwnerType.COMPANY, "c-2")));
     List<Map<String, Object>> owners =
         IntStream.range(0, 1000).mapToObj(i -> owner("case", "c-" + i)).toList();
     SearchResponse found =
@@ -110,22 +105,32 @@ class DocumentsTest extends ApiTest {
   }
 
   private static Document dated(String id, String createdAt) {
-    return Document.imported(
-        id,
-        new Owner(OwnerType.CASE, "c-1"),
-        id,
-        "applicant-id-document",
-        new Document.FileInfo("a.pdf", "application/pdf", "process/c-1/" + id + "/a.pdf"),
-        "bart",
-        Instant.parse(createdAt));
+    Document document =
+        Document.upload(
+            new Owner(OwnerType.CASE, "c-1"),
+            id,
+            "applicant-id-document",
+            "a.pdf",
+            "application/pdf",
+            "bart",
+            Caller.ENGINE);
+    ReflectionTestUtils.setField(document, "id", id);
+    ReflectionTestUtils.setField(document, "createdAt", Instant.parse(createdAt));
+    return document;
   }
 
   private static Document invoice(String caseId) {
-    return Document.system(
-        new Owner(OwnerType.CASE, caseId),
+    return invoice(new Owner(OwnerType.CASE, caseId));
+  }
+
+  private static Document invoice(Owner owner) {
+    return Document.generated(
+        owner,
+        "generated-approval-pdf",
         "generated-approval-pdf",
         "a.pdf",
-        "application/pdf",
+        "vehicle-fee-invoice",
+        null,
         Caller.ENGINE);
   }
 }

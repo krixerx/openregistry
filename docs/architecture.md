@@ -54,7 +54,7 @@ the record through the `records` bean.
 **Outbound rule.** The engine reaches external systems only through Patchbay
 integrations, the backend only at its own address, and the domain registry
 directly; it calls nothing else. "External" means anything that is not one of
-our own core services: Mailpit, the pdf-renderer and the person registry
+our own core services: Mailpit and the person registry
 count as external, because they are the stand-ins for systems a real
 deployment swaps out. The domain registry is our own, so no Patchbay sits in
 front of it.
@@ -70,7 +70,6 @@ front of it.
    │                     │     ▼
    │                     │  patchbay — integration service (Patchbay, packages from git)
    │                     │     ├──▶ mail-send:  Mailpit /api/v1/send   (email + attachments)
-   │                     │     ├──▶ pdf-render: pdf-renderer /render ──▶ Gotenberg
    │                     │     └──▶ person registry: PostgREST /rpc/<function> (persons_api token)
    │                     │            └──▶ Postgres openregistry_persons (model in person-registry/)
    │                     │
@@ -110,7 +109,7 @@ front of it.
                        mcp sidecar ◀── Claude Desktop / Cursor / Codex
                        (Bearer-proxy → backend /api, the caller's own token)
 
-  cib7 · backend · document-service · mcp · pdf-renderer ──GELF 12201──▶ graylog
+  cib7 · backend · document-service · mcp ──GELF 12201──▶ graylog
                                                      (loopback-only UI,
                                                       SSH tunnel to reach it)
   patchbay ──stdout──▶ docker compose logs patchbay  (console on loopback :8103)
@@ -162,13 +161,10 @@ The runtime pieces:
   `BusinessAccountFilter` allow only the calls the backend makes).
 - **Document service (`document-service/`)**: Spring Boot 4, an internal API
   that owns the document records, their files in RustFS and the document
-  categories. The backend calls it with its own secret, for itself and for the
-  engine's document tasks (`/api/internal/documents/**`); it calls neither
-  ([README](../document-service/README.md)). It can also make a PDF from an
-  approved template with `document-renderer` (`pdfgenrs` and our Typst
-  templates); no process uses that yet. At its start the backend copies
-  the document records it still holds from before the service existed, and does
-  not start until they are copied (`OldRecordsMove`).
+  categories. The engine and the backend call it, each with its own secret; it
+  calls neither ([README](../document-service/README.md)). It makes every PDF
+  from an approved template with `document-renderer` (`pdfgenrs` and our Typst
+  templates).
 - **RustFS** — S3-compatible object storage for applicant uploads and
   engine-generated PDFs. The document service mints presigned PUT/GET URLs so the
   browser moves bytes directly; port `9000` stays host-published because S3
@@ -177,7 +173,7 @@ The runtime pieces:
   send-back, approval) reach its `/api/v1/send` endpoint through Patchbay's
   `mail-send` integration; the inbox at `:9901` renders them with attachments.
 - **Integration service (`patchbay`)** — [Patchbay](../patchbay/README.md), a
-  pinned upstream release plus the packages `mail-send` and `pdf-render`,
+  pinned upstream release plus the package `mail-send` and the person integrations,
   kept in git as unpacked console exports and imported at
   every start. The engine calls an integration by slug at
   `${patchbayBaseUrl}/api/v1/integrations/<slug>` with `X-API-Key`; Patchbay
@@ -188,12 +184,6 @@ The runtime pieces:
   next restart otherwise. A new integration is a new package under
   `patchbay/packages/`. Patchbay logs to stdout only, not to
   Graylog.
-- **PDF stack**, only for cases on earlier process versions (the document service makes all other PDFs): two collaborating sidecars: **Gotenberg** (headless
-  Chromium) handles the actual rendering, and **pdf-renderer** (a 20-line
-  Node sidecar) sits in front of it to give the engine a JSON-in / JSON-out
-  REST API. Without pdf-renderer the http-connector would have to build
-  multipart bodies and handle binary responses, which would force a custom
-  Java delegate.
 - **MCP sidecar** — a standalone Node + TypeScript microservice that
   exposes the deployment as an AI-callable surface via the
   [Model Context Protocol](https://modelcontextprotocol.io). Claude
@@ -231,21 +221,20 @@ The runtime pieces:
 | Process engine | CIB seven 3.0 (Camunda 7 fork) | starter dep | Executes BPMN, exposes `/engine-rest` |
 | Connect plugin | `cibseven-engine-plugin-connect` | registered by the CIB seven Spring Boot starter | Enables `<camunda:connector>` service tasks |
 | Connector | `cibseven-connect-http-client` (official `http-connector`) | declared in `cib7/pom.xml` | HTTP request via Apache HttpClient 5; response body parsed inline with Spin. Every call targets `${patchbayBaseUrl}/api/v1/integrations/<slug>` or `${backendBaseUrl}/api/...`; `OutboundCredentialsInterceptor` adds `X-API-Key` or `X-Internal-Token` by destination and strips both everywhere else |
-| Integration service | Patchbay (`krixerx/patchbay`, pinned) | `patchbay/` (Dockerfile, `packages/`) | Maps the platform's `mail-send` and `pdf-render` payloads to Mailpit and the pdf-renderer, and the backend's `person-*` calls to the person registry |
+| Integration service | Patchbay (`krixerx/patchbay`, pinned) | `patchbay/` (Dockerfile, `packages/`) | Maps the platform's `mail-send` payload to Mailpit, and the backend's `person-*` calls to the person registry |
 | Identity provider plugin | `cibseven-keycloak` 2.2.1 | wired in `com/openregistry/engine/keycloak/KeycloakIdentityProvider.java` | `ReadOnlyIdentityProvider`: engine reads users/groups from Keycloak |
 | REST API and webapp security | `cibseven-bpm-spring-boot-starter-security` (OAuth2 resource server and client) | `cib7/pom.xml`, `application.yaml`; `keycloak/EngineRestSecurityConfig.java` closes the engine's anonymous whitelist | Validates Bearer JWTs on `/engine-rest` and pushes the user into `IdentityService` per request; Authorization Code login for `/camunda` |
 | Engine authorization bootstrap | `com/openregistry/engine/AuthorizationBootstrap.java` | local | The only group-level engine grants: applicants list and start services, civil servants read every case and retry jobs. Per-case access comes from `authorization/InitiatorAuthorizationListener.java` and the engine's default task authorizations (admins are handled by the plugin's `administratorGroupName`) |
 | Identity provider | Keycloak 26 | `deploy/keycloak/openregistry-realm.json` + compose services `keycloak` and `keycloak-config` | OIDC; state in the `keycloak` database; realm `openregistry`, applied from the realm file on every `up`, seeded once with two users: `bart` / `bart` (applicant — PartA) and `homer` / `homer` (civil servant + admin — PartB) |
 | Database | PostgreSQL 17 | `postgres` compose service, `postgres` Spring profile, Flyway | Engine (database `openregistry_cib7`), backend (database `openregistry_backend`), Keycloak (database `openregistry_keycloak`) and person registry (database `openregistry_persons`) state on the `postgres-data` volume, created by `postgres-setup`; in-memory H2 in the Java modules' tests |
 | Email sink | Mailpit | compose service | Captures every notification + attachment the process sends; UI at `:9901` |
-| PDF generator | Gotenberg 9 (headless Chromium) | compose service | Internal only, for cases on earlier process versions: converts HTML → PDF over multipart REST |
-| PDF adapter | `pdf-renderer/` (Node + Express, 20 LOC) | local module, compose service | JSON-in / JSON-out facade over Gotenberg so the http-connector stays plain HTTP + JSON |
+| PDF renderer | `pdfgenrs` with Typst templates | `document-renderer/`, compose service | Internal only, called by the document service: JSON data in, PDF out |
 | MCP sidecar | `mcp/` (Node + TypeScript + Express + `@modelcontextprotocol/sdk` + `jose`) | local module, compose service | Streamable HTTP MCP transport at `/mcp`; OAuth2 PKCE-loopback against Keycloak; JOSE jwtVerify at the door; Bearer-forwards to `/engine-rest`; Ajv-validates inputs against per-service manifests; uses `openregistry-backend` service account for invitation emails |
 | Per-service MCP manifests | `docs/business/services/<svc>/build/mcp-service.json` (generated) | `/service-builder` skill | Variable schemas + audience metadata; loaded by the MCP sidecar at startup |
 | Aggregated MCP index | `docs/business/services/build/services.json` (generated) | `/service-builder` skill | Top-level catalog of MCP-callable services |
 | Centralised logging | Graylog 7.1 + OpenSearch 2.19 + MongoDB 7 | `deploy/docker-compose.yml` (`graylog`, `opensearch`, `graylog-mongodb`, `graylog-init`) | GELF sink for every service we write. Each message carries `service`, `level` + `level_name`, and `user_id` where a Keycloak user is attributable. Web UI bound to `127.0.0.1:9900` only (SSH tunnel); GELF inputs unpublished. Inputs are provisioned by the one-shot `graylog-init` curl sidecar. See [`logging.md`](logging.md) |
-| Log shippers | `logback-gelf` (cib7, backend, document-service) · hand-rolled GELF UDP module (mcp, pdf-renderer) | `*/logback-spring.xml`, `mcp/src/logging/gelf.ts`, `pdf-renderer/gelf.js` | Two mechanisms because the runtimes differ; one field contract. JVM services carry `user_id` from the SLF4J MDC, populated by `MdcUserFilter` after Spring Security's chain. Patchbay logs to stdout only (json-file rotation) |
-| Container orchestration | Docker Compose | `deploy/docker-compose.yml`, with `docker-compose.dev.yml` on top for the local stack | Application services: `traefik`, `keycloak`, `keycloak-config` (one-shot), `postgres`, `postgres-setup` (one-shot), `cib7`, `document-service`, `document-renderer`, `backend`, `frontend`, `mobile`, `mailpit` (+ `mailpit-ui` in the `dev` profile), `gotenberg`, `pdf-renderer`, `rustfs`, `mcp`, `patchbay`, `person-registry-migrate` (one-shot), `person-registry`. Observability: `graylog`, `opensearch`, `graylog-mongodb`, `graylog-init` |
+| Log shippers | `logback-gelf` (cib7, backend, document-service) · hand-rolled GELF UDP module (mcp) | `*/logback-spring.xml`, `mcp/src/logging/gelf.ts` | Two mechanisms because the runtimes differ; one field contract. JVM services carry `user_id` from the SLF4J MDC, populated by `MdcUserFilter` after Spring Security's chain. Patchbay logs to stdout only (json-file rotation) |
+| Container orchestration | Docker Compose | `deploy/docker-compose.yml`, with `docker-compose.dev.yml` on top for the local stack | Application services: `traefik`, `keycloak`, `keycloak-config` (one-shot), `postgres`, `postgres-setup` (one-shot), `cib7`, `document-service`, `document-renderer`, `backend`, `frontend`, `mobile`, `mailpit` (+ `mailpit-ui` in the `dev` profile), `rustfs`, `mcp`, `patchbay`, `person-registry-migrate` (one-shot), `person-registry`. Observability: `graylog`, `opensearch`, `graylog-mongodb`, `graylog-init` |
 
 Detailed file-level wiring lives in [`frontend.md`](frontend.md) and
 [`cib7.md`](cib7.md).
@@ -362,7 +351,7 @@ the backend's `notifications` table in the same transaction as the fact:
 
 | Kind | Recorded by | When |
 |---|---|---|
-| `certificate_issued` | the case event ingest | the case sets `certificateDocumentId`; for a case on an earlier process version, `POST /api/internal/documents/server-upload` files the `generated-certificate` |
+| `certificate_issued` | the case event ingest | the case sets `certificateDocumentId` |
 | `sent_back` | the case event ingest | a user step opens for the case's applicant while the case data has a `sendBackReason` |
 | `payment_due` | the case event ingest | the wait step `Task_WaitForPayment` opens |
 | `certificate_withdrawn` | the back office's withdrawal | the register accepted it |
@@ -438,7 +427,7 @@ change with these, because a server's own `routes.yml` names them.
 | Patchbay console and admin API | HTTP Basic, no lockout; the Test button calls any host Patchbay reaches | published on `127.0.0.1:8103` only (`PATCHBAY_HTTP_PORT`) — `ssh -N -L 8103:127.0.0.1:8103 <user>@<host>` |
 | Domain registry API (PostgREST) | the platform's registries; only public lists are routed (`GET /registry/<entity>`, anonymous) | the engine over `registry` with `REGISTRY_TOKEN`, the backend over `registry-backend` with `REGISTRY_BACKEND_TOKEN` (case records and the certificate register only); administrators on `127.0.0.1:9911` only (`REGISTRY_PORT`), with a one-hour token from `deploy/domain-registry-token.sh` |
 | Person registry API (PostgREST) | every person's personal code, names and contacts | Patchbay over `persons`; administrators on `127.0.0.1:9910` only (`PERSON_REGISTRY_PORT`): `ssh -N -L 9910:127.0.0.1:9910 <user>@<host>`, with a one-hour token from `deploy/person-registry-token.sh`; no request without a token |
-| Patchbay integration API, Gotenberg, pdf-renderer, Mailpit API | integration plumbing | only from the services that call each (Patchbay: the engine and the backend), see [Networks](#networks) |
+| Patchbay integration API, Mailpit API | integration plumbing | only from the services that call each (Patchbay: the engine and the backend), see [Networks](#networks) |
 | Mailpit web UI | unauthenticated inbox | opt-in `dev` compose profile |
 | Mailpit at `/mailpit` (deploy bundle, `tls` profile) | shared demo inbox: any logged-in user reads every mail | `mailpit-auth` (oauth2-proxy, Keycloak client `openregistry-mailpit`); `DELETE` and the send API unrouted; a demo exemption in `docs/security.md` |
 | Traefik dashboard | auth-free | `127.0.0.1:8081` only |
@@ -540,16 +529,6 @@ The application services are listed below, plus the
   API on `8025`, SMTP on `1025` (Keycloak's account mail over `idp-mail`;
   Patchbay's `mail-send` uses the HTTP API). The UI is published on `:9901` only through the `dev`-profile
   `mailpit-ui` socat sidecar.
-- **gotenberg** — `gotenberg/gotenberg:9.12.0`. Headless Chromium wrapped in
-  a REST API. Internal only (no host port mapping) on an `internal` network
-  shared with pdf-renderer alone; renders with JavaScript disabled and a
-  `--chromium-deny-list` covering `file://` outside its work dir, private
-  and loopback IPs and every single-label (compose service) hostname.
-- **pdf-renderer** — built from `pdf-renderer/Dockerfile` (Node 24 +
-  Express). Internal only on port 8088. JSON-in / JSON-out adapter in
-  front of Gotenberg. Hides Gotenberg's multipart input format and binary
-  output from the http-connector, which only handles plain
-  `application/json` cleanly. Called by Patchbay's `pdf-render`.
 - **patchbay** — built from `patchbay/Dockerfile`: the pinned Patchbay
   release plus the packages under `patchbay/packages/` (CI publishes it as
   `openregistry-patchbay`). Runs as uid 10001. Integration API on `8080`,
@@ -559,7 +538,7 @@ The application services are listed below, plus the
   (`/config:uid=10001`), so every start imports the packages into an empty
   folder: each integration goes live with the version its package holds, and
   a console change is gone after a restart. Connection addresses come from
-  `MAPPER_URL_MAILPIT` and `MAPPER_URL_PDF_RENDERER` (a pack connection would
+  `MAPPER_URL_MAILPIT` and `MAPPER_URL_PERSON_REGISTRY` (a pack connection would
   come per instance from the deploy kit's `patchbay-pack.env`), the inbound key from
   `PATCHBAY_API_KEY`, the console login from `PATCHBAY_ADMIN_USER` /
   `PATCHBAY_ADMIN_PASSWORD`; the call log is on locally and off in the deploy
@@ -640,9 +619,7 @@ networks have explicit names (`openregistry-<name>`), so
 | `integration` | cib7, patchbay | the engine calling Patchbay integrations |
 | `persons-integration` (internal) | backend, patchbay | the backend calling the `person-*` integrations only; no route off the host |
 | `mail` | patchbay, mailpit, mailpit-ui (and mailpit-auth in `deploy/`) | outbound email |
-| `pdf` | patchbay, pdf-renderer | PDF rendering requests |
-| `render` (internal) | pdf-renderer, gotenberg | HTML → PDF; no route off the host |
-| `gelf-cib7`, `gelf-backend`, `gelf-documents`, `gelf-pdf`, `gelf-mcp` | each shipper with graylog | GELF from cib7, backend, document-service, pdf-renderer and mcp |
+| `gelf-cib7`, `gelf-backend`, `gelf-documents`, `gelf-mcp` | each shipper with graylog | GELF from cib7, backend, document-service and mcp |
 | `logstore` (internal) | graylog, opensearch, graylog-mongodb, graylog-init | Graylog's own stores and its input provisioning |
 | `ingress-idp`, `ingress-s3` (`deploy/`) | traefik + keycloak / rustfs | only used when `routes.yml` routes the Keycloak or S3 hostname |
 
@@ -884,12 +861,7 @@ End-to-end Keycloak authentication, authorization, and a single seeded user:
   validating the same issuer + `openregistry-rest-api` audience as the engine. A
   final deny-all chain refuses any other path. Storage keys a client hands
   in are accepted only under its own `pending/<user>/` prefix, checked when the form is sent; the engine then
-  has the document service file the upload. For cases on earlier process versions `move-pending` only moves keys
-  under the pending prefix of the case initiator, of the civil servant who
-  started an assisted case, or of a user who completed one of the case's
-  tasks. `move-pending` names the moved file after its pending key, so a
-  retried job finds the document its first attempt filed instead of failing
-  on the pending upload it already deleted.
+  has the document service file the upload.
 - **The backend is the only gateway to the engine.** No ingress, the back
   office's included, routes `/engine-rest` or `/camunda`, and the engine
   shares no network with them (`docs/security.md` rule 8). The audit record is the backend's case history

@@ -45,12 +45,13 @@ deploy/
   refuses the file. Checked with Compose v5.5.0 (Docker Engine 29.7.2); the
   VM's own version has not been checked yet: run `docker compose version`
   there before the first deploy of this kit.
-- ~4 GB free RAM for the stack (two JVMs, Keycloak, headless Chromium).
+- ~6 GB free RAM for the stack (about 5 GB in use on the demo server, Graylog and its
+  stores 1.8 GB of it).
 - Free host ports — single-machine mode: **3000** (app), **3001** (mobile
   app direct door), **8180** (Keycloak), **9000** (object storage),
   **127.0.0.1:8103** (Patchbay console, loopback only), optionally 9901
   (mail inbox). TLS mode additionally: **80** and **443**.
-- **Room for 30 Docker networks.** Docker's default address ranges hold about that
+- **Room for 27 Docker networks.** Docker's default address ranges hold about that
   many, fewer where the host's own network overlaps them, and then `up` stops with
   "all predefined address pools have been fully subnetted". Put smaller ranges in
   `/etc/docker/daemon.json` before the first start, on a range your network does not use:
@@ -143,7 +144,7 @@ docker compose up -d        # recreates only the affected containers
 
 | Variable | Default | What it does |
 |---|---|---|
-| `IMAGE_PREFIX` | `docker.io/krixerx/openregistry` | The images: `<prefix>-frontend`, `-engine`, `-backend`, `-document-service`, `-document-renderer`, `-mcp`, `-mobile`, `-patchbay`, `-pdf-renderer`, `-person-registry`, `-domain-registry`. |
+| `IMAGE_PREFIX` | `docker.io/krixerx/openregistry` | The images: `<prefix>-frontend`, `-engine`, `-backend`, `-document-service`, `-document-renderer`, `-mcp`, `-mobile`, `-patchbay`, `-person-registry`, `-domain-registry`. |
 | `TAG` | `latest` | The image tag (the deployed commit's 7-char SHA; the Deploy to VM workflow pins it). |
 | `PUBLIC_KEYCLOAK_URL` | `http://localhost:8180` | Browser-visible Keycloak URL. Stamped into every JWT — must match the address bar exactly. |
 | `PUBLIC_FRONTEND_URL` | `http://localhost:3000` | Browser-visible app URL. Embedded in confirmation-email links. |
@@ -382,7 +383,7 @@ the tool for anything spanning more than one container — see
 
 ### Centralised logging (Graylog)
 
-`cib7`, `backend`, `mcp` and `pdf-renderer` all send their logs to a
+`cib7`, `backend`, `document-service` and `mcp` all send their logs to a
 Graylog instance inside the stack, as structured GELF. Patchbay is the one
 service that does not: it logs one line per call to stdout, read with
 `docker compose logs patchbay` (rotated by Docker's json-file driver). Each message carries the
@@ -440,8 +441,8 @@ incident on the back office's **Incidents** page.
 
 ### Patchbay console
 
-Patchbay maps the platform's `mail-send` and `pdf-render` payloads to Mailpit
-and the pdf-renderer. Its
+Patchbay maps the platform's `mail-send` payload to Mailpit and
+the `person-*` calls to the person registry. Its
 console and admin API are published on the host's loopback only
 (`PATCHBAY_HTTP_PORT`, default `127.0.0.1:8103`) and Traefik has no route to
 them. From your workstation:
@@ -517,7 +518,7 @@ but is stopped (it names the `docker start` command), and when it cannot log
 in to the running Keycloak with `KEYCLOAK_ADMIN` / `KEYCLOAK_ADMIN_PASSWORD`
 from `.env`: the realm sync uses the same login and would otherwise fail
 after the images changed. `--check` does not test that login. After the start it also waits for Patchbay's readiness and checks,
-inside the container, that its admin API lists `mail-send` and `pdf-render`
+inside the container, that its admin API lists `mail-send`
 active and nothing broken.
 
 Set `COMPOSE_PROFILES=tls` in `.env` once and every compose command —

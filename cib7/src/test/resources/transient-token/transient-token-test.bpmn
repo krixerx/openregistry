@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- For TransientTokenDocumentTest: an issuing connector maps its token through
-     pdf.transientName, the next connector in the same transaction renders a
-     document that reads it, and a user task ends the transaction. -->
+<!-- For TransientTokenTest: an issuing connector maps its token through
+     pdf.transientName, the next connector in the same transaction sends it on,
+     and a user task ends the transaction. -->
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
                   xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
                   id="Definitions_TransientTokenTest"

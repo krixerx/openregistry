@@ -34,19 +34,13 @@ public class UploadRules {
     }
   }
 
-  public void requireSystemCategory(String category) {
-    if (!categories.isSystem(category)) {
-      throw Refusal.badRequest("category must be one that only the system files.");
-    }
-  }
-
   void requireSize(long size) {
     if (size <= 0 || size > maxBytes) {
       throw Refusal.badRequest("size must be between 1 and " + maxBytes + " bytes.");
     }
   }
 
-  public byte[] decode(String base64) {
+  byte[] decode(String base64) {
     byte[] content;
     try {
       content = Base64.getDecoder().decode(base64);

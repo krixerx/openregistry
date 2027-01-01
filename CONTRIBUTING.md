@@ -109,7 +109,7 @@ platform component. They stay at the versions on `main`:
 - runtimes: JDK 25, Node 24 and the base images built on them;
 - frameworks: Spring Boot, CIB seven, React and React DOM, MUI, Vite,
   TypeScript, ESLint;
-- platform services: Keycloak, PostgreSQL, Patchbay, Gotenberg, pdfgenrs, RustFS,
+- platform services: Keycloak, PostgreSQL, Patchbay, pdfgenrs, RustFS,
   Traefik and nginx;
 - logging: Graylog and its stores, MongoDB (`graylog-mongodb`) and OpenSearch.
 
@@ -126,9 +126,9 @@ the rest of the rules above apply. Minor and patch updates are merged when
 `quality.yml`'s `ci-ok` is green (while GitHub Actions is turned off: when the
 local gates in `CLAUDE.md` pass on the branch) and `security.yml` is no worse than on
 `main` (it is not a merge gate, see `docs/ci-cd.md`). An update under
-`scripts/`, `pdf-renderer/`, `mobile/` or `patchbay/` outside
+`scripts/`, `mobile/` or `patchbay/` outside
 `patchbay/packages/` selects no quality job; there `security.yml` and, for
-the three images, the image scan on `main` are the checks. A major update of anything not
+the two images, the image scan on `main` are the checks. A major update of anything not
 listed under Platform versions (a GitHub Action, a dev tool, a library) is
 merged one at a time after its release notes are read and the checks pass
 with it; if it needs code changes, it is a core change. A major update of a

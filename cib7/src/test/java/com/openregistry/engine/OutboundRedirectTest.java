@@ -81,10 +81,10 @@ class OutboundRedirectTest {
   @CsvSource(
       delimiter = '|',
       value = {
-        "GET  | /api/internal/documents/move-pending | 302",
-        "GET  | /api/internal/documents/move-pending | 307",
-        "POST | /api/internal/documents/move-pending | 302",
-        "POST | /api/internal/documents/move-pending | 307",
+        "GET  | /api/internal/payments/quote/pi-1 | 302",
+        "GET  | /api/internal/payments/quote/pi-1 | 307",
+        "POST | /api/internal/payments/quote/pi-1 | 302",
+        "POST | /api/internal/payments/quote/pi-1 | 307",
         "GET  | /rpc/list_vehicles              | 302",
         "POST | /rpc/lookup_vehicles            | 307",
         "POST | /rpc/lookup_vehicles            | 308",

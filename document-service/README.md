@@ -18,8 +18,6 @@ a caller named in the body is refused, as is any other unknown field.
 | `GET /v1/documents/{id}` | no | yes | one record |
 | `POST /v1/documents/search` | no | yes | `{owners: [...]}`, 1 to 1000 → `{documents: [...]}`, oldest first |
 | `POST /v1/documents/{id}/download-link` | no | yes | `{url, expiresIn}`, valid for 60 seconds |
-| `POST /v1/documents/import` | no | yes | takes over one of the backend's old records with its id and date; removed in phase C |
-| `POST /v1/documents/store` | no | yes | files the PDF of a case on an old process version; removed in phase C |
 | `GET /actuator/health/**` | open | open | the status only |
 
 `owner` is `{type, id}`: `case` with the process instance id, `person` with the person registry's id
