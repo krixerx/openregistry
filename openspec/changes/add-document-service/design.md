@@ -224,7 +224,6 @@ New cases of both services file uploads and create PDFs through the document ser
 - The payment file became `platform: 4` with `invoice`. The backend starts without it, and the invoice link then opens nothing; `PackConformanceTest` demands it for every service and checks it against the documents its process creates.
 - An account may have no name (only self-registration requires one). The payload then sends `-`, because the templates require a name and a refusal would stop an approved case.
 - The Spanish and Arabic page texts and the Spanish email texts are drafts for a native reviewer.
-- Not checked yet: a new case on companylab.ai (5.8).
 
 ### Old and new cases on a local stack (2027-01-01)
 
@@ -239,3 +238,13 @@ A separate stack started on the live images (`1e87252`). Two cases of each servi
 - The renderer check passed (86 tests). The renderer shares a network only with the document service.
 - Memory after the cases: `document-renderer` 224 MB, against 358 MB for Gotenberg and `pdf-renderer` together. Until phase C all three run, so phase B needs about 220 MB more than today.
 - The registration code of a company is cut from the case id, so cases started at the same instant can share one: four of the old cases did. The service's README lists the code as a demo shortcut; this change does not alter it.
+
+### Live on companylab.ai (2027-01-01)
+
+`3b0aea0` is deployed. Before it, the VM's Docker got `default-address-pools` in `/etc/docker/daemon.json` (`deploy/README.md`, Prerequisites) and was restarted: about a minute without the site, all 21 containers back, the stack's networks unchanged.
+
+- `documents-engine` and `documents-render` took addresses from the new range. The first holds only the engine and the document service, the second only the document service and the renderer.
+- A vehicle case started on `1e87252` and waiting for review finished on process version 1, with the invoice attached. A new case of each service finished on version 2, with the invoice link; a changed link answers 404.
+- All nine documents download, the three QR codes lead to valid certificates, and there is no incident and no failed job.
+- The browser tests that create no data passed against companylab.ai; the others ran on the local stack only.
+- Mailpit keeps its mail in memory, so the restart emptied the demo inbox.

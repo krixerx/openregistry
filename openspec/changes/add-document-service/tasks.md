@@ -39,7 +39,7 @@ Java code for `document-service/` is written with the `spring-boot-template` plu
 - [x] 4.5 Do the same for the B-card extract and the business invoice. Verify as in 4.4.
 - [x] 4.6 Create a document for a person through the backend's client with a template that exists only in the tests. Verify that the record names the user and no case.
 - [ ] 4.7 Have a person look at all four documents on paper and with a screen reader. Verify reading order and alternative texts; record what was checked.
-- [ ] 4.8 First make sure the VM's Docker has free address ranges: phase B adds two networks and there is room for one, so widen `default-address-pools` (restarts Docker). Add the renderer to compose and the image list as in 3.5 and 3.6, with a Trivy scan. Add a job for the check of 4.1 to `quality.yml` and to `ci-ok`, selected by `document-renderer/`, the service's descriptors and the branding. Verify that a broken template fails it, and that only the document service can reach it.
+- [x] 4.8 First make sure the VM's Docker has free address ranges: phase B adds two networks and there is room for one, so widen `default-address-pools` (restarts Docker). Add the renderer to compose and the image list as in 3.5 and 3.6, with a Trivy scan. Add a job for the check of 4.1 to `quality.yml` and to `ci-ok`, selected by `document-renderer/`, the service's descriptors and the branding. Verify that a broken template fails it, and that only the document service can reach it.
 - [x] 4.9 Add `document-renderer-conventions` in place of the `pdf-renderer` skill's rules that still apply, and describe templates, descriptors and schemas in `docs/service-files.md` (also its lists of connector destinations and file versions) and `CONTRIBUTING.md`. Verify the documented steps by adding and removing a sample template.
 
 ## 5. New process versions and the invoice link (phase B)
@@ -51,7 +51,7 @@ Java code for `document-service/` is written with the `spring-boot-template` plu
 - [x] 5.5 Teach `service-builder`, `service-spec` and `process-testing` the new steps, and adapt `PackIntegrationTest`, `TemplateExamplesTest`, `FlowScenariosTest`, `TransientOutputs`, `PackDocumentsTest` and `CertificateRetryTest`. Examples check the data against the template's schema. Add the list of legacy files (design D15). Verify each check fails on a wrong example.
 - [x] 5.6 Change both service specs and run `/service-builder`: one step that creates each PDF, the filing of uploads, and the invoice email with a link, all under new file names. Verify the pack checks pass, no legacy file has changed, and the token and the PDF are in no engine table.
 - [x] 5.7 On a local stack, start one case of each service before the switch and one after it, and take all four to their certificates. Verify documents, emails, notifications and QR codes for both paths, and compare memory with today's.
-- [ ] 5.8 Update `docs/cib7.md`, `docs/how-it-works.md`, `docs/frontend.md` and `CLAUDE.md`. Run every quality gate and the Playwright suite. Verify all pass, then push with the maintainer's go-ahead and check a new case on companylab.ai.
+- [x] 5.8 Update `docs/cib7.md`, `docs/how-it-works.md`, `docs/frontend.md` and `CLAUDE.md`. Run every quality gate and the Playwright suite. Verify all pass, then push with the maintainer's go-ahead and check a new case on companylab.ai.
 
 ## 6. Remove the old path (phase C)
 
