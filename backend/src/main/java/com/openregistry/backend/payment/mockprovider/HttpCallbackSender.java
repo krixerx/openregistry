@@ -18,7 +18,7 @@ public class HttpCallbackSender implements CallbackSender {
 
   private static final Logger log = LoggerFactory.getLogger(HttpCallbackSender.class);
 
-  private final RestClient rest = RestClient.create();
+  private final RestClient restClient = RestClient.create();
   private final String callbackUrl;
 
   public HttpCallbackSender(@Value("${app.payment.callback-url}") String callbackUrl) {
@@ -28,7 +28,8 @@ public class HttpCallbackSender implements CallbackSender {
   @Override
   public boolean send(byte[] body, String signature) {
     try {
-      rest.post()
+      restClient
+          .post()
           .uri(callbackUrl)
           .contentType(MediaType.APPLICATION_JSON)
           .header(PaymentCallbackController.SIGNATURE_HEADER, signature)

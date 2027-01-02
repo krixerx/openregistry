@@ -39,18 +39,18 @@ class CaseHistoryEventHandler implements HistoryEventHandler {
   static final String DECISION = "decision";
   static final String CASE_NAMED = "case-named";
 
-  private final CaseEventOutbox outbox;
-  private final CaseDataAllowlist allowlist;
+  private final CaseEventOutbox caseEventOutbox;
+  private final CaseDataAllowlist caseDataAllowlist;
   private final Runnable afterCommit;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper jsonMapper = JsonMapper.builder().build();
   private final Map<String, UserTaskInfo> userTasks = new ConcurrentHashMap<>();
   private final Map<CommandContext, CommandState> commands =
       Collections.synchronizedMap(new WeakHashMap<>());
 
   CaseHistoryEventHandler(
-      CaseEventOutbox outbox, CaseDataAllowlist allowlist, Runnable afterCommit) {
-    this.outbox = outbox;
-    this.allowlist = allowlist;
+      CaseEventOutbox caseEventOutbox, CaseDataAllowlist caseDataAllowlist, Runnable afterCommit) {
+    this.caseEventOutbox = caseEventOutbox;
+    this.caseDataAllowlist = caseDataAllowlist;
     this.afterCommit = afterCommit;
   }
 
@@ -88,7 +88,7 @@ class CaseHistoryEventHandler implements HistoryEventHandler {
       facts.put("processDefinitionId", event.getProcessDefinitionId());
       facts.put("startedBy", event.getStartUserId());
       facts.put("businessKey", event.getBusinessKey());
-      outbox.start(caseId, time(event.getStartTime()), facts);
+      caseEventOutbox.start(caseId, time(event.getStartTime()), facts);
       written();
     } else if (event.isEventOfType(HistoryEventTypes.PROCESS_INSTANCE_END)) {
       boolean completed = HistoricProcessInstance.STATE_COMPLETED.equals(event.getState());
@@ -96,7 +96,7 @@ class CaseHistoryEventHandler implements HistoryEventHandler {
       facts.put("status", completed ? "completed" : "cancelled");
       facts.put("endActivityId", completed ? event.getEndActivityId() : null);
       facts.put("reason", completed ? null : event.getDeleteReason());
-      if (outbox.end(caseId, time(event.getEndTime()), facts)) {
+      if (caseEventOutbox.end(caseId, time(event.getEndTime()), facts)) {
         written();
       }
     }
@@ -193,10 +193,10 @@ class CaseHistoryEventHandler implements HistoryEventHandler {
             && event.getExecutionId().equals(event.getProcessInstanceId());
     if (!change
         || !processScope
-        || !allowlist.allows(event.getProcessDefinitionKey(), event.getVariableName())) {
+        || !caseDataAllowlist.allows(event.getProcessDefinitionKey(), event.getVariableName())) {
       return;
     }
-    VariableValues.toJson(event, json)
+    VariableValues.toJson(event, jsonMapper)
         .ifPresent(
             value -> {
               if (DECISION.equals(event.getVariableName())) {
@@ -220,13 +220,13 @@ class CaseHistoryEventHandler implements HistoryEventHandler {
   }
 
   private ObjectNode facts(String type) {
-    ObjectNode facts = json.createObjectNode();
+    ObjectNode facts = jsonMapper.createObjectNode();
     facts.put("type", type);
     return facts;
   }
 
   private void append(String caseId, Date occurredAt, ObjectNode facts) {
-    if (outbox.append(caseId, time(occurredAt), facts)) {
+    if (caseEventOutbox.append(caseId, time(occurredAt), facts)) {
       written();
     }
   }

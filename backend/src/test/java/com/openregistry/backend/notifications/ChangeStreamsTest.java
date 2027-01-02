@@ -31,12 +31,12 @@ class ChangeStreamsTest {
       new StreamSettings(Duration.ofSeconds(25), Duration.ofMinutes(30), 10, 12);
 
   private final SettableClock clock = new SettableClock();
-  private final ChangeStreams streams = new ChangeStreams(SETTINGS, clock);
+  private final ChangeStreams changeStreams = new ChangeStreams(SETTINGS, clock);
 
   @AfterEach
   void stop() {
-    streams.close();
-    streams.stop();
+    changeStreams.close();
+    changeStreams.stop();
   }
 
   @Test
@@ -45,8 +45,8 @@ class ChangeStreamsTest {
     Recorder two = open("bart");
     Recorder other = open("lisa");
 
-    streams.changed("bart", "pi-1");
-    streams.changed("lisa", "pi-2");
+    changeStreams.changed("bart", "pi-1");
+    changeStreams.changed("lisa", "pi-2");
 
     assertThat(one.next()).contains("event:changed").contains("pi-1");
     assertThat(two.next()).contains("pi-1");
@@ -63,8 +63,8 @@ class ChangeStreamsTest {
     Recorder eleventh = open("bart");
 
     assertThat(ten.getFirst().completed.await(5, TimeUnit.SECONDS)).isTrue();
-    assertThat(streams.openCount()).isEqualTo(10);
-    streams.changed("bart", "pi-1");
+    assertThat(changeStreams.openCount()).isEqualTo(10);
+    changeStreams.changed("bart", "pi-1");
     assertThat(eleventh.next()).contains("pi-1");
     assertThat(ten.get(1).next()).contains("pi-1");
     assertThat(ten.getFirst().sent).isEmpty();
@@ -78,9 +78,10 @@ class ChangeStreamsTest {
     open("lisa");
     open("homer");
 
-    assertThatThrownBy(() -> streams.open("marge")).isInstanceOf(ChangeStreams.FullException.class);
+    assertThatThrownBy(() -> changeStreams.open("marge"))
+        .isInstanceOf(ChangeStreams.FullException.class);
     open("bart");
-    assertThat(streams.openCount()).isEqualTo(12);
+    assertThat(changeStreams.openCount()).isEqualTo(12);
   }
 
   @Test
@@ -88,7 +89,7 @@ class ChangeStreamsTest {
     CountDownLatch release = new CountDownLatch(1);
     CountDownLatch stuck = new CountDownLatch(1);
     AtomicInteger sends = new AtomicInteger();
-    streams.open(
+    changeStreams.open(
         "bart",
         new SseEmitter(0L) {
           @Override
@@ -100,7 +101,7 @@ class ChangeStreamsTest {
           }
         });
     await(() -> sends.get() == 1);
-    streams.open(
+    changeStreams.open(
         "bart",
         new SseEmitter(0L) {
           @Override
@@ -108,10 +109,10 @@ class ChangeStreamsTest {
             throw new IOException("gone");
           }
         });
-    await(() -> streams.openCount() == 1);
+    await(() -> changeStreams.openCount() == 1);
     Recorder healthy = open("bart");
 
-    streams.changed("bart", "pi-1");
+    changeStreams.changed("bart", "pi-1");
 
     assertThat(stuck.await(5, TimeUnit.SECONDS)).isTrue();
     assertThat(healthy.next()).contains("pi-1");
@@ -124,14 +125,14 @@ class ChangeStreamsTest {
     Recorder stream = open("bart");
 
     clock.now = T0.plus(Duration.ofMinutes(29));
-    streams.heartbeat();
+    changeStreams.heartbeat();
     assertThat(stream.next()).startsWith(":keep");
-    assertThat(streams.openCount()).isEqualTo(1);
+    assertThat(changeStreams.openCount()).isEqualTo(1);
 
     clock.now = T0.plus(Duration.ofMinutes(29)).plusSeconds(40);
-    streams.heartbeat();
+    changeStreams.heartbeat();
     assertThat(stream.completed.await(5, TimeUnit.SECONDS)).isTrue();
-    assertThat(streams.openCount()).isZero();
+    assertThat(changeStreams.openCount()).isZero();
   }
 
   @Test
@@ -172,13 +173,14 @@ class ChangeStreamsTest {
 
   @Test
   void aStoppingInstanceTakesNoNewStream() {
-    streams.close();
-    assertThatThrownBy(() -> streams.open("bart")).isInstanceOf(ChangeStreams.FullException.class);
+    changeStreams.close();
+    assertThatThrownBy(() -> changeStreams.open("bart"))
+        .isInstanceOf(ChangeStreams.FullException.class);
   }
 
   private Recorder open(String user) throws InterruptedException {
     Recorder recorder = new Recorder();
-    streams.open(user, recorder);
+    changeStreams.open(user, recorder);
     assertThat(recorder.next()).startsWith(":open");
     return recorder;
   }

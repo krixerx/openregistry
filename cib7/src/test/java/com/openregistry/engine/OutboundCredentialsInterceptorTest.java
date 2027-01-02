@@ -25,7 +25,7 @@ class OutboundCredentialsInterceptorTest {
   private static final String DOCUMENTS_TOKEN = "documents-token";
   private static final String BEARER = "Bearer " + REGISTRY_TOKEN;
 
-  private final OutboundCredentialsInterceptor interceptor =
+  private final OutboundCredentialsInterceptor outboundCredentialsInterceptor =
       new OutboundCredentialsInterceptor(
           "http://patchbay:8080",
           "http://backend:8085",
@@ -69,7 +69,7 @@ class OutboundCredentialsInterceptorTest {
     BasicClassicHttpRequest request =
         new BasicClassicHttpRequest("POST", "http://document-service:8086" + path);
     request.addHeader(AUTHORIZATION_HEADER, "Bearer forged");
-    interceptor.handleInvocation(invocation(request));
+    outboundCredentialsInterceptor.handleInvocation(invocation(request));
     assertEquals(1, request.getHeaders(AUTHORIZATION_HEADER).length);
     assertEquals(
         "Bearer " + DOCUMENTS_TOKEN, request.getFirstHeader(AUTHORIZATION_HEADER).getValue());
@@ -97,7 +97,7 @@ class OutboundCredentialsInterceptorTest {
 
   @Test
   void hostAndSchemeCompareCaseInsensitivelyAndDefaultPortCounts() throws Exception {
-    OutboundCredentialsInterceptor onDefaultPort =
+    OutboundCredentialsInterceptor outboundCredentialsInterceptor =
         new OutboundCredentialsInterceptor(
             "http://patchbay",
             "http://backend:8085",
@@ -109,7 +109,7 @@ class OutboundCredentialsInterceptorTest {
             "d");
     BasicClassicHttpRequest request =
         new BasicClassicHttpRequest("POST", "HTTP://PatchBay:80/api/v1/integrations/mail-send");
-    onDefaultPort.handleInvocation(invocation(request));
+    outboundCredentialsInterceptor.handleInvocation(invocation(request));
     assertEquals(KEY, request.getFirstHeader(API_KEY_HEADER).getValue());
   }
 
@@ -174,7 +174,7 @@ class OutboundCredentialsInterceptorTest {
     request.addHeader("x-internal-token", "forged-too");
     request.addHeader(API_KEY_HEADER, "forged");
     request.addHeader(AUTHORIZATION_HEADER, "Bearer forged");
-    interceptor.handleInvocation(invocation(request));
+    outboundCredentialsInterceptor.handleInvocation(invocation(request));
     assertEquals(1, request.getHeaders(INTERNAL_TOKEN_HEADER).length);
     assertEquals(TOKEN, request.getFirstHeader(INTERNAL_TOKEN_HEADER).getValue());
     assertNull(request.getFirstHeader(API_KEY_HEADER));
@@ -187,7 +187,7 @@ class OutboundCredentialsInterceptorTest {
         new BasicClassicHttpRequest("POST", "http://domain-registry:3000/rpc/upsert_books");
     request.addHeader("authorization", "Bearer forged");
     request.addHeader(INTERNAL_TOKEN_HEADER, "forged");
-    interceptor.handleInvocation(invocation(request));
+    outboundCredentialsInterceptor.handleInvocation(invocation(request));
     assertEquals(1, request.getHeaders(AUTHORIZATION_HEADER).length);
     assertEquals(BEARER, request.getFirstHeader(AUTHORIZATION_HEADER).getValue());
     assertNull(request.getFirstHeader(INTERNAL_TOKEN_HEADER));
@@ -205,7 +205,7 @@ class OutboundCredentialsInterceptorTest {
       request.addHeader(INTERNAL_TOKEN_HEADER, "forged");
       request.addHeader("X-Api-Key", "forged");
       request.addHeader(AUTHORIZATION_HEADER, "Bearer forged");
-      interceptor.handleInvocation(invocation(request));
+      outboundCredentialsInterceptor.handleInvocation(invocation(request));
       assertNull(request.getFirstHeader(INTERNAL_TOKEN_HEADER), uri);
       assertNull(request.getFirstHeader(AUTHORIZATION_HEADER), uri);
       if (uri.startsWith("http://patchbay")) {
@@ -219,7 +219,7 @@ class OutboundCredentialsInterceptorTest {
 
   private BasicClassicHttpRequest send(String method, String uri) throws Exception {
     BasicClassicHttpRequest request = new BasicClassicHttpRequest(method, uri);
-    interceptor.handleInvocation(invocation(request));
+    outboundCredentialsInterceptor.handleInvocation(invocation(request));
     return request;
   }
 

@@ -22,8 +22,11 @@ class UploadsTest extends ApiTest {
   private static final String STAGED = "pending/bart/7/id.pdf";
   private static final String PERSON = "0b8f4a52-7d0e-4a57-9a53-0d5f6c1f2e3a";
 
-  UploadsTest(RestTestClient client, DocumentRepository documents, MemoryFileStore files) {
-    super(client, documents, files);
+  UploadsTest(
+      RestTestClient restTestClient,
+      DocumentRepository documentRepository,
+      MemoryFileStore memoryFileStore) {
+    super(restTestClient, documentRepository, memoryFileStore);
   }
 
   @Test
@@ -64,7 +67,7 @@ class UploadsTest extends ApiTest {
     post(BACKEND, "/v1/uploads/stage", stage("applicant-id-document", new byte[1000]))
         .expectStatus()
         .isOk();
-    assertThat(files.keys()).singleElement().asString().startsWith("pending/bart/");
+    assertThat(memoryFileStore.keys()).singleElement().asString().startsWith("pending/bart/");
   }
 
   @Test
@@ -78,12 +81,12 @@ class UploadsTest extends ApiTest {
     Map<String, Object> broken = new HashMap<>(stage("applicant-id-document", new byte[1]));
     broken.put("base64", "%%%");
     refused(post(BACKEND, "/v1/uploads/stage", broken), "base64");
-    assertThat(files.keys()).isEmpty();
+    assertThat(memoryFileStore.keys()).isEmpty();
   }
 
   @Test
   void aStorageOutageIsA503WithoutItsReason() {
-    files.goDown();
+    memoryFileStore.goDown();
     post(BACKEND, "/v1/uploads/stage", stage("applicant-id-document", new byte[1]))
         .expectStatus()
         .isEqualTo(503)
@@ -101,36 +104,41 @@ class UploadsTest extends ApiTest {
     "company, 12345678, company/12345678/"
   })
   void aStagedFileIsFiledUnderItsOwner(String type, String id, String prefix) {
-    files.put(STAGED, "application/pdf", new byte[] {1});
+    memoryFileStore.put(STAGED, "application/pdf", new byte[] {1});
     post(ENGINE, "/v1/uploads/file", file(type, id)).expectStatus().isCreated();
-    assertThat(files.keys()).singleElement().asString().startsWith(prefix).endsWith("/id.pdf");
-    assertThat(files.content(files.keys().iterator().next())).containsExactly(1);
-    Document filed = documents.findAll().getFirst();
+    assertThat(memoryFileStore.keys())
+        .singleElement()
+        .asString()
+        .startsWith(prefix)
+        .endsWith("/id.pdf");
+    assertThat(memoryFileStore.content(memoryFileStore.keys().iterator().next()))
+        .containsExactly(1);
+    Document filed = documentRepository.findAll().getFirst();
     assertThat(filed.getUploaderUserId()).isEqualTo("bart");
     assertThat(filed.getCreatedBy()).isEqualTo(Caller.ENGINE);
   }
 
   @Test
   void aRepeatAfterALostAnswerFindsTheSameDocument() {
-    files.put(STAGED, "application/pdf", new byte[] {1});
+    memoryFileStore.put(STAGED, "application/pdf", new byte[] {1});
     String first = id(post(ENGINE, "/v1/uploads/file", file("case", "c-1")));
     String second = id(post(ENGINE, "/v1/uploads/file", file("case", "c-1")).expectStatus().isOk());
     assertThat(second).isEqualTo(first);
-    assertThat(documents.count()).isEqualTo(1);
+    assertThat(documentRepository.count()).isEqualTo(1);
   }
 
   @ParameterizedTest
   @ValueSource(strings = {"38001085718", "bart", "0B8F4A52-7D0E-4A57-9A53-0D5F6C1F2E3A"})
   void aPersonIsNamedOnlyByTheRegistrysId(String id) {
-    files.put(STAGED, "application/pdf", new byte[] {1});
+    memoryFileStore.put(STAGED, "application/pdf", new byte[] {1});
     refused(post(ENGINE, "/v1/uploads/file", file("person", id)), "owner.id");
-    assertThat(documents.count()).isZero();
+    assertThat(documentRepository.count()).isZero();
   }
 
   @Test
   void aFiledDocumentIsAnsweredAlsoWhenTheStagedFileCannotBeDeleted() {
-    files.put(STAGED, "application/pdf", new byte[] {1});
-    files.failDeletes();
+    memoryFileStore.put(STAGED, "application/pdf", new byte[] {1});
+    memoryFileStore.failDeletes();
     String first =
         id(post(ENGINE, "/v1/uploads/file", file("case", "c-1")).expectStatus().isCreated());
     String second = id(post(ENGINE, "/v1/uploads/file", file("case", "c-1")).expectStatus().isOk());
@@ -139,30 +147,30 @@ class UploadsTest extends ApiTest {
 
   @Test
   void aFileNameWithAControlCharacterIsRefusedBeforeAnythingIsCopied() {
-    files.put(STAGED, "application/pdf", new byte[] {1});
+    memoryFileStore.put(STAGED, "application/pdf", new byte[] {1});
     Map<String, Object> request = new HashMap<>(file("case", "c-1"));
     request.put("filename", "a\u0000.pdf");
     refused(post(ENGINE, "/v1/uploads/file", request), "filename");
-    assertThat(files.keys()).containsExactly(STAGED);
+    assertThat(memoryFileStore.keys()).containsExactly(STAGED);
   }
 
   @Test
   void aSystemCategoryIsRefusedForAnUpload() {
-    files.put(STAGED, "application/pdf", new byte[] {1});
+    memoryFileStore.put(STAGED, "application/pdf", new byte[] {1});
     Map<String, Object> request = new HashMap<>(file("case", "c-1"));
     request.put("category", "generated-certificate");
     refused(post(ENGINE, "/v1/uploads/file", request), "category must be");
-    assertThat(files.keys()).containsExactly(STAGED);
+    assertThat(memoryFileStore.keys()).containsExactly(STAGED);
   }
 
   @ParameterizedTest
   @ValueSource(strings = {"process/c-2/1/id.pdf", "pending/bart/../homer/id.pdf"})
   void aKeyThatIsNotAStagedFileIsRefused(String key) {
-    files.put(key, "application/pdf", new byte[] {1});
+    memoryFileStore.put(key, "application/pdf", new byte[] {1});
     Map<String, Object> request = new HashMap<>(file("case", "c-1"));
     request.put("pendingKey", key);
     refused(post(ENGINE, "/v1/uploads/file", request), "pendingKey");
-    assertThat(documents.count()).isZero();
+    assertThat(documentRepository.count()).isZero();
   }
 
   @Test

@@ -57,26 +57,26 @@ class AccountLinkingTest {
 
   private static final Instant T0 = Instant.parse("2026-12-01T08:00:00Z");
 
-  @Autowired MockMvc mvc;
-  @Autowired CaseHistoryIngest ingest;
-  @Autowired CaseHistoryRepository cases;
-  @Autowired ObjectMapper json;
-  @Autowired AccountLinker linker;
-  @Autowired JdbcTemplate jdbc;
+  @Autowired MockMvc mockMvc;
+  @Autowired CaseHistoryIngest caseHistoryIngest;
+  @Autowired CaseHistoryRepository caseHistoryRepository;
+  @Autowired ObjectMapper objectMapper;
+  @Autowired AccountLinker accountLinker;
+  @Autowired JdbcTemplate jdbcTemplate;
   @Autowired AfterCommitWorker afterCommitWorker;
-  @MockitoBean EngineClient engine;
+  @MockitoBean EngineClient engineClient;
 
   private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
   private final Logger logger = (Logger) LoggerFactory.getLogger(AccountLinker.class);
 
-  private CaseFixtures fixtures;
+  private CaseFixtures caseFixtures;
   private String code;
   private String bart;
   private String person;
 
   @BeforeEach
   void setUp() {
-    fixtures = new CaseFixtures(ingest, json);
+    caseFixtures = new CaseFixtures(caseHistoryIngest, objectMapper);
     String run = UUID.randomUUID().toString().replace("-", "");
     code = ("A" + run.substring(0, 10)).toUpperCase(Locale.ROOT);
     bart = "bart-" + run;
@@ -97,7 +97,7 @@ class AccountLinkingTest {
   }
 
   private String recordAssistedCase(String stepId) {
-    return fixtures
+    return caseFixtures
         .start("pi-" + UUID.randomUUID(), "vehicleRegistration", "service-account", T0)
         .data("onBehalfOf", "\"" + person + "\"")
         .data("assistedBy", "\"homer\"")
@@ -121,7 +121,7 @@ class AccountLinkingTest {
   void theIngestTakesTheOwnerOperatorAndCodeFromAnAssistedStart() {
     String pi = assistedCase("task-" + UUID.randomUUID());
 
-    CaseHistory record = cases.findById(pi).orElseThrow();
+    CaseHistory record = caseHistoryRepository.findById(pi).orElseThrow();
     assertThat(record.getStartedBy()).isEqualTo(person);
     assertThat(record.getAssistedBy()).isEqualTo("homer");
     assertThat(record.getApplicantCode()).isEqualTo(code);
@@ -131,50 +131,53 @@ class AccountLinkingTest {
   void anAssistedCaseMovesToBartOnHisFirstCallAndOnlyOnce() throws Exception {
     String taskId = "task-" + UUID.randomUUID();
     String pi = assistedCase(taskId);
-    when(engine.openTaskIds(pi, person)).thenReturn(List.of(taskId));
+    when(engineClient.openTaskIds(pi, person)).thenReturn(List.of(taskId));
 
-    mvc.perform(get("/api/cases").with(user(bart, code)))
+    mockMvc
+        .perform(get("/api/cases").with(user(bart, code)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items.length()").value(1))
         .andExpect(jsonPath("$.items[0].processInstanceId").value(pi));
 
-    verify(engine).setStringVariable(pi, "initiator", bart);
-    verify(engine).grantRead(bart, EngineClient.PROCESS_INSTANCE, pi);
-    verify(engine).grantRead(bart, EngineClient.HISTORIC_PROCESS_INSTANCE, pi);
-    verify(engine).setTaskAssignee(taskId, bart);
-    assertThat(cases.findById(pi).orElseThrow().getStartedBy()).isEqualTo(bart);
+    verify(engineClient).setStringVariable(pi, "initiator", bart);
+    verify(engineClient).grantRead(bart, EngineClient.PROCESS_INSTANCE, pi);
+    verify(engineClient).grantRead(bart, EngineClient.HISTORIC_PROCESS_INSTANCE, pi);
+    verify(engineClient).setTaskAssignee(taskId, bart);
+    assertThat(caseHistoryRepository.findById(pi).orElseThrow().getStartedBy()).isEqualTo(bart);
 
-    mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
+    mockMvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
 
-    verify(engine).setStringVariable(pi, "initiator", bart);
-    verify(engine).setTaskAssignee(taskId, bart);
+    verify(engineClient).setStringVariable(pi, "initiator", bart);
+    verify(engineClient).setTaskAssignee(taskId, bart);
   }
 
   @Test
   void aTokenWithoutTheClaimLinksNothing() throws Exception {
     String pi = assistedCase("task-" + UUID.randomUUID());
 
-    mvc.perform(get("/api/cases").with(user(bart, null)))
+    mockMvc
+        .perform(get("/api/cases").with(user(bart, null)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items.length()").value(0));
 
-    verify(engine, never()).setStringVariable(anyString(), anyString(), anyString());
-    verify(engine, never()).grantRead(anyString(), anyInt(), anyString());
-    assertThat(cases.findById(pi).orElseThrow().getStartedBy()).isEqualTo(person);
+    verify(engineClient, never()).setStringVariable(anyString(), anyString(), anyString());
+    verify(engineClient, never()).grantRead(anyString(), anyInt(), anyString());
+    assertThat(caseHistoryRepository.findById(pi).orElseThrow().getStartedBy()).isEqualTo(person);
   }
 
   @Test
   void aSecondAccountWithALinkedCodeLinksNothingAndLogsAnError() throws Exception {
-    mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
+    mockMvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
     String later = assistedCase("task-" + UUID.randomUUID());
 
-    mvc.perform(get("/api/cases").with(user("lisa-" + bart, code)))
+    mockMvc
+        .perform(get("/api/cases").with(user("lisa-" + bart, code)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items.length()").value(0));
 
-    assertThat(cases.findById(later).orElseThrow().getStartedBy()).isEqualTo(bart);
-    verify(engine, never()).grantRead(eq("lisa-" + bart), anyInt(), anyString());
-    verify(engine, never()).setStringVariable(anyString(), anyString(), eq("lisa-" + bart));
+    assertThat(caseHistoryRepository.findById(later).orElseThrow().getStartedBy()).isEqualTo(bart);
+    verify(engineClient, never()).grantRead(eq("lisa-" + bart), anyInt(), anyString());
+    verify(engineClient, never()).setStringVariable(anyString(), anyString(), eq("lisa-" + bart));
     assertThat(logs.list)
         .anySatisfy(
             event -> {
@@ -188,61 +191,64 @@ class AccountLinkingTest {
 
   @Test
   void aCaseRecordedAfterTheMoveGoesToTheAccountAtOnce() throws Exception {
-    mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
+    mockMvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
 
     String late = assistedCase("task-" + UUID.randomUUID());
 
-    assertThat(cases.findById(late).orElseThrow().getStartedBy()).isEqualTo(bart);
-    verify(engine).setStringVariable(late, "initiator", bart);
-    mvc.perform(get("/api/cases").with(user(bart, code)))
+    assertThat(caseHistoryRepository.findById(late).orElseThrow().getStartedBy()).isEqualTo(bart);
+    verify(engineClient).setStringVariable(late, "initiator", bart);
+    mockMvc
+        .perform(get("/api/cases").with(user(bart, code)))
         .andExpect(jsonPath("$.items[0].processInstanceId").value(late));
   }
 
   @Test
   void aCaseWhoseCodeArrivesInALaterBatchIsStillMoved() throws Exception {
-    mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
+    mockMvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
     CaseFixtures.Case late =
-        fixtures
+        caseFixtures
             .start("pi-" + UUID.randomUUID(), "vehicleRegistration", "service-account", T0)
             .data("onBehalfOf", "\"" + person + "\"")
             .data("assistedBy", "\"homer\"");
     String pi = late.apply();
-    assertThat(cases.findById(pi).orElseThrow().getStartedBy()).isEqualTo(person);
+    assertThat(caseHistoryRepository.findById(pi).orElseThrow().getStartedBy()).isEqualTo(person);
 
     late.data("applicantCode", "\"" + code + "\"").apply();
     WorkerGate.awaitIdle(afterCommitWorker);
 
-    assertThat(cases.findById(pi).orElseThrow().getStartedBy()).isEqualTo(bart);
+    assertThat(caseHistoryRepository.findById(pi).orElseThrow().getStartedBy()).isEqualTo(bart);
   }
 
   @Test
   void aFailedMoveOfANewlyRecordedCaseIsDoneOnTheNextRequest() throws Exception {
-    mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
+    mockMvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
     doThrow(new IllegalStateException("engine down"))
         .doNothing()
-        .when(engine)
+        .when(engineClient)
         .setStringVariable(anyString(), eq("initiator"), eq(bart));
 
     String late = assistedCase("task-" + UUID.randomUUID());
-    assertThat(cases.findById(late).orElseThrow().getStartedBy()).isEqualTo(person);
+    assertThat(caseHistoryRepository.findById(late).orElseThrow().getStartedBy()).isEqualTo(person);
 
-    mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
-    assertThat(cases.findById(late).orElseThrow().getStartedBy()).isEqualTo(bart);
+    mockMvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
+    assertThat(caseHistoryRepository.findById(late).orElseThrow().getStartedBy()).isEqualTo(bart);
   }
 
   @Test
   void aCaseWhoseMoveAfterTheCommitIsLostGoesToTheAccountOnTheNextRequest() throws Exception {
-    mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
+    mockMvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
 
-    try (WorkerGate held = WorkerGate.hold(afterCommitWorker)) {
+    try (WorkerGate workerGate = WorkerGate.hold(afterCommitWorker)) {
       String late = recordAssistedCase("task-" + UUID.randomUUID());
-      assertThat(cases.findById(late).orElseThrow().getStartedBy()).isEqualTo(person);
-      verify(engine, never()).setStringVariable(late, "initiator", bart);
+      assertThat(caseHistoryRepository.findById(late).orElseThrow().getStartedBy())
+          .isEqualTo(person);
+      verify(engineClient, never()).setStringVariable(late, "initiator", bart);
 
-      mvc.perform(get("/api/cases").with(user(bart, code)))
+      mockMvc
+          .perform(get("/api/cases").with(user(bart, code)))
           .andExpect(status().isOk())
           .andExpect(jsonPath("$.items[0].processInstanceId").value(late));
-      verify(engine).setStringVariable(late, "initiator", bart);
+      verify(engineClient).setStringVariable(late, "initiator", bart);
     }
   }
 
@@ -253,50 +259,51 @@ class AccountLinkingTest {
     doNothing()
         .doThrow(new IllegalStateException("engine down"))
         .doNothing()
-        .when(engine)
+        .when(engineClient)
         .setStringVariable(anyString(), eq("initiator"), eq(bart));
 
-    mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
+    mockMvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
     assertThat(
             List.of(
-                cases.findById(first).orElseThrow().getStartedBy(),
-                cases.findById(second).orElseThrow().getStartedBy()))
+                caseHistoryRepository.findById(first).orElseThrow().getStartedBy(),
+                caseHistoryRepository.findById(second).orElseThrow().getStartedBy()))
         .containsExactlyInAnyOrder(bart, person);
 
-    mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
-    verify(engine, times(2)).setStringVariable(anyString(), eq("initiator"), eq(bart));
-    jdbc.update(
+    mockMvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
+    verify(engineClient, times(2)).setStringVariable(anyString(), eq("initiator"), eq(bart));
+    jdbcTemplate.update(
         "update account_link set linking_started_at = ? where personal_code = ?",
         Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))),
         code);
 
-    mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
-    assertThat(cases.findById(first).orElseThrow().getStartedBy()).isEqualTo(bart);
-    assertThat(cases.findById(second).orElseThrow().getStartedBy()).isEqualTo(bart);
-    verify(engine, times(3)).setStringVariable(anyString(), eq("initiator"), eq(bart));
+    mockMvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
+    assertThat(caseHistoryRepository.findById(first).orElseThrow().getStartedBy()).isEqualTo(bart);
+    assertThat(caseHistoryRepository.findById(second).orElseThrow().getStartedBy()).isEqualTo(bart);
+    verify(engineClient, times(3)).setStringVariable(anyString(), eq("initiator"), eq(bart));
   }
 
   @Test
   void aMoveThatFailedAfterTheOwnerChangedIsFinishedWithoutChangingItAgain() throws Exception {
-    mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
+    mockMvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
     doThrow(new IllegalStateException("engine down"))
         .doNothing()
-        .when(engine)
+        .when(engineClient)
         .grantRead(eq(bart), eq(EngineClient.PROCESS_INSTANCE), anyString());
     doAnswer(
             set -> {
-              when(engine.getStringVariable(set.getArgument(0), "initiator")).thenReturn(bart);
+              when(engineClient.getStringVariable(set.getArgument(0), "initiator"))
+                  .thenReturn(bart);
               return null;
             })
-        .when(engine)
+        .when(engineClient)
         .setStringVariable(anyString(), eq("initiator"), eq(bart));
 
     String late = assistedCase("task-" + UUID.randomUUID());
-    assertThat(cases.findById(late).orElseThrow().getStartedBy()).isEqualTo(person);
+    assertThat(caseHistoryRepository.findById(late).orElseThrow().getStartedBy()).isEqualTo(person);
 
-    mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
-    assertThat(cases.findById(late).orElseThrow().getStartedBy()).isEqualTo(bart);
-    verify(engine, times(1)).setStringVariable(late, "initiator", bart);
+    mockMvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
+    assertThat(caseHistoryRepository.findById(late).orElseThrow().getStartedBy()).isEqualTo(bart);
+    verify(engineClient, times(1)).setStringVariable(late, "initiator", bart);
   }
 
   @Test
@@ -310,28 +317,29 @@ class AccountLinkingTest {
               release.await(5, TimeUnit.SECONDS);
               return null;
             })
-        .when(engine)
+        .when(engineClient)
         .setStringVariable(pi, "initiator", bart);
 
-    Thread first = new Thread(() -> linker.signedIn(code, bart));
+    Thread first = new Thread(() -> accountLinker.signedIn(code, bart));
     first.start();
     assertThat(inMove.await(5, TimeUnit.SECONDS)).isTrue();
-    linker.signedIn(code, bart);
+    accountLinker.signedIn(code, bart);
     release.countDown();
     first.join(5_000);
 
-    verify(engine, times(1)).setStringVariable(pi, "initiator", bart);
-    assertThat(cases.findById(pi).orElseThrow().getStartedBy()).isEqualTo(bart);
+    verify(engineClient, times(1)).setStringVariable(pi, "initiator", bart);
+    assertThat(caseHistoryRepository.findById(pi).orElseThrow().getStartedBy()).isEqualTo(bart);
   }
 
   @Test
   void aMalformedClaimIsIgnored() throws Exception {
     assistedCase("task-" + UUID.randomUUID());
 
-    mvc.perform(get("/api/cases").with(user(bart, code.toLowerCase(Locale.ROOT))))
+    mockMvc
+        .perform(get("/api/cases").with(user(bart, code.toLowerCase(Locale.ROOT))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items.length()").value(0));
 
-    verify(engine, never()).grantRead(anyString(), anyInt(), anyString());
+    verify(engineClient, never()).grantRead(anyString(), anyInt(), anyString());
   }
 }

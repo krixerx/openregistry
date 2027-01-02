@@ -104,21 +104,21 @@ public class ServiceDeployments {
       }
     }
 
-    RepositoryService repository = processEngine.getRepositoryService();
+    RepositoryService repositoryService = processEngine.getRepositoryService();
     Map<String, Set<String>> deploymentsByService = new TreeMap<>();
     Map<String, Set<String>> keysByService = new TreeMap<>();
     for (String service : hidden) {
       Set<String> keys = definitionKeys(services.get(service));
       keysByService.put(service, keys);
       Set<String> ids = new TreeSet<>();
-      repository.createDeploymentQuery().deploymentName(service).list().stream()
+      repositoryService.createDeploymentQuery().deploymentName(service).list().stream()
           .map(Deployment::getId)
           .forEach(ids::add);
       for (String key : keys) {
-        repository.createProcessDefinitionQuery().processDefinitionKey(key).list().stream()
+        repositoryService.createProcessDefinitionQuery().processDefinitionKey(key).list().stream()
             .map(ProcessDefinition::getDeploymentId)
             .forEach(ids::add);
-        repository.createDecisionDefinitionQuery().decisionDefinitionKey(key).list().stream()
+        repositoryService.createDecisionDefinitionQuery().decisionDefinitionKey(key).list().stream()
             .map(DecisionDefinition::getDeploymentId)
             .forEach(ids::add);
       }
@@ -143,13 +143,16 @@ public class ServiceDeployments {
     for (Map.Entry<String, Set<String>> entry : deploymentsByService.entrySet()) {
       for (String id : entry.getValue()) {
         if (deleted.add(id)) {
-          repository.deleteDeployment(id, true, true, true);
+          repositoryService.deleteDeployment(id, true, true, true);
         }
       }
       for (String key : keysByService.get(entry.getKey())) {
         long left =
-            repository.createProcessDefinitionQuery().processDefinitionKey(key).count()
-                + repository.createDecisionDefinitionQuery().decisionDefinitionKey(key).count();
+            repositoryService.createProcessDefinitionQuery().processDefinitionKey(key).count()
+                + repositoryService
+                    .createDecisionDefinitionQuery()
+                    .decisionDefinitionKey(key)
+                    .count();
         if (left > 0) {
           throw new IllegalStateException(
               "Hidden service '" + entry.getKey() + "': '" + key + "' is still deployed");
@@ -181,12 +184,12 @@ public class ServiceDeployments {
   }
 
   private Set<String> deployedKeys(String deploymentId) {
-    RepositoryService repository = processEngine.getRepositoryService();
+    RepositoryService repositoryService = processEngine.getRepositoryService();
     Set<String> keys = new HashSet<>();
-    repository.createProcessDefinitionQuery().deploymentId(deploymentId).list().stream()
+    repositoryService.createProcessDefinitionQuery().deploymentId(deploymentId).list().stream()
         .map(ProcessDefinition::getKey)
         .forEach(keys::add);
-    repository.createDecisionDefinitionQuery().deploymentId(deploymentId).list().stream()
+    repositoryService.createDecisionDefinitionQuery().deploymentId(deploymentId).list().stream()
         .map(DecisionDefinition::getKey)
         .forEach(keys::add);
     return keys;
@@ -194,9 +197,9 @@ public class ServiceDeployments {
 
   /** Deploys nothing when no resource changed, and always the whole service when one did. */
   Deployment deploy(String service, Map<String, Resource> resources) throws IOException {
-    RepositoryService repository = processEngine.getRepositoryService();
+    RepositoryService repositoryService = processEngine.getRepositoryService();
     DeploymentBuilder builder =
-        repository.createDeployment().name(service).source("service-deployments");
+        repositoryService.createDeployment().name(service).source("service-deployments");
     if (latestDeploymentHolds(service, resources.keySet())) {
       // False means all files, not only the changed ones, which could not find their DMN.
       builder.enableDuplicateFiltering(false);
@@ -220,9 +223,9 @@ public class ServiceDeployments {
 
   /** True when there is no deployment yet, or the latest one contains every given resource. */
   private boolean latestDeploymentHolds(String service, Set<String> resourceNames) {
-    RepositoryService repository = processEngine.getRepositoryService();
+    RepositoryService repositoryService = processEngine.getRepositoryService();
     List<Deployment> latest =
-        repository
+        repositoryService
             .createDeploymentQuery()
             .deploymentName(service)
             .orderByDeploymentTime()
@@ -231,7 +234,7 @@ public class ServiceDeployments {
     if (latest.isEmpty()) {
       return true;
     }
-    return new HashSet<>(repository.getDeploymentResourceNames(latest.get(0).getId()))
+    return new HashSet<>(repositoryService.getDeploymentResourceNames(latest.get(0).getId()))
         .containsAll(resourceNames);
   }
 

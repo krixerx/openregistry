@@ -30,14 +30,14 @@ public class AssignmentStore {
       String reason,
       Instant decidedAt) {}
 
-  private final JdbcTemplate jdbc;
+  private final JdbcTemplate jdbcTemplate;
 
-  public AssignmentStore(JdbcTemplate jdbc) {
-    this.jdbc = jdbc;
+  public AssignmentStore(JdbcTemplate jdbcTemplate) {
+    this.jdbcTemplate = jdbcTemplate;
   }
 
   public boolean isAutomatic(String serviceKey) {
-    return jdbc
+    return jdbcTemplate
         .queryForList(
             "select automatic from assignment_service where service_key = ?",
             Boolean.class,
@@ -49,7 +49,7 @@ public class AssignmentStore {
 
   public Set<String> automaticServices() {
     return new LinkedHashSet<>(
-        jdbc.queryForList(
+        jdbcTemplate.queryForList(
             "select service_key from assignment_service where automatic = true", String.class));
   }
 
@@ -65,7 +65,7 @@ public class AssignmentStore {
 
   public Map<String, ReviewerSettings> reviewerSettings() {
     Map<String, ReviewerSettings> settings = new HashMap<>();
-    jdbc.query(
+    jdbcTemplate.query(
         "select username, available, max_open from assignment_reviewer",
         rs -> {
           settings.put(
@@ -92,7 +92,7 @@ public class AssignmentStore {
   public Set<String> reviewers(String group, Instant since) {
     Set<String> names = new LinkedHashSet<>();
     names.addAll(
-        jdbc.queryForList(
+        jdbcTemplate.queryForList(
             "select distinct completed_by from case_history_step where kind = 'user'"
                 + " and status = 'completed' and candidate_group = ? and completed_by is not null"
                 + " and ended_at >= ?",
@@ -100,19 +100,20 @@ public class AssignmentStore {
             group,
             Timestamp.from(since)));
     names.addAll(
-        jdbc.queryForList(
+        jdbcTemplate.queryForList(
             "select distinct assignee from case_history_step where kind = 'user'"
                 + " and status = 'open' and candidate_group = ? and assignee is not null",
             String.class,
             group));
-    names.addAll(jdbc.queryForList("select username from assignment_reviewer", String.class));
+    names.addAll(
+        jdbcTemplate.queryForList("select username from assignment_reviewer", String.class));
     names.removeIf(name -> name.startsWith("person:"));
     return names;
   }
 
   public Map<String, Long> completed(String group, Instant since) {
     Map<String, Long> counts = new HashMap<>();
-    jdbc.query(
+    jdbcTemplate.query(
         "select completed_by, count(*) as n from case_history_step where kind = 'user'"
             + " and status = 'completed' and candidate_group = ? and completed_by is not null"
             + " and ended_at >= ? group by completed_by",
@@ -135,7 +136,7 @@ public class AssignmentStore {
     Object[] names = users.toArray();
     System.arraycopy(names, 0, args, 0, names.length);
     System.arraycopy(names, 0, args, names.length, names.length);
-    jdbc.query(
+    jdbcTemplate.query(
         "select assignee, count(*) as n from ("
             + " select assignee from case_history_step where kind = 'user'"
             + " and status = 'open' and assignee in ("
@@ -154,7 +155,7 @@ public class AssignmentStore {
   }
 
   public boolean isDecided(String stepId) {
-    return jdbc.queryForObject(
+    return jdbcTemplate.queryForObject(
             "select count(*) from assignment_record where step_id = ?", Integer.class, stepId)
         > 0;
   }
@@ -163,7 +164,7 @@ public class AssignmentStore {
   public boolean record(
       String stepId, String processInstanceId, String assignee, String reason, Instant at) {
     try {
-      jdbc.update(
+      jdbcTemplate.update(
           "insert into assignment_record (step_id, process_instance_id, assignee, reason,"
               + " decided_at) values (?, ?, ?, ?, ?)",
           stepId,
@@ -178,7 +179,7 @@ public class AssignmentStore {
   }
 
   public List<Decision> recent(int limit) {
-    return jdbc.query(
+    return jdbcTemplate.query(
         "select r.step_id, r.process_instance_id, c.case_number, c.service_key, s.name,"
             + " r.assignee, r.reason, r.decided_at from assignment_record r"
             + " left join case_history c on c.process_instance_id = r.process_instance_id"
@@ -198,13 +199,13 @@ public class AssignmentStore {
   }
 
   private void upsert(String update, Object[] updateArgs, String insert, Object[] insertArgs) {
-    if (jdbc.update(update, updateArgs) > 0) {
+    if (jdbcTemplate.update(update, updateArgs) > 0) {
       return;
     }
     try {
-      jdbc.update(insert, insertArgs);
+      jdbcTemplate.update(insert, insertArgs);
     } catch (DuplicateKeyException e) {
-      jdbc.update(update, updateArgs);
+      jdbcTemplate.update(update, updateArgs);
     }
   }
 }

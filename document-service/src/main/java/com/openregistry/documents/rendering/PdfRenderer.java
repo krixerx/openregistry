@@ -24,10 +24,10 @@ public class PdfRenderer {
   private static final Pattern ERROR_TYPE = Pattern.compile("urn:pdfgenrs:error:([a-z-]{1,40})");
   private static final byte[] PDF = {'%', 'P', 'D', 'F', '-'};
 
-  private final RestClient rest;
-  private final JsonMapper json;
+  private final RestClient restClient;
+  private final JsonMapper jsonMapper;
 
-  public PdfRenderer(@Value("${app.renderer-url}") String url, JsonMapper json) {
+  public PdfRenderer(@Value("${app.renderer-url}") String url, JsonMapper jsonMapper) {
     HttpClient http =
         HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_1_1)
@@ -37,16 +37,17 @@ public class PdfRenderer {
     JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(http);
     // It waits up to 10 seconds for a free place and 30 for the document.
     requests.setReadTimeout(Duration.ofSeconds(45));
-    this.rest = RestClient.builder().baseUrl(url).requestFactory(requests).build();
-    this.json = json;
+    this.restClient = RestClient.builder().baseUrl(url).requestFactory(requests).build();
+    this.jsonMapper = jsonMapper;
   }
 
   public byte[] render(String templateFile, JsonNode input) {
     try {
-      return rest.post()
+      return restClient
+          .post()
           .uri("/api/v1/genpdf/{app}/{template}", TEMPLATES, templateFile)
           .contentType(MediaType.APPLICATION_JSON)
-          .body(json.writeValueAsBytes(input))
+          .body(jsonMapper.writeValueAsBytes(input))
           .exchange((request, response) -> pdf(response));
     } catch (ResourceAccessException e) {
       throw new RenderFailedException("no-answer", true);
@@ -81,7 +82,7 @@ public class PdfRenderer {
   /** The rest of the answer can hold text of the document, so nothing else is read. */
   private String type(byte[] body) {
     try {
-      var type = ERROR_TYPE.matcher(json.readTree(body).path("type").asString(""));
+      var type = ERROR_TYPE.matcher(jsonMapper.readTree(body).path("type").asString(""));
       return type.matches() ? type.group(1) : "unknown";
     } catch (JacksonException e) {
       return "unknown";

@@ -33,8 +33,8 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 @AutoConfigureMockMvc
 class BackofficePersonsReadOnlyTest {
 
-  @Autowired MockMvc mvc;
-  @MockitoBean EngineClient engine;
+  @Autowired MockMvc mockMvc;
+  @MockitoBean EngineClient engineClient;
 
   private static final RequestPostProcessor HOMER =
       Backoffice.through(
@@ -48,14 +48,16 @@ class BackofficePersonsReadOnlyTest {
 
   @Test
   void createAndEditAreRefusedAsNotSupported() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/backoffice/persons")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"personalCode\":\"39001010001\",\"contacts\":[]}")
                 .with(HOMER))
         .andExpect(status().isNotImplemented())
         .andExpect(jsonPath("$.code").value("not_supported"));
-    mvc.perform(
+    mockMvc
+        .perform(
             put("/api/backoffice/persons/e698078e-6cd0-4ae0-804a-19138936165a")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"givenName\":\"Bart\",\"familyName\":\"Simpson\",\"contacts\":[]}")

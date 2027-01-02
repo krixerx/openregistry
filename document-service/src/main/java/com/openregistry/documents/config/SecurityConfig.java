@@ -22,7 +22,8 @@ public class SecurityConfig {
   private static final Logger LOG = LoggerFactory.getLogger(SecurityConfig.class);
 
   @Bean
-  SecurityFilterChain securityFilterChain(HttpSecurity http, CallerTokens tokens, JsonMapper json) {
+  SecurityFilterChain securityFilterChain(
+      HttpSecurity http, CallerTokens tokens, JsonMapper jsonMapper) {
     return http.csrf(AbstractHttpConfigurer::disable)
         .httpBasic(AbstractHttpConfigurer::disable)
         .formLogin(AbstractHttpConfigurer::disable)
@@ -53,7 +54,7 @@ public class SecurityConfig {
                               request.getRequestURI());
                           Problems.write(
                               response,
-                              json,
+                              jsonMapper,
                               HttpStatus.UNAUTHORIZED,
                               "unauthorized",
                               "A known caller token is required.");
@@ -69,7 +70,7 @@ public class SecurityConfig {
                                   : request.getUserPrincipal().getName());
                           Problems.write(
                               response,
-                              json,
+                              jsonMapper,
                               HttpStatus.FORBIDDEN,
                               "forbidden",
                               "This caller may not use this call.");

@@ -59,18 +59,18 @@ class FormsControllerTest {
   private static final String ENTITY = "test-cases";
   private static final String DEFINITION = "testCases:3:def-1";
 
-  @Autowired MockMvc mvc;
-  @Autowired CaseHistoryIngest ingest;
-  @Autowired ObjectMapper json;
-  @MockitoBean CallerEngine engine;
-  @MockitoBean RegistryClient registry;
+  @Autowired MockMvc mockMvc;
+  @Autowired CaseHistoryIngest caseHistoryIngest;
+  @Autowired ObjectMapper objectMapper;
+  @MockitoBean CallerEngine callerEngine;
+  @MockitoBean RegistryClient registryClient;
   @MockitoBean EngineClient engineClient;
 
   private final Map<String, ObjectNode> tasks = new ConcurrentHashMap<>();
   private final Map<String, ObjectNode> rows = new ConcurrentHashMap<>();
   private final AtomicBoolean engineDown = new AtomicBoolean();
 
-  private CaseFixtures fixtures;
+  private CaseFixtures caseFixtures;
   private CaseFixtures.Case history;
   private String bart;
   private String lisa;
@@ -79,20 +79,20 @@ class FormsControllerTest {
 
   @BeforeEach
   void setUp() {
-    fixtures = new CaseFixtures(ingest, json);
+    caseFixtures = new CaseFixtures(caseHistoryIngest, objectMapper);
     String run = UUID.randomUUID().toString();
     bart = "bart-" + run;
     lisa = "lisa-" + run;
     caseId = "pi-" + run;
     taskId = "task-" + run;
     history =
-        fixtures
+        caseFixtures
             .start(caseId, "testCases", bart, T0)
             .engineTaskIds()
             .openUser(taskId, "Task_Form", "case-form", null, bart);
     history.apply();
     tasks.put(taskId, task(taskId, caseId, "case-form", bart));
-    ObjectNode row = json.createObjectNode();
+    ObjectNode row = objectMapper.createObjectNode();
     row.put("caseId", caseId);
     row.put("status", "draft");
     row.put("ownerFirstName", "Bart");
@@ -103,7 +103,7 @@ class FormsControllerTest {
   }
 
   private ObjectNode task(String id, String pi, String form, String assignee) {
-    ObjectNode task = json.createObjectNode();
+    ObjectNode task = objectMapper.createObjectNode();
     task.put("id", id);
     task.put("processInstanceId", pi);
     task.put("processDefinitionId", DEFINITION);
@@ -115,9 +115,10 @@ class FormsControllerTest {
   }
 
   private void fakeEngine() {
-    when(engine.task(anyString(), anyString()))
+    when(callerEngine.task(anyString(), anyString()))
         .thenAnswer(i -> Optional.ofNullable(tasks.get(i.getArgument(1, String.class))));
-    when(engine.formVariables(anyString(), anyString())).thenAnswer(i -> json.createObjectNode());
+    when(callerEngine.formVariables(anyString(), anyString()))
+        .thenAnswer(i -> objectMapper.createObjectNode());
     doAnswer(
             i -> {
               if (engineDown.get()) {
@@ -130,24 +131,24 @@ class FormsControllerTest {
               }
               return null;
             })
-        .when(engine)
+        .when(callerEngine)
         .complete(anyString(), anyString(), any());
-    when(engine.start(anyString(), anyString(), any(), any()))
+    when(callerEngine.start(anyString(), anyString(), any(), any()))
         .thenAnswer(
             i -> {
-              ObjectNode started = json.createObjectNode();
+              ObjectNode started = objectMapper.createObjectNode();
               started.put("id", "pi-new");
               return started;
             });
   }
 
   private void fakeRegistry() {
-    when(registry.get(eq(ENTITY), anyString()))
+    when(registryClient.get(eq(ENTITY), anyString()))
         .thenAnswer(
             i ->
                 Optional.ofNullable(rows.get(i.getArgument(1, String.class)))
                     .map(r -> r.deepCopy()));
-    when(registry.submit(eq(ENTITY), anyString(), anyString(), any(), any()))
+    when(registryClient.submit(eq(ENTITY), anyString(), anyString(), any(), any()))
         .thenAnswer(
             i -> {
               ObjectNode row = rows.get(i.getArgument(1, String.class));
@@ -157,7 +158,7 @@ class FormsControllerTest {
               row.remove("draft");
               return row.deepCopy();
             });
-    when(registry.saveDraft(eq(ENTITY), anyString(), any()))
+    when(registryClient.saveDraft(eq(ENTITY), anyString(), any()))
         .thenAnswer(
             i -> {
               ObjectNode row = rows.get(i.getArgument(1, String.class));
@@ -201,7 +202,8 @@ class FormsControllerTest {
   @Test
   void ownerReadsTheRecordFieldsTheFormReads() throws Exception {
     rows.get(caseId).put("title", "Acme");
-    mvc.perform(get("/api/forms/tasks/{t}", taskId).with(user(bart)))
+    mockMvc
+        .perform(get("/api/forms/tasks/{t}", taskId).with(user(bart)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.values.title").value("Acme"))
         .andExpect(jsonPath("$.values.ownerFirstName").value("Bart"))
@@ -211,7 +213,8 @@ class FormsControllerTest {
   @Test
   void aDraftIsWhatTheOwnerSeesInPlaceOfTheRow() throws Exception {
     rows.get(caseId).put("title", "Old").putObject("draft").put("title", "New");
-    mvc.perform(get("/api/forms/tasks/{t}", taskId).with(user(bart)))
+    mockMvc
+        .perform(get("/api/forms/tasks/{t}", taskId).with(user(bart)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.values.title").value("New"))
         .andExpect(jsonPath("$.draft").value(true));
@@ -219,49 +222,56 @@ class FormsControllerTest {
 
   @Test
   void anotherApplicantCannotReadTheTaskEvenWhenTheEngineShowsIt() throws Exception {
-    mvc.perform(get("/api/forms/tasks/{t}", taskId).with(user(lisa)))
+    mockMvc
+        .perform(get("/api/forms/tasks/{t}", taskId).with(user(lisa)))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
-    verify(registry, never()).get(anyString(), anyString());
+    verify(registryClient, never()).get(anyString(), anyString());
   }
 
   @Test
   void anUnknownTaskAndAMalformedIdAnswerNotFound() throws Exception {
-    mvc.perform(get("/api/forms/tasks/{t}", "no-such-task").with(user(bart)))
+    mockMvc
+        .perform(get("/api/forms/tasks/{t}", "no-such-task").with(user(bart)))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
-    mvc.perform(get("/api/forms/tasks/{t}", "a b").with(user(bart)))
+    mockMvc
+        .perform(get("/api/forms/tasks/{t}", "a b").with(user(bart)))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
   }
 
   @Test
   void everyFormsPathRefusesACallerWithoutAToken() throws Exception {
-    mvc.perform(get("/api/forms/tasks/{t}", taskId)).andExpect(status().isUnauthorized());
-    mvc.perform(
+    mockMvc.perform(get("/api/forms/tasks/{t}", taskId)).andExpect(status().isUnauthorized());
+    mockMvc
+        .perform(
             put("/api/forms/tasks/{t}/draft", taskId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}"))
         .andExpect(status().isUnauthorized());
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", taskId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(complete("Acme")))
         .andExpect(status().isUnauthorized());
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/processes/{k}/start", "testCases")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}"))
         .andExpect(status().isUnauthorized());
-    mvc.perform(get("/api/forms/cases/{c}", caseId)).andExpect(status().isUnauthorized());
-    verify(registry, never()).submit(anyString(), anyString(), anyString(), any(), any());
+    mockMvc.perform(get("/api/forms/cases/{c}", caseId)).andExpect(status().isUnauthorized());
+    verify(registryClient, never()).submit(anyString(), anyString(), anyString(), any(), any());
   }
 
   // --- PUT /api/forms/tasks/{taskId}/draft
 
   @Test
   void theOwnerSavesADraftOfRecordFieldsOnly() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             put("/api/forms/tasks/{t}/draft", taskId)
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -273,12 +283,13 @@ class FormsControllerTest {
         .andExpect(status().isNoContent());
 
     assertThat(rows.get(caseId).path("draft").path("title").asString()).isEqualTo("Half");
-    verify(engine, never()).complete(anyString(), anyString(), any());
+    verify(callerEngine, never()).complete(anyString(), anyString(), any());
   }
 
   @Test
   void aCivilServantWhoMaySeeTheTaskCannotDraftIt() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             put("/api/forms/tasks/{t}/draft", taskId)
                 .with(homer())
                 .contentType(MediaType.APPLICATION_JSON)
@@ -290,7 +301,8 @@ class FormsControllerTest {
 
   @Test
   void aDraftWithAFieldNotOnTheFormIsRefused() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             put("/api/forms/tasks/{t}/draft", taskId)
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -303,7 +315,8 @@ class FormsControllerTest {
 
   @Test
   void aDraftValueThatBreaksItsRuleIsRefused() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             put("/api/forms/tasks/{t}/draft", taskId)
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -317,7 +330,8 @@ class FormsControllerTest {
 
   @Test
   void submitWritesTheRecordFirstThenCompletesWithEngineFieldsOnly() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", taskId)
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -332,19 +346,20 @@ class FormsControllerTest {
         org.mockito.ArgumentCaptor.forClass(ObjectNode.class);
     org.mockito.ArgumentCaptor<ObjectNode> sent =
         org.mockito.ArgumentCaptor.forClass(ObjectNode.class);
-    verify(registry).submit(eq(ENTITY), eq(caseId), eq(taskId), meta.capture(), any());
+    verify(registryClient).submit(eq(ENTITY), eq(caseId), eq(taskId), meta.capture(), any());
     assertThat(meta.getValue().path("processDefinitionKey").asString()).isEqualTo("testCases");
     assertThat(meta.getValue().path("processDefinitionVersion").asInt()).isEqualTo(3);
     assertThat(meta.getValue().path("formId").asString()).isEqualTo("case-form");
     assertThat(meta.getValue().path("submittedBy").asString()).isEqualTo(bart);
-    verify(engine).complete(anyString(), eq(taskId), sent.capture());
+    verify(callerEngine).complete(anyString(), eq(taskId), sent.capture());
     assertThat(sent.getValue().propertyNames()).containsExactly("sendBackReason");
-    verify(engine, never()).claim(anyString(), anyString(), anyString());
+    verify(callerEngine, never()).claim(anyString(), anyString(), anyString());
   }
 
   @Test
   void anIdentityFieldThatDiffersFromTheRecordIsRefused() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", taskId)
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -352,12 +367,13 @@ class FormsControllerTest {
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("identity_mismatch"));
     assertThat(rows.get(caseId).path("status").asString()).isEqualTo("draft");
-    verify(engine, never()).complete(anyString(), anyString(), any());
+    verify(callerEngine, never()).complete(anyString(), anyString(), any());
   }
 
   @Test
   void anIncompleteFormIsRefusedBeforeAnythingIsWritten() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", taskId)
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -366,13 +382,14 @@ class FormsControllerTest {
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("invalid_values"))
         .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("case-form")));
-    verify(registry, never()).submit(anyString(), anyString(), anyString(), any(), any());
-    verify(engine, never()).complete(anyString(), anyString(), any());
+    verify(registryClient, never()).submit(anyString(), anyString(), anyString(), any(), any());
+    verify(callerEngine, never()).complete(anyString(), anyString(), any());
   }
 
   @Test
   void aFieldTheFormDoesNotHaveIsRefused() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", taskId)
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -384,12 +401,13 @@ class FormsControllerTest {
                                 + " \"String\"},")))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("not_writable"));
-    verify(registry, never()).submit(anyString(), anyString(), anyString(), any(), any());
+    verify(registryClient, never()).submit(anyString(), anyString(), anyString(), any(), any());
   }
 
   @Test
   void anotherApplicantCannotSubmitTheTaskAndTheRecordIsUnchanged() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", taskId)
                 .with(user(lisa))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -402,28 +420,31 @@ class FormsControllerTest {
 
   @Test
   void aCivilServantCannotSubmitAnApplicantsForm() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", taskId)
                 .with(homer())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(complete("Hijack")))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
-    verify(registry, never()).submit(anyString(), anyString(), anyString(), any(), any());
+    verify(registryClient, never()).submit(anyString(), anyString(), anyString(), any(), any());
   }
 
   @Test
   void aCivilServantWhoIsACandidateOfTheOwnersAssignedTaskMayDraftAndSubmitIt() throws Exception {
-    when(engine.isCandidate(anyString(), eq(taskId), eq("homer"))).thenReturn(true);
+    when(callerEngine.isCandidate(anyString(), eq(taskId), eq("homer"))).thenReturn(true);
 
-    mvc.perform(
+    mockMvc
+        .perform(
             put("/api/forms/tasks/{t}/draft", taskId)
                 .with(homer())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     "{\"variables\": {\"title\": {\"value\": \"Half\", \"type\": \"String\"}}}"))
         .andExpect(status().is2xxSuccessful());
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", taskId)
                 .with(homer())
                 .contentType(MediaType.APPLICATION_JSON)
@@ -432,7 +453,7 @@ class FormsControllerTest {
 
     org.mockito.ArgumentCaptor<ObjectNode> meta =
         org.mockito.ArgumentCaptor.forClass(ObjectNode.class);
-    verify(registry).submit(eq(ENTITY), eq(caseId), eq(taskId), meta.capture(), any());
+    verify(registryClient).submit(eq(ENTITY), eq(caseId), eq(taskId), meta.capture(), any());
     assertThat(meta.getValue().path("submittedBy").asString()).isEqualTo("homer");
     assertThat(rows.get(caseId).path("title").asString()).isEqualTo("Assisted");
   }
@@ -440,18 +461,19 @@ class FormsControllerTest {
   @Test
   void anUnassignedGroupTaskIsClaimedForTheCallerBeforeItCompletes() throws Exception {
     tasks.put(taskId, task(taskId, caseId, "case-form", null));
-    when(engine.isCandidate(anyString(), eq(taskId), eq("homer"))).thenReturn(true);
+    when(callerEngine.isCandidate(anyString(), eq(taskId), eq("homer"))).thenReturn(true);
 
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", taskId)
                 .with(homer())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(complete("Claimed")))
         .andExpect(status().isNoContent());
 
-    org.mockito.InOrder order = org.mockito.Mockito.inOrder(engine);
-    order.verify(engine).claim(anyString(), eq(taskId), eq("homer"));
-    order.verify(engine).complete(anyString(), eq(taskId), any());
+    org.mockito.InOrder order = org.mockito.Mockito.inOrder(callerEngine);
+    order.verify(callerEngine).claim(anyString(), eq(taskId), eq("homer"));
+    order.verify(callerEngine).complete(anyString(), eq(taskId), any());
   }
 
   @Test
@@ -459,22 +481,24 @@ class FormsControllerTest {
     String servant = "servant-" + UUID.randomUUID();
     String ownCase = "pi-" + UUID.randomUUID();
     String review = "review-" + UUID.randomUUID();
-    fixtures
+    caseFixtures
         .start(ownCase, "testCases", servant, T0)
         .engineTaskIds()
         .openUser(review, "Task_Review", "case-form", "civil-servant", null)
         .apply();
     tasks.put(review, task(review, ownCase, "case-form", null));
-    when(engine.isCandidate(anyString(), eq(review), eq(servant))).thenReturn(true);
+    when(callerEngine.isCandidate(anyString(), eq(review), eq(servant))).thenReturn(true);
 
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", review)
                 .with(user(servant, "civil-servant", "applicant"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(complete("Mine")))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("own_case"));
-    mvc.perform(
+    mockMvc
+        .perform(
             put("/api/forms/tasks/{t}/draft", review)
                 .with(user(servant, "civil-servant", "applicant"))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -482,10 +506,10 @@ class FormsControllerTest {
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("own_case"));
 
-    verify(engine, never()).claim(anyString(), eq(review), anyString());
-    verify(engine, never()).complete(anyString(), eq(review), any());
-    verify(engine, never()).saveLocal(anyString(), eq(review), any());
-    verify(registry, never()).submit(anyString(), eq(ownCase), anyString(), any(), any());
+    verify(callerEngine, never()).claim(anyString(), eq(review), anyString());
+    verify(callerEngine, never()).complete(anyString(), eq(review), any());
+    verify(callerEngine, never()).saveLocal(anyString(), eq(review), any());
+    verify(registryClient, never()).submit(anyString(), eq(ownCase), anyString(), any(), any());
   }
 
   @Test
@@ -494,62 +518,67 @@ class FormsControllerTest {
     history.openUser(own, "Task_Owner", "case-form", "civil-servant", bart).apply();
     tasks.put(own, task(own, caseId, "case-form", bart));
 
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", own)
                 .with(user(bart, "applicant"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(complete("Mine")))
         .andExpect(status().isNoContent());
 
-    verify(engine).complete(anyString(), eq(own), any());
+    verify(callerEngine).complete(anyString(), eq(own), any());
   }
 
   @Test
   void aFailedClaimDoesNotStopTheSubmission() throws Exception {
     tasks.put(taskId, task(taskId, caseId, "case-form", null));
-    when(engine.isCandidate(anyString(), eq(taskId), eq("homer"))).thenReturn(true);
+    when(callerEngine.isCandidate(anyString(), eq(taskId), eq("homer"))).thenReturn(true);
     doThrow(CallerEngine.EngineException.unavailable())
-        .when(engine)
+        .when(callerEngine)
         .claim(anyString(), anyString(), anyString());
 
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", taskId)
                 .with(homer())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(complete("Unclaimed")))
         .andExpect(status().isNoContent());
 
-    verify(engine).complete(anyString(), eq(taskId), any());
+    verify(callerEngine).complete(anyString(), eq(taskId), any());
   }
 
   @Test
   void aCivilServantWhoIsNotACandidateOfTheAssignedTaskCannotSubmitIt() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", taskId)
                 .with(homer())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(complete("Hijack")))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
-    verify(engine).isCandidate(anyString(), eq(taskId), eq("homer"));
-    verify(registry, never()).submit(anyString(), anyString(), anyString(), any(), any());
+    verify(callerEngine).isCandidate(anyString(), eq(taskId), eq("homer"));
+    verify(registryClient, never()).submit(anyString(), anyString(), anyString(), any(), any());
   }
 
   @Test
   void theEnginesPolicyRefusalIsNotWritableAndAnyOther403IsForbidden() throws Exception {
     doThrow(new CallerEngine.EngineException(403, "VariablePolicyViolation", "not writable"))
         .doThrow(new CallerEngine.EngineException(403, "AuthorizationException", "no grant"))
-        .when(engine)
+        .when(callerEngine)
         .complete(anyString(), eq(taskId), any());
 
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", taskId)
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(complete("Acme")))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("not_writable"));
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", taskId)
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -561,75 +590,83 @@ class FormsControllerTest {
   @Test
   void aSubmitThatArrivesAfterTheEngineReadTheRecordIsRefusedAndCompletesNothing()
       throws Exception {
-    when(registry.submit(eq(ENTITY), eq(caseId), eq(taskId), any(), any()))
+    when(registryClient.submit(eq(ENTITY), eq(caseId), eq(taskId), any(), any()))
         .thenThrow(new RegistryException(RegistryException.Kind.CONSUMED, "consumed"));
 
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", taskId)
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(complete("Late")))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("submission_closed"));
-    verify(engine, never()).complete(anyString(), anyString(), any());
+    verify(callerEngine, never()).complete(anyString(), anyString(), any());
     assertThat(rows.get(caseId).has("title")).isFalse();
   }
 
   @Test
   void anUnknownTaskIsPendingOnSubmitAndNotFoundOnDraft() throws Exception {
     // The case history can lag behind the engine.
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", "no-such-task")
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(complete("Acme")))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("submission_pending"));
-    mvc.perform(
+    mockMvc
+        .perform(
             put("/api/forms/tasks/{t}/draft", "no-such-task")
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"variables\": {\"title\": {\"value\": \"X\", \"type\": \"String\"}}}"))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
-    verify(registry, never()).submit(anyString(), anyString(), anyString(), any(), any());
+    verify(registryClient, never()).submit(anyString(), anyString(), anyString(), any(), any());
   }
 
   @Test
   void anUnreachableEngineAnswers502OnEveryTaskPathAndWritesNoRecord() throws Exception {
-    when(engine.task(anyString(), anyString()))
+    when(callerEngine.task(anyString(), anyString()))
         .thenThrow(CallerEngine.EngineException.unavailable());
 
-    mvc.perform(get("/api/forms/tasks/{t}", taskId).with(user(bart)))
+    mockMvc
+        .perform(get("/api/forms/tasks/{t}", taskId).with(user(bart)))
         .andExpect(status().isBadGateway())
         .andExpect(jsonPath("$.code").value("engine_failed"));
-    mvc.perform(
+    mockMvc
+        .perform(
             put("/api/forms/tasks/{t}/draft", taskId)
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"variables\": {\"title\": {\"value\": \"X\", \"type\": \"String\"}}}"))
         .andExpect(status().isBadGateway())
         .andExpect(jsonPath("$.code").value("engine_failed"));
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", taskId)
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(complete("Acme")))
         .andExpect(status().isBadGateway())
         .andExpect(jsonPath("$.code").value("engine_failed"));
-    verify(registry, never()).submit(anyString(), anyString(), anyString(), any(), any());
-    verify(registry, never()).saveDraft(anyString(), anyString(), any());
+    verify(registryClient, never()).submit(anyString(), anyString(), anyString(), any(), any());
+    verify(registryClient, never()).saveDraft(anyString(), anyString(), any());
   }
 
   @Test
   void aRetriedSubmitAnswersAlreadySubmittedAndWritesNothingTwice() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", taskId)
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(complete("Acme")))
         .andExpect(status().isNoContent());
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", taskId)
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -637,19 +674,21 @@ class FormsControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("already_submitted"));
 
-    verify(registry, times(1)).submit(anyString(), anyString(), anyString(), any(), any());
-    verify(engine, times(1)).complete(anyString(), anyString(), any());
+    verify(registryClient, times(1)).submit(anyString(), anyString(), anyString(), any(), any());
+    verify(callerEngine, times(1)).complete(anyString(), anyString(), any());
   }
 
   @Test
   void aRetryOfSomeoneElsesCompletedTaskAnswersNotFound() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", taskId)
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(complete("Acme")))
         .andExpect(status().isNoContent());
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", taskId)
                 .with(user(lisa))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -661,7 +700,8 @@ class FormsControllerTest {
   @Test
   void aRecordWrittenBeforeTheEngineFailedIsCompletedByTheRetry() throws Exception {
     engineDown.set(true);
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", taskId)
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -672,7 +712,8 @@ class FormsControllerTest {
     assertThat(tasks).containsKey(taskId);
 
     engineDown.set(false);
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", taskId)
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -680,21 +721,22 @@ class FormsControllerTest {
         .andExpect(status().isNoContent());
     assertThat(tasks).doesNotContainKey(taskId);
     assertThat(rows.get(caseId).path("operationId").asString()).isEqualTo(taskId);
-    verify(registry, times(2)).submit(eq(ENTITY), eq(caseId), eq(taskId), any(), any());
+    verify(registryClient, times(2)).submit(eq(ENTITY), eq(caseId), eq(taskId), any(), any());
   }
 
   @Test
   void anUnreachableRegistryLeavesTheTaskOpen() throws Exception {
-    when(registry.submit(eq(ENTITY), anyString(), anyString(), any(), any()))
+    when(registryClient.submit(eq(ENTITY), anyString(), anyString(), any(), any()))
         .thenThrow(new RegistryException(RegistryException.Kind.UNAVAILABLE, "down"));
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", taskId)
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(complete("Acme")))
         .andExpect(status().isServiceUnavailable())
         .andExpect(jsonPath("$.code").value("registry_unavailable"));
-    verify(engine, never()).complete(anyString(), anyString(), any());
+    verify(callerEngine, never()).complete(anyString(), anyString(), any());
     assertThat(tasks).containsKey(taskId);
   }
 
@@ -702,22 +744,24 @@ class FormsControllerTest {
   void aReviewFormWithoutRecordFieldsGoesToTheEngineOnly() throws Exception {
     String review = "review-" + UUID.randomUUID();
     tasks.put(review, task(review, caseId, "case-review", "homer"));
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/{t}", review)
                 .with(homer())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     "{\"variables\": {\"decision\": {\"value\": \"approve\", \"type\": \"String\"}}}"))
         .andExpect(status().isNoContent());
-    verify(registry, never()).submit(anyString(), anyString(), anyString(), any(), any());
-    verify(engine).complete(anyString(), eq(review), any());
+    verify(registryClient, never()).submit(anyString(), anyString(), anyString(), any(), any());
+    verify(callerEngine).complete(anyString(), eq(review), any());
   }
 
   // --- POST /api/forms/processes/{processKey}/start
 
   @Test
   void aStartWithoutFieldsStartsTheCase() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/processes/{k}/start", "testCases")
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -728,7 +772,8 @@ class FormsControllerTest {
 
   @Test
   void aStartCarryingAnApplicationFieldIsRefused() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/processes/{k}/start", "testCases")
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -736,7 +781,7 @@ class FormsControllerTest {
                     "{\"variables\": {\"title\": {\"value\": \"Acme\", \"type\": \"String\"}}}"))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("not_writable"));
-    verify(engine, never()).start(anyString(), anyString(), any(), any());
+    verify(callerEngine, never()).start(anyString(), anyString(), any(), any());
   }
 
   // --- staged uploads, docs/security.md rule 6
@@ -748,21 +793,22 @@ class FormsControllerTest {
 
   /** The body of a form whose one variable holds the JSON as text, as the portal sends it. */
   private String variable(String name, String type, String value) {
-    ObjectNode body = json.createObjectNode();
+    ObjectNode body = objectMapper.createObjectNode();
     body.putObject("variables").putObject(name).put("type", type).put("value", value);
     return body.toString();
   }
 
   private void refusedAsInvalid(MockHttpServletRequestBuilder request, String body)
       throws Exception {
-    mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(body))
+    mockMvc
+        .perform(request.contentType(MediaType.APPLICATION_JSON).content(body))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("invalid_values"));
-    verify(engine, never()).complete(anyString(), anyString(), any());
-    verify(engine, never()).saveLocal(anyString(), anyString(), any());
-    verify(engine, never()).start(anyString(), anyString(), any(), any());
-    verify(registry, never()).submit(anyString(), anyString(), anyString(), any(), any());
-    verify(registry, never()).saveDraft(anyString(), anyString(), any());
+    verify(callerEngine, never()).complete(anyString(), anyString(), any());
+    verify(callerEngine, never()).saveLocal(anyString(), anyString(), any());
+    verify(callerEngine, never()).start(anyString(), anyString(), any(), any());
+    verify(registryClient, never()).submit(anyString(), anyString(), anyString(), any(), any());
+    verify(registryClient, never()).saveDraft(anyString(), anyString(), any());
   }
 
   @Test
@@ -820,13 +866,15 @@ class FormsControllerTest {
 
   @Test
   void theCallersOwnUploadAndTextThatOnlyLooksLikeJsonPass() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             put("/api/forms/tasks/{t}/draft", taskId)
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(variable("pendingDoc", "Json", upload(bart, "id.png"))))
         .andExpect(status().isNoContent());
-    mvc.perform(
+    mockMvc
+        .perform(
             put("/api/forms/tasks/{t}/draft", taskId)
                 .with(user(bart))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -836,15 +884,16 @@ class FormsControllerTest {
 
   @Test
   void aCivilServantFilesTheirOwnUploadOnACaseTheyAssist() throws Exception {
-    when(engine.isCandidate(anyString(), eq(taskId), eq("homer"))).thenReturn(true);
+    when(callerEngine.isCandidate(anyString(), eq(taskId), eq("homer"))).thenReturn(true);
 
-    mvc.perform(
+    mockMvc
+        .perform(
             put("/api/forms/tasks/{t}/draft", taskId)
                 .with(homer())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(variable("pendingDoc", "Json", upload("homer", "id.png"))))
         .andExpect(status().isNoContent());
-    verify(engine).saveLocal(anyString(), eq(taskId), any());
+    verify(callerEngine).saveLocal(anyString(), eq(taskId), any());
   }
 
   // --- GET /api/forms/cases/{caseId}
@@ -852,19 +901,22 @@ class FormsControllerTest {
   @Test
   void theOwnerAndACivilServantReadTheSubmittedFieldsOfACase() throws Exception {
     rows.get(caseId).put("title", "Acme").put("status", "submitted");
-    mvc.perform(get("/api/forms/cases/{c}", caseId).param("form", "case-form").with(user(bart)))
+    mockMvc
+        .perform(get("/api/forms/cases/{c}", caseId).param("form", "case-form").with(user(bart)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.values.title").value("Acme"));
-    mvc.perform(get("/api/forms/cases/{c}", caseId).param("form", "case-form").with(homer()))
+    mockMvc
+        .perform(get("/api/forms/cases/{c}", caseId).param("form", "case-form").with(homer()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.values.title").value("Acme"));
   }
 
   @Test
   void anotherApplicantCannotReadACase() throws Exception {
-    mvc.perform(get("/api/forms/cases/{c}", caseId).param("form", "case-form").with(user(lisa)))
+    mockMvc
+        .perform(get("/api/forms/cases/{c}", caseId).param("form", "case-form").with(user(lisa)))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
-    verify(registry, never()).get(anyString(), anyString());
+    verify(registryClient, never()).get(anyString(), anyString());
   }
 }

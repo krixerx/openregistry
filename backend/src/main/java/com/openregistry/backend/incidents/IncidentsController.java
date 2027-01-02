@@ -33,12 +33,12 @@ public class IncidentsController {
 
   private static final Pattern ID = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9:._-]{0,63}$");
 
-  private final CallerEngine engine;
-  private final CaseAccessService caseAccess;
+  private final CallerEngine callerEngine;
+  private final CaseAccessService caseAccessService;
 
-  public IncidentsController(CallerEngine engine, CaseAccessService caseAccess) {
-    this.engine = engine;
-    this.caseAccess = caseAccess;
+  public IncidentsController(CallerEngine callerEngine, CaseAccessService caseAccessService) {
+    this.callerEngine = callerEngine;
+    this.caseAccessService = caseAccessService;
   }
 
   /** {@code retryable} is true for a failed job. The id of the job is never sent. */
@@ -68,7 +68,7 @@ public class IncidentsController {
   @GetMapping
   public List<Incident> incidents() {
     List<Incident> incidents = new ArrayList<>();
-    for (JsonNode incident : engine.incidents(bearer())) {
+    for (JsonNode incident : callerEngine.incidents(bearer())) {
       incidents.add(Incident.of(incident));
     }
     return incidents;
@@ -77,11 +77,11 @@ public class IncidentsController {
   /** One more attempt; the incident ends if it works. */
   @PostMapping("/{incidentId}/retry")
   public ResponseEntity<ApiError> retry(@PathVariable String incidentId) {
-    String me = caseAccess.callerUsername();
+    String me = caseAccessService.callerUsername();
     if (!ID.matcher(incidentId).matches()) {
       return answer(HttpStatus.NOT_FOUND, null);
     }
-    JsonNode incident = engine.incident(bearer(), incidentId).orElse(null);
+    JsonNode incident = callerEngine.incident(bearer(), incidentId).orElse(null);
     if (incident == null) {
       log.warn(
           "Refused to retry incident {} for {}: no such incident or not visible", incidentId, me);
@@ -93,7 +93,7 @@ public class IncidentsController {
           HttpStatus.CONFLICT,
           new ApiError("not_retryable", "Only an incident of a failed job can be retried."));
     }
-    engine.setJobRetries(bearer(), jobId, 1);
+    callerEngine.setJobRetries(bearer(), jobId, 1);
     log.info("Incident {} retried by {}", incidentId, me);
     return ResponseEntity.noContent().build();
   }
@@ -103,7 +103,7 @@ public class IncidentsController {
     if (e.status() == 403 || e.status() == 404) {
       log.warn(
           "Refused an incident call to {}: the engine answered {}",
-          caseAccess.callerUsername(),
+          caseAccessService.callerUsername(),
           e.status());
       return answer(HttpStatus.NOT_FOUND, null);
     }

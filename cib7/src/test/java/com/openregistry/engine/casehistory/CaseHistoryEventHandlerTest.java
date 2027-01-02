@@ -37,21 +37,21 @@ class CaseHistoryEventHandlerTest {
 
   @MockitoBean private KeycloakIdentityProvider keycloakIdentityProvider;
 
-  @Autowired private ProcessEngine engine;
+  @Autowired private ProcessEngine processEngine;
   @Autowired private DataSource dataSource;
 
-  private JdbcTemplate jdbc;
+  private JdbcTemplate jdbcTemplate;
 
   @BeforeEach
   void deploy() {
-    jdbc = new JdbcTemplate(dataSource);
-    if (engine
+    jdbcTemplate = new JdbcTemplate(dataSource);
+    if (processEngine
             .getRepositoryService()
             .createProcessDefinitionQuery()
             .processDefinitionKey(KEY)
             .count()
         == 0) {
-      engine
+      processEngine
           .getRepositoryService()
           .createDeployment()
           .name("case-history-test")
@@ -62,30 +62,30 @@ class CaseHistoryEventHandlerTest {
 
   @AfterEach
   void signOut() {
-    engine.getIdentityService().clearAuthentication();
+    processEngine.getIdentityService().clearAuthentication();
   }
 
   private RuntimeService runtime() {
-    return engine.getRuntimeService();
+    return processEngine.getRuntimeService();
   }
 
   private TaskService tasks() {
-    return engine.getTaskService();
+    return processEngine.getTaskService();
   }
 
   private ProcessInstance startAs(String user, String key, Map<String, Object> variables) {
-    IdentityService identity = engine.getIdentityService();
-    User existing = identity.createUserQuery().userId(user).singleResult();
-    User u = existing != null ? existing : identity.newUser(user);
+    IdentityService identityService = processEngine.getIdentityService();
+    User existing = identityService.createUserQuery().userId(user).singleResult();
+    User u = existing != null ? existing : identityService.newUser(user);
     u.setFirstName("Bart");
     u.setLastName("Simpson");
     u.setEmail(user + "@example.org");
-    identity.saveUser(u);
-    identity.setAuthentication(user, List.of("camunda-admin"));
+    identityService.saveUser(u);
+    identityService.setAuthentication(user, List.of("camunda-admin"));
     try {
       return runtime().startProcessInstanceByKey(key, variables);
     } finally {
-      identity.clearAuthentication();
+      identityService.clearAuthentication();
     }
   }
 
@@ -94,7 +94,7 @@ class CaseHistoryEventHandlerTest {
   }
 
   private List<JsonNode> events(String caseId) {
-    return jdbc
+    return jdbcTemplate
         .queryForList(
             "select payload from or_case_event_outbox where process_instance_id = ? order by seq",
             String.class,
@@ -123,7 +123,7 @@ class CaseHistoryEventHandlerTest {
   }
 
   private int counterRows(String caseId) {
-    return jdbc.queryForObject(
+    return jdbcTemplate.queryForObject(
         "select count(*) from or_case_event_seq where process_instance_id = ?",
         Integer.class,
         caseId);
@@ -197,7 +197,7 @@ class CaseHistoryEventHandlerTest {
             .filter(
                 t ->
                     caseId.equals(
-                        engine
+                        processEngine
                             .getRuntimeService()
                             .createProcessInstanceQuery()
                             .processInstanceId(t.getProcessInstanceId())
@@ -343,12 +343,12 @@ class CaseHistoryEventHandlerTest {
                 "vehicleRegistration",
                 Map.of("onBehalfOf", person, "assistedBy", "homer"))
             .getId();
-    IdentityService identity = engine.getIdentityService();
-    identity.setAuthentication("homer", List.of("civil-servant"));
+    IdentityService identityService = processEngine.getIdentityService();
+    identityService.setAuthentication("homer", List.of("civil-servant"));
     try {
       tasks().complete(openTask(caseId).getId());
     } finally {
-      identity.clearAuthentication();
+      identityService.clearAuthentication();
     }
 
     JsonNode completed = only(events(caseId), "step-completed");
@@ -369,7 +369,7 @@ class CaseHistoryEventHandlerTest {
     assertThat(events).hasSize(before + 1);
     assertThat(events.getLast().path("name").asString()).isEqualTo("sendBackReason");
     assertThat(
-            jdbc.queryForObject(
+            jdbcTemplate.queryForObject(
                 "select count(*) from or_case_event_outbox where payload like ?",
                 Integer.class,
                 "%secret-token-value%"))

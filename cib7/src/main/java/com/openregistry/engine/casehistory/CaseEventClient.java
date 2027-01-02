@@ -33,13 +33,13 @@ public class CaseEventClient {
     }
   }
 
-  private final RestClient rest;
+  private final RestClient restClient;
   private final URI endpoint;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
   public CaseEventClient(
       @Qualifier("backendBaseUrl") String backendBaseUrl,
-      OutboundCredentialsInterceptor credentials) {
+      OutboundCredentialsInterceptor outboundCredentialsInterceptor) {
     this.endpoint = URI.create(backendBaseUrl.replaceAll("/+$", "") + PATH);
     HttpClient http =
         HttpClient.newBuilder()
@@ -48,14 +48,14 @@ public class CaseEventClient {
             .build();
     JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(http);
     factory.setReadTimeout(Duration.ofSeconds(15));
-    this.rest =
+    this.restClient =
         RestClient.builder()
             .requestFactory(factory)
             .requestInterceptor(
                 (request, body, execution) -> {
                   OutboundCredentialsInterceptor.CREDENTIAL_HEADERS.forEach(
                       request.getHeaders()::remove);
-                  credentials
+                  outboundCredentialsInterceptor
                       .credentialFor(request.getURI())
                       .ifPresent(h -> request.getHeaders().set(h.getKey(), h.getValue()));
                   return execution.execute(request, body);
@@ -64,12 +64,13 @@ public class CaseEventClient {
   }
 
   Answer post(String caseId, List<CaseEventOutbox.Row> rows) {
-    ObjectNode batch = json.createObjectNode();
+    ObjectNode batch = jsonMapper.createObjectNode();
     batch.put("processInstanceId", caseId);
     ArrayNode events = batch.putArray("events");
-    rows.forEach(row -> events.add(json.readTree(row.payload())));
-    String body = json.writeValueAsString(batch);
-    return rest.post()
+    rows.forEach(row -> events.add(jsonMapper.readTree(row.payload())));
+    String body = jsonMapper.writeValueAsString(batch);
+    return restClient
+        .post()
         .uri(endpoint)
         .contentType(MediaType.APPLICATION_JSON)
         .body(body)
@@ -83,7 +84,7 @@ public class CaseEventClient {
 
   private JsonNode read(byte[] body) {
     try {
-      return body.length == 0 ? null : json.readTree(body);
+      return body.length == 0 ? null : jsonMapper.readTree(body);
     } catch (JacksonException e) {
       return null;
     }

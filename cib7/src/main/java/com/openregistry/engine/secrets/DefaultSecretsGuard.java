@@ -47,10 +47,10 @@ public class DefaultSecretsGuard implements InitializingBean {
 
   private static final String DB_DEV_PASSWORD = "cib7-db-change-me";
 
-  private final Environment env;
+  private final Environment environment;
 
-  public DefaultSecretsGuard(Environment env) {
-    this.env = env;
+  public DefaultSecretsGuard(Environment environment) {
+    this.environment = environment;
   }
 
   @Override
@@ -58,17 +58,19 @@ public class DefaultSecretsGuard implements InitializingBean {
     List<String> hits =
         Stream.concat(
                 DEV_DEFAULTS.entrySet().stream()
-                    .filter(e -> isDefaultOrBlank(env.getProperty(e.getKey()), e.getValue()))
+                    .filter(
+                        e -> isDefaultOrBlank(environment.getProperty(e.getKey()), e.getValue()))
                     .map(Map.Entry::getKey),
-                Stream.of(DB_PASSWORD).filter(k -> DB_DEV_PASSWORD.equals(env.getProperty(k))))
+                Stream.of(DB_PASSWORD)
+                    .filter(k -> DB_DEV_PASSWORD.equals(environment.getProperty(k))))
             .sorted()
             .toList();
     if (hits.isEmpty()) {
       return;
     }
     boolean enforce =
-        env.acceptsProfiles(Profiles.of("prod"))
-            || Boolean.parseBoolean(env.getProperty("app.require-real-secrets", "false"));
+        environment.acceptsProfiles(Profiles.of("prod"))
+            || Boolean.parseBoolean(environment.getProperty("app.require-real-secrets", "false"));
     if (enforce) {
       throw new IllegalStateException(
           "Refusing to start: dev-default secrets in effect for "

@@ -31,9 +31,9 @@ class BackofficeAccessTest {
 
   private static final String INGRESS = "test-ingress-token";
 
-  @Autowired MockMvc mvc;
-  @MockitoBean EngineClient engine;
-  @MockitoBean StatisticsService statistics;
+  @Autowired MockMvc mockMvc;
+  @MockitoBean EngineClient engineClient;
+  @MockitoBean StatisticsService statisticsService;
 
   private static RequestPostProcessor token(String client, String... roles) {
     return jwt()
@@ -53,7 +53,7 @@ class BackofficeAccessTest {
     if (ingress != null) {
       request.header(BackofficeAccessFilter.INGRESS_HEADER, ingress);
     }
-    return mvc.perform(request);
+    return mockMvc.perform(request);
   }
 
   private static MockHttpServletRequestBuilder statisticsRequest() {
@@ -73,7 +73,7 @@ class BackofficeAccessTest {
     forbidden(
         send(get("/api/admin/assignment").with(token(client, "openregistry-admin")), INGRESS));
     forbidden(send(statisticsRequest().with(token(null, "statistics-viewer")), null));
-    verify(statistics, never()).report(any());
+    verify(statisticsService, never()).report(any());
   }
 
   @Test
@@ -82,7 +82,7 @@ class BackofficeAccessTest {
       forbidden(
           send(statisticsRequest().with(token(Backoffice.CLIENT, "statistics-viewer")), ingress));
     }
-    verify(statistics, never()).report(any());
+    verify(statisticsService, never()).report(any());
   }
 
   @Test

@@ -51,25 +51,25 @@ class DraftCaseControllerTest {
 
   private static final Instant T0 = Instant.parse("2026-11-01T08:00:00Z");
 
-  @Autowired MockMvc mvc;
-  @Autowired CaseHistoryIngest ingest;
-  @Autowired CaseHistoryRepository cases;
-  @Autowired CaseHistoryStepRepository steps;
-  @Autowired ObjectMapper json;
-  @MockitoBean EngineClient engine;
-  @MockitoBean RegistryClient registry;
+  @Autowired MockMvc mockMvc;
+  @Autowired CaseHistoryIngest caseHistoryIngest;
+  @Autowired CaseHistoryRepository caseHistoryRepository;
+  @Autowired CaseHistoryStepRepository caseHistoryStepRepository;
+  @Autowired ObjectMapper objectMapper;
+  @MockitoBean EngineClient engineClient;
+  @MockitoBean RegistryClient registryClient;
   @MockitoSpyBean CaseLock caseLock;
 
-  private CaseFixtures fixtures;
+  private CaseFixtures caseFixtures;
   private String bart;
   private String draft;
 
   @BeforeEach
   void setUp() {
-    fixtures = new CaseFixtures(ingest, json);
+    caseFixtures = new CaseFixtures(caseHistoryIngest, objectMapper);
     bart = "bart-" + UUID.randomUUID();
     draft =
-        fixtures
+        caseFixtures
             .start("pi-" + UUID.randomUUID(), "vehicleRegistration", bart, T0)
             .data("plateNumber", "\"ABC123\"")
             .openUser("submit-1", "Task_Submit", "owner-vehicle", null, bart)
@@ -84,16 +84,17 @@ class DraftCaseControllerTest {
   void aDraftIsKeptWhileTooManyCasesAreLocked() throws Exception {
     doThrow(new CaseBusyException()).when(caseLock).hold(eq(draft), any());
 
-    mvc.perform(delete("/api/cases/{pi}", draft).with(user(bart)))
+    mockMvc
+        .perform(delete("/api/cases/{pi}", draft).with(user(bart)))
         .andExpect(status().isServiceUnavailable())
         .andExpect(jsonPath("$.code").value("case_busy"));
 
-    verify(engine, never()).deleteProcessInstance(anyString());
-    assertThat(cases.findById(draft).orElseThrow().isDeleted()).isFalse();
+    verify(engineClient, never()).deleteProcessInstance(anyString());
+    assertThat(caseHistoryRepository.findById(draft).orElseThrow().isDeleted()).isFalse();
   }
 
   private String submittedCase() {
-    return fixtures
+    return caseFixtures
         .start("pi-" + UUID.randomUUID(), "vehicleRegistration", bart, T0.plusSeconds(60))
         .openUser("submit-1", "Task_Submit", "owner-vehicle", null, bart)
         .complete("submit-1", bart, null)
@@ -104,32 +105,35 @@ class DraftCaseControllerTest {
   @Test
   void draftsListsOnlyTheCallersUnsubmittedRunningCases() throws Exception {
     submittedCase();
-    fixtures
+    caseFixtures
         .start("pi-" + UUID.randomUUID(), "vehicleRegistration", bart, T0)
         .end("cancelled", null)
         .apply();
 
-    mvc.perform(get("/api/cases/drafts").with(user(bart)))
+    mockMvc
+        .perform(get("/api/cases/drafts").with(user(bart)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.processInstanceIds.length()").value(1))
         .andExpect(jsonPath("$.processInstanceIds[0]").value(draft));
-    mvc.perform(get("/api/cases/drafts").with(user("lisa-" + UUID.randomUUID())))
+    mockMvc
+        .perform(get("/api/cases/drafts").with(user("lisa-" + UUID.randomUUID())))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.processInstanceIds.length()").value(0));
   }
 
   @Test
   void starterDeletesTheirDraftAndALateCaseEndedLeavesNothingVisible() throws Exception {
-    mvc.perform(delete("/api/cases/{pi}", draft).with(user(bart)))
+    mockMvc
+        .perform(delete("/api/cases/{pi}", draft).with(user(bart)))
         .andExpect(status().isNoContent());
 
-    verify(engine).deleteProcessInstance(draft);
-    CaseHistory record = cases.findById(draft).orElseThrow();
+    verify(engineClient).deleteProcessInstance(draft);
+    CaseHistory record = caseHistoryRepository.findById(draft).orElseThrow();
     assertThat(record.isDeleted()).isTrue();
     assertThat(record.getData()).isNull();
-    assertThat(steps.findByProcessInstanceIdOrderByPosition(draft)).isEmpty();
+    assertThat(caseHistoryStepRepository.findByProcessInstanceIdOrderByPosition(draft)).isEmpty();
 
-    ingest.apply(
+    caseHistoryIngest.apply(
         new CaseEventBatch(
             draft,
             List.of(
@@ -155,14 +159,17 @@ class DraftCaseControllerTest {
                     null,
                     "deleted"))));
 
-    assertThat(cases.findById(draft).orElseThrow().isDeleted()).isTrue();
-    mvc.perform(get("/api/cases/{pi}/history", draft).with(user(bart)))
+    assertThat(caseHistoryRepository.findById(draft).orElseThrow().isDeleted()).isTrue();
+    mockMvc
+        .perform(get("/api/cases/{pi}/history", draft).with(user(bart)))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
-    mvc.perform(get("/api/cases/drafts").with(user(bart)))
+    mockMvc
+        .perform(get("/api/cases/drafts").with(user(bart)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.processInstanceIds.length()").value(0));
-    mvc.perform(get("/api/cases").with(user(bart)))
+    mockMvc
+        .perform(get("/api/cases").with(user(bart)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.total").value(0));
   }
@@ -170,30 +177,33 @@ class DraftCaseControllerTest {
   @Test
   void anEngineFailureLeavesTheDraftAsItWas() throws Exception {
     doThrow(new HttpServerErrorException(HttpStatusCode.valueOf(503)))
-        .when(engine)
+        .when(engineClient)
         .deleteProcessInstance(draft);
 
-    mvc.perform(delete("/api/cases/{pi}", draft).with(user(bart)))
+    mockMvc
+        .perform(delete("/api/cases/{pi}", draft).with(user(bart)))
         .andExpect(status().is5xxServerError());
 
-    CaseHistory record = cases.findById(draft).orElseThrow();
+    CaseHistory record = caseHistoryRepository.findById(draft).orElseThrow();
     assertThat(record.getStatus()).isEqualTo(CaseHistory.RUNNING);
-    assertThat(steps.findByProcessInstanceIdOrderByPosition(draft)).hasSize(1);
+    assertThat(caseHistoryStepRepository.findByProcessInstanceIdOrderByPosition(draft)).hasSize(1);
   }
 
   @Test
   void anotherApplicantGets404AndNothingIsDeleted() throws Exception {
-    mvc.perform(delete("/api/cases/{pi}", draft).with(user("lisa")))
+    mockMvc
+        .perform(delete("/api/cases/{pi}", draft).with(user("lisa")))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.message").value("No such case."));
 
-    verify(engine, never()).deleteProcessInstance(anyString());
-    assertThat(cases.findById(draft).orElseThrow().isDeleted()).isFalse();
+    verify(engineClient, never()).deleteProcessInstance(anyString());
+    assertThat(caseHistoryRepository.findById(draft).orElseThrow().isDeleted()).isFalse();
   }
 
   @Test
   void reviewerCannotDeleteAnApplicantsDraft() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             delete("/api/cases/{pi}", draft)
                 .with(
                     jwt()
@@ -208,45 +218,49 @@ class DraftCaseControllerTest {
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
 
-    verify(engine, never()).deleteProcessInstance(anyString());
+    verify(engineClient, never()).deleteProcessInstance(anyString());
   }
 
   @Test
   void submittedCaseIsRefusedAsADraft() throws Exception {
     String submitted = submittedCase();
 
-    mvc.perform(delete("/api/cases/{pi}", submitted).with(user(bart)))
+    mockMvc
+        .perform(delete("/api/cases/{pi}", submitted).with(user(bart)))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("not_a_draft"));
 
-    verify(engine, never()).deleteProcessInstance(anyString());
-    assertThat(cases.findById(submitted).orElseThrow().isDeleted()).isFalse();
+    verify(engineClient, never()).deleteProcessInstance(anyString());
+    assertThat(caseHistoryRepository.findById(submitted).orElseThrow().isDeleted()).isFalse();
   }
 
   @Test
   void endedCaseAndUnknownCaseGet404() throws Exception {
     String ended =
-        fixtures
+        caseFixtures
             .start("pi-" + UUID.randomUUID(), "vehicleRegistration", bart, T0)
             .end("cancelled", null)
             .apply();
 
-    mvc.perform(delete("/api/cases/{pi}", ended).with(user(bart)))
+    mockMvc
+        .perform(delete("/api/cases/{pi}", ended).with(user(bart)))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
-    mvc.perform(delete("/api/cases/{pi}", "pi-unknown").with(user(bart)))
+    mockMvc
+        .perform(delete("/api/cases/{pi}", "pi-unknown").with(user(bart)))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
 
-    verify(engine, never()).deleteProcessInstance(anyString());
+    verify(engineClient, never()).deleteProcessInstance(anyString());
   }
 
   @Test
   void deleteWithoutJwtIs401() throws Exception {
-    mvc.perform(delete("/api/cases/{pi}", draft))
+    mockMvc
+        .perform(delete("/api/cases/{pi}", draft))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("unauthorized"));
 
-    verify(engine, never()).deleteProcessInstance(anyString());
+    verify(engineClient, never()).deleteProcessInstance(anyString());
   }
 }

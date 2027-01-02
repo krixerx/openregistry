@@ -67,9 +67,9 @@ class CertificateRetryTest {
 
   @MockitoBean private KeycloakIdentityProvider keycloakIdentityProvider;
 
-  @Autowired private ProcessEngine engine;
+  @Autowired private ProcessEngine processEngine;
 
-  @Autowired private JdbcTemplate jdbc;
+  @Autowired private JdbcTemplate jdbcTemplate;
 
   @DynamicPropertySource
   static void outbound(DynamicPropertyRegistry registry) {
@@ -103,7 +103,8 @@ class CertificateRetryTest {
     assertThatThrownBy(() -> runNextJob(id));
     String first = TOKENS.get(id);
     assertThat(first).isNotNull();
-    assertThat(engine.getRuntimeService().getVariables(id)).doesNotContainKey("certificateNumber");
+    assertThat(processEngine.getRuntimeService().getVariables(id))
+        .doesNotContainKey("certificateNumber");
 
     runNextJob(id);
 
@@ -112,7 +113,7 @@ class CertificateRetryTest {
     assertThat(tokenOf(CREATED.getLast())).isEqualTo(first);
     assertThat(CREATED.getLast().path("owner").path("id").asString()).isEqualTo(id);
     assertThat(CALLS.getLast()).isEqualTo(CREATE);
-    assertThat(engine.getRuntimeService().getVariables(id))
+    assertThat(processEngine.getRuntimeService().getVariables(id))
         .containsEntry("certificateDocumentId", "doc-1")
         .doesNotContainKey("certificateToken");
     assertThat(certificateEvents(id)).as("the backend is told once").containsExactly("doc-1");
@@ -145,10 +146,10 @@ class CertificateRetryTest {
       assertThatThrownBy(() -> runNextJob(id));
     }
 
-    assertThat(engine.getRuntimeService().createIncidentQuery().processInstanceId(id).list())
+    assertThat(processEngine.getRuntimeService().createIncidentQuery().processInstanceId(id).list())
         .singleElement()
         .satisfies(i -> assertThat(i.getActivityId()).isEqualTo("Task_IssueCertificate"));
-    assertThat(engine.getRuntimeService().getVariables(id))
+    assertThat(processEngine.getRuntimeService().getVariables(id))
         .doesNotContainKeys("certificateNumber", "certificateDocumentId");
   }
 
@@ -171,9 +172,9 @@ class CertificateRetryTest {
         .singleElement()
         .satisfies(r -> assertThat(r.path("template").asString()).isEqualTo(template));
     assertThat(CALLS.stream().filter(MAIL::equals)).hasSize(2);
-    assertThat(engine.getRuntimeService().getVariables(id))
+    assertThat(processEngine.getRuntimeService().getVariables(id))
         .containsEntry("invoiceDocumentId", "doc-1");
-    assertThat(engine.getRuntimeService().getActiveActivityIds(id))
+    assertThat(processEngine.getRuntimeService().getActiveActivityIds(id))
         .containsExactly("Task_WaitForPayment");
   }
 
@@ -206,7 +207,7 @@ class CertificateRetryTest {
     }
 
     assertThat(nextJob(id).getRetries()).isZero();
-    assertThat(engine.getRuntimeService().createIncidentQuery().processInstanceId(id).list())
+    assertThat(processEngine.getRuntimeService().createIncidentQuery().processInstanceId(id).list())
         .singleElement()
         .satisfies(
             incident -> {
@@ -216,21 +217,25 @@ class CertificateRetryTest {
     assertThat(CALLS.stream().filter(MAIL::equals)).hasSize(attempts);
     assertThat(CALLS.stream().filter(CREATE::equals)).hasSize(1);
     assertThat(CALLS.stream().filter(recordOutcome::equals)).hasSize(1);
-    assertThat(engine.getRuntimeService().getVariables(id))
+    assertThat(processEngine.getRuntimeService().getVariables(id))
         .containsEntry("certificateDocumentId", "doc-1");
 
     FAILURES.set(0);
     runNextJob(id);
 
     assertThat(
-            engine.getRuntimeService().createProcessInstanceQuery().processInstanceId(id).count())
+            processEngine
+                .getRuntimeService()
+                .createProcessInstanceQuery()
+                .processInstanceId(id)
+                .count())
         .as("the case ends once the mail goes out")
         .isZero();
     assertThat(CALLS.stream().filter(CREATE::equals)).hasSize(1);
   }
 
   private List<String> certificateEvents(String id) {
-    return jdbc
+    return jdbcTemplate
         .queryForList(
             "select payload from or_case_event_outbox where process_instance_id = ? order by seq",
             String.class,
@@ -250,10 +255,10 @@ class CertificateRetryTest {
   private List<String> columnsHolding(String text) {
     List<String> holding = new ArrayList<>();
     for (String table :
-        jdbc.queryForList(
+        jdbcTemplate.queryForList(
             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'PUBLIC'",
             String.class)) {
-      jdbc.query(
+      jdbcTemplate.query(
           "SELECT * FROM \"" + table + "\"",
           row -> {
             for (int i = 1; i <= row.getMetaData().getColumnCount(); i++) {
@@ -276,7 +281,7 @@ class CertificateRetryTest {
   }
 
   private String caseAt(String process, String activity) {
-    return engine
+    return processEngine
         .getRuntimeService()
         .createProcessInstanceByKey(process)
         .startBeforeActivity(activity)
@@ -295,11 +300,15 @@ class CertificateRetryTest {
   }
 
   private void runNextJob(String id) {
-    engine.getManagementService().executeJob(nextJob(id).getId());
+    processEngine.getManagementService().executeJob(nextJob(id).getId());
   }
 
   private Job nextJob(String id) {
-    return engine.getManagementService().createJobQuery().processInstanceId(id).singleResult();
+    return processEngine
+        .getManagementService()
+        .createJobQuery()
+        .processInstanceId(id)
+        .singleResult();
   }
 
   private static HttpServer start() {

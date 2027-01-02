@@ -67,10 +67,10 @@ class SignatureFlowWebTest {
 
   private static final String ARTICLES = "founder-articles-of-association";
 
-  @Autowired MockMvc mvc;
-  @MockitoBean EngineClient engine;
-  @MockitoBean DocumentServiceClient documents;
-  @MockitoBean RegistryClient registry;
+  @Autowired MockMvc mockMvc;
+  @MockitoBean EngineClient engineClient;
+  @MockitoBean DocumentServiceClient documentServiceClient;
+  @MockitoBean RegistryClient registryClient;
   @MockitoBean CaseLock caseLock;
 
   @BeforeEach
@@ -78,17 +78,17 @@ class SignatureFlowWebTest {
     when(caseLock.hold(anyString(), any())).thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
   }
 
-  final ObjectMapper json = new ObjectMapper();
+  final ObjectMapper objectMapper = new ObjectMapper();
 
   ObjectNode approved() {
-    ObjectNode e = json.createObjectNode();
+    ObjectNode e = objectMapper.createObjectNode();
     e.put("status", "approved");
     e.put("signedAt", "2026-06-12T10:00:00Z");
     return e;
   }
 
   ArrayNode parties(String... nameEmail) {
-    ArrayNode list = json.createArrayNode();
+    ArrayNode list = objectMapper.createArrayNode();
     for (int i = 0; i < nameEmail.length; i += 2) {
       ObjectNode p = list.addObject();
       p.put("partyId", "p" + (i / 2 + 1));
@@ -104,28 +104,29 @@ class SignatureFlowWebTest {
     static final String BASE = "/api/public/consent/owner";
 
     void stubCase(JsonNode confirmations, Boolean rejected, Boolean sent) {
-      when(engine.findActiveById(PI)).thenReturn(new ProcessInstanceRef(PI, "vehicleRegistration"));
-      when(engine.getRawVariable(PI, "consentRound")).thenReturn(ROUND);
+      when(engineClient.findActiveById(PI))
+          .thenReturn(new ProcessInstanceRef(PI, "vehicleRegistration"));
+      when(engineClient.getRawVariable(PI, "consentRound")).thenReturn(ROUND);
       // The names are in the case record.
-      ArrayNode ids = json.createArrayNode();
+      ArrayNode ids = objectMapper.createArrayNode();
       ids.addObject().put("partyId", "p1");
       ids.addObject().put("partyId", "p2");
-      when(engine.getJsonVariable(PI, "additionalOwners")).thenReturn(ids);
-      ObjectNode record = json.createObjectNode();
+      when(engineClient.getJsonVariable(PI, "additionalOwners")).thenReturn(ids);
+      ObjectNode record = objectMapper.createObjectNode();
       record.put("caseId", PI);
       record.put("firstName", "Ants");
       record.put("lastName", "Avaldaja");
       record.set(
           "additionalOwners",
           parties("Olga Omanik", "olga@example.com", "Peeter", "peeter@example.com"));
-      when(registry.get("vehicle-applications", PI)).thenReturn(Optional.of(record));
-      when(engine.getJsonVariable(PI, "ownerConfirmations")).thenReturn(confirmations);
-      when(engine.getBooleanVariable(PI, "rejectedByOwner")).thenReturn(rejected);
-      when(engine.getBooleanVariable(PI, "sentToProcess")).thenReturn(sent);
+      when(registryClient.get("vehicle-applications", PI)).thenReturn(Optional.of(record));
+      when(engineClient.getJsonVariable(PI, "ownerConfirmations")).thenReturn(confirmations);
+      when(engineClient.getBooleanVariable(PI, "rejectedByOwner")).thenReturn(rejected);
+      when(engineClient.getBooleanVariable(PI, "sentToProcess")).thenReturn(sent);
     }
 
     ObjectNode applicantOnly() {
-      ObjectNode c = json.createObjectNode();
+      ObjectNode c = objectMapper.createObjectNode();
       c.set("applicant", approved());
       return c;
     }
@@ -140,7 +141,8 @@ class SignatureFlowWebTest {
       String token = token("p1");
 
       String body =
-          mvc.perform(get(BASE + "/{token}/status", token))
+          mockMvc
+              .perform(get(BASE + "/{token}/status", token))
               .andExpect(status().isOk())
               .andExpect(jsonPath("$.applicantName").value("Ants Avaldaja"))
               .andExpect(jsonPath("$.state").value("pending"))
@@ -166,7 +168,8 @@ class SignatureFlowWebTest {
       stubCase(applicantOnly(), null, null);
       String forged = TestLinks.mint("not-the-secret", PI, "p1", "owner", ROUND, far());
 
-      mvc.perform(get(BASE + "/{token}/status", forged))
+      mockMvc
+          .perform(get(BASE + "/{token}/status", forged))
           .andExpect(status().isNotFound())
           .andExpect(jsonPath("$.code").value(NOT_FOUND_BODY))
           .andExpect(
@@ -179,7 +182,8 @@ class SignatureFlowWebTest {
       String real = token("p1");
       String forged = token("p2").split("[.]")[0] + "." + real.split("[.]")[1];
 
-      mvc.perform(get(BASE + "/{token}/status", forged))
+      mockMvc
+          .perform(get(BASE + "/{token}/status", forged))
           .andExpect(status().isNotFound())
           .andExpect(jsonPath("$.code").value(NOT_FOUND_BODY));
     }
@@ -191,7 +195,8 @@ class SignatureFlowWebTest {
           TestLinks.mint(
               TestLinks.SECRET, PI, "p1", "owner", ROUND, Instant.now().getEpochSecond() - 1);
 
-      mvc.perform(get(BASE + "/{token}/status", expired))
+      mockMvc
+          .perform(get(BASE + "/{token}/status", expired))
           .andExpect(status().isNotFound())
           .andExpect(jsonPath("$.code").value(NOT_FOUND_BODY));
     }
@@ -201,20 +206,22 @@ class SignatureFlowWebTest {
       stubCase(applicantOnly(), null, null);
       String old = TestLinks.mint(PI, "p1", "owner", ROUND - 1);
 
-      mvc.perform(get(BASE + "/{token}/status", old)).andExpect(status().isNotFound());
-      mvc.perform(
+      mockMvc.perform(get(BASE + "/{token}/status", old)).andExpect(status().isNotFound());
+      mockMvc
+          .perform(
               post(BASE + "/{token}", old)
                   .contentType(MediaType.APPLICATION_JSON)
                   .content("{\"decision\":\"approve\"}"))
           .andExpect(status().isNotFound());
-      verify(engine, never()).correlateMessage(anyString(), anyString(), anyMap(), anyMap());
+      verify(engineClient, never()).correlateMessage(anyString(), anyString(), anyMap(), anyMap());
     }
 
     @Test
     void founderTokenDoesNotOpenOwnerEndpoints() throws Exception {
       stubCase(applicantOnly(), null, null);
 
-      mvc.perform(get(BASE + "/{token}/status", TestLinks.mint(PI, "p1", "founder", ROUND)))
+      mockMvc
+          .perform(get(BASE + "/{token}/status", TestLinks.mint(PI, "p1", "founder", ROUND)))
           .andExpect(status().isNotFound());
     }
 
@@ -222,19 +229,21 @@ class SignatureFlowWebTest {
     void partyNotOnTheCaseIs404() throws Exception {
       stubCase(applicantOnly(), null, null);
 
-      mvc.perform(get(BASE + "/{token}/status", token("p9"))).andExpect(status().isNotFound());
+      mockMvc.perform(get(BASE + "/{token}/status", token("p9"))).andExpect(status().isNotFound());
     }
 
     @Test
     void tokenForOneCaseCannotActOnAnother() throws Exception {
       stubCase(applicantOnly(), null, null);
       // The other case waits too, but only the token names a case.
-      when(engine.findActiveById(OTHER_PI))
+      when(engineClient.findActiveById(OTHER_PI))
           .thenReturn(new ProcessInstanceRef(OTHER_PI, "vehicleRegistration"));
-      when(engine.getRawVariable(OTHER_PI, "consentRound")).thenReturn(ROUND);
-      when(engine.correlateMessage(anyString(), anyString(), anyMap(), anyMap())).thenReturn(true);
+      when(engineClient.getRawVariable(OTHER_PI, "consentRound")).thenReturn(ROUND);
+      when(engineClient.correlateMessage(anyString(), anyString(), anyMap(), anyMap()))
+          .thenReturn(true);
 
-      mvc.perform(
+      mockMvc
+          .perform(
               post(BASE + "/{token}", token("p1"))
                   .contentType(MediaType.APPLICATION_JSON)
                   .content(
@@ -243,17 +252,19 @@ class SignatureFlowWebTest {
                           + "\",\"partyId\":\"p2\"}"))
           .andExpect(status().isOk());
 
-      verify(engine)
+      verify(engineClient)
           .correlateMessage(eq("OwnerConfirmation"), eq(PI), eq(Map.of("partyId", "p1")), any());
-      verify(engine, never()).correlateMessage(anyString(), eq(OTHER_PI), anyMap(), anyMap());
+      verify(engineClient, never()).correlateMessage(anyString(), eq(OTHER_PI), anyMap(), anyMap());
     }
 
     @Test
     void approveRecordsTheTokenPartyAndCorrelatesOnPartyId() throws Exception {
       stubCase(applicantOnly(), null, null);
-      when(engine.correlateMessage(anyString(), anyString(), anyMap(), anyMap())).thenReturn(true);
+      when(engineClient.correlateMessage(anyString(), anyString(), anyMap(), anyMap()))
+          .thenReturn(true);
 
-      mvc.perform(
+      mockMvc
+          .perform(
               post(BASE + "/{token}", token("p2"))
                   .contentType(MediaType.APPLICATION_JSON)
                   .content("{\"decision\":\"approve\"}"))
@@ -264,19 +275,19 @@ class SignatureFlowWebTest {
       JsonNode confirmations = (JsonNode) written.get("ownerConfirmations");
       assertThat(confirmations.path("p2").path("status").asText()).isEqualTo("approved");
       assertThat(confirmations.has("p1")).isFalse();
-      verify(engine, never()).setStringVariable(anyString(), anyString(), anyString());
+      verify(engineClient, never()).setStringVariable(anyString(), anyString(), anyString());
       verify(caseLock).hold(eq(PI), any());
     }
 
     @Test
     void aDecisionTheEngineDidNotTakeCanBeSentAgain() throws Exception {
       stubCase(applicantOnly(), null, null);
-      when(engine.correlateMessage(anyString(), anyString(), anyMap(), anyMap()))
+      when(engineClient.correlateMessage(anyString(), anyString(), anyMap(), anyMap()))
           .thenThrow(new ResourceAccessException("engine down"))
           .thenReturn(true);
 
       approveAs("p1").andExpect(status().is5xxServerError());
-      verify(engine, never()).setStringVariable(anyString(), anyString(), anyString());
+      verify(engineClient, never()).setStringVariable(anyString(), anyString(), anyString());
 
       stubCase(applicantOnly(), null, null);
       approveAs("p1").andExpect(status().isOk());
@@ -286,21 +297,24 @@ class SignatureFlowWebTest {
     void aReasonTooLongForTheEngineIsRefusedBeforeAnythingIsWritten() throws Exception {
       stubCase(applicantOnly(), null, null);
 
-      mvc.perform(
+      mockMvc
+          .perform(
               post(BASE + "/{token}", token("p1"))
                   .contentType(MediaType.APPLICATION_JSON)
                   .content("{\"decision\":\"reject\",\"reason\":\"" + "x".repeat(1001) + "\"}"))
           .andExpect(status().isBadRequest())
           .andExpect(jsonPath("$.message").value("The reason may have at most 1000 characters."));
-      verify(engine, never()).correlateMessage(anyString(), anyString(), anyMap(), anyMap());
+      verify(engineClient, never()).correlateMessage(anyString(), anyString(), anyMap(), anyMap());
     }
 
     @Test
     void rejectFlagsTheCaseWithAReasonThatNamesNoOne() throws Exception {
       stubCase(applicantOnly(), null, null);
-      when(engine.correlateMessage(anyString(), anyString(), anyMap(), anyMap())).thenReturn(true);
+      when(engineClient.correlateMessage(anyString(), anyString(), anyMap(), anyMap()))
+          .thenReturn(true);
 
-      mvc.perform(
+      mockMvc
+          .perform(
               post(BASE + "/{token}", token("p1"))
                   .contentType(MediaType.APPLICATION_JSON)
                   .content("{\"decision\":\"reject\",\"reason\":\" wrong VIN \"}"))
@@ -316,7 +330,8 @@ class SignatureFlowWebTest {
     void applicantLinkCannotSign() throws Exception {
       stubCase(applicantOnly(), null, null);
 
-      mvc.perform(
+      mockMvc
+          .perform(
               post(BASE + "/{token}", token("applicant"))
                   .contentType(MediaType.APPLICATION_JSON)
                   .content("{\"decision\":\"approve\"}"))
@@ -330,7 +345,8 @@ class SignatureFlowWebTest {
       c.set("p1", approved());
       stubCase(c, null, null);
 
-      mvc.perform(
+      mockMvc
+          .perform(
               post(BASE + "/{token}", token("p1"))
                   .contentType(MediaType.APPLICATION_JSON)
                   .content("{\"decision\":\"approve\"}"))
@@ -344,18 +360,21 @@ class SignatureFlowWebTest {
       c.set("p1", approved());
       stubCase(c, null, null);
 
-      mvc.perform(post(BASE + "/{token}/send", token("applicant")))
+      mockMvc
+          .perform(post(BASE + "/{token}/send", token("applicant")))
           .andExpect(status().isConflict())
           .andExpect(jsonPath("$.code").value("not_ready"));
 
       c.set("p2", approved());
-      when(engine.correlateMessage(anyString(), anyString(), anyMap(), anyMap())).thenReturn(true);
-      mvc.perform(post(BASE + "/{token}/send", token("applicant"))).andExpect(status().isOk());
-      verify(engine).correlateMessage("SendToProcess", PI, Map.of(), Map.of("sentToProcess", true));
+      when(engineClient.correlateMessage(anyString(), anyString(), anyMap(), anyMap()))
+          .thenReturn(true);
+      mockMvc.perform(post(BASE + "/{token}/send", token("applicant"))).andExpect(status().isOk());
+      verify(engineClient)
+          .correlateMessage("SendToProcess", PI, Map.of(), Map.of("sentToProcess", true));
     }
 
     ResultActions approveAs(String partyId) throws Exception {
-      return mvc.perform(
+      return mockMvc.perform(
           post(BASE + "/{token}", token(partyId))
               .contentType(MediaType.APPLICATION_JSON)
               .content("{\"decision\":\"approve\"}"));
@@ -391,7 +410,8 @@ class SignatureFlowWebTest {
     @Test
     void signingWhenTheCaseNoLongerWaitsIsRefused() throws Exception {
       stubCase(applicantOnly(), null, null);
-      when(engine.correlateMessage(anyString(), anyString(), anyMap(), anyMap())).thenReturn(false);
+      when(engineClient.correlateMessage(anyString(), anyString(), anyMap(), anyMap()))
+          .thenReturn(false);
 
       approveAs("p1")
           .andExpect(status().isConflict())
@@ -403,7 +423,8 @@ class SignatureFlowWebTest {
     @Test
     void sendingARejectedOrSentCaseIsRefused() throws Exception {
       stubCase(everyoneSigned(), true, null);
-      mvc.perform(post(BASE + "/{token}/send", token("applicant")))
+      mockMvc
+          .perform(post(BASE + "/{token}/send", token("applicant")))
           .andExpect(status().isConflict())
           .andExpect(jsonPath("$.code").value("already_rejected"))
           .andExpect(
@@ -411,7 +432,8 @@ class SignatureFlowWebTest {
                   .value("This case was rejected by an owner and is back with the applicant."));
 
       stubCase(everyoneSigned(), null, true);
-      mvc.perform(post(BASE + "/{token}/send", token("applicant")))
+      mockMvc
+          .perform(post(BASE + "/{token}/send", token("applicant")))
           .andExpect(status().isConflict())
           .andExpect(jsonPath("$.code").value("already_sent"));
     }
@@ -419,9 +441,11 @@ class SignatureFlowWebTest {
     @Test
     void sendingWhenTheCaseDoesNotWaitIsRefused() throws Exception {
       stubCase(everyoneSigned(), null, null);
-      when(engine.correlateMessage(anyString(), anyString(), anyMap(), anyMap())).thenReturn(false);
+      when(engineClient.correlateMessage(anyString(), anyString(), anyMap(), anyMap()))
+          .thenReturn(false);
 
-      mvc.perform(post(BASE + "/{token}/send", token("applicant")))
+      mockMvc
+          .perform(post(BASE + "/{token}/send", token("applicant")))
           .andExpect(status().isConflict())
           .andExpect(jsonPath("$.code").value("not_waiting"))
           .andExpect(
@@ -430,7 +454,8 @@ class SignatureFlowWebTest {
 
     @Test
     void badDecisionIs400() throws Exception {
-      mvc.perform(
+      mockMvc
+          .perform(
               post(BASE + "/{token}", token("p1"))
                   .contentType(MediaType.APPLICATION_JSON)
                   .content("{\"decision\":\"reject\"}"))
@@ -446,31 +471,32 @@ class SignatureFlowWebTest {
     ObjectNode record;
 
     void stubCase(JsonNode signatures) {
-      when(engine.findActiveById(PI))
+      when(engineClient.findActiveById(PI))
           .thenReturn(new ProcessInstanceRef(PI, "businessRegistration"));
-      when(engine.getRawVariable(PI, "consentRound")).thenReturn(ROUND);
+      when(engineClient.getRawVariable(PI, "consentRound")).thenReturn(ROUND);
       // The names are in the case record.
-      ArrayNode ids = json.createArrayNode();
+      ArrayNode ids = objectMapper.createArrayNode();
       ids.addObject().put("partyId", "p1");
-      when(engine.getJsonVariable(PI, "additionalFounders")).thenReturn(ids);
-      when(engine.getJsonVariable(PI, "founderSignatures")).thenReturn(signatures);
-      record = json.createObjectNode();
+      when(engineClient.getJsonVariable(PI, "additionalFounders")).thenReturn(ids);
+      when(engineClient.getJsonVariable(PI, "founderSignatures")).thenReturn(signatures);
+      record = objectMapper.createObjectNode();
       record.put("caseId", PI);
       record.put("companyName", "Näidis OÜ");
       record.put("applicantFirstName", "Frida");
       record.put("applicantLastName", "Asutaja");
       record.set("additionalFounders", parties("Karl Kaasasutaja", "karl@example.com"));
-      when(registry.get("business-applications", PI)).thenAnswer(i -> Optional.of(record));
+      when(registryClient.get("business-applications", PI)).thenAnswer(i -> Optional.of(record));
     }
 
     @Test
     void statusHasCompanyAndNoEmails() throws Exception {
-      ObjectNode s = json.createObjectNode();
+      ObjectNode s = objectMapper.createObjectNode();
       s.set("applicant", approved());
       stubCase(s);
 
       String body =
-          mvc.perform(
+          mockMvc
+              .perform(
                   get(BASE + "/{token}/status", TestLinks.mint(PI, "applicant", "founder", ROUND)))
               .andExpect(status().isOk())
               .andExpect(jsonPath("$.details.companyName").value("Näidis OÜ"))
@@ -486,28 +512,31 @@ class SignatureFlowWebTest {
 
     @Test
     void signCorrelatesOnThePartyFromTheToken() throws Exception {
-      ObjectNode s = json.createObjectNode();
+      ObjectNode s = objectMapper.createObjectNode();
       s.set("applicant", approved());
       stubCase(s);
-      when(engine.correlateMessage(anyString(), anyString(), anyMap(), anyMap())).thenReturn(true);
+      when(engineClient.correlateMessage(anyString(), anyString(), anyMap(), anyMap()))
+          .thenReturn(true);
 
-      mvc.perform(
+      mockMvc
+          .perform(
               post(BASE + "/{token}", TestLinks.mint(PI, "p1", "founder", ROUND))
                   .contentType(MediaType.APPLICATION_JSON)
                   .content("{\"decision\":\"approve\"}"))
           .andExpect(status().isOk());
 
-      verify(engine)
+      verify(engineClient)
           .correlateMessage(eq("FounderSignature"), eq(PI), eq(Map.of("partyId", "p1")), any());
     }
 
     @Test
     void theNamesComeFromTheRecordNeverFromEngineVariables() throws Exception {
-      stubCase(json.createObjectNode());
-      when(engine.getStringVariable(PI, "companyName")).thenReturn("Forged OÜ");
-      when(engine.getStringVariable(PI, "applicantFirstName")).thenReturn("Mallory");
+      stubCase(objectMapper.createObjectNode());
+      when(engineClient.getStringVariable(PI, "companyName")).thenReturn("Forged OÜ");
+      when(engineClient.getStringVariable(PI, "applicantFirstName")).thenReturn("Mallory");
 
-      mvc.perform(get(BASE + "/{token}/status", TestLinks.mint(PI, "p1", "founder", ROUND)))
+      mockMvc
+          .perform(get(BASE + "/{token}/status", TestLinks.mint(PI, "p1", "founder", ROUND)))
           .andExpect(status().isOk())
           .andExpect(jsonPath("$.details.companyName").value("Näidis OÜ"))
           .andExpect(jsonPath("$.applicantName").value("Frida Asutaja"))
@@ -516,26 +545,28 @@ class SignatureFlowWebTest {
 
     @Test
     void aPartyMissingFromTheEnginesIdsIsAnUnknownLinkEvenIfTheRecordNamesIt() throws Exception {
-      stubCase(json.createObjectNode());
+      stubCase(objectMapper.createObjectNode());
       ((ArrayNode) record.get("additionalFounders"))
           .addObject()
           .put("partyId", "p2")
           .put("name", "Ghost")
           .put("email", "g@example.com");
 
-      mvc.perform(get(BASE + "/{token}/status", TestLinks.mint(PI, "p2", "founder", ROUND)))
+      mockMvc
+          .perform(get(BASE + "/{token}/status", TestLinks.mint(PI, "p2", "founder", ROUND)))
           .andExpect(status().isNotFound())
           .andExpect(jsonPath("$.code").value(NOT_FOUND_BODY));
     }
 
     @Test
     void anUnreachableRecordAnswers503AndNoNames() throws Exception {
-      stubCase(json.createObjectNode());
-      when(registry.get("business-applications", PI))
+      stubCase(objectMapper.createObjectNode());
+      when(registryClient.get("business-applications", PI))
           .thenThrow(new RegistryException(RegistryException.Kind.UNAVAILABLE, "down"));
 
       String body =
-          mvc.perform(get(BASE + "/{token}/status", TestLinks.mint(PI, "p1", "founder", ROUND)))
+          mockMvc
+              .perform(get(BASE + "/{token}/status", TestLinks.mint(PI, "p1", "founder", ROUND)))
               .andExpect(status().isServiceUnavailable())
               .andExpect(jsonPath("$.code").value("unavailable"))
               .andReturn()
@@ -546,10 +577,12 @@ class SignatureFlowWebTest {
 
     @Test
     void aRejectionKeepsTheCoFoundersNameOutOfTheEngine() throws Exception {
-      stubCase(json.createObjectNode());
-      when(engine.correlateMessage(anyString(), anyString(), anyMap(), anyMap())).thenReturn(true);
+      stubCase(objectMapper.createObjectNode());
+      when(engineClient.correlateMessage(anyString(), anyString(), anyMap(), anyMap()))
+          .thenReturn(true);
 
-      mvc.perform(
+      mockMvc
+          .perform(
               post(BASE + "/{token}", TestLinks.mint(PI, "p1", "founder", ROUND))
                   .contentType(MediaType.APPLICATION_JSON)
                   .content("{\"decision\":\"reject\",\"reason\":\"Capital too low\"}"))
@@ -562,23 +595,24 @@ class SignatureFlowWebTest {
 
     @Test
     void ownerTokenDoesNotOpenFounderEndpoints() throws Exception {
-      stubCase(json.createObjectNode());
+      stubCase(objectMapper.createObjectNode());
 
-      mvc.perform(get(BASE + "/{token}/status", TestLinks.mint(PI, "p1", "owner", ROUND)))
+      mockMvc
+          .perform(get(BASE + "/{token}/status", TestLinks.mint(PI, "p1", "owner", ROUND)))
           .andExpect(status().isNotFound())
           .andExpect(jsonPath("$.code").value(NOT_FOUND_BODY));
     }
 
     void stubFoundingDetails(StoredDocument articles) {
-      ArrayNode board = json.createArrayNode();
+      ArrayNode board = objectMapper.createArrayNode();
       ObjectNode member = board.addObject();
       member.put("firstName", "Mari");
       member.put("lastName", "Juhataja");
       member.put("personalCode", "49001010000");
       record.put("shareCapital", 2500.0);
       record.set("boardMembers", board);
-      when(engine.getStringVariable(PI, "aoaDocumentAttachmentId")).thenReturn(articles.id());
-      when(documents.find(articles.id())).thenReturn(Optional.of(articles));
+      when(engineClient.getStringVariable(PI, "aoaDocumentAttachmentId")).thenReturn(articles.id());
+      when(documentServiceClient.find(articles.id())).thenReturn(Optional.of(articles));
     }
 
     StoredDocument articlesOf(String pi, String category) {
@@ -595,11 +629,12 @@ class SignatureFlowWebTest {
 
     @Test
     void statusShowsWhatTheFounderIsSigningWithoutPersonalCodes() throws Exception {
-      stubCase(json.createObjectNode());
+      stubCase(objectMapper.createObjectNode());
       stubFoundingDetails(articlesOf(PI, ARTICLES));
 
       String body =
-          mvc.perform(get(BASE + "/{token}/status", TestLinks.mint(PI, "p1", "founder", ROUND)))
+          mockMvc
+              .perform(get(BASE + "/{token}/status", TestLinks.mint(PI, "p1", "founder", ROUND)))
               .andExpect(status().isOk())
               .andExpect(jsonPath("$.details.shareCapital").value(2500.0))
               .andExpect(jsonPath("$.details.boardMembers.length()").value(1))
@@ -614,59 +649,64 @@ class SignatureFlowWebTest {
 
     void stubDocumentServiceDown() {
       stubFoundingDetails(articlesOf(PI, ARTICLES));
-      when(documents.find(any()))
+      when(documentServiceClient.find(any()))
           .thenThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE));
-      when(engine.correlateMessage(anyString(), anyString(), anyMap(), anyMap())).thenReturn(true);
+      when(engineClient.correlateMessage(anyString(), anyString(), anyMap(), anyMap()))
+          .thenReturn(true);
     }
 
     @Test
     void nobodyIsAskedToSignADocumentThatCannotBeRead() throws Exception {
-      stubCase(json.createObjectNode());
+      stubCase(objectMapper.createObjectNode());
       stubDocumentServiceDown();
 
-      mvc.perform(get(BASE + "/{token}/status", TestLinks.mint(PI, "p1", "founder", ROUND)))
+      mockMvc
+          .perform(get(BASE + "/{token}/status", TestLinks.mint(PI, "p1", "founder", ROUND)))
           .andExpect(status().isServiceUnavailable());
     }
 
     @Test
     void aStoredDecisionIsAnsweredWithoutTheDocumentService() throws Exception {
-      stubCase(json.createObjectNode());
+      stubCase(objectMapper.createObjectNode());
       stubDocumentServiceDown();
 
-      mvc.perform(
+      mockMvc
+          .perform(
               post(BASE + "/{token}", TestLinks.mint(PI, "p1", "founder", ROUND))
                   .contentType(MediaType.APPLICATION_JSON)
                   .content("{\"decision\":\"approve\"}"))
           .andExpect(status().isOk())
           .andExpect(jsonPath("$.documents.articles").doesNotExist());
 
-      verify(engine)
+      verify(engineClient)
           .correlateMessage(eq("FounderSignature"), eq(PI), eq(Map.of("partyId", "p1")), any());
     }
 
     @Test
     void aSentCaseIsAnsweredWithoutTheDocumentService() throws Exception {
-      ObjectNode signed = json.createObjectNode();
+      ObjectNode signed = objectMapper.createObjectNode();
       signed.set("applicant", approved());
       signed.set("p1", approved());
       stubCase(signed);
       stubDocumentServiceDown();
 
-      mvc.perform(post(BASE + "/{token}/send", TestLinks.mint(PI, "p1", "founder", ROUND)))
+      mockMvc
+          .perform(post(BASE + "/{token}/send", TestLinks.mint(PI, "p1", "founder", ROUND)))
           .andExpect(status().isOk());
 
-      verify(engine).correlateMessage(eq("SubmitToRegister"), eq(PI), anyMap(), anyMap());
+      verify(engineClient).correlateMessage(eq("SubmitToRegister"), eq(PI), anyMap(), anyMap());
     }
 
     @Test
     void articlesDownloadIsMintedForTheCaseInTheToken() throws Exception {
-      stubCase(json.createObjectNode());
+      stubCase(objectMapper.createObjectNode());
       StoredDocument articles = articlesOf(PI, ARTICLES);
       stubFoundingDetails(articles);
-      when(documents.downloadLink(articles.id()))
+      when(documentServiceClient.downloadLink(articles.id()))
           .thenReturn(Optional.of(new DownloadUrl("https://s3/presigned", 60)));
 
-      mvc.perform(
+      mockMvc
+          .perform(
               get(
                   BASE + "/{token}/documents/articles/download-url",
                   TestLinks.mint(PI, "p1", "founder", ROUND)))
@@ -676,69 +716,75 @@ class SignatureFlowWebTest {
 
     @Test
     void articlesOfAnotherCaseAreNotServed() throws Exception {
-      stubCase(json.createObjectNode());
+      stubCase(objectMapper.createObjectNode());
       stubFoundingDetails(articlesOf(OTHER_PI, ARTICLES));
 
-      mvc.perform(
+      mockMvc
+          .perform(
               get(
                   BASE + "/{token}/documents/articles/download-url",
                   TestLinks.mint(PI, "p1", "founder", ROUND)))
           .andExpect(status().isNotFound());
-      verify(documents, never()).downloadLink(any());
+      verify(documentServiceClient, never()).downloadLink(any());
     }
 
     @Test
     void onlyTheArticlesUploadIsServed() throws Exception {
-      stubCase(json.createObjectNode());
+      stubCase(objectMapper.createObjectNode());
       stubFoundingDetails(articlesOf(PI, "applicant-id-document"));
 
-      mvc.perform(
+      mockMvc
+          .perform(
               get(
                   BASE + "/{token}/documents/articles/download-url",
                   TestLinks.mint(PI, "p1", "founder", ROUND)))
           .andExpect(status().isNotFound())
           .andExpect(jsonPath("$.code").value("not_found"))
           .andExpect(jsonPath("$.message").value("No such document on file."));
-      verify(documents, never()).downloadLink(any());
+      verify(documentServiceClient, never()).downloadLink(any());
     }
 
     @Test
     void articlesDownloadNeedsAValidFounderToken() throws Exception {
-      stubCase(json.createObjectNode());
+      stubCase(objectMapper.createObjectNode());
       stubFoundingDetails(articlesOf(PI, ARTICLES));
 
-      mvc.perform(
+      mockMvc
+          .perform(
               get(
                   BASE + "/{token}/documents/articles/download-url",
                   TestLinks.mint(PI, "p1", "owner", ROUND)))
           .andExpect(status().isNotFound())
           .andExpect(jsonPath("$.code").value(NOT_FOUND_BODY));
-      mvc.perform(
+      mockMvc
+          .perform(
               get(
                   BASE + "/{token}/documents/articles/download-url",
                   TestLinks.mint(PI, "p1", "founder", ROUND - 1)))
           .andExpect(status().isNotFound());
-      verify(documents, never()).downloadLink(any());
+      verify(documentServiceClient, never()).downloadLink(any());
     }
 
     @Test
     void documentTheDescriptorDoesNotDeclareIsNotServed() throws Exception {
-      stubCase(json.createObjectNode());
+      stubCase(objectMapper.createObjectNode());
       stubFoundingDetails(articlesOf(PI, ARTICLES));
 
-      mvc.perform(
+      mockMvc
+          .perform(
               get(
                   BASE + "/{token}/documents/id-card/download-url",
                   TestLinks.mint(PI, "p1", "founder", ROUND)))
           .andExpect(status().isNotFound());
-      verify(documents, never()).downloadLink(any());
+      verify(documentServiceClient, never()).downloadLink(any());
     }
 
     @Test
     void unknownPurposeAnswersLikeAnUnknownLink() throws Exception {
-      stubCase(json.createObjectNode());
+      stubCase(objectMapper.createObjectNode());
 
-      mvc.perform(
+      mockMvc
+          .perform(
               get(
                   "/api/public/consent/witness/{token}/status",
                   TestLinks.mint(PI, "p1", "witness", ROUND)))
@@ -751,7 +797,7 @@ class SignatureFlowWebTest {
   @SuppressWarnings("unchecked")
   Map<String, Object> messageVariables(String message, String partyId) {
     ArgumentCaptor<Map<String, Object>> variables = ArgumentCaptor.forClass(Map.class);
-    verify(engine)
+    verify(engineClient)
         .correlateMessage(eq(message), eq(PI), eq(Map.of("partyId", partyId)), variables.capture());
     return variables.getValue();
   }

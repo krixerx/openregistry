@@ -142,7 +142,7 @@ class FormDescriptorsTest {
   @org.junit.jupiter.api.Tag("pack")
   @Test
   void everyDescriptorAgreesWithItsSchemasAndDataSpec() throws IOException {
-    com.fasterxml.jackson.databind.ObjectMapper json =
+    com.fasterxml.jackson.databind.ObjectMapper objectMapper =
         new com.fasterxml.jackson.databind.ObjectMapper();
     Path engine =
         com.openregistry.backend.RepoPaths.SPECS.resolve(
@@ -196,7 +196,7 @@ class FormDescriptorsTest {
                 .resolve(id + ".json");
         if (Files.exists(schema)) {
           // A field can also be declared under a condition (if/then).
-          String text = json.readTree(schema.toFile()).toString();
+          String text = objectMapper.readTree(schema.toFile()).toString();
           for (List<String> list : List.of(form.record(), form.engine())) {
             for (String field : list) {
               assertThat(text).as(schema + " declares " + field).contains("\"" + field + "\":");

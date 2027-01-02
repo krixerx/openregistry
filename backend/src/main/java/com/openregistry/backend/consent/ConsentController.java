@@ -49,27 +49,27 @@ public class ConsentController {
   /** An engine String variable holds at most 4000 characters. */
   static final int MAX_REASON_LENGTH = 1000;
 
-  private final ConsentCatalog catalog;
-  private final EngineClient engine;
-  private final CapabilityLinkVerifier verifier;
-  private final DocumentServiceClient documents;
-  private final RegistryClient registry;
+  private final ConsentCatalog consentCatalog;
+  private final EngineClient engineClient;
+  private final CapabilityLinkVerifier capabilityLinkVerifier;
+  private final DocumentServiceClient documentServiceClient;
+  private final RegistryClient registryClient;
   private final CaseLock caseLock;
   private final Map<String, ConsentFlow> flows = new ConcurrentHashMap<>();
 
   public ConsentController(
-      ConsentCatalog catalog,
-      EngineClient engine,
-      CapabilityLinkVerifier verifier,
-      DocumentServiceClient documents,
-      RegistryClient registry,
+      ConsentCatalog consentCatalog,
+      EngineClient engineClient,
+      CapabilityLinkVerifier capabilityLinkVerifier,
+      DocumentServiceClient documentServiceClient,
+      RegistryClient registryClient,
       CaseLock caseLock) {
     this.caseLock = caseLock;
-    this.catalog = catalog;
-    this.registry = registry;
-    this.engine = engine;
-    this.verifier = verifier;
-    this.documents = documents;
+    this.consentCatalog = consentCatalog;
+    this.registryClient = registryClient;
+    this.engineClient = engineClient;
+    this.capabilityLinkVerifier = capabilityLinkVerifier;
+    this.documentServiceClient = documentServiceClient;
   }
 
   @GetMapping("/status")
@@ -222,7 +222,7 @@ public class ConsentController {
     DocumentRef ref = d.documents().get(name);
     return Optional.ofNullable(ref)
         .flatMap(r -> document(outcome.snapshot().processInstanceId(), r))
-        .flatMap(doc -> documents.downloadLink(doc.id()))
+        .flatMap(doc -> documentServiceClient.downloadLink(doc.id()))
         .<ResponseEntity<?>>map(ResponseEntity::ok)
         .orElseGet(
             () ->
@@ -231,13 +231,20 @@ public class ConsentController {
   }
 
   private Optional<Descriptor> descriptor(String purpose) {
-    return catalog.purpose(purpose);
+    return consentCatalog.purpose(purpose);
   }
 
   private ConsentFlow flow(Descriptor d) {
     return flows.computeIfAbsent(
         d.purpose(),
-        p -> new ConsentFlow(d.config(), d.messages(), engine, verifier, registry, caseLock));
+        p ->
+            new ConsentFlow(
+                d.config(),
+                d.messages(),
+                engineClient,
+                capabilityLinkVerifier,
+                registryClient,
+                caseLock));
   }
 
   /**
@@ -252,7 +259,7 @@ public class ConsentController {
     String pi = s.processInstanceId();
     Map<String, Object> details = new LinkedHashMap<>();
     if (d.config().record() != null) {
-      ObjectNode row = registry.get(d.config().record(), pi).orElse(null);
+      ObjectNode row = registryClient.get(d.config().record(), pi).orElse(null);
       d.details().forEach((name, detail) -> details.put(name, recordDetail(row, detail)));
     } else {
       d.details().forEach((name, detail) -> details.put(name, detail(pi, detail)));
@@ -284,8 +291,8 @@ public class ConsentController {
 
   private Object detail(String pi, Detail detail) {
     return switch (detail.type()) {
-      case STRING -> engine.getStringVariable(pi, detail.variable());
-      case NUMBER -> number(engine.getRawVariable(pi, detail.variable()));
+      case STRING -> engineClient.getStringVariable(pi, detail.variable());
+      case NUMBER -> number(engineClient.getRawVariable(pi, detail.variable()));
       case NAMES -> names(pi, detail.variable());
     };
   }
@@ -320,7 +327,7 @@ public class ConsentController {
   private List<Map<String, String>> names(String pi, String variable) {
     JsonNode rows;
     try {
-      rows = engine.getJsonVariable(pi, variable);
+      rows = engineClient.getJsonVariable(pi, variable);
     } catch (IllegalStateException e) {
       return List.of();
     }
@@ -342,11 +349,11 @@ public class ConsentController {
   }
 
   private Optional<StoredDocument> document(String pi, DocumentRef ref) {
-    String id = engine.getStringVariable(pi, ref.variable());
+    String id = engineClient.getStringVariable(pi, ref.variable());
     if (id == null || id.isBlank()) {
       return Optional.empty();
     }
-    return documents
+    return documentServiceClient
         .find(id)
         .filter(doc -> pi.equals(doc.caseId()))
         .filter(doc -> ref.category().equals(doc.category()));

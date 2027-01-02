@@ -19,12 +19,13 @@ public class CaseLock {
   private static final long WAIT_SECONDS = 5;
 
   private final Semaphore slots = new Semaphore(MAX_HELD);
-  private final CaseHistoryRepository cases;
-  private final TransactionTemplate transactions;
+  private final CaseHistoryRepository caseHistoryRepository;
+  private final TransactionTemplate transactionTemplate;
 
-  public CaseLock(CaseHistoryRepository cases, TransactionTemplate transactions) {
-    this.cases = cases;
-    this.transactions = transactions;
+  public CaseLock(
+      CaseHistoryRepository caseHistoryRepository, TransactionTemplate transactionTemplate) {
+    this.caseHistoryRepository = caseHistoryRepository;
+    this.transactionTemplate = transactionTemplate;
   }
 
   /** Without a lock when the case has no record yet. */
@@ -33,9 +34,9 @@ public class CaseLock {
       throw new CaseBusyException();
     }
     try {
-      return transactions.execute(
+      return transactionTemplate.execute(
           status -> {
-            cases.lockById(processInstanceId);
+            caseHistoryRepository.lockById(processInstanceId);
             return work.get();
           });
     } finally {

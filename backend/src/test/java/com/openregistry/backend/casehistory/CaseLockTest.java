@@ -23,14 +23,14 @@ import tools.jackson.databind.ObjectMapper;
 class CaseLockTest {
 
   @Autowired CaseLock caseLock;
-  @Autowired CaseHistoryIngest ingest;
-  @Autowired ObjectMapper json;
-  @MockitoBean EngineClient engine;
+  @Autowired CaseHistoryIngest caseHistoryIngest;
+  @Autowired ObjectMapper objectMapper;
+  @MockitoBean EngineClient engineClient;
 
   @Test
   void theSecondWriterReadsWhatTheFirstWrote() throws Exception {
     String pi = "pi-" + UUID.randomUUID();
-    new CaseFixtures(ingest, json)
+    new CaseFixtures(caseHistoryIngest, objectMapper)
         .start(pi, "vehicleRegistration", "bart", Instant.parse("2026-12-01T10:00:00Z"))
         .apply();
     AtomicReference<String> signatures = new AtomicReference<>("");

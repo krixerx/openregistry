@@ -35,8 +35,8 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 @AutoConfigureMockMvc
 class ApiErrorEnvelopeTest {
 
-  @Autowired MockMvc mvc;
-  @MockitoBean EngineClient engine;
+  @Autowired MockMvc mockMvc;
+  @MockitoBean EngineClient engineClient;
 
   private static RequestPostProcessor user(String... roles) {
     return Backoffice.through(
@@ -59,18 +59,19 @@ class ApiErrorEnvelopeTest {
 
   @Test
   void unmatchedPathInsideAChainIsNotFound() throws Exception {
-    refused(mvc.perform(get("/api/public/nothing-here")), HttpStatus.NOT_FOUND, "not_found");
+    refused(mockMvc.perform(get("/api/public/nothing-here")), HttpStatus.NOT_FOUND, "not_found");
     refused(
-        mvc.perform(get("/api/cases/nothing/here/at-all").with(user())),
+        mockMvc.perform(get("/api/cases/nothing/here/at-all").with(user())),
         HttpStatus.NOT_FOUND,
         "not_found");
   }
 
   @Test
   void theFormerRegistryPathsAreNotFound() throws Exception {
-    refused(mvc.perform(get("/api/public/registry/vehicles")), HttpStatus.NOT_FOUND, "not_found");
     refused(
-        mvc.perform(get("/api/public/registry/vehicles/WP0AB2A91KS123456")),
+        mockMvc.perform(get("/api/public/registry/vehicles")), HttpStatus.NOT_FOUND, "not_found");
+    refused(
+        mockMvc.perform(get("/api/public/registry/vehicles/WP0AB2A91KS123456")),
         HttpStatus.NOT_FOUND,
         "not_found");
   }
@@ -78,7 +79,7 @@ class ApiErrorEnvelopeTest {
   @Test
   void unreadableBodyIsBadRequest() throws Exception {
     refused(
-        mvc.perform(
+        mockMvc.perform(
             post("/api/public/consent/owner/some-token")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{not json")),
@@ -89,11 +90,11 @@ class ApiErrorEnvelopeTest {
   @Test
   void missingOrMistypedParameterIsBadRequest() throws Exception {
     refused(
-        mvc.perform(get("/api/statistics").with(user("statistics-viewer"))),
+        mockMvc.perform(get("/api/statistics").with(user("statistics-viewer"))),
         HttpStatus.BAD_REQUEST,
         "bad_request");
     refused(
-        mvc.perform(get("/api/cases/search").param("limit", "many").with(user())),
+        mockMvc.perform(get("/api/cases/search").param("limit", "many").with(user())),
         HttpStatus.BAD_REQUEST,
         "bad_request");
   }
@@ -101,7 +102,7 @@ class ApiErrorEnvelopeTest {
   @Test
   void wrongContentTypeIsUnsupportedMediaType() throws Exception {
     refused(
-        mvc.perform(
+        mockMvc.perform(
             post("/api/public/payments/callback").contentType(MediaType.TEXT_PLAIN).content("x")),
         HttpStatus.UNSUPPORTED_MEDIA_TYPE,
         "unsupported_media_type");
@@ -110,22 +111,23 @@ class ApiErrorEnvelopeTest {
   @Test
   void wrongMethodIsMethodNotAllowed() throws Exception {
     refused(
-        mvc.perform(delete("/api/public/services")),
+        mockMvc.perform(delete("/api/public/services")),
         HttpStatus.METHOD_NOT_ALLOWED,
         "method_not_allowed");
   }
 
   @Test
   void noBearerIsUnauthorizedAndKeepsTheChallenge() throws Exception {
-    refused(mvc.perform(get("/api/documents/mine")), HttpStatus.UNAUTHORIZED, "unauthorized");
-    mvc.perform(get("/api/documents/mine"))
+    refused(mockMvc.perform(get("/api/documents/mine")), HttpStatus.UNAUTHORIZED, "unauthorized");
+    mockMvc
+        .perform(get("/api/documents/mine"))
         .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, startsWith("Bearer")));
   }
 
   @Test
   void malformedBearerIsUnauthorized() throws Exception {
     refused(
-        mvc.perform(
+        mockMvc.perform(
             get("/api/documents/mine").header(HttpHeaders.AUTHORIZATION, "Bearer not-a-jwt")),
         HttpStatus.UNAUTHORIZED,
         "unauthorized");
@@ -134,7 +136,7 @@ class ApiErrorEnvelopeTest {
   @Test
   void statisticsWithoutTheRoleIsForbidden() throws Exception {
     refused(
-        mvc.perform(
+        mockMvc.perform(
             get("/api/statistics")
                 .param("from", "2026-01-01")
                 .param("to", "2026-01-31")
@@ -145,21 +147,23 @@ class ApiErrorEnvelopeTest {
 
   @Test
   void pathOutsideTheClassesIsForbidden() throws Exception {
-    refused(mvc.perform(get("/api/unclassified/anything")), HttpStatus.FORBIDDEN, "forbidden");
+    refused(mockMvc.perform(get("/api/unclassified/anything")), HttpStatus.FORBIDDEN, "forbidden");
     refused(
-        mvc.perform(get("/api/unclassified/anything").with(user())),
+        mockMvc.perform(get("/api/unclassified/anything").with(user())),
         HttpStatus.FORBIDDEN,
         "forbidden");
   }
 
   @Test
   void unexpectedFailureIsInternalErrorWithoutItsText() throws Exception {
-    when(engine.latestProcessDefinitions()).thenThrow(new IllegalStateException("secret detail"));
+    when(engineClient.latestProcessDefinitions())
+        .thenThrow(new IllegalStateException("secret detail"));
     refused(
-        mvc.perform(get("/api/public/services")),
+        mockMvc.perform(get("/api/public/services")),
         HttpStatus.INTERNAL_SERVER_ERROR,
         "internal_error");
-    mvc.perform(get("/api/public/services"))
+    mockMvc
+        .perform(get("/api/public/services"))
         .andExpect(jsonPath("$.message").value("Something went wrong on the server."));
   }
 }

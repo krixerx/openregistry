@@ -21,44 +21,45 @@ import org.springframework.stereotype.Service;
 @Service
 public class UploadService {
 
-  private final FileStore files;
-  private final DocumentFiling filing;
-  private final UploadRules rules;
+  private final FileStore fileStore;
+  private final DocumentFiling documentFiling;
+  private final UploadRules uploadRules;
 
-  public UploadService(FileStore files, DocumentFiling filing, UploadRules rules) {
-    this.files = files;
-    this.filing = filing;
-    this.rules = rules;
+  public UploadService(
+      FileStore fileStore, DocumentFiling documentFiling, UploadRules uploadRules) {
+    this.fileStore = fileStore;
+    this.documentFiling = documentFiling;
+    this.uploadRules = uploadRules;
   }
 
   StagedLink link(LinkRequest request) {
-    rules.requireContentType(request.contentType());
-    rules.requireSize(request.size());
+    uploadRules.requireContentType(request.contentType());
+    uploadRules.requireSize(request.size());
     String key = StorageKeys.pending(request.userId(), request.filename());
-    return new StagedLink(key, files.uploadLink(key, request.contentType(), request.size()));
+    return new StagedLink(key, fileStore.uploadLink(key, request.contentType(), request.size()));
   }
 
   String stage(StageRequest request) {
-    rules.requireContentType(request.contentType());
-    rules.requireApplicantCategory(request.category());
-    byte[] content = rules.decode(request.base64());
+    uploadRules.requireContentType(request.contentType());
+    uploadRules.requireApplicantCategory(request.category());
+    byte[] content = uploadRules.decode(request.base64());
     String key = StorageKeys.pending(request.userId(), request.filename());
-    files.put(key, request.contentType(), content);
+    fileStore.put(key, request.contentType(), content);
     return key;
   }
 
   Filed file(FileRequest request, Caller caller) {
-    rules.requireApplicantCategory(request.category());
-    rules.requireContentType(request.contentType());
+    uploadRules.requireApplicantCategory(request.category());
+    uploadRules.requireContentType(request.contentType());
     String pendingKey = request.pendingKey();
     String uploader =
         StorageKeys.uploaderOf(pendingKey)
             .orElseThrow(() -> Refusal.badRequest("pendingKey is not that of a staged upload."));
     Owner owner = request.owner();
     String requestKey = StorageKeys.uuidFor(pendingKey);
-    Optional<Document> filed = filing.find(owner, requestKey);
+    Optional<Document> filed = documentFiling.find(owner, requestKey);
     if (filed.isPresent()) {
-      filing.discard(pendingKey);
+      documentFiling.discard(pendingKey);
       return new Filed(filed.get(), false);
     }
     Document document =
@@ -70,15 +71,15 @@ public class UploadService {
             request.contentType(),
             uploader,
             caller);
-    if (!files.copy(pendingKey, document.getS3Key())) {
+    if (!fileStore.copy(pendingKey, document.getS3Key())) {
       // A parallel repeat may have filed it and removed the staged file since the first look.
-      return filing
+      return documentFiling
           .find(owner, requestKey)
           .map(d -> new Filed(d, false))
           .orElseThrow(() -> Refusal.badRequest("No such staged upload. Did the upload finish?"));
     }
-    Filed result = filing.file(document);
-    filing.discard(pendingKey);
+    Filed result = documentFiling.file(document);
+    documentFiling.discard(pendingKey);
     return result;
   }
 

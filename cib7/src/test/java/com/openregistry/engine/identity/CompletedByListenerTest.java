@@ -23,8 +23,8 @@ class CompletedByListenerTest {
   @Test
   void setsTheVariablesFromTheCompletingUser() {
     DelegateExecution execution = mock(DelegateExecution.class);
-    IdentityService identity = identity("registrar1", user("registrar1", "Rosa", "Valdés"));
-    CompletedByListener.apply(task(execution), BINDINGS, identity);
+    IdentityService identityService = identity("registrar1", user("registrar1", "Rosa", "Valdés"));
+    CompletedByListener.apply(task(execution), BINDINGS, identityService);
     verify(execution).setVariable("registrarName", "Rosa Valdés");
     verify(execution).setVariable("registrarEmail", "rosa@example.test");
     verify(execution).setVariable("registrarId", "registrar1");
@@ -61,13 +61,13 @@ class CompletedByListenerTest {
   }
 
   private static IdentityService identity(String userId, User user) {
-    IdentityService identity = mock(IdentityService.class);
-    when(identity.getCurrentAuthentication())
+    IdentityService identityService = mock(IdentityService.class);
+    when(identityService.getCurrentAuthentication())
         .thenReturn(userId == null ? null : new Authentication(userId, null));
     UserQuery query = mock(UserQuery.class, RETURNS_SELF);
     when(query.singleResult()).thenReturn(user);
-    when(identity.createUserQuery()).thenReturn(query);
-    return identity;
+    when(identityService.createUserQuery()).thenReturn(query);
+    return identityService;
   }
 
   private static User user(String id, String first, String last) {

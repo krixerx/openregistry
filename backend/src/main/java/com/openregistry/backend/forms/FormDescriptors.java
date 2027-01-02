@@ -108,13 +108,13 @@ public class FormDescriptors {
 
   private static Map<String, Policy> loadPolicies(
       PathMatchingResourcePatternResolver resolver, String[] locations) throws IOException {
-    ObjectMapper json = new ObjectMapper();
+    ObjectMapper objectMapper = new ObjectMapper();
     Map<String, Policy> policies = new HashMap<>();
     for (String location : locations) {
       for (Resource resource : resolver.getResources(location.trim())) {
         JsonNode node;
         try (InputStream in = resource.getInputStream()) {
-          node = json.readTree(in);
+          node = objectMapper.readTree(in);
         }
         Map<String, Set<String>> forms = new HashMap<>();
         for (Map.Entry<String, JsonNode> form : node.path("forms").properties()) {

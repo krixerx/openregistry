@@ -62,10 +62,10 @@ public class DocumentRenderer {
       Function<String, Object> beans, String documentsRoot, String brandRoot, Languages languages) {
     this.beans = beans;
     this.languages = languages;
-    DocumentBrand brand = new DocumentBrand(brandRoot);
+    DocumentBrand documentBrand = new DocumentBrand(brandRoot);
     Map<String, Map<String, Object>> byLanguage = new LinkedHashMap<>();
     for (String language : languages.all()) {
-      byLanguage.put(language, Collections.unmodifiableMap(brand.model(language)));
+      byLanguage.put(language, Collections.unmodifiableMap(documentBrand.model(language)));
     }
     this.brands = Map.copyOf(byLanguage);
     Configuration c = new Configuration(Configuration.VERSION_2_3_35);
@@ -112,9 +112,10 @@ public class DocumentRenderer {
     String language = language(model.get(CaseLanguage.VARIABLE));
     model.put("execution", execution);
     if (ReservedBeansPlugin.RESERVED_NAMES.contains("records")
-        && beans.apply("records") instanceof RecordSource records) {
+        && beans.apply("records") instanceof RecordSource recordSource) {
       model.put(
-          "record", new LazyRecord(() -> records.get(execution), configuration.getObjectWrapper()));
+          "record",
+          new LazyRecord(() -> recordSource.get(execution), configuration.getObjectWrapper()));
     }
     model.put("brand", brands.get(language));
     model.put(CaseLanguage.VARIABLE, language);

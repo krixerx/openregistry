@@ -28,9 +28,10 @@ class CaseAccessServiceTest {
 
   private static final String PI = "pi-1";
 
-  private final CaseHistoryReader records = mock(CaseHistoryReader.class);
-  private final EngineClient engine = mock(EngineClient.class);
-  private final CaseAccessService service = new CaseAccessService(records, engine);
+  private final CaseHistoryReader caseHistoryReader = mock(CaseHistoryReader.class);
+  private final EngineClient engineClient = mock(EngineClient.class);
+  private final CaseAccessService caseAccessService =
+      new CaseAccessService(caseHistoryReader, engineClient);
 
   @AfterEach
   void clearSecurityContext() {
@@ -54,13 +55,13 @@ class CaseAccessServiceTest {
   private void givenRecord(String starter) {
     CaseHistory record = mock(CaseHistory.class);
     when(record.getStartedBy()).thenReturn(starter);
-    when(records.find(PI)).thenReturn(Optional.of(record));
+    when(caseHistoryReader.find(PI)).thenReturn(Optional.of(record));
   }
 
   private void givenTombstone() {
     CaseHistory record = mock(CaseHistory.class);
     when(record.isDeleted()).thenReturn(true);
-    when(records.find(PI)).thenReturn(Optional.of(record));
+    when(caseHistoryReader.find(PI)).thenReturn(Optional.of(record));
   }
 
   @Test
@@ -68,8 +69,8 @@ class CaseAccessServiceTest {
     authenticateAs("alice", List.of("applicant"));
     givenRecord("alice");
 
-    assertThat(service.canAccessCase(PI)).isTrue();
-    verifyNoInteractions(engine);
+    assertThat(caseAccessService.canAccessCase(PI)).isTrue();
+    verifyNoInteractions(engineClient);
   }
 
   @Test
@@ -77,8 +78,8 @@ class CaseAccessServiceTest {
     authenticateAs("alice", List.of("applicant"));
     givenRecord("bob");
 
-    assertThat(service.canAccessCase(PI)).isFalse();
-    verifyNoInteractions(engine);
+    assertThat(caseAccessService.canAccessCase(PI)).isFalse();
+    verifyNoInteractions(engineClient);
   }
 
   @Test
@@ -86,40 +87,40 @@ class CaseAccessServiceTest {
     givenTombstone();
 
     authenticateAs("alice", List.of("applicant"));
-    assertThat(service.canAccessCase(PI)).isFalse();
+    assertThat(caseAccessService.canAccessCase(PI)).isFalse();
     authenticateAs("homer", List.of("civil-servant"));
-    assertThat(service.canAccessCase(PI)).isFalse();
-    assertThat(service.starterOf(PI)).isNull();
-    verifyNoInteractions(engine);
+    assertThat(caseAccessService.canAccessCase(PI)).isFalse();
+    assertThat(caseAccessService.starterOf(PI)).isNull();
+    verifyNoInteractions(engineClient);
   }
 
   @Test
   void aJustStartedCaseIsFoundThroughTheRunningInstancesInitiator() {
     authenticateAs("alice", List.of("applicant"));
-    when(records.find(PI)).thenReturn(Optional.empty());
-    when(engine.getStringVariable(PI, "initiator")).thenReturn("alice");
+    when(caseHistoryReader.find(PI)).thenReturn(Optional.empty());
+    when(engineClient.getStringVariable(PI, "initiator")).thenReturn("alice");
 
-    assertThat(service.canAccessCase(PI)).isTrue();
-    assertThat(service.isCaseStarter(PI)).isTrue();
+    assertThat(caseAccessService.canAccessCase(PI)).isTrue();
+    assertThat(caseAccessService.isCaseStarter(PI)).isTrue();
   }
 
   @Test
   void theRuntimeFallbackRefusesAnotherUsersCase() {
     authenticateAs("alice", List.of("applicant"));
-    when(records.find(PI)).thenReturn(Optional.empty());
-    when(engine.getStringVariable(PI, "initiator")).thenReturn("bob");
+    when(caseHistoryReader.find(PI)).thenReturn(Optional.empty());
+    when(engineClient.getStringVariable(PI, "initiator")).thenReturn("bob");
 
-    assertThat(service.canAccessCase(PI)).isFalse();
-    assertThat(service.isCaseStarter(PI)).isFalse();
+    assertThat(caseAccessService.canAccessCase(PI)).isFalse();
+    assertThat(caseAccessService.isCaseStarter(PI)).isFalse();
   }
 
   @Test
   void anUnknownCaseIsDenied() {
     authenticateAs("alice", List.of("applicant"));
-    when(records.find(PI)).thenReturn(Optional.empty());
-    when(engine.getStringVariable(PI, "initiator")).thenReturn(null);
+    when(caseHistoryReader.find(PI)).thenReturn(Optional.empty());
+    when(engineClient.getStringVariable(PI, "initiator")).thenReturn(null);
 
-    assertThat(service.canAccessCase(PI)).isFalse();
+    assertThat(caseAccessService.canAccessCase(PI)).isFalse();
   }
 
   @Test
@@ -127,27 +128,27 @@ class CaseAccessServiceTest {
     authenticateAs("reviewer", List.of("civil-servant"));
     givenRecord("alice");
 
-    assertThat(service.canAccessCase(PI)).isTrue();
-    verifyNoInteractions(engine);
+    assertThat(caseAccessService.canAccessCase(PI)).isTrue();
+    verifyNoInteractions(engineClient);
   }
 
   @Test
   void adminMayAccessARunningCaseWithoutARecordYet() {
     authenticateAs("root", List.of("openregistry-admin"));
-    when(records.find(PI)).thenReturn(Optional.empty());
-    when(engine.runningInstanceExists(PI)).thenReturn(true);
+    when(caseHistoryReader.find(PI)).thenReturn(Optional.empty());
+    when(engineClient.runningInstanceExists(PI)).thenReturn(true);
 
-    assertThat(service.canAccessCase(PI)).isTrue();
-    verify(engine, never()).getStringVariable(anyString(), anyString());
+    assertThat(caseAccessService.canAccessCase(PI)).isTrue();
+    verify(engineClient, never()).getStringVariable(anyString(), anyString());
   }
 
   @Test
   void reviewerIsDeniedAnUnknownCase() {
     authenticateAs("reviewer", List.of("civil-servant"));
-    when(records.find(PI)).thenReturn(Optional.empty());
-    when(engine.runningInstanceExists(PI)).thenReturn(false);
+    when(caseHistoryReader.find(PI)).thenReturn(Optional.empty());
+    when(engineClient.runningInstanceExists(PI)).thenReturn(false);
 
-    assertThat(service.canAccessCase(PI)).isFalse();
+    assertThat(caseAccessService.canAccessCase(PI)).isFalse();
   }
 
   @Test
@@ -155,13 +156,13 @@ class CaseAccessServiceTest {
     authenticateAs("homer", List.of("civil-servant"));
     givenRecord("alice");
 
-    assertThat(service.isCaseStarter(PI)).isFalse();
+    assertThat(caseAccessService.isCaseStarter(PI)).isFalse();
   }
 
   @Test
   void noAuthenticationIsDenied() {
-    assertThat(service.canAccessCase(PI)).isFalse();
-    verifyNoInteractions(engine, records);
+    assertThat(caseAccessService.canAccessCase(PI)).isFalse();
+    verifyNoInteractions(engineClient, caseHistoryReader);
   }
 
   @Test
@@ -169,17 +170,17 @@ class CaseAccessServiceTest {
     SecurityContextHolder.getContext()
         .setAuthentication(new UsernamePasswordAuthenticationToken("alice", "pw"));
 
-    assertThat(service.canAccessCase(PI)).isFalse();
-    verifyNoInteractions(engine, records);
+    assertThat(caseAccessService.canAccessCase(PI)).isFalse();
+    verifyNoInteractions(engineClient, caseHistoryReader);
   }
 
   @Test
   void blankOrMissingPreferredUsernameIsDenied() {
     authenticateAs("   ", List.of("applicant"));
-    assertThat(service.canAccessCase(PI)).isFalse();
+    assertThat(caseAccessService.canAccessCase(PI)).isFalse();
     authenticateAs(null, List.of("applicant"));
-    assertThat(service.canAccessCase(PI)).isFalse();
-    verifyNoInteractions(engine, records);
+    assertThat(caseAccessService.canAccessCase(PI)).isFalse();
+    verifyNoInteractions(engineClient, caseHistoryReader);
   }
 
   @Test
@@ -187,20 +188,21 @@ class CaseAccessServiceTest {
     authenticateAs("alice", null);
     givenRecord("subject-uuid");
 
-    assertThat(service.canAccessCase(PI)).isFalse();
+    assertThat(caseAccessService.canAccessCase(PI)).isFalse();
   }
 
   @Test
   void ownCaseIdsAreTheCasesTheCallerStarted() {
     authenticateAs("homer", List.of("civil-servant"));
-    when(records.idsStartedBy("homer", CaseAccessService.MAX_OWN_CASES)).thenReturn(List.of(PI));
+    when(caseHistoryReader.idsStartedBy("homer", CaseAccessService.MAX_OWN_CASES))
+        .thenReturn(List.of(PI));
 
-    assertThat(service.ownCaseIds()).containsExactly(PI);
+    assertThat(caseAccessService.ownCaseIds()).containsExactly(PI);
   }
 
   @Test
   void ownCaseIdsWithoutAuthenticationAreEmpty() {
-    assertThat(service.ownCaseIds()).isEmpty();
-    verifyNoInteractions(records);
+    assertThat(caseAccessService.ownCaseIds()).isEmpty();
+    verifyNoInteractions(caseHistoryReader);
   }
 }

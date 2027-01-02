@@ -12,10 +12,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class IdentityProcessEnginePlugin extends AbstractProcessEnginePlugin {
 
-  private final VariablePolicyRegistry policies;
+  private final VariablePolicyRegistry variablePolicyRegistry;
 
-  public IdentityProcessEnginePlugin(VariablePolicyRegistry policies) {
-    this.policies = policies;
+  public IdentityProcessEnginePlugin(VariablePolicyRegistry variablePolicyRegistry) {
+    this.variablePolicyRegistry = variablePolicyRegistry;
   }
 
   @Override
@@ -25,6 +25,6 @@ public class IdentityProcessEnginePlugin extends AbstractProcessEnginePlugin {
       preParseListeners = new ArrayList<>();
       configuration.setCustomPreBPMNParseListeners(preParseListeners);
     }
-    preParseListeners.add(new IdentityBpmnParseListener(policies.all().values()));
+    preParseListeners.add(new IdentityBpmnParseListener(variablePolicyRegistry.all().values()));
   }
 }

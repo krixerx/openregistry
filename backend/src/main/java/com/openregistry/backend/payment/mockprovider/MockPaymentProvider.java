@@ -44,13 +44,13 @@ public class MockPaymentProvider implements PaymentProvider {
   }
 
   private final Map<String, ProviderPayment> payments = new ConcurrentHashMap<>();
-  private final CallbackSender sender;
+  private final CallbackSender callbackSender;
   private final byte[] secret;
-  private final ObjectMapper mapper = new ObjectMapper();
+  private final ObjectMapper objectMapper = new ObjectMapper();
 
   public MockPaymentProvider(
-      CallbackSender sender, @Value("${app.payment.provider-secret}") String secret) {
-    this.sender = sender;
+      CallbackSender callbackSender, @Value("${app.payment.provider-secret}") String secret) {
+    this.callbackSender = callbackSender;
     this.secret = secret.getBytes(StandardCharsets.UTF_8);
   }
 
@@ -94,8 +94,8 @@ public class MockPaymentProvider implements PaymentProvider {
     callback.put("currency", payment.currency());
     callback.put("status", outcome);
     callback.put("paidAt", "PAID".equals(outcome) ? Instant.now().toString() : null);
-    byte[] body = mapper.writeValueAsBytes(callback);
-    if (!sender.send(body, sign(body))) {
+    byte[] body = objectMapper.writeValueAsBytes(callback);
+    if (!callbackSender.send(body, sign(body))) {
       throw new CallbackFailedException();
     }
     ProviderPayment settled = payment.withStatus(outcome);

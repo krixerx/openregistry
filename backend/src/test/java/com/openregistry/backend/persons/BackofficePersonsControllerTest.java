@@ -43,8 +43,8 @@ class BackofficePersonsControllerTest {
 
   private static final StubPatchbay PATCHBAY = start();
 
-  @Autowired MockMvc mvc;
-  @MockitoBean EngineClient engine;
+  @Autowired MockMvc mockMvc;
+  @MockitoBean EngineClient engineClient;
 
   private static StubPatchbay start() {
     try {
@@ -96,7 +96,8 @@ class BackofficePersonsControllerTest {
   void aCivilServantFindsAPerson() throws Exception {
     PATCHBAY.answer("person-find", 200, StubPatchbay.BART);
 
-    mvc.perform(
+    mockMvc
+        .perform(
             json(post("/api/backoffice/persons/search"), "{\"personalCode\":\" 39001010001 \"}")
                 .with(homer()))
         .andExpect(status().isOk())
@@ -110,12 +111,14 @@ class BackofficePersonsControllerTest {
     PATCHBAY.answer("person-find", 404, StubPatchbay.NOT_FOUND);
     PATCHBAY.answer("person-create", 409, StubPatchbay.EXISTS);
 
-    mvc.perform(
+    mockMvc
+        .perform(
             json(post("/api/backoffice/persons/search"), "{\"personalCode\":\"39001010009\"}")
                 .with(homer()))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("person_not_found"));
-    mvc.perform(
+    mockMvc
+        .perform(
             json(
                     post("/api/backoffice/persons"),
                     "{\"personalCode\":\"39001010001\",\"givenName\":\"Bart\","
@@ -130,12 +133,14 @@ class BackofficePersonsControllerTest {
   @Test
   void aMalformedCodeIsRefusedWithoutAskingTheRegistry() throws Exception {
     for (String code : List.of("3900101000", "390010100011", "3900101000!", "")) {
-      mvc.perform(
+      mockMvc
+          .perform(
               json(post("/api/backoffice/persons/search"), "{\"personalCode\":\"" + code + "\"}")
                   .with(homer()))
           .andExpect(status().isBadRequest())
           .andExpect(jsonPath("$.code").value("invalid_personal_code"));
-      mvc.perform(
+      mockMvc
+          .perform(
               json(
                       post("/api/backoffice/persons"),
                       "{\"personalCode\":\"" + code + "\",\"contacts\":" + CONTACTS + "}")
@@ -150,7 +155,8 @@ class BackofficePersonsControllerTest {
   void theActingUserIsTheCallersUsernameWhateverTheBodySays() throws Exception {
     PATCHBAY.answer("person-update", 200, StubPatchbay.BART);
 
-    mvc.perform(
+    mockMvc
+        .perform(
             json(
                     put("/api/backoffice/persons/" + BART_ID),
                     "{\"givenName\":\"Bart\",\"familyName\":\"Simpson\",\"actingUser\":\"mallory\","
@@ -170,7 +176,8 @@ class BackofficePersonsControllerTest {
 
   @Test
   void anUpdateWithoutContactsIsRefusedSoItCannotWipeThem() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             json(
                     put("/api/backoffice/persons/" + BART_ID),
                     "{\"givenName\":\"Bart\",\"familyName\":\"Simpson\"}")
@@ -182,7 +189,8 @@ class BackofficePersonsControllerTest {
 
   @Test
   void anUpdateOfAnIdThatIsNoUuidIsNotFound() throws Exception {
-    mvc.perform(json(put("/api/backoffice/persons/not-a-uuid"), "{\"contacts\":[]}").with(homer()))
+    mockMvc
+        .perform(json(put("/api/backoffice/persons/not-a-uuid"), "{\"contacts\":[]}").with(homer()))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("person_not_found"));
     assertThat(PATCHBAY.calls).isEmpty();
@@ -193,7 +201,8 @@ class BackofficePersonsControllerTest {
     PATCHBAY.answer(
         "person-find", 500, "{\"message\":\"boom\",\"detail\":\"stack trace with 39001010001\"}");
 
-    mvc.perform(
+    mockMvc
+        .perform(
             json(post("/api/backoffice/persons/search"), "{\"personalCode\":\"39001010001\"}")
                 .with(homer()))
         .andExpect(status().isServiceUnavailable())
@@ -206,16 +215,19 @@ class BackofficePersonsControllerTest {
     PATCHBAY.answer("person-find", 200, StubPatchbay.BART);
     RequestPostProcessor bart = user("bart", "applicant");
 
-    mvc.perform(
+    mockMvc
+        .perform(
             json(post("/api/backoffice/persons/search"), "{\"personalCode\":\"39001010001\"}")
                 .with(bart))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("forbidden"));
-    mvc.perform(
+    mockMvc
+        .perform(
             json(post("/api/backoffice/persons"), "{\"personalCode\":\"39001010001\"}").with(bart))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("forbidden"));
-    mvc.perform(json(put("/api/backoffice/persons/" + BART_ID), "{\"contacts\":[]}").with(bart))
+    mockMvc
+        .perform(json(put("/api/backoffice/persons/" + BART_ID), "{\"contacts\":[]}").with(bart))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("forbidden"));
     assertThat(PATCHBAY.calls).isEmpty();
@@ -223,7 +235,8 @@ class BackofficePersonsControllerTest {
 
   @Test
   void anAdminWithoutTheCivilServantRoleIsForbidden() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             json(post("/api/backoffice/persons/search"), "{\"personalCode\":\"39001010001\"}")
                 .with(user("admin", "openregistry-admin")))
         .andExpect(status().isForbidden())
@@ -233,13 +246,16 @@ class BackofficePersonsControllerTest {
 
   @Test
   void withoutATokenThePersonEndpointsAnswer401() throws Exception {
-    mvc.perform(json(post("/api/backoffice/persons/search"), "{\"personalCode\":\"39001010001\"}"))
+    mockMvc
+        .perform(json(post("/api/backoffice/persons/search"), "{\"personalCode\":\"39001010001\"}"))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("unauthorized"));
-    mvc.perform(json(put("/api/backoffice/persons/" + BART_ID), "{\"contacts\":[]}"))
+    mockMvc
+        .perform(json(put("/api/backoffice/persons/" + BART_ID), "{\"contacts\":[]}"))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("unauthorized"));
-    mvc.perform(
+    mockMvc
+        .perform(
             json(
                 post("/api/backoffice/persons"),
                 "{\"personalCode\":\"39001010001\",\"contacts\":[]}"))

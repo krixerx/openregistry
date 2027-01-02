@@ -29,8 +29,8 @@ class CaseRecordsTest {
 
   @MockitoBean private KeycloakIdentityProvider keycloakIdentityProvider;
 
-  @Autowired private ProcessEngine engine;
-  @Autowired private CaseRecords records;
+  @Autowired private ProcessEngine processEngine;
+  @Autowired private CaseRecords caseRecords;
 
   @Value("${app.registry.token}")
   private String token;
@@ -39,18 +39,18 @@ class CaseRecordsTest {
     DelegateExecution execution = mock(DelegateExecution.class);
     when(execution.getProcessInstanceId()).thenReturn(pi.getId());
     when(execution.getProcessDefinitionId()).thenReturn(pi.getProcessDefinitionId());
-    when(execution.getProcessEngineServices()).thenReturn(engine);
+    when(execution.getProcessEngineServices()).thenReturn(processEngine);
     return execution;
   }
 
   @Test
   void theStartWritesTheRecordAndTheBeanReadsTheCasesOwnRowWithTheEngineToken() {
     ProcessInstance pi =
-        engine
+        processEngine
             .getRuntimeService()
             .startProcessInstanceByKey("businessRegistration", Map.of("initiator", "bart"));
 
-    Map<String, Object> row = records.get(executionOf(pi));
+    Map<String, Object> row = caseRecords.get(executionOf(pi));
 
     assertThat(row).containsEntry("caseId", pi.getId());
     assertThat(StubDomainRegistry.calls())
@@ -62,24 +62,24 @@ class CaseRecordsTest {
   @Test
   void aCaseWithoutARecordFailsInsteadOfRenderingWithoutIt() {
     ProcessInstance pi =
-        engine
+        processEngine
             .getRuntimeService()
             .startProcessInstanceByKey("businessRegistration", Map.of("initiator", "bart"));
     DelegateExecution other = executionOf(pi);
     when(other.getProcessInstanceId()).thenReturn("no-such-case");
 
-    assertThatThrownBy(() -> records.get(other)).hasStackTraceContaining("answered 404");
+    assertThatThrownBy(() -> caseRecords.get(other)).hasStackTraceContaining("answered 404");
   }
 
   @Test
   void aServiceWithoutACaseRecordAndANonExecutionAreRefused() {
-    if (engine
+    if (processEngine
             .getRepositoryService()
             .createProcessDefinitionQuery()
             .processDefinitionKey("consentPartiesVariables")
             .count()
         == 0) {
-      engine
+      processEngine
           .getRepositoryService()
           .createDeployment()
           .name("consent-parties-test")
@@ -87,14 +87,14 @@ class CaseRecordsTest {
           .deploy();
     }
     ProcessInstance withoutRecord =
-        engine
+        processEngine
             .getRuntimeService()
             .startProcessInstanceByKey("consentPartiesVariables", Map.of("initiator", "bart"));
 
-    assertThatThrownBy(() -> records.get(executionOf(withoutRecord)))
+    assertThatThrownBy(() -> caseRecords.get(executionOf(withoutRecord)))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("has no case record");
-    assertThatThrownBy(() -> records.get(mock(VariableScope.class)))
+    assertThatThrownBy(() -> caseRecords.get(mock(VariableScope.class)))
         .isInstanceOf(IllegalArgumentException.class);
   }
 }

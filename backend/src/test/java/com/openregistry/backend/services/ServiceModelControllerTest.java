@@ -31,9 +31,9 @@ import tools.jackson.databind.node.ObjectNode;
 @AutoConfigureMockMvc
 class ServiceModelControllerTest {
 
-  @Autowired MockMvc mvc;
-  @Autowired ObjectMapper json;
-  @MockitoBean CallerEngine engine;
+  @Autowired MockMvc mockMvc;
+  @Autowired ObjectMapper objectMapper;
+  @MockitoBean CallerEngine callerEngine;
   @MockitoBean EngineClient engineClient;
 
   private static RequestPostProcessor bart() {
@@ -47,7 +47,7 @@ class ServiceModelControllerTest {
 
   @Test
   void theModelOfAServiceIsItsStepsAndFlows() throws Exception {
-    ObjectNode xml = json.createObjectNode();
+    ObjectNode xml = objectMapper.createObjectNode();
     xml.put(
         "bpmn20Xml",
         "<bpmn:definitions xmlns:bpmn=\"http://www.omg.org/spec/BPMN/20100524/MODEL\">"
@@ -56,9 +56,10 @@ class ServiceModelControllerTest {
             + "<bpmn:sequenceFlow id=\"F1\" sourceRef=\"Start\" targetRef=\"End\"/>"
             + "<bpmn:endEvent id=\"End\" name=\"Done\"/>"
             + "</bpmn:process></bpmn:definitions>");
-    when(engine.processXml(anyString(), eq("testCases"))).thenReturn(xml);
+    when(callerEngine.processXml(anyString(), eq("testCases"))).thenReturn(xml);
 
-    mvc.perform(get("/api/services/{key}/model", "testCases").with(bart()))
+    mockMvc
+        .perform(get("/api/services/{key}/model", "testCases").with(bart()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.name").value("Test cases"))
         .andExpect(jsonPath("$.steps[1].name").value("Done"))
@@ -68,25 +69,29 @@ class ServiceModelControllerTest {
 
   @Test
   void aServiceTheCallerMayNotReadIsNotFound() throws Exception {
-    when(engine.processXml(anyString(), eq("hidden")))
+    when(callerEngine.processXml(anyString(), eq("hidden")))
         .thenThrow(new EngineException(404, "InvalidRequestException", "No matching definition"));
 
-    mvc.perform(get("/api/services/{key}/model", "hidden").with(bart()))
+    mockMvc
+        .perform(get("/api/services/{key}/model", "hidden").with(bart()))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
   }
 
   @Test
   void aMalformedKeyIsNotFoundAndAsksTheEngineNothing() throws Exception {
-    mvc.perform(get("/api/services/{key}/model", "1bad").with(bart()))
+    mockMvc
+        .perform(get("/api/services/{key}/model", "1bad").with(bart()))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
 
-    verify(engine, never()).processXml(anyString(), anyString());
+    verify(callerEngine, never()).processXml(anyString(), anyString());
   }
 
   @Test
   void noTokenIsUnauthorized() throws Exception {
-    mvc.perform(get("/api/services/{key}/model", "testCases")).andExpect(status().isUnauthorized());
+    mockMvc
+        .perform(get("/api/services/{key}/model", "testCases"))
+        .andExpect(status().isUnauthorized());
   }
 }

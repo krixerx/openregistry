@@ -36,12 +36,12 @@ class NotificationsTest {
   private static final Instant T0 = Instant.parse("2026-12-01T08:00:00Z");
 
   @Autowired Notifications notifications;
-  @Autowired CaseHistoryIngest ingest;
-  @Autowired CaseHistoryRepository cases;
-  @Autowired ObjectMapper json;
-  @Autowired JdbcTemplate jdbc;
-  @Autowired TransactionTemplate transactions;
-  @MockitoBean EngineClient engine;
+  @Autowired CaseHistoryIngest caseHistoryIngest;
+  @Autowired CaseHistoryRepository caseHistoryRepository;
+  @Autowired ObjectMapper objectMapper;
+  @Autowired JdbcTemplate jdbcTemplate;
+  @Autowired TransactionTemplate transactionTemplate;
+  @MockitoBean EngineClient engineClient;
 
   private final String bart = "bart-" + UUID.randomUUID();
   private final String pi = "pi-" + UUID.randomUUID();
@@ -49,13 +49,13 @@ class NotificationsTest {
 
   @BeforeEach
   void newCase() {
-    bartsCase = new CaseFixtures(ingest, json).start(pi, "svc", bart, T0);
+    bartsCase = new CaseFixtures(caseHistoryIngest, objectMapper).start(pi, "svc", bart, T0);
   }
 
   @Test
   void aRepeatedInsertGivesOneRowAndLeavesTheTransactionUsable() {
     bartsCase.apply();
-    transactions.executeWithoutResult(
+    transactionTemplate.executeWithoutResult(
         status -> {
           assertThat(notifications.add(pi, CERTIFICATE_ISSUED, "doc-1")).isTrue();
           assertThat(notifications.add(pi, CERTIFICATE_ISSUED, "doc-1")).isFalse();
@@ -76,7 +76,7 @@ class NotificationsTest {
                   own ->
                       pool.submit(
                           () ->
-                              transactions.execute(
+                              transactionTemplate.execute(
                                   status -> {
                                     bothInTransaction.countDown();
                                     awaitQuietly(bothInTransaction);
@@ -158,7 +158,7 @@ class NotificationsTest {
 
     assertThat(kinds()).containsExactly(CERTIFICATE_ISSUED);
     assertThat(
-            jdbc.queryForList(
+            jdbcTemplate.queryForList(
                 "select source_id from notifications where process_instance_id = ?",
                 String.class,
                 pi))
@@ -218,7 +218,7 @@ class NotificationsTest {
   void anAssistedCaseTakesItsNotificationsAlongToTheAccount() {
     String person = "person:" + UUID.randomUUID();
     String assisted = "pi-" + UUID.randomUUID();
-    new CaseFixtures(ingest, json)
+    new CaseFixtures(caseHistoryIngest, objectMapper)
         .start(assisted, "svc", "service-account", T0)
         .data("onBehalfOf", "\"" + person + "\"")
         .data("assistedBy", "\"homer\"")
@@ -228,8 +228,8 @@ class NotificationsTest {
     assertThat(page().items()).isEmpty();
     assertThat(notifications.of("homer", assisted, false, 0, 20).items()).isEmpty();
 
-    transactions.executeWithoutResult(
-        status -> cases.lockById(assisted).orElseThrow().linkTo(bart));
+    transactionTemplate.executeWithoutResult(
+        status -> caseHistoryRepository.lockById(assisted).orElseThrow().linkTo(bart));
 
     assertThat(page().items())
         .extracting(NotificationItem::kind, NotificationItem::processInstanceId)
@@ -253,7 +253,7 @@ class NotificationsTest {
 
     assertThat(rows()).isEqualTo(1);
     assertThat(kinds()).containsExactly(SENT_BACK);
-    assertThat(cases.findById(pi)).isPresent();
+    assertThat(caseHistoryRepository.findById(pi)).isPresent();
   }
 
   private void sendBackByReviewer(String round) {
@@ -274,7 +274,7 @@ class NotificationsTest {
 
   private void age(String source, int days) {
     int aged =
-        jdbc.update(
+        jdbcTemplate.update(
             "update notifications set created_at = ? where process_instance_id = ?"
                 + " and source_id = ?",
             Timestamp.from(Instant.now().minus(Duration.ofDays(days))),
@@ -284,7 +284,7 @@ class NotificationsTest {
   }
 
   private int rows() {
-    return jdbc.queryForObject(
+    return jdbcTemplate.queryForObject(
         "select count(*) from notifications where process_instance_id = ?", Integer.class, pi);
   }
 

@@ -18,16 +18,16 @@ class CaseHistoryReaderTest {
 
   private static final Instant T0 = Instant.parse("2026-11-01T08:00:00Z");
 
-  @Autowired CaseHistoryIngest ingest;
-  @Autowired CaseHistoryReader reader;
-  @Autowired ObjectMapper json;
-  @MockitoBean EngineClient engine;
+  @Autowired CaseHistoryIngest caseHistoryIngest;
+  @Autowired CaseHistoryReader caseHistoryReader;
+  @Autowired ObjectMapper objectMapper;
+  @MockitoBean EngineClient engineClient;
 
   @Test
   void aFinishedWaitIsNotTheLastStepAPersonCompleted() {
     String bart = "bart-" + UUID.randomUUID();
     String pi =
-        new CaseFixtures(ingest, json)
+        new CaseFixtures(caseHistoryIngest, objectMapper)
             .start("pi-" + UUID.randomUUID(), "vehicleRegistration", bart, T0)
             .openUser("submit-1", "Task_Submit", "owner-vehicle", null, bart)
             .complete("submit-1", bart, null)
@@ -38,7 +38,7 @@ class CaseHistoryReaderTest {
             .complete("pay-1", "carl", null)
             .apply();
 
-    assertThat(reader.lastCompletedUserStep(pi).orElseThrow().getTaskKey())
+    assertThat(caseHistoryReader.lastCompletedUserStep(pi).orElseThrow().getTaskKey())
         .isEqualTo("Task_Review");
   }
 
@@ -91,16 +91,16 @@ class CaseHistoryReaderTest {
 
   /** A case with its own applicant, already submitted. */
   private CaseFixtures.Case started() {
-    return new CaseFixtures(ingest, json)
+    return new CaseFixtures(caseHistoryIngest, objectMapper)
         .start("pi-" + UUID.randomUUID(), "vehicleRegistration", "bart-" + UUID.randomUUID(), T0)
         .openUser("submit-1", "Task_Submit", "owner-vehicle", null, "bart")
         .complete("submit-1", "bart", null);
   }
 
   private void assertStepsDone(int expected, CaseFixtures.Case c) {
-    CaseHistoryView history = reader.history(c.apply()).orElseThrow();
+    CaseHistoryView history = caseHistoryReader.history(c.apply()).orElseThrow();
     assertThat(history.stepsDone()).isEqualTo(expected);
-    assertThat(reader.startedBy(history.startedBy(), 0, 10).items())
+    assertThat(caseHistoryReader.startedBy(history.startedBy(), 0, 10).items())
         .singleElement()
         .satisfies(
             summary -> {

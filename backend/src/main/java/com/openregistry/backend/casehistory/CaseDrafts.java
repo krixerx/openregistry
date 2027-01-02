@@ -17,14 +17,16 @@ public class CaseDrafts {
   }
 
   private final CaseLock caseLock;
-  private final CaseHistoryRepository cases;
-  private final CaseHistoryStepRepository steps;
+  private final CaseHistoryRepository caseHistoryRepository;
+  private final CaseHistoryStepRepository caseHistoryStepRepository;
 
   public CaseDrafts(
-      CaseLock caseLock, CaseHistoryRepository cases, CaseHistoryStepRepository steps) {
+      CaseLock caseLock,
+      CaseHistoryRepository caseHistoryRepository,
+      CaseHistoryStepRepository caseHistoryStepRepository) {
     this.caseLock = caseLock;
-    this.cases = cases;
-    this.steps = steps;
+    this.caseHistoryRepository = caseHistoryRepository;
+    this.caseHistoryStepRepository = caseHistoryStepRepository;
   }
 
   /** A case without a record is not found: its first form may be done already. */
@@ -34,7 +36,7 @@ public class CaseDrafts {
   }
 
   private Outcome deleteLocked(String processInstanceId, String starter, Runnable engineDelete) {
-    CaseHistory record = cases.findById(processInstanceId).orElse(null);
+    CaseHistory record = caseHistoryRepository.findById(processInstanceId).orElse(null);
     if (record == null
         || record.isDeleted()
         || starter == null
@@ -44,10 +46,10 @@ public class CaseDrafts {
     if (!CaseHistory.RUNNING.equals(record.getStatus())) {
       return Outcome.NOT_FOUND;
     }
-    if (steps.hasCompletedUserStep(processInstanceId)) {
+    if (caseHistoryStepRepository.hasCompletedUserStep(processInstanceId)) {
       return Outcome.NOT_A_DRAFT;
     }
-    steps.deleteByProcessInstanceId(processInstanceId);
+    caseHistoryStepRepository.deleteByProcessInstanceId(processInstanceId);
     record.markDeleted(Instant.now());
     engineDelete.run();
     return Outcome.DELETED;

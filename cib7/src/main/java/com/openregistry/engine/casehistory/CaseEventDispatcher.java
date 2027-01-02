@@ -30,9 +30,9 @@ public class CaseEventDispatcher implements SmartLifecycle {
   private static final Logger LOG = LoggerFactory.getLogger(CaseEventDispatcher.class);
   private static final Duration BACKLOG_LOG_EVERY = Duration.ofMinutes(1);
 
-  private final CaseEventOutbox outbox;
-  private final CaseEventClient client;
-  private final TransactionTemplate transactions;
+  private final CaseEventOutbox caseEventOutbox;
+  private final CaseEventClient caseEventClient;
+  private final TransactionTemplate transactionTemplate;
   private final boolean enabled;
   private final Duration interval;
   private final Duration initialBackoff;
@@ -48,18 +48,18 @@ public class CaseEventDispatcher implements SmartLifecycle {
 
   @Autowired
   public CaseEventDispatcher(
-      CaseEventOutbox outbox,
-      CaseEventClient client,
-      PlatformTransactionManager transactionManager,
+      CaseEventOutbox caseEventOutbox,
+      CaseEventClient caseEventClient,
+      PlatformTransactionManager platformTransactionManager,
       @Value("${app.case-history.dispatch.enabled:true}") boolean enabled,
       @Value("${app.case-history.dispatch.interval:PT1S}") Duration interval,
       @Value("${app.case-history.dispatch.initial-backoff:PT1S}") Duration initialBackoff,
       @Value("${app.case-history.dispatch.max-backoff:PT1M}") Duration maxBackoff,
       @Value("${app.case-history.dispatch.batch-size:100}") int batchSize) {
     this(
-        outbox,
-        client,
-        new TransactionTemplate(transactionManager),
+        caseEventOutbox,
+        caseEventClient,
+        new TransactionTemplate(platformTransactionManager),
         enabled,
         interval,
         initialBackoff,
@@ -69,18 +69,18 @@ public class CaseEventDispatcher implements SmartLifecycle {
   }
 
   CaseEventDispatcher(
-      CaseEventOutbox outbox,
-      CaseEventClient client,
-      TransactionTemplate transactions,
+      CaseEventOutbox caseEventOutbox,
+      CaseEventClient caseEventClient,
+      TransactionTemplate transactionTemplate,
       boolean enabled,
       Duration interval,
       Duration initialBackoff,
       Duration maxBackoff,
       int batchSize,
       Clock clock) {
-    this.outbox = outbox;
-    this.client = client;
-    this.transactions = transactions;
+    this.caseEventOutbox = caseEventOutbox;
+    this.caseEventClient = caseEventClient;
+    this.transactionTemplate = transactionTemplate;
     this.enabled = enabled;
     this.interval = interval;
     this.initialBackoff = initialBackoff;
@@ -148,7 +148,7 @@ public class CaseEventDispatcher implements SmartLifecycle {
   void round() {
     Instant now = clock.instant();
     int budget = batchSize;
-    for (String caseId : outbox.pendingCases()) {
+    for (String caseId : caseEventOutbox.pendingCases()) {
       if (budget <= 0) {
         break;
       }
@@ -160,14 +160,14 @@ public class CaseEventDispatcher implements SmartLifecycle {
         continue;
       }
       int limit = budget;
-      Integer sent = transactions.execute(status -> deliver(caseId, limit));
+      Integer sent = transactionTemplate.execute(status -> deliver(caseId, limit));
       budget -= sent == null ? 0 : sent;
     }
     logBacklog(now);
   }
 
   private int deliver(String caseId, int limit) {
-    List<CaseEventOutbox.Row> rows = consecutive(outbox.claim(caseId, limit));
+    List<CaseEventOutbox.Row> rows = consecutive(caseEventOutbox.claim(caseId, limit));
     if (rows.isEmpty()) {
       return 0;
     }
@@ -175,13 +175,13 @@ public class CaseEventDispatcher implements SmartLifecycle {
     long last = rows.getLast().seq();
     CaseEventClient.Answer answer;
     try {
-      answer = client.post(caseId, rows);
+      answer = caseEventClient.post(caseId, rows);
     } catch (RuntimeException e) {
       failed(caseId, "unreachable: " + e.getMessage());
       return rows.size();
     }
     if (answer.accepted()) {
-      outbox.deleteUpTo(caseId, last);
+      caseEventOutbox.deleteUpTo(caseId, last);
       backoffs.remove(caseId);
     } else if (answer.gap()) {
       gap(caseId, first, answer.expectedSeq());
@@ -203,10 +203,10 @@ public class CaseEventDispatcher implements SmartLifecycle {
 
   private void gap(String caseId, long first, long expected) {
     if (expected > first) {
-      outbox.deleteUpTo(caseId, expected - 1);
+      caseEventOutbox.deleteUpTo(caseId, expected - 1);
       backoffs.remove(caseId);
       nudge();
-    } else if (expected < first && !outbox.holdsBelow(caseId, first)) {
+    } else if (expected < first && !caseEventOutbox.holdsBelow(caseId, first)) {
       parked.add(caseId);
       backoffs.remove(caseId);
       LOG.error(
@@ -244,7 +244,7 @@ public class CaseEventDispatcher implements SmartLifecycle {
       return;
     }
     lastBacklogLog = now;
-    CaseEventOutbox.Backlog backlog = outbox.backlog();
+    CaseEventOutbox.Backlog backlog = caseEventOutbox.backlog();
     if (backlog.pending() == 0 || backlog.oldest() == null) {
       return;
     }

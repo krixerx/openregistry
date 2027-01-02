@@ -40,9 +40,10 @@ class ConsentPartiesListenerTest {
   void aVariablePartiesSubmitIgnoresClientSentTokensPartyIdsAndConfirmations() throws Exception {
     deployFixture();
     String pi = startAndSubmit("consentPartiesVariables", clientVariables());
-    RuntimeService runtime = processEngine.getRuntimeService();
+    RuntimeService runtimeService = processEngine.getRuntimeService();
 
-    JsonNode owners = MAPPER.readTree(runtime.getVariable(pi, "additionalOwners").toString());
+    JsonNode owners =
+        MAPPER.readTree(runtimeService.getVariable(pi, "additionalOwners").toString());
     assertEquals(2, owners.size(), "the entry without an email is dropped");
     assertEquals("p1", owners.get(0).path("partyId").asText());
     assertEquals("Olga Omanik", owners.get(0).path("name").asText());
@@ -54,16 +55,16 @@ class ConsentPartiesListenerTest {
     }
 
     JsonNode confirmations =
-        MAPPER.readTree(runtime.getVariable(pi, "ownerConfirmations").toString());
+        MAPPER.readTree(runtimeService.getVariable(pi, "ownerConfirmations").toString());
     assertEquals(1, confirmations.size(), "client-sent approvals are discarded: " + confirmations);
     assertEquals("approved", confirmations.path("applicant").path("status").asText());
 
-    Object round = runtime.getVariable(pi, "consentRound");
+    Object round = runtimeService.getVariable(pi, "consentRound");
     assertTrue(round instanceof Long, "consentRound is a server-written Long");
     assertNotEquals(FORGED_ROUND, round);
-    assertEquals(false, runtime.getVariable(pi, "rejectedByOwner"));
-    assertEquals(false, runtime.getVariable(pi, "sentToProcess"));
-    assertFalse(runtime.getVariables(pi).containsKey("applicantToken"));
+    assertEquals(false, runtimeService.getVariable(pi, "rejectedByOwner"));
+    assertEquals(false, runtimeService.getVariable(pi, "sentToProcess"));
+    assertFalse(runtimeService.getVariables(pi).containsKey("applicantToken"));
   }
 
   @Test
@@ -73,14 +74,15 @@ class ConsentPartiesListenerTest {
     vars.put("pendingAoaDocument", null);
     String pi = startAndSubmit("businessRegistration", vars);
 
-    RuntimeService runtime = processEngine.getRuntimeService();
-    JsonNode signatures = MAPPER.readTree(runtime.getVariable(pi, "founderSignatures").toString());
+    RuntimeService runtimeService = processEngine.getRuntimeService();
+    JsonNode signatures =
+        MAPPER.readTree(runtimeService.getVariable(pi, "founderSignatures").toString());
     assertEquals(List.of("applicant"), fieldNames(signatures));
-    assertTrue(runtime.getVariable(pi, "consentRound") instanceof Long);
-    assertEquals(false, runtime.getVariable(pi, "rejectedByFounder"));
-    assertEquals(false, runtime.getVariable(pi, "sentToRegister"));
+    assertTrue(runtimeService.getVariable(pi, "consentRound") instanceof Long);
+    assertEquals(false, runtimeService.getVariable(pi, "rejectedByFounder"));
+    assertEquals(false, runtimeService.getVariable(pi, "sentToRegister"));
     // The facts task loads them from the record.
-    assertFalse(runtime.getVariables(pi).containsKey("additionalFounders"));
+    assertFalse(runtimeService.getVariables(pi).containsKey("additionalFounders"));
   }
 
   @Test
@@ -90,14 +92,14 @@ class ConsentPartiesListenerTest {
     vars.put("pendingIdDocument", null);
     String pi = startAndSubmit("vehicleRegistration", vars);
 
-    RuntimeService runtime = processEngine.getRuntimeService();
+    RuntimeService runtimeService = processEngine.getRuntimeService();
     JsonNode confirmations =
-        MAPPER.readTree(runtime.getVariable(pi, "ownerConfirmations").toString());
+        MAPPER.readTree(runtimeService.getVariable(pi, "ownerConfirmations").toString());
     assertEquals(List.of("applicant"), fieldNames(confirmations));
-    assertTrue(runtime.getVariable(pi, "consentRound") instanceof Long);
-    assertEquals(false, runtime.getVariable(pi, "rejectedByOwner"));
-    assertEquals(false, runtime.getVariable(pi, "sentToProcess"));
-    assertFalse(runtime.getVariables(pi).containsKey("additionalOwners"));
+    assertTrue(runtimeService.getVariable(pi, "consentRound") instanceof Long);
+    assertEquals(false, runtimeService.getVariable(pi, "rejectedByOwner"));
+    assertEquals(false, runtimeService.getVariable(pi, "sentToProcess"));
+    assertFalse(runtimeService.getVariables(pi).containsKey("additionalOwners"));
   }
 
   @Test
@@ -122,20 +124,21 @@ class ConsentPartiesListenerTest {
 
   private void assertConsentStateReset(
       String pi, String confirmationsVariable, String rejectedVariable, String sentVariable) {
-    RuntimeService runtime = processEngine.getRuntimeService();
+    RuntimeService runtimeService = processEngine.getRuntimeService();
     JsonNode confirmations;
     try {
-      confirmations = MAPPER.readTree(runtime.getVariable(pi, confirmationsVariable).toString());
+      confirmations =
+          MAPPER.readTree(runtimeService.getVariable(pi, confirmationsVariable).toString());
     } catch (java.io.IOException e) {
       throw new IllegalStateException(e);
     }
     assertEquals(List.of("applicant"), fieldNames(confirmations));
-    Object round = runtime.getVariable(pi, "consentRound");
+    Object round = runtimeService.getVariable(pi, "consentRound");
     assertTrue(round instanceof Long, "consentRound is a server-written Long");
     assertNotEquals(FORGED_ROUND, round);
-    assertEquals(false, runtime.getVariable(pi, rejectedVariable));
-    assertEquals(false, runtime.getVariable(pi, sentVariable));
-    assertFalse(runtime.getVariables(pi).containsKey("applicantToken"));
+    assertEquals(false, runtimeService.getVariable(pi, rejectedVariable));
+    assertEquals(false, runtimeService.getVariable(pi, sentVariable));
+    assertFalse(runtimeService.getVariables(pi).containsKey("applicantToken"));
   }
 
   @Test

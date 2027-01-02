@@ -29,8 +29,8 @@ public class RegistryClient {
   private static final Logger log = LoggerFactory.getLogger(RegistryClient.class);
   private static final Pattern ENTITY = Pattern.compile("^[a-z][a-z0-9-]{0,40}$");
 
-  private final RestClient rest;
-  private final ObjectMapper json = new ObjectMapper();
+  private final RestClient restClient;
+  private final ObjectMapper objectMapper = new ObjectMapper();
 
   public RegistryClient(
       @Value("${app.registry.url}") String registryUrl,
@@ -42,7 +42,7 @@ public class RegistryClient {
             .build();
     JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(http);
     requests.setReadTimeout(Duration.ofSeconds(10));
-    this.rest =
+    this.restClient =
         RestClient.builder()
             .baseUrl(registryUrl)
             .requestFactory(requests)
@@ -123,11 +123,12 @@ public class RegistryClient {
     String answer;
     try {
       answer =
-          rest.post()
+          restClient
+              .post()
               .uri("/rpc/{function}", function)
               .contentType(MediaType.APPLICATION_JSON)
               .accept(MediaType.APPLICATION_JSON)
-              .body(json.writeValueAsString(body))
+              .body(objectMapper.writeValueAsString(body))
               .retrieve()
               .body(String.class);
     } catch (RestClientResponseException e) {
@@ -138,7 +139,7 @@ public class RegistryClient {
     }
     JsonNode node;
     try {
-      node = answer == null ? null : json.readTree(answer);
+      node = answer == null ? null : objectMapper.readTree(answer);
     } catch (RuntimeException e) {
       node = null;
     }
@@ -154,7 +155,7 @@ public class RegistryClient {
     String message = null;
     String details = null;
     try {
-      JsonNode body = json.readTree(e.getResponseBodyAsString());
+      JsonNode body = objectMapper.readTree(e.getResponseBodyAsString());
       message = body.path("message").asString(null);
       details = body.path("details").asString(null);
     } catch (RuntimeException ignored) {

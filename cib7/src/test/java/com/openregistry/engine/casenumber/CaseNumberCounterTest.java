@@ -23,8 +23,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @ActiveProfiles("test")
 class CaseNumberCounterTest {
 
-  @Autowired CaseNumberCounter counter;
-  @Autowired HikariDataSource engineConnections;
+  @Autowired CaseNumberCounter caseNumberCounter;
+  @Autowired HikariDataSource hikariDataSource;
   @MockitoBean private KeycloakIdentityProvider keycloakIdentityProvider;
 
   @Test
@@ -33,11 +33,11 @@ class CaseNumberCounterTest {
     String process = "process-" + UUID.randomUUID();
     List<Connection> held = new ArrayList<>();
     try {
-      for (int i = 0; i < engineConnections.getMaximumPoolSize(); i++) {
-        held.add(engineConnections.getConnection());
+      for (int i = 0; i < hikariDataSource.getMaximumPoolSize(); i++) {
+        held.add(hikariDataSource.getConnection());
       }
 
-      assertThat(counter.next(process)).isEqualTo(1);
+      assertThat(caseNumberCounter.next(process)).isEqualTo(1);
     } finally {
       for (Connection connection : held) {
         connection.close();
@@ -48,11 +48,11 @@ class CaseNumberCounterTest {
   @Test
   void parallelStartsGetDifferentNumbers() throws Exception {
     String process = "process-" + UUID.randomUUID();
-    counter.next(process);
+    caseNumberCounter.next(process);
     List<Future<Long>> numbers = new ArrayList<>();
     try (ExecutorService starts = Executors.newFixedThreadPool(10)) {
       for (int i = 0; i < 30; i++) {
-        numbers.add(starts.submit(() -> counter.next(process)));
+        numbers.add(starts.submit(() -> caseNumberCounter.next(process)));
       }
     }
 

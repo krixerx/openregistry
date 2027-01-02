@@ -42,29 +42,32 @@ public class CaseHistoryReader {
   private static final Sort NEWEST_FIRST =
       Sort.by(Sort.Order.desc("startedAt"), Sort.Order.asc("processInstanceId"));
 
-  private final CaseHistoryRepository cases;
-  private final CaseHistoryStepRepository steps;
-  private final ObjectMapper json;
+  private final CaseHistoryRepository caseHistoryRepository;
+  private final CaseHistoryStepRepository caseHistoryStepRepository;
+  private final ObjectMapper objectMapper;
 
   public CaseHistoryReader(
-      CaseHistoryRepository cases, CaseHistoryStepRepository steps, ObjectMapper json) {
-    this.cases = cases;
-    this.steps = steps;
-    this.json = json;
+      CaseHistoryRepository caseHistoryRepository,
+      CaseHistoryStepRepository caseHistoryStepRepository,
+      ObjectMapper objectMapper) {
+    this.caseHistoryRepository = caseHistoryRepository;
+    this.caseHistoryStepRepository = caseHistoryStepRepository;
+    this.objectMapper = objectMapper;
   }
 
   /** Deleted cases included, so a caller can tell deleted from unknown. */
   public Optional<CaseHistory> find(String processInstanceId) {
-    return cases.findById(processInstanceId);
+    return caseHistoryRepository.findById(processInstanceId);
   }
 
   public CasePage startedBy(String username, int page, int size) {
-    Page<CaseHistory> result = cases.startedBy(username, pageRequest(page, size, Sort.unsorted()));
+    Page<CaseHistory> result =
+        caseHistoryRepository.startedBy(username, pageRequest(page, size, Sort.unsorted()));
     return toPage(result);
   }
 
   public long countStartedBy(String username) {
-    return cases.countStartedBy(username);
+    return caseHistoryRepository.countStartedBy(username);
   }
 
   /** {@code service} and {@code status} may be null. */
@@ -77,7 +80,7 @@ public class CaseHistoryReader {
     if (status != null) {
       spec = spec.and((root, query, cb) -> cb.equal(root.get("status"), status));
     }
-    return toPage(cases.findAll(spec, pageRequest(page, size, NEWEST_FIRST)));
+    return toPage(caseHistoryRepository.findAll(spec, pageRequest(page, size, NEWEST_FIRST)));
   }
 
   /**
@@ -112,17 +115,18 @@ public class CaseHistoryReader {
                                                   cb.lower(root.<String>get(f)), "%" + k + "%")))
                           .toArray(Predicate[]::new)));
     }
-    return cases.findAll(spec, PageRequest.of(0, limit, NEWEST_FIRST)).getContent();
+    return caseHistoryRepository.findAll(spec, PageRequest.of(0, limit, NEWEST_FIRST)).getContent();
   }
 
   public Optional<CaseHistoryView> history(String processInstanceId) {
-    return cases
+    return caseHistoryRepository
         .findById(processInstanceId)
         .filter(c -> !c.isDeleted())
         .map(
             c -> {
               List<CaseHistoryStep> recorded =
-                  steps.findByProcessInstanceIdOrderByPosition(processInstanceId);
+                  caseHistoryStepRepository.findByProcessInstanceIdOrderByPosition(
+                      processInstanceId);
               List<CaseStepView> all = recorded.stream().map(CaseStepView::of).toList();
               CaseStepView open =
                   all.stream()
@@ -153,21 +157,24 @@ public class CaseHistoryReader {
   }
 
   public List<String> idsStartedBy(String username, int limit) {
-    return cases.idsStartedBy(username, PageRequest.of(0, limit));
+    return caseHistoryRepository.idsStartedBy(username, PageRequest.of(0, limit));
   }
 
   public List<String> draftIdsStartedBy(String username) {
-    return cases.draftIdsStartedBy(username);
+    return caseHistoryRepository.draftIdsStartedBy(username);
   }
 
   public Optional<CaseHistoryStep> lastCompletedUserStep(String processInstanceId) {
-    return steps.completedUserStepsLatestFirst(processInstanceId, PageRequest.of(0, 1)).stream()
+    return caseHistoryStepRepository
+        .completedUserStepsLatestFirst(processInstanceId, PageRequest.of(0, 1))
+        .stream()
         .findFirst();
   }
 
   /** Empty when the record holds none. */
   public ObjectNode data(CaseHistory record) {
-    if (record.getData() != null && json.readTree(record.getData()) instanceof ObjectNode node) {
+    if (record.getData() != null
+        && objectMapper.readTree(record.getData()) instanceof ObjectNode node) {
       return node;
     }
     return JsonNodeFactory.instance.objectNode();
@@ -182,7 +189,7 @@ public class CaseHistoryReader {
     Map<String, List<CaseHistoryStep>> stepsByCase =
         records.isEmpty()
             ? Map.of()
-            : steps
+            : caseHistoryStepRepository
                 .findByProcessInstanceIdInOrderByPosition(
                     records.stream().map(CaseHistory::getProcessInstanceId).toList())
                 .stream()

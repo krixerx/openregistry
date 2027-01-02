@@ -51,9 +51,9 @@ class CaseEventDispatcherTest {
 
   @MockitoBean private KeycloakIdentityProvider keycloakIdentityProvider;
 
-  @Autowired private CaseEventOutbox outbox;
+  @Autowired private CaseEventOutbox caseEventOutbox;
   @Autowired private DataSource dataSource;
-  @Autowired private PlatformTransactionManager transactionManager;
+  @Autowired private PlatformTransactionManager platformTransactionManager;
 
   private HttpServer backend;
   private HttpServer elsewhere;
@@ -61,8 +61,8 @@ class CaseEventDispatcherTest {
   private final List<Received> receivedElsewhere = new CopyOnWriteArrayList<>();
   private final Map<String, Deque<Reply>> replies = new ConcurrentHashMap<>();
   private final MutableClock clock = new MutableClock();
-  private TransactionTemplate transactions;
-  private CaseEventDispatcher dispatcher;
+  private TransactionTemplate transactionTemplate;
+  private CaseEventDispatcher caseEventDispatcher;
 
   record Received(String path, String token, String apiKey, JsonNode body) {
     String caseId() {
@@ -94,15 +94,15 @@ class CaseEventDispatcherTest {
     backend = server(received, true);
     elsewhere = server(receivedElsewhere, false);
     String base = "http://127.0.0.1:" + backend.getAddress().getPort();
-    OutboundCredentialsInterceptor credentials =
+    OutboundCredentialsInterceptor outboundCredentialsInterceptor =
         new OutboundCredentialsInterceptor(
             base, base, base, base, "patchbay-key", TOKEN, "registry-token", "documents-token");
-    transactions = new TransactionTemplate(transactionManager);
-    dispatcher =
+    transactionTemplate = new TransactionTemplate(platformTransactionManager);
+    caseEventDispatcher =
         new CaseEventDispatcher(
-            outbox,
-            new CaseEventClient(base, credentials),
-            transactions,
+            caseEventOutbox,
+            new CaseEventClient(base, outboundCredentialsInterceptor),
+            transactionTemplate,
             false,
             Duration.ofSeconds(1),
             Duration.ofSeconds(1),
@@ -168,11 +168,11 @@ class CaseEventDispatcherTest {
   }
 
   private void events(String caseId, int n) {
-    transactions.executeWithoutResult(
+    transactionTemplate.executeWithoutResult(
         status -> {
-          outbox.start(caseId, Instant.now(), facts("case-started"));
+          caseEventOutbox.start(caseId, Instant.now(), facts("case-started"));
           for (int i = 2; i <= n; i++) {
-            outbox.append(caseId, Instant.now(), facts("data-changed"));
+            caseEventOutbox.append(caseId, Instant.now(), facts("data-changed"));
           }
         });
   }
@@ -197,7 +197,7 @@ class CaseEventDispatcherTest {
   void eventsArriveInOrderWithTheTokenAndAreDeletedOnceConfirmed() {
     events("case-a", 3);
 
-    dispatcher.round();
+    caseEventDispatcher.round();
 
     assertThat(sentFor("case-a")).hasSize(1);
     Received batch = sentFor("case-a").getFirst();
@@ -215,14 +215,14 @@ class CaseEventDispatcherTest {
     events("case-a", 2);
     script("case-a", new Reply(503, "{}", null), Reply.ok(2));
 
-    dispatcher.round();
+    caseEventDispatcher.round();
     assertThat(pending("case-a")).containsExactly(1L, 2L);
 
-    dispatcher.round();
+    caseEventDispatcher.round();
     assertThat(sentFor("case-a")).hasSize(1);
 
     clock.advance(Duration.ofSeconds(2));
-    dispatcher.round();
+    caseEventDispatcher.round();
     assertThat(sentFor("case-a")).hasSize(2);
     assertThat(sentFor("case-a").getLast().seqs()).containsExactly(1L, 2L);
     assertThat(pending("case-a")).isEmpty();
@@ -233,9 +233,9 @@ class CaseEventDispatcherTest {
     events("case-a", 3);
     script("case-a", Reply.gap(3), Reply.ok(3));
 
-    dispatcher.round();
+    caseEventDispatcher.round();
     assertThat(pending("case-a")).containsExactly(3L);
-    dispatcher.round();
+    caseEventDispatcher.round();
 
     assertThat(sentFor("case-a"))
         .extracting(Received::seqs)
@@ -246,7 +246,7 @@ class CaseEventDispatcherTest {
   @Test
   void aGapForEventsNoLongerHeldParksOnlyThatCaseAndLogsAnError() {
     events("case-a", 4);
-    outbox.deleteUpTo("case-a", 2);
+    caseEventOutbox.deleteUpTo("case-a", 2);
     events("case-b", 1);
     script("case-a", Reply.gap(1));
     Logger logger = (Logger) LoggerFactory.getLogger(CaseEventDispatcher.class);
@@ -254,19 +254,19 @@ class CaseEventDispatcherTest {
     logs.start();
     logger.addAppender(logs);
     try {
-      dispatcher.round();
+      caseEventDispatcher.round();
     } finally {
       logger.detachAppender(logs);
     }
 
-    assertThat(dispatcher.isParked("case-a")).isTrue();
+    assertThat(caseEventDispatcher.isParked("case-a")).isTrue();
     assertThat(pending("case-a")).containsExactly(3L, 4L);
     assertThat(logs.list)
         .anyMatch(e -> e.getLevel() == Level.ERROR && e.getFormattedMessage().contains("case-a"));
     assertThat(pending("case-b")).isEmpty();
 
     clock.advance(Duration.ofMinutes(5));
-    dispatcher.round();
+    caseEventDispatcher.round();
     assertThat(sentFor("case-a")).hasSize(1);
   }
 
@@ -276,7 +276,7 @@ class CaseEventDispatcherTest {
     events("case-b", 2);
     script("case-a", new Reply(500, "{}", null));
 
-    dispatcher.round();
+    caseEventDispatcher.round();
 
     assertThat(pending("case-a")).containsExactly(1L, 2L);
     assertThat(sentFor("case-b")).hasSize(1);
@@ -289,7 +289,7 @@ class CaseEventDispatcherTest {
     String target = "http://127.0.0.1:" + elsewhere.getAddress().getPort() + "/collect";
     script("case-a", new Reply(307, null, target));
 
-    dispatcher.round();
+    caseEventDispatcher.round();
 
     assertThat(sentFor("case-a")).hasSize(1);
     assertThat(receivedElsewhere).isEmpty();
@@ -299,7 +299,7 @@ class CaseEventDispatcherTest {
   @Test
   void theTokenGoesOnlyToTheBackendsInternalPath() throws Exception {
     String base = "http://127.0.0.1:" + backend.getAddress().getPort();
-    OutboundCredentialsInterceptor credentials =
+    OutboundCredentialsInterceptor outboundCredentialsInterceptor =
         new OutboundCredentialsInterceptor(
             "http://patchbay:8080",
             base,
@@ -310,12 +310,16 @@ class CaseEventDispatcherTest {
             "registry-token",
             "documents-token");
 
-    assertThat(credentials.credentialFor(java.net.URI.create(base + CaseEventClient.PATH)))
+    assertThat(
+            outboundCredentialsInterceptor.credentialFor(
+                java.net.URI.create(base + CaseEventClient.PATH)))
         .contains(Map.entry("X-Internal-Token", TOKEN));
-    assertThat(credentials.credentialFor(java.net.URI.create(base + "/api/public/services")))
+    assertThat(
+            outboundCredentialsInterceptor.credentialFor(
+                java.net.URI.create(base + "/api/public/services")))
         .isEmpty();
     assertThat(
-            credentials.credentialFor(
+            outboundCredentialsInterceptor.credentialFor(
                 java.net.URI.create(
                     "http://127.0.0.1:" + elsewhere.getAddress().getPort() + CaseEventClient.PATH)))
         .isEmpty();
@@ -326,7 +330,7 @@ class CaseEventDispatcherTest {
     String base = "http://127.0.0.1:" + backend.getAddress().getPort();
     String other = "http://127.0.0.1:" + elsewhere.getAddress().getPort();
     events("case-a", 1);
-    CaseEventClient client =
+    CaseEventClient caseEventClient =
         new CaseEventClient(
             other,
             new OutboundCredentialsInterceptor(
@@ -339,7 +343,7 @@ class CaseEventDispatcherTest {
                 "registry-token",
                 "documents-token"));
 
-    client.post("case-a", outbox.claim("case-a", 10));
+    caseEventClient.post("case-a", caseEventOutbox.claim("case-a", 10));
 
     assertThat(receivedElsewhere).hasSize(1);
     assertThat(receivedElsewhere.getFirst().token()).isNull();
@@ -349,9 +353,9 @@ class CaseEventDispatcherTest {
   @Test
   void aNudgeDeliversWithoutWaitingForTheInterval() throws InterruptedException {
     String base = "http://127.0.0.1:" + backend.getAddress().getPort();
-    CaseEventDispatcher running =
+    CaseEventDispatcher caseEventDispatcher =
         new CaseEventDispatcher(
-            outbox,
+            caseEventOutbox,
             new CaseEventClient(
                 base,
                 new OutboundCredentialsInterceptor(
@@ -363,7 +367,7 @@ class CaseEventDispatcherTest {
                     TOKEN,
                     "registry-token",
                     "documents-token")),
-            transactions,
+            transactionTemplate,
             true,
             Duration.ofHours(1),
             Duration.ofSeconds(1),
@@ -371,14 +375,14 @@ class CaseEventDispatcherTest {
             100,
             clock);
     events("case-a", 2);
-    running.start();
+    caseEventDispatcher.start();
     try {
-      running.nudge();
+      caseEventDispatcher.nudge();
       for (int i = 0; i < 100 && !pending("case-a").isEmpty(); i++) {
         Thread.sleep(50);
       }
     } finally {
-      running.stop();
+      caseEventDispatcher.stop();
     }
 
     assertThat(sentFor("case-a")).hasSize(1);
@@ -403,7 +407,7 @@ class CaseEventDispatcherTest {
     events("case-a", 3);
     script("case-a", new Reply(200, "{\"accepted\":0,\"lastSeq\":3}", null));
 
-    dispatcher.round();
+    caseEventDispatcher.round();
 
     assertThat(pending("case-a")).isEmpty();
   }

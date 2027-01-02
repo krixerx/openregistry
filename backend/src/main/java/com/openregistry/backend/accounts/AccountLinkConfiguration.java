@@ -14,9 +14,9 @@ public class AccountLinkConfiguration {
   private static final int AFTER_MDC_USER_FILTER = -98;
 
   @Bean
-  public FilterRegistrationBean<AccountLinkFilter> accountLinkFilter(AccountLinker linker) {
+  public FilterRegistrationBean<AccountLinkFilter> accountLinkFilter(AccountLinker accountLinker) {
     FilterRegistrationBean<AccountLinkFilter> registration =
-        new FilterRegistrationBean<>(new AccountLinkFilter(linker));
+        new FilterRegistrationBean<>(new AccountLinkFilter(accountLinker));
     registration.addUrlPatterns("/api/*");
     registration.setOrder(AFTER_MDC_USER_FILTER);
     return registration;

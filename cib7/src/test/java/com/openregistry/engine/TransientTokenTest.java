@@ -43,8 +43,8 @@ class TransientTokenTest {
 
   @MockitoBean private KeycloakIdentityProvider keycloakIdentityProvider;
 
-  @Autowired private ProcessEngine engine;
-  @Autowired private JdbcTemplate jdbc;
+  @Autowired private ProcessEngine processEngine;
+  @Autowired private JdbcTemplate jdbcTemplate;
 
   @BeforeAll
   static void startServer() throws IOException {
@@ -77,7 +77,7 @@ class TransientTokenTest {
 
   @Test
   void theNextTaskReadsTheTransientTokenAndNoTableKeepsIt() {
-    engine
+    processEngine
         .getRepositoryService()
         .createDeployment()
         .name("transient-token-test")
@@ -85,17 +85,18 @@ class TransientTokenTest {
         .addClasspathResource("transient-token/render.json.ftl")
         .deploy();
     String id =
-        engine
+        processEngine
             .getRuntimeService()
             .startProcessInstanceByKey(
                 "transientToken",
                 Map.of("stubUrl", "http://127.0.0.1:" + server.getAddress().getPort()))
             .getId();
-    Job job = engine.getManagementService().createJobQuery().processInstanceId(id).singleResult();
-    engine.getManagementService().executeJob(job.getId());
+    Job job =
+        processEngine.getManagementService().createJobQuery().processInstanceId(id).singleResult();
+    processEngine.getManagementService().executeJob(job.getId());
 
     assertThat(RECEIVED.get("/render")).contains("{\"token\": \"" + TOKEN + "\"}");
-    assertThat(engine.getTaskService().createTaskQuery().processInstanceId(id).count())
+    assertThat(processEngine.getTaskService().createTaskQuery().processInstanceId(id).count())
         .as("the transaction committed")
         .isEqualTo(1);
 
@@ -108,13 +109,13 @@ class TransientTokenTest {
   /** Searches text and byte columns of every table. */
   private List<String> columnsHolding(String text) {
     List<String> tables =
-        jdbc.queryForList(
+        jdbcTemplate.queryForList(
             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'PUBLIC'",
             String.class);
     assertThat(tables).contains("ACT_RU_VARIABLE", "ACT_HI_VARINST", "ACT_GE_BYTEARRAY");
     List<String> holding = new ArrayList<>();
     for (String table : tables) {
-      jdbc.query(
+      jdbcTemplate.query(
           "SELECT * FROM \"" + table + "\"",
           row -> {
             for (int i = 1; i <= row.getMetaData().getColumnCount(); i++) {

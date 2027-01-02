@@ -41,14 +41,14 @@ class CertificateVerificationControllerTest {
   private static final String TOKEN = "Zk3-uQ_9bXv0LmT7rYpAeg";
   private static final StubRegistry REGISTRY = new StubRegistry();
 
-  private final ObjectMapper json = new ObjectMapper();
+  private final ObjectMapper objectMapper = new ObjectMapper();
   private final Logger root = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
   private final Logger ours = (Logger) LoggerFactory.getLogger("com.openregistry.backend");
   private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
   private Level previousLevel;
 
-  @Autowired MockMvc mvc;
-  @MockitoBean EngineClient engine;
+  @Autowired MockMvc mockMvc;
+  @MockitoBean EngineClient engineClient;
 
   @DynamicPropertySource
   static void registry(DynamicPropertyRegistry properties) {
@@ -77,7 +77,10 @@ class CertificateVerificationControllerTest {
   }
 
   private MockHttpServletResponse check(String token) throws Exception {
-    return mvc.perform(get("/api/public/certificates/{token}", token)).andReturn().getResponse();
+    return mockMvc
+        .perform(get("/api/public/certificates/{token}", token))
+        .andReturn()
+        .getResponse();
   }
 
   private static String entry(String status, String withdrawnOn) {
@@ -97,8 +100,8 @@ class CertificateVerificationControllerTest {
     MockHttpServletResponse response = check(TOKEN);
 
     assertThat(response.getStatus()).isEqualTo(HttpStatus.OK.value());
-    assertThat(json.readTree(response.getContentAsString()))
-        .isEqualTo(json.readTree(entry("valid", "null")));
+    assertThat(objectMapper.readTree(response.getContentAsString()))
+        .isEqualTo(objectMapper.readTree(entry("valid", "null")));
     assertThat(response.getHeaders("Cache-Control")).containsExactly("no-store");
     assertThat(REGISTRY.calls)
         .containsExactly(
@@ -119,8 +122,8 @@ class CertificateVerificationControllerTest {
     MockHttpServletResponse response = check(TOKEN);
 
     assertThat(response.getStatus()).isEqualTo(HttpStatus.OK.value());
-    JsonNode body = json.readTree(response.getContentAsString());
-    assertThat(body).isEqualTo(json.readTree(entry));
+    JsonNode body = objectMapper.readTree(response.getContentAsString());
+    assertThat(body).isEqualTo(objectMapper.readTree(entry));
     assertThat(response.getHeaders("Cache-Control")).containsExactly("no-store");
   }
 
@@ -138,7 +141,7 @@ class CertificateVerificationControllerTest {
   void aMalformedTokenAnswersExactlyAsAnUnknownOne(String malformed) throws Exception {
     MockHttpServletResponse unknown = check(TOKEN);
     assertThat(unknown.getStatus()).isEqualTo(HttpStatus.NOT_FOUND.value());
-    assertThat(json.readTree(unknown.getContentAsString()).path("code").asString())
+    assertThat(objectMapper.readTree(unknown.getContentAsString()).path("code").asString())
         .isEqualTo("not_found");
     assertThat(REGISTRY.calls).hasSize(1);
 
@@ -158,7 +161,8 @@ class CertificateVerificationControllerTest {
       strings = {"Zk3-uQ_9bXv0LmT7rYpAe;", "Zk3-uQ_9%2FXv0LmT7rYpAeg", "Zk3-uQ_9%25Xv0LmT7rYpAe"})
   void aPathTheFirewallRefusesNeverReachesTheRegistry(String encoded) throws Exception {
     MockHttpServletResponse response =
-        mvc.perform(get(URI.create("/api/public/certificates/" + encoded)))
+        mockMvc
+            .perform(get(URI.create("/api/public/certificates/" + encoded)))
             .andReturn()
             .getResponse();
 
@@ -174,7 +178,7 @@ class CertificateVerificationControllerTest {
     MockHttpServletResponse response = check(TOKEN);
 
     assertThat(response.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
-    JsonNode body = json.readTree(response.getContentAsString());
+    JsonNode body = objectMapper.readTree(response.getContentAsString());
     assertThat(body.path("code").asString()).isEqualTo("registry_unavailable");
     assertThat(body.propertyNames()).containsExactlyInAnyOrder("code", "message");
     assertThat(response.getHeaders("Cache-Control")).containsExactly("no-store");
@@ -191,7 +195,7 @@ class CertificateVerificationControllerTest {
     check(TOKEN);
     REGISTRY.answer("verify_certificate", 500, "{\"message\":\"" + TOKEN + "\"}");
     check(TOKEN);
-    mvc.perform(get("/api/public/certificates/{token}/more", TOKEN));
+    mockMvc.perform(get("/api/public/certificates/{token}/more", TOKEN));
 
     assertThat(logs.list)
         .extracting(ILoggingEvent::getFormattedMessage)

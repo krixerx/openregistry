@@ -38,52 +38,52 @@ class CaseChangeListenerTest {
 
   private static final Instant T0 = Instant.parse("2026-12-01T08:00:00Z");
 
-  @Autowired CaseHistoryIngest ingest;
-  @Autowired CaseHistoryRepository cases;
-  @Autowired CaseDrafts drafts;
-  @Autowired AccountLinker linker;
-  @Autowired ObjectMapper json;
-  @Autowired TransactionTemplate transactions;
-  @Autowired ApplicationEventPublisher publisher;
-  @MockitoBean ChangeStreams streams;
-  @MockitoBean EngineClient engine;
+  @Autowired CaseHistoryIngest caseHistoryIngest;
+  @Autowired CaseHistoryRepository caseHistoryRepository;
+  @Autowired CaseDrafts caseDrafts;
+  @Autowired AccountLinker accountLinker;
+  @Autowired ObjectMapper objectMapper;
+  @Autowired TransactionTemplate transactionTemplate;
+  @Autowired ApplicationEventPublisher applicationEventPublisher;
+  @MockitoBean ChangeStreams changeStreams;
+  @MockitoBean EngineClient engineClient;
 
   private final String bart = "bart-" + UUID.randomUUID();
   private final String pi = "pi-" + UUID.randomUUID();
-  private CaseFixtures fixtures;
+  private CaseFixtures caseFixtures;
 
   @BeforeEach
   void aStreamIsOpen() {
-    fixtures = new CaseFixtures(ingest, json);
-    when(streams.openCount()).thenReturn(1);
+    caseFixtures = new CaseFixtures(caseHistoryIngest, objectMapper);
+    when(changeStreams.openCount()).thenReturn(1);
   }
 
   @Test
   void anAppliedBatchIsToldToTheCasesApplicantOnly() {
-    fixtures.start(pi, "svc", bart, T0).apply();
+    caseFixtures.start(pi, "svc", bart, T0).apply();
 
-    verify(streams, timeout(5_000)).changed(bart, pi);
-    verify(streams, never()).changed(argThat(user -> !bart.equals(user)), eq(pi));
+    verify(changeStreams, timeout(5_000)).changed(bart, pi);
+    verify(changeStreams, never()).changed(argThat(user -> !bart.equals(user)), eq(pi));
   }
 
   @Test
   void aBatchThatRollsBackTellsNothing() {
-    transactions.executeWithoutResult(
+    transactionTemplate.executeWithoutResult(
         status -> {
-          fixtures.start(pi, "svc", bart, T0).apply();
+          caseFixtures.start(pi, "svc", bart, T0).apply();
           status.setRollbackOnly();
         });
 
-    assertThat(cases.findById(pi)).isEmpty();
+    assertThat(caseHistoryRepository.findById(pi)).isEmpty();
     assertNothingToldAbout(pi);
   }
 
   @Test
   void aBatchOfDuplicatesTellsNothing() {
-    CaseFixtures.Case bartsCase = fixtures.start(pi, "svc", bart, T0);
+    CaseFixtures.Case bartsCase = caseFixtures.start(pi, "svc", bart, T0);
     bartsCase.apply();
-    verify(streams, timeout(5_000)).changed(bart, pi);
-    clearInvocations(streams);
+    verify(changeStreams, timeout(5_000)).changed(bart, pi);
+    clearInvocations(changeStreams);
 
     bartsCase.apply();
 
@@ -92,14 +92,14 @@ class CaseChangeListenerTest {
 
   @Test
   void aDeletedDraftTellsNothing() {
-    CaseFixtures.Case draft = fixtures.start(pi, "svc", bart, T0);
+    CaseFixtures.Case draft = caseFixtures.start(pi, "svc", bart, T0);
     draft.apply();
-    verify(streams, timeout(5_000)).changed(bart, pi);
-    assertThat(drafts.delete(pi, bart, () -> {})).isEqualTo(CaseDrafts.Outcome.DELETED);
-    clearInvocations(streams);
+    verify(changeStreams, timeout(5_000)).changed(bart, pi);
+    assertThat(caseDrafts.delete(pi, bart, () -> {})).isEqualTo(CaseDrafts.Outcome.DELETED);
+    clearInvocations(changeStreams);
 
     draft.end("cancelled", null).apply();
-    publisher.publishEvent(new CaseChanged(pi));
+    applicationEventPublisher.publishEvent(new CaseChanged(pi));
 
     assertNothingToldAbout(pi);
   }
@@ -107,31 +107,31 @@ class CaseChangeListenerTest {
   @Test
   void anAssistedCaseIsToldToTheAccountItMovesTo() {
     String code = personalCode();
-    linker.signedIn(code, bart);
+    accountLinker.signedIn(code, bart);
 
-    fixtures
+    caseFixtures
         .start(pi, "svc", "service-account", T0)
         .data("onBehalfOf", "\"person:" + UUID.randomUUID() + "\"")
         .data("assistedBy", "\"homer\"")
         .data("applicantCode", "\"" + code + "\"")
         .apply();
 
-    verify(streams, timeout(5_000).atLeastOnce()).changed(bart, pi);
+    verify(changeStreams, timeout(5_000).atLeastOnce()).changed(bart, pi);
   }
 
   @Test
   void theFirstSignInTellsOfTheCasesItBrings() {
     String code = personalCode();
-    fixtures
+    caseFixtures
         .start(pi, "svc", "service-account", T0)
         .data("onBehalfOf", "\"person:" + UUID.randomUUID() + "\"")
         .data("assistedBy", "\"homer\"")
         .data("applicantCode", "\"" + code + "\"")
         .apply();
 
-    linker.signedIn(code, bart);
+    accountLinker.signedIn(code, bart);
 
-    verify(streams, timeout(5_000)).changed(bart, pi);
+    verify(changeStreams, timeout(5_000)).changed(bart, pi);
   }
 
   private static String personalCode() {
@@ -141,8 +141,8 @@ class CaseChangeListenerTest {
 
   private void assertNothingToldAbout(String silent) {
     String later = "pi-" + UUID.randomUUID();
-    fixtures.start(later, "svc", bart, T0).apply();
-    verify(streams, timeout(5_000)).changed(bart, later);
-    verify(streams, never()).changed(any(), eq(silent));
+    caseFixtures.start(later, "svc", bart, T0).apply();
+    verify(changeStreams, timeout(5_000)).changed(bart, later);
+    verify(changeStreams, never()).changed(any(), eq(silent));
   }
 }

@@ -261,21 +261,21 @@ class BackofficeAccessFilterTest {
   }
 
   private void member(String userId, String groupId) {
-    IdentityService identity = processEngine.getIdentityService();
-    if (identity.createUserQuery().userId(userId).count() == 0) {
-      User user = identity.newUser(userId);
+    IdentityService identityService = processEngine.getIdentityService();
+    if (identityService.createUserQuery().userId(userId).count() == 0) {
+      User user = identityService.newUser(userId);
       user.setFirstName(userId);
       user.setLastName("Test");
       user.setEmail(userId + "@example.test");
-      identity.saveUser(user);
+      identityService.saveUser(user);
     }
-    if (identity.createGroupQuery().groupId(groupId).count() == 0) {
-      Group group = identity.newGroup(groupId);
+    if (identityService.createGroupQuery().groupId(groupId).count() == 0) {
+      Group group = identityService.newGroup(groupId);
       group.setName(groupId);
-      identity.saveGroup(group);
+      identityService.saveGroup(group);
     }
-    if (identity.createGroupQuery().groupId(groupId).groupMember(userId).count() == 0) {
-      identity.createMembership(userId, groupId);
+    if (identityService.createGroupQuery().groupId(groupId).groupMember(userId).count() == 0) {
+      identityService.createMembership(userId, groupId);
     }
   }
 }

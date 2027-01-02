@@ -34,11 +34,11 @@ public class NotificationsController {
   static final int MAX_IDS = 200;
 
   private final Notifications notifications;
-  private final CaseAccessService caseAccess;
+  private final CaseAccessService caseAccessService;
 
-  public NotificationsController(Notifications notifications, CaseAccessService caseAccess) {
+  public NotificationsController(Notifications notifications, CaseAccessService caseAccessService) {
     this.notifications = notifications;
-    this.caseAccess = caseAccess;
+    this.caseAccessService = caseAccessService;
   }
 
   public record Seen(
@@ -72,7 +72,7 @@ public class NotificationsController {
       @Parameter(description = "Only the unread ones.")
           @RequestParam(name = "unread", defaultValue = "false")
           boolean unread) {
-    String me = caseAccess.callerUsername();
+    String me = caseAccessService.callerUsername();
     if (me == null) {
       return nameless();
     }
@@ -89,7 +89,7 @@ public class NotificationsController {
       content = @Content(schema = @Schema(implementation = Unread.class)))
   @ApiResponse(responseCode = "400", description = "Not 1 to 200 ids (code bad_request).")
   public ResponseEntity<?> markRead(@RequestBody Seen seen) {
-    String me = caseAccess.callerUsername();
+    String me = caseAccessService.callerUsername();
     if (me == null) {
       return nameless();
     }

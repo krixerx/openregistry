@@ -39,15 +39,17 @@ public class StatisticsService {
   static final int MAX_INCIDENTS = 10_000;
   private static final int MAX_NAMED_DEFINITIONS = 20;
 
-  private final EngineClient engine;
-  private final CaseHistoryRepository cases;
-  private final CaseHistoryStepRepository steps;
+  private final EngineClient engineClient;
+  private final CaseHistoryRepository caseHistoryRepository;
+  private final CaseHistoryStepRepository caseHistoryStepRepository;
 
   public StatisticsService(
-      EngineClient engine, CaseHistoryRepository cases, CaseHistoryStepRepository steps) {
-    this.engine = engine;
-    this.cases = cases;
-    this.steps = steps;
+      EngineClient engineClient,
+      CaseHistoryRepository caseHistoryRepository,
+      CaseHistoryStepRepository caseHistoryStepRepository) {
+    this.engineClient = engineClient;
+    this.caseHistoryRepository = caseHistoryRepository;
+    this.caseHistoryStepRepository = caseHistoryStepRepository;
   }
 
   public StatisticsReport report(StatisticsQuery query) {
@@ -57,9 +59,10 @@ public class StatisticsService {
 
     List<CaseHistory> records =
         filtered
-            ? cases.startedBetween(
+            ? caseHistoryRepository.startedBetween(
                 start, end, query.services(), PageRequest.of(0, MAX_INSTANCES + 1))
-            : cases.startedBetween(start, end, PageRequest.of(0, MAX_INSTANCES + 1));
+            : caseHistoryRepository.startedBetween(
+                start, end, PageRequest.of(0, MAX_INSTANCES + 1));
     boolean truncated = records.size() > MAX_INSTANCES;
     if (truncated) {
       records = records.subList(0, MAX_INSTANCES);
@@ -68,15 +71,16 @@ public class StatisticsService {
         records.isEmpty()
             ? List.of()
             : filtered
-                ? steps.ofCasesStartedBetween(
+                ? caseHistoryStepRepository.ofCasesStartedBetween(
                     start, end, query.services(), PageRequest.of(0, MAX_STEPS + 1))
-                : steps.ofCasesStartedBetween(start, end, PageRequest.of(0, MAX_STEPS + 1));
+                : caseHistoryStepRepository.ofCasesStartedBetween(
+                    start, end, PageRequest.of(0, MAX_STEPS + 1));
     if (stepRecords.size() > MAX_STEPS) {
       truncated = true;
       stepRecords = stepRecords.subList(0, MAX_STEPS);
     }
     boolean anyRunning = records.stream().anyMatch(c -> CaseHistory.RUNNING.equals(c.getStatus()));
-    List<JsonNode> incidents = anyRunning ? engine.openIncidents(MAX_INCIDENTS) : List.of();
+    List<JsonNode> incidents = anyRunning ? engineClient.openIncidents(MAX_INCIDENTS) : List.of();
 
     List<CaseRow> caseRows =
         records.stream()
@@ -109,7 +113,7 @@ public class StatisticsService {
 
     return StatisticsAggregator.aggregate(
         query,
-        engine.latestProcessDefinitions(),
+        engineClient.latestProcessDefinitions(),
         caseRows,
         stepRows,
         incidents,
@@ -128,7 +132,7 @@ public class StatisticsService {
     }
     Map<String, String> names = new HashMap<>();
     for (String definitionId : definitionIds) {
-      String xml = engine.processDefinitionXml(definitionId);
+      String xml = engineClient.processDefinitionXml(definitionId);
       if (xml != null) {
         names.putAll(namesIn(definitionId, xml));
       }

@@ -17,12 +17,13 @@ import org.springframework.stereotype.Component;
 @Component
 public class CaseNumberProcessEnginePlugin extends AbstractProcessEnginePlugin {
 
-  private final VariablePolicyRegistry policies;
-  private final CaseNumberCounter counter;
+  private final VariablePolicyRegistry variablePolicyRegistry;
+  private final CaseNumberCounter caseNumberCounter;
 
-  public CaseNumberProcessEnginePlugin(VariablePolicyRegistry policies, CaseNumberCounter counter) {
-    this.policies = policies;
-    this.counter = counter;
+  public CaseNumberProcessEnginePlugin(
+      VariablePolicyRegistry variablePolicyRegistry, CaseNumberCounter caseNumberCounter) {
+    this.variablePolicyRegistry = variablePolicyRegistry;
+    this.caseNumberCounter = caseNumberCounter;
   }
 
   @Override
@@ -36,11 +37,12 @@ public class CaseNumberProcessEnginePlugin extends AbstractProcessEnginePlugin {
         new AbstractBpmnParseListener() {
           @Override
           public void parseProcess(Element element, ProcessDefinitionEntity definition) {
-            VariablePolicy policy = policies.all().get(definition.getKey());
+            VariablePolicy policy = variablePolicyRegistry.all().get(definition.getKey());
             if (policy != null && policy.caseNumber() != null) {
               definition.addExecutionListener(
                   ExecutionListener.EVENTNAME_START,
-                  new CaseNumberListener(counter, definition.getKey(), policy.caseNumber()));
+                  new CaseNumberListener(
+                      caseNumberCounter, definition.getKey(), policy.caseNumber()));
             }
           }
         });

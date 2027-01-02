@@ -21,10 +21,10 @@ public class CaseHistoryIngestController {
 
   private static final Logger log = LoggerFactory.getLogger(CaseHistoryIngestController.class);
 
-  private final CaseHistoryIngest ingest;
+  private final CaseHistoryIngest caseHistoryIngest;
 
-  public CaseHistoryIngestController(CaseHistoryIngest ingest) {
-    this.ingest = ingest;
+  public CaseHistoryIngestController(CaseHistoryIngest caseHistoryIngest) {
+    this.caseHistoryIngest = caseHistoryIngest;
   }
 
   @PostMapping("/api/internal/case-history/events")
@@ -34,7 +34,7 @@ public class CaseHistoryIngestController {
       log.warn("Refused a case event batch: {}", problem.get());
       return ResponseEntity.badRequest().body(new ApiError("bad_request", problem.get()));
     }
-    return switch (ingest.apply(batch)) {
+    return switch (caseHistoryIngest.apply(batch)) {
       case Applied applied -> {
         log.debug(
             "Case {}: {} events applied, last seq {}.",

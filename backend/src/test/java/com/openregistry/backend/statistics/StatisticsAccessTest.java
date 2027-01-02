@@ -33,9 +33,9 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 @AutoConfigureMockMvc
 class StatisticsAccessTest {
 
-  @Autowired MockMvc mvc;
-  @MockitoBean EngineClient engine;
-  @MockitoBean StatisticsService statistics;
+  @Autowired MockMvc mockMvc;
+  @MockitoBean EngineClient engineClient;
+  @MockitoBean StatisticsService statisticsService;
 
   private static RequestPostProcessor userWithRoles(String... roles) {
     return Backoffice.through(
@@ -50,38 +50,41 @@ class StatisticsAccessTest {
 
   @Test
   void withoutTokenIs401() throws Exception {
-    mvc.perform(get("/api/statistics").param("from", "2026-10-01").param("to", "2026-10-02"))
+    mockMvc
+        .perform(get("/api/statistics").param("from", "2026-10-01").param("to", "2026-10-02"))
         .andExpect(status().isUnauthorized());
-    verify(statistics, never()).report(any());
+    verify(statisticsService, never()).report(any());
   }
 
   @Test
   void applicantIs403() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             get("/api/statistics")
                 .param("from", "2026-10-01")
                 .param("to", "2026-10-02")
                 .with(userWithRoles("applicant")))
         .andExpect(status().isForbidden());
-    verify(statistics, never()).report(any());
+    verify(statisticsService, never()).report(any());
   }
 
   @Test
   void civilServantRoleAloneIs403() throws Exception {
     // A reviewer without the role is refused.
-    mvc.perform(
+    mockMvc
+        .perform(
             get("/api/statistics")
                 .param("from", "2026-10-01")
                 .param("to", "2026-10-02")
                 .with(userWithRoles("civil-servant")))
         .andExpect(status().isForbidden());
-    verify(statistics, never()).report(any());
+    verify(statisticsService, never()).report(any());
   }
 
   @Test
   void statisticsViewerIsServed() throws Exception {
     Counts zero = new Counts(0, 0, 0, 0, 0);
-    when(statistics.report(any()))
+    when(statisticsService.report(any()))
         .thenReturn(
             new StatisticsReport(
                 LocalDate.parse("2026-10-01"),
@@ -99,7 +102,8 @@ class StatisticsAccessTest {
                 List.of(),
                 List.of()));
 
-    mvc.perform(
+    mockMvc
+        .perform(
             get("/api/statistics")
                 .param("from", "2026-10-01")
                 .param("to", "2026-10-02")
@@ -110,21 +114,24 @@ class StatisticsAccessTest {
 
   @Test
   void malformedFiltersAre400() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             get("/api/statistics")
                 .param("from", "2026-10-02")
                 .param("to", "2026-10-01")
                 .with(userWithRoles("statistics-viewer")))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("invalid_range"));
-    mvc.perform(
+    mockMvc
+        .perform(
             get("/api/statistics")
                 .param("from", "2025-01-01")
                 .param("to", "2026-10-01")
                 .with(userWithRoles("statistics-viewer")))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("invalid_range"));
-    mvc.perform(
+    mockMvc
+        .perform(
             get("/api/statistics")
                 .param("from", "2026-10-01")
                 .param("to", "2026-10-01")
@@ -132,14 +139,16 @@ class StatisticsAccessTest {
                 .with(userWithRoles("statistics-viewer")))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("invalid_zone"));
-    mvc.perform(
+    mockMvc
+        .perform(
             get("/api/statistics")
                 .param("from", "1 October")
                 .param("to", "2026-10-01")
                 .with(userWithRoles("statistics-viewer")))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("invalid_date"));
-    mvc.perform(
+    mockMvc
+        .perform(
             get("/api/statistics")
                 .param("from", "2026-10-01")
                 .param("to", "2026-10-01")
@@ -147,6 +156,6 @@ class StatisticsAccessTest {
                 .with(userWithRoles("statistics-viewer")))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("invalid_filter"));
-    verify(statistics, never()).report(any());
+    verify(statisticsService, never()).report(any());
   }
 }

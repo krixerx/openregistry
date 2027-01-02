@@ -71,7 +71,7 @@ class PackConformanceTest {
   /** Decisions and forms are bound by deployment, so they must be deployed with their process. */
   @Test
   void everyServiceFolderIsOneDeploymentWithAllItsFiles() throws IOException {
-    RepositoryService repository = processEngine.getRepositoryService();
+    RepositoryService repositoryService = processEngine.getRepositoryService();
     List<Path> services;
     try (Stream<Path> dirs = Files.list(PACK.resolve("processes"))) {
       services = dirs.filter(Files::isDirectory).sorted().toList();
@@ -80,7 +80,7 @@ class PackConformanceTest {
     for (Path service : services) {
       String name = service.getFileName().toString();
       Deployment deployment =
-          repository
+          repositoryService
               .createDeploymentQuery()
               .deploymentName(name)
               .orderByDeploymentTime()
@@ -88,7 +88,7 @@ class PackConformanceTest {
               .list()
               .get(0);
       Set<String> deployed =
-          new TreeSet<>(repository.getDeploymentResourceNames(deployment.getId()));
+          new TreeSet<>(repositoryService.getDeploymentResourceNames(deployment.getId()));
       Set<String> expected = new TreeSet<>();
       for (Path file : files(service, "")) {
         String fileName = file.getFileName().toString();
@@ -102,7 +102,7 @@ class PackConformanceTest {
     }
     assertEquals(
         0,
-        repository.createDeploymentQuery().deploymentName("SpringAutoDeployment").count(),
+        repositoryService.createDeploymentQuery().deploymentName("SpringAutoDeployment").count(),
         "the starter's single-bundle auto-deploy must be off");
   }
 

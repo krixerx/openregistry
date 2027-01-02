@@ -32,12 +32,13 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Documents")
 public class DocumentsController {
 
-  private final DocumentServiceClient documents;
-  private final CaseAccessService caseAccess;
+  private final DocumentServiceClient documentServiceClient;
+  private final CaseAccessService caseAccessService;
 
-  public DocumentsController(DocumentServiceClient documents, CaseAccessService caseAccess) {
-    this.documents = documents;
-    this.caseAccess = caseAccess;
+  public DocumentsController(
+      DocumentServiceClient documentServiceClient, CaseAccessService caseAccessService) {
+    this.documentServiceClient = documentServiceClient;
+    this.caseAccessService = caseAccessService;
   }
 
   @PostMapping("/upload-url")
@@ -62,11 +63,12 @@ public class DocumentsController {
     if (req == null || req.filename() == null || req.contentType() == null) {
       return badRequest("filename and contentType are required.");
     }
-    String userId = caseAccess.callerUsername();
+    String userId = caseAccessService.callerUsername();
     if (userId == null) {
       return noUser();
     }
-    UploadLink link = documents.uploadLink(userId, req.filename(), req.contentType(), req.size());
+    UploadLink link =
+        documentServiceClient.uploadLink(userId, req.filename(), req.contentType(), req.size());
     return ResponseEntity.ok(
         new UploadUrlResponse(link.pendingKey(), link.url(), link.headers(), link.expiresIn()));
   }
@@ -99,12 +101,13 @@ public class DocumentsController {
         || req.base64() == null) {
       return badRequest("filename, contentType, category, and base64 are required.");
     }
-    String userId = caseAccess.callerUsername();
+    String userId = caseAccessService.callerUsername();
     if (userId == null) {
       return noUser();
     }
     String key =
-        documents.stage(userId, req.filename(), req.contentType(), req.category(), req.base64());
+        documentServiceClient.stage(
+            userId, req.filename(), req.contentType(), req.category(), req.base64());
     return ResponseEntity.ok(new StagePendingResponse(key, req.filename(), req.contentType()));
   }
 
@@ -120,12 +123,12 @@ public class DocumentsController {
           @Content(
               array = @ArraySchema(schema = @Schema(implementation = CaseDocumentEntry.class))))
   public ResponseEntity<?> listMyDocuments() {
-    List<String> caseIds = caseAccess.ownCaseIds();
+    List<String> caseIds = caseAccessService.ownCaseIds();
     if (caseIds.isEmpty()) {
       return ResponseEntity.ok(List.of());
     }
     List<CaseDocumentEntry> out =
-        documents.ofCases(caseIds).stream()
+        documentServiceClient.ofCases(caseIds).stream()
             .sorted(Comparator.comparing(StoredDocument::createdAt).reversed())
             .map(
                 d ->
@@ -151,11 +154,11 @@ public class DocumentsController {
           @Content(array = @ArraySchema(schema = @Schema(implementation = DocumentEntry.class))))
   @ApiResponse(responseCode = "404", description = "No such case, or not the caller's.")
   public ResponseEntity<?> listAttachments(@PathVariable String processInstanceId) {
-    if (!caseAccess.canAccessCase(processInstanceId)) {
+    if (!caseAccessService.canAccessCase(processInstanceId)) {
       return caseNotFound();
     }
     List<DocumentEntry> out =
-        documents.ofCases(List.of(processInstanceId)).stream()
+        documentServiceClient.ofCases(List.of(processInstanceId)).stream()
             .map(
                 d ->
                     new DocumentEntry(
@@ -183,10 +186,10 @@ public class DocumentsController {
   public ResponseEntity<?> mintDownloadUrl(@PathVariable String attachmentId) {
     // The same answer for an unknown id and a case of someone else.
     Optional<DownloadUrl> link =
-        documents
+        documentServiceClient
             .find(attachmentId)
-            .filter(d -> d.caseId() != null && caseAccess.canAccessCase(d.caseId()))
-            .flatMap(d -> documents.downloadLink(d.id()));
+            .filter(d -> d.caseId() != null && caseAccessService.canAccessCase(d.caseId()))
+            .flatMap(d -> documentServiceClient.downloadLink(d.id()));
     return link.<ResponseEntity<?>>map(ResponseEntity::ok)
         .orElseGet(
             () ->

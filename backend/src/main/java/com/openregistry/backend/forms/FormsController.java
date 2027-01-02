@@ -33,10 +33,10 @@ public class FormsController {
 
   private static final Logger log = LoggerFactory.getLogger(FormsController.class);
 
-  private final FormGateway gateway;
+  private final FormGateway formGateway;
 
-  public FormsController(FormGateway gateway) {
-    this.gateway = gateway;
+  public FormsController(FormGateway formGateway) {
+    this.formGateway = formGateway;
   }
 
   @GetMapping("/tasks/{taskId}")
@@ -57,7 +57,7 @@ public class FormsController {
       responseCode = "503",
       description = "The case record could not be read (registry_unavailable).")
   public ResponseEntity<?> taskValues(@PathVariable String taskId) {
-    return answer(gateway.taskValues(taskId));
+    return answer(formGateway.taskValues(taskId));
   }
 
   @PutMapping("/tasks/{taskId}/draft")
@@ -89,7 +89,7 @@ public class FormsController {
               content = @Content(schema = @Schema(implementation = ApiShapes.FormSubmission.class)))
           @RequestBody(required = false)
           JsonNode body) {
-    return answer(gateway.saveDraft(taskId, body));
+    return answer(formGateway.saveDraft(taskId, body));
   }
 
   @PostMapping("/tasks/{taskId}")
@@ -130,7 +130,7 @@ public class FormsController {
               content = @Content(schema = @Schema(implementation = ApiShapes.FormSubmission.class)))
           @RequestBody(required = false)
           JsonNode body) {
-    return answer(gateway.submit(taskId, body));
+    return answer(formGateway.submit(taskId, body));
   }
 
   @PostMapping("/processes/{processKey}/start")
@@ -162,7 +162,7 @@ public class FormsController {
       @Parameter(description = "The case's language, such as en or es.")
           @RequestHeader(value = HttpHeaders.ACCEPT_LANGUAGE, required = false)
           String acceptLanguage) {
-    return answer(gateway.start(processKey, body, acceptLanguage));
+    return answer(formGateway.start(processKey, body, acceptLanguage));
   }
 
   @GetMapping("/cases/{caseId}")
@@ -184,7 +184,7 @@ public class FormsController {
       @Parameter(description = "A form id, such as one a task's camundaFormRef.key names.")
           @RequestParam(value = "form", required = false)
           String form) {
-    return answer(gateway.caseValues(caseId, form));
+    return answer(formGateway.caseValues(caseId, form));
   }
 
   @ExceptionHandler(EngineException.class)

@@ -12,7 +12,7 @@ class InternalTokenAuthenticationFilterTest {
 
   private static final String SECRET = "s3cret-internal-token";
 
-  private final InternalTokenAuthenticationFilter filter =
+  private final InternalTokenAuthenticationFilter internalTokenAuthenticationFilter =
       new InternalTokenAuthenticationFilter(SECRET);
 
   private static MockHttpServletRequest request() {
@@ -26,7 +26,7 @@ class InternalTokenAuthenticationFilterTest {
     MockHttpServletResponse res = new MockHttpServletResponse();
     MockFilterChain chain = new MockFilterChain();
 
-    filter.doFilter(req, res, chain);
+    internalTokenAuthenticationFilter.doFilter(req, res, chain);
 
     assertThat(chain.getRequest()).isSameAs(req);
     assertThat(res.getStatus()).isEqualTo(200);
@@ -38,7 +38,7 @@ class InternalTokenAuthenticationFilterTest {
     MockHttpServletResponse res = new MockHttpServletResponse();
     MockFilterChain chain = new MockFilterChain();
 
-    filter.doFilter(req, res, chain);
+    internalTokenAuthenticationFilter.doFilter(req, res, chain);
 
     assertThat(chain.getRequest()).isNull();
     assertThat(res.getStatus()).isEqualTo(401);
@@ -55,7 +55,7 @@ class InternalTokenAuthenticationFilterTest {
     MockHttpServletResponse res = new MockHttpServletResponse();
     MockFilterChain chain = new MockFilterChain();
 
-    filter.doFilter(req, res, chain);
+    internalTokenAuthenticationFilter.doFilter(req, res, chain);
 
     assertThat(chain.getRequest()).isNull();
     assertThat(res.getStatus()).isEqualTo(401);
@@ -69,7 +69,7 @@ class InternalTokenAuthenticationFilterTest {
     MockHttpServletResponse res = new MockHttpServletResponse();
     MockFilterChain chain = new MockFilterChain();
 
-    filter.doFilter(req, res, chain);
+    internalTokenAuthenticationFilter.doFilter(req, res, chain);
 
     assertThat(res.getStatus()).isEqualTo(401);
   }
@@ -81,7 +81,7 @@ class InternalTokenAuthenticationFilterTest {
     MockHttpServletResponse res = new MockHttpServletResponse();
     MockFilterChain chain = new MockFilterChain();
 
-    filter.doFilter(req, res, chain);
+    internalTokenAuthenticationFilter.doFilter(req, res, chain);
 
     assertThat(res.getStatus()).isEqualTo(401);
   }

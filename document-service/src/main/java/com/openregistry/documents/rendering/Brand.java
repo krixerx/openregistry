@@ -21,12 +21,12 @@ public class Brand {
   private static final String DEFAULT_NAME = "OpenRegistry";
 
   private final String root;
-  private final JsonMapper json;
+  private final JsonMapper jsonMapper;
   private final Logo logo;
 
-  public Brand(@Value("${app.branding:branding}") String root, JsonMapper json) {
+  public Brand(@Value("${app.branding:branding}") String root, JsonMapper jsonMapper) {
     this.root = root;
-    this.json = json;
+    this.jsonMapper = jsonMapper;
     this.logo = readLogo();
   }
 
@@ -64,10 +64,10 @@ public class Brand {
   private JsonNode read(String path) {
     ClassPathResource resource = new ClassPathResource(root + "/" + path);
     if (!resource.exists()) {
-      return json.createObjectNode();
+      return jsonMapper.createObjectNode();
     }
     try (InputStream in = resource.getInputStream()) {
-      return json.readTree(in);
+      return jsonMapper.readTree(in);
     } catch (IOException e) {
       throw new IllegalStateException("branding/" + path + " is not readable", e);
     }

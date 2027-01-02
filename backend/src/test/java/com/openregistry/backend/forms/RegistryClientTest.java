@@ -29,12 +29,12 @@ class RegistryClientTest {
 
   private HttpServer server;
   private HttpServer elsewhere;
-  private RegistryClient client;
+  private RegistryClient registryClient;
   private final Map<String, String[]> answers = new ConcurrentHashMap<>();
   private final List<String> authorizations = new CopyOnWriteArrayList<>();
   private final List<String> bodies = new CopyOnWriteArrayList<>();
   private final List<String> elsewhereAuthorizations = new CopyOnWriteArrayList<>();
-  private final ObjectMapper json = new ObjectMapper();
+  private final ObjectMapper objectMapper = new ObjectMapper();
 
   @BeforeEach
   void setUp() throws IOException {
@@ -70,7 +70,7 @@ class RegistryClientTest {
           ex.close();
         });
     server.start();
-    client = new RegistryClient("http://127.0.0.1:" + server.getAddress().getPort(), TOKEN);
+    registryClient = new RegistryClient("http://127.0.0.1:" + server.getAddress().getPort(), TOKEN);
   }
 
   @AfterEach
@@ -83,7 +83,7 @@ class RegistryClientTest {
   void aRecordIsReadWithTheBackendToken() {
     answers.put("/rpc/get_test_cases", new String[] {"200", "{\"caseId\":\"pi-1\"}"});
 
-    assertThat(client.get("test-cases", "pi-1"))
+    assertThat(registryClient.get("test-cases", "pi-1"))
         .get()
         .extracting(r -> r.path("caseId").asString())
         .isEqualTo("pi-1");
@@ -94,14 +94,14 @@ class RegistryClientTest {
   @Test
   void aSubmitCarriesTheOperationIdMetaAndRow() {
     answers.put("/rpc/submit_test_cases", new String[] {"200", "{\"caseId\":\"pi-1\"}"});
-    ObjectNode meta = json.createObjectNode().put("formId", "case-form");
-    ObjectNode row = json.createObjectNode().put("title", "Acme");
+    ObjectNode meta = objectMapper.createObjectNode().put("formId", "case-form");
+    ObjectNode row = objectMapper.createObjectNode().put("title", "Acme");
 
-    client.submit("test-cases", "pi-1", "task-1", meta, row);
+    registryClient.submit("test-cases", "pi-1", "task-1", meta, row);
 
-    assertThat(json.readTree(bodies.get(0)))
+    assertThat(objectMapper.readTree(bodies.get(0)))
         .isEqualTo(
-            json.readTree(
+            objectMapper.readTree(
                 "{\"case_id\":\"pi-1\",\"operation_id\":\"task-1\","
                     + "\"meta\":{\"formId\":\"case-form\"},\"row\":{\"title\":\"Acme\"}}"));
   }
@@ -112,7 +112,7 @@ class RegistryClientTest {
         "/rpc/get_test_cases",
         new String[] {"302", "http://127.0.0.1:" + elsewhere.getAddress().getPort() + "/rpc/x"});
 
-    assertThatThrownBy(() -> client.get("test-cases", "pi-1"))
+    assertThatThrownBy(() -> registryClient.get("test-cases", "pi-1"))
         .isInstanceOf(RegistryException.class)
         .extracting(e -> ((RegistryException) e).kind())
         .isEqualTo(RegistryException.Kind.UNAVAILABLE);
@@ -121,20 +121,36 @@ class RegistryClientTest {
 
   @Test
   void theTokenIsAttachedOnlyToTheRegistrysOwnFunctions() {
-    RegistryBearerInterceptor rule = new RegistryBearerInterceptor("http://registry:3000", TOKEN);
+    RegistryBearerInterceptor registryBearerInterceptor =
+        new RegistryBearerInterceptor("http://registry:3000", TOKEN);
 
-    assertThat(rule.isRegistryFunction(URI.create("http://registry:3000/rpc/get_test_cases")))
+    assertThat(
+            registryBearerInterceptor.isRegistryFunction(
+                URI.create("http://registry:3000/rpc/get_test_cases")))
         .isTrue();
-    assertThat(rule.isRegistryFunction(URI.create("http://evil:3000/rpc/get_test_cases")))
+    assertThat(
+            registryBearerInterceptor.isRegistryFunction(
+                URI.create("http://evil:3000/rpc/get_test_cases")))
         .isFalse();
-    assertThat(rule.isRegistryFunction(URI.create("http://registry:3001/rpc/get_test_cases")))
+    assertThat(
+            registryBearerInterceptor.isRegistryFunction(
+                URI.create("http://registry:3001/rpc/get_test_cases")))
         .isFalse();
-    assertThat(rule.isRegistryFunction(URI.create("https://registry:3000/rpc/get_test_cases")))
+    assertThat(
+            registryBearerInterceptor.isRegistryFunction(
+                URI.create("https://registry:3000/rpc/get_test_cases")))
         .isFalse();
-    assertThat(rule.isRegistryFunction(URI.create("http://registry:3000/data_cases"))).isFalse();
-    assertThat(rule.isRegistryFunction(URI.create("http://registry:3000/rpc/get?select=*")))
+    assertThat(
+            registryBearerInterceptor.isRegistryFunction(
+                URI.create("http://registry:3000/data_cases")))
         .isFalse();
-    assertThat(rule.isRegistryFunction(URI.create("http://u:p@registry:3000/rpc/get_test_cases")))
+    assertThat(
+            registryBearerInterceptor.isRegistryFunction(
+                URI.create("http://registry:3000/rpc/get?select=*")))
+        .isFalse();
+    assertThat(
+            registryBearerInterceptor.isRegistryFunction(
+                URI.create("http://u:p@registry:3000/rpc/get_test_cases")))
         .isFalse();
   }
 
@@ -143,16 +159,16 @@ class RegistryClientTest {
     answers.put(
         "/rpc/get_test_cases",
         new String[] {"404", "{\"code\":\"PT404\",\"message\":\"not_found\"}"});
-    assertThat(client.get("test-cases", "pi-1")).isEmpty();
+    assertThat(registryClient.get("test-cases", "pi-1")).isEmpty();
 
     answers.put("/rpc/get_test_cases", new String[] {"500", "{\"message\":\"boom\"}"});
-    assertThatThrownBy(() -> client.get("test-cases", "pi-1"))
+    assertThatThrownBy(() -> registryClient.get("test-cases", "pi-1"))
         .isInstanceOf(RegistryException.class)
         .extracting(e -> ((RegistryException) e).kind())
         .isEqualTo(RegistryException.Kind.UNAVAILABLE);
 
     answers.put("/rpc/get_test_cases", new String[] {"404", "{\"message\":\"no such function\"}"});
-    assertThatThrownBy(() -> client.get("test-cases", "pi-1"))
+    assertThatThrownBy(() -> registryClient.get("test-cases", "pi-1"))
         .isInstanceOf(RegistryException.class)
         .extracting(e -> ((RegistryException) e).kind())
         .isEqualTo(RegistryException.Kind.UNAVAILABLE);
@@ -165,12 +181,12 @@ class RegistryClientTest {
         new String[] {"400", "{\"message\":\"invalid_row\",\"details\":\"title is required\"}"});
     assertThatThrownBy(
             () ->
-                client.submit(
+                registryClient.submit(
                     "test-cases",
                     "pi-1",
                     "task-1",
-                    json.createObjectNode(),
-                    json.createObjectNode()))
+                    objectMapper.createObjectNode(),
+                    objectMapper.createObjectNode()))
         .isInstanceOf(RegistryException.class)
         .hasMessageContaining("title is required")
         .extracting(e -> ((RegistryException) e).kind())
@@ -178,11 +194,12 @@ class RegistryClientTest {
 
     answers.put(
         "/rpc/delete_draft_test_cases", new String[] {"409", "{\"message\":\"submitted\"}"});
-    assertThat(client.deleteDraft("test-cases", "pi-1"))
+    assertThat(registryClient.deleteDraft("test-cases", "pi-1"))
         .isEqualTo(RegistryClient.Deleted.SUBMITTED);
     answers.put(
         "/rpc/delete_draft_test_cases", new String[] {"404", "{\"message\":\"not_found\"}"});
-    assertThat(client.deleteDraft("test-cases", "pi-1")).isEqualTo(RegistryClient.Deleted.NONE);
+    assertThat(registryClient.deleteDraft("test-cases", "pi-1"))
+        .isEqualTo(RegistryClient.Deleted.NONE);
   }
 
   @Test
@@ -192,16 +209,18 @@ class RegistryClientTest {
     answers.put("/rpc/get_certificate", new String[] {"200", entry});
     answers.put("/rpc/withdraw_certificate", new String[] {"200", "{\"status\":\"withdrawn\"}"});
 
-    assertThat(client.verifyCertificate("a-token")).contains((ObjectNode) json.readTree(entry));
-    assertThat(client.certificate("pi-1")).contains((ObjectNode) json.readTree(entry));
-    assertThat(client.withdrawCertificate("pi-1", "homer", "Issued in error"))
-        .isEqualTo(json.readTree("{\"status\":\"withdrawn\"}"));
+    assertThat(registryClient.verifyCertificate("a-token"))
+        .contains((ObjectNode) objectMapper.readTree(entry));
+    assertThat(registryClient.certificate("pi-1"))
+        .contains((ObjectNode) objectMapper.readTree(entry));
+    assertThat(registryClient.withdrawCertificate("pi-1", "homer", "Issued in error"))
+        .isEqualTo(objectMapper.readTree("{\"status\":\"withdrawn\"}"));
 
-    assertThat(bodies.stream().map(json::readTree).toList())
+    assertThat(bodies.stream().map(objectMapper::readTree).toList())
         .containsExactly(
-            json.readTree("{\"token\":\"a-token\"}"),
-            json.readTree("{\"case_id\":\"pi-1\"}"),
-            json.readTree(
+            objectMapper.readTree("{\"token\":\"a-token\"}"),
+            objectMapper.readTree("{\"case_id\":\"pi-1\"}"),
+            objectMapper.readTree(
                 "{\"case_id\":\"pi-1\",\"by\":\"homer\",\"reason\":\"Issued in error\"}"));
     assertThat(authorizations).containsOnly("Bearer " + TOKEN);
   }
@@ -213,28 +232,33 @@ class RegistryClientTest {
     answers.put("/rpc/get_certificate", notFound);
     answers.put("/rpc/withdraw_certificate", notFound);
 
-    assertThat(client.verifyCertificate("a-token")).isEmpty();
-    assertThat(client.certificate("pi-1")).isEmpty();
+    assertThat(registryClient.verifyCertificate("a-token")).isEmpty();
+    assertThat(registryClient.certificate("pi-1")).isEmpty();
     assertKind(
-        () -> client.withdrawCertificate("pi-1", "homer", "r"), RegistryException.Kind.NOT_FOUND);
+        () -> registryClient.withdrawCertificate("pi-1", "homer", "r"),
+        RegistryException.Kind.NOT_FOUND);
 
     answers.put("/rpc/withdraw_certificate", new String[] {"409", "{\"message\":\"withdrawn\"}"});
     assertKind(
-        () -> client.withdrawCertificate("pi-1", "homer", "r"), RegistryException.Kind.WITHDRAWN);
+        () -> registryClient.withdrawCertificate("pi-1", "homer", "r"),
+        RegistryException.Kind.WITHDRAWN);
     answers.put(
         "/rpc/withdraw_certificate", new String[] {"400", "{\"message\":\"invalid_reason\"}"});
     assertKind(
-        () -> client.withdrawCertificate("pi-1", "homer", ""), RegistryException.Kind.INVALID);
+        () -> registryClient.withdrawCertificate("pi-1", "homer", ""),
+        RegistryException.Kind.INVALID);
   }
 
   @Test
   void anUnreachableRegistryIsNotAMissingCertificate() {
     server.stop(0);
 
-    assertKind(() -> client.verifyCertificate("a-token"), RegistryException.Kind.UNAVAILABLE);
-    assertKind(() -> client.certificate("pi-1"), RegistryException.Kind.UNAVAILABLE);
     assertKind(
-        () -> client.withdrawCertificate("pi-1", "homer", "r"), RegistryException.Kind.UNAVAILABLE);
+        () -> registryClient.verifyCertificate("a-token"), RegistryException.Kind.UNAVAILABLE);
+    assertKind(() -> registryClient.certificate("pi-1"), RegistryException.Kind.UNAVAILABLE);
+    assertKind(
+        () -> registryClient.withdrawCertificate("pi-1", "homer", "r"),
+        RegistryException.Kind.UNAVAILABLE);
   }
 
   private static void assertKind(ThrowingCallable call, RegistryException.Kind kind) {
@@ -246,7 +270,7 @@ class RegistryClientTest {
 
   @Test
   void anEntityThatIsNotANameIsRefusedBeforeAnyCall() {
-    assertThatThrownBy(() -> client.get("../data", "pi-1"))
+    assertThatThrownBy(() -> registryClient.get("../data", "pi-1"))
         .isInstanceOf(IllegalArgumentException.class);
     assertThat(authorizations).isEmpty();
   }

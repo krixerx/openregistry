@@ -43,16 +43,16 @@ public class DocumentTemplates {
       Set.of("platform", "category", "callers", "owners", "marks", "filename");
 
   private final Map<String, DocumentTemplate> templates = new TreeMap<>();
-  private final DocumentCategories categories;
-  private final JsonMapper json;
+  private final DocumentCategories documentCategories;
+  private final JsonMapper jsonMapper;
 
   public DocumentTemplates(
       @Value("${app.documents.templates:classpath*:documents/*.yaml}") String location,
-      DocumentCategories categories,
-      JsonMapper json)
+      DocumentCategories documentCategories,
+      JsonMapper jsonMapper)
       throws IOException {
-    this.categories = categories;
-    this.json = json;
+    this.documentCategories = documentCategories;
+    this.jsonMapper = jsonMapper;
     for (Resource resource : new PathMatchingResourcePatternResolver().getResources(location)) {
       DocumentTemplate template;
       try {
@@ -87,11 +87,12 @@ public class DocumentTemplates {
     }
     require(Integer.valueOf(1).equals(root.get("platform")), "platform is not 1");
     String category = String.valueOf(root.get("category"));
-    require(categories.isSystem(category), "category is no system category of documents.json");
+    require(
+        documentCategories.isSystem(category), "category is no system category of documents.json");
     String markColour = markColour(root);
     JsonNode data;
     try (InputStream in = resource.createRelative(name + ".schema.json").getInputStream()) {
-      data = json.readTree(in);
+      data = jsonMapper.readTree(in);
     }
     requireTokenOnlyForMarks(data, markColour != null);
     return new DocumentTemplate(

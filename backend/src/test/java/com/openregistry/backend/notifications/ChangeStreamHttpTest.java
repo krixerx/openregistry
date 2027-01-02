@@ -55,11 +55,11 @@ class ChangeStreamHttpTest {
   private static final Instant T0 = Instant.parse("2026-11-01T08:00:00Z");
 
   @LocalServerPort int port;
-  @Autowired ChangeStreams streams;
-  @Autowired CaseHistoryIngest ingest;
-  @Autowired ObjectMapper json;
-  @MockitoBean JwtDecoder tokens;
-  @MockitoBean EngineClient engine;
+  @Autowired ChangeStreams changeStreams;
+  @Autowired CaseHistoryIngest caseHistoryIngest;
+  @Autowired ObjectMapper objectMapper;
+  @MockitoBean JwtDecoder jwtDecoder;
+  @MockitoBean EngineClient engineClient;
 
   private final HttpClient http = HttpClient.newHttpClient();
   private final String run = UUID.randomUUID().toString();
@@ -68,7 +68,7 @@ class ChangeStreamHttpTest {
 
   @BeforeEach
   void everyTokenIsItsUsersName() {
-    when(tokens.decode(anyString()))
+    when(jwtDecoder.decode(anyString()))
         .thenAnswer(
             call -> {
               String token = call.getArgument(0);
@@ -91,7 +91,7 @@ class ChangeStreamHttpTest {
   @AfterEach
   void endClients() throws Exception {
     http.shutdownNow();
-    await(() -> streams.openCount() == 0, Duration.ofSeconds(10));
+    await(() -> changeStreams.openCount() == 0, Duration.ofSeconds(10));
   }
 
   @Test
@@ -100,7 +100,7 @@ class ChangeStreamHttpTest {
     Client other = connect(lisa);
 
     String pi = "pi-" + UUID.randomUUID();
-    new CaseFixtures(ingest, json).start(pi, "svc", bart, T0).apply();
+    new CaseFixtures(caseHistoryIngest, objectMapper).start(pi, "svc", bart, T0).apply();
 
     assertThat(mine.next("data:")).isEqualTo("data: " + pi);
     assertThat(other.next(":keep")).isNotNull();
@@ -125,7 +125,7 @@ class ChangeStreamHttpTest {
     HttpResponse<String> nameless = refusal("nameless");
     assertThat(nameless.statusCode()).isEqualTo(403);
     assertThat(nameless.body()).contains("\"forbidden\"");
-    assertThat(streams.openCount()).isZero();
+    assertThat(changeStreams.openCount()).isZero();
   }
 
   @Test
@@ -147,11 +147,11 @@ class ChangeStreamHttpTest {
   void endingAStreamFromEitherSideLogsNoFailure(CapturedOutput output) throws Exception {
     Client left = connect(bart);
     left.close();
-    await(() -> streams.openCount() == 0, Duration.ofSeconds(5));
+    await(() -> changeStreams.openCount() == 0, Duration.ofSeconds(5));
 
     Client aged = connect(bart);
     assertThat(aged.ended.await(8)).isTrue();
-    assertThat(streams.openCount()).isZero();
+    assertThat(changeStreams.openCount()).isZero();
 
     Thread.sleep(500);
     assertThat(output.getAll())

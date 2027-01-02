@@ -33,22 +33,22 @@ class CaseHistoryControllerTest {
 
   private static final Instant T0 = Instant.parse("2026-11-01T08:00:00Z");
 
-  @Autowired MockMvc mvc;
-  @Autowired CaseHistoryIngest ingest;
-  @Autowired CaseHistoryRepository cases;
-  @Autowired CaseHistoryStepRepository steps;
-  @Autowired TransactionTemplate transactions;
-  @Autowired ObjectMapper json;
-  @MockitoBean EngineClient engine;
+  @Autowired MockMvc mockMvc;
+  @Autowired CaseHistoryIngest caseHistoryIngest;
+  @Autowired CaseHistoryRepository caseHistoryRepository;
+  @Autowired CaseHistoryStepRepository caseHistoryStepRepository;
+  @Autowired TransactionTemplate transactionTemplate;
+  @Autowired ObjectMapper objectMapper;
+  @MockitoBean EngineClient engineClient;
 
-  private CaseFixtures fixtures;
+  private CaseFixtures caseFixtures;
   private String bart;
   private String lisa;
   private String service;
 
   @BeforeEach
   void setUp() {
-    fixtures = new CaseFixtures(ingest, json);
+    caseFixtures = new CaseFixtures(caseHistoryIngest, objectMapper);
     String run = UUID.randomUUID().toString();
     bart = "bart-" + run;
     lisa = "lisa-" + run;
@@ -75,7 +75,7 @@ class CaseHistoryControllerTest {
   }
 
   private String sentBackCase(String starter, Instant at) {
-    return fixtures
+    return caseFixtures
         .start(id(), service, starter, at)
         .data("caseNumber", "\"VR-1\"")
         .named("Bart Simpson")
@@ -92,7 +92,7 @@ class CaseHistoryControllerTest {
   }
 
   private String endedCase(String starter, Instant at) {
-    return fixtures
+    return caseFixtures
         .start(id(), service, starter, at)
         .named("Lisa")
         .openUser("submit-1", "Task_Submit", "owner-vehicle", null, starter)
@@ -107,7 +107,8 @@ class CaseHistoryControllerTest {
     String newer = sentBackCase(bart, T0.plusSeconds(3600));
     endedCase(lisa, T0.plusSeconds(7200));
 
-    mvc.perform(get("/api/cases").param("size", "500").with(user(bart, "applicant")))
+    mockMvc
+        .perform(get("/api/cases").param("size", "500").with(user(bart, "applicant")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.total").value(2))
         .andExpect(jsonPath("$.page").value(0))
@@ -126,7 +127,8 @@ class CaseHistoryControllerTest {
         .andExpect(jsonPath("$.items[1].openStep").doesNotExist())
         .andExpect(jsonPath("$.items[1].sendBackReason").doesNotExist());
 
-    mvc.perform(get("/api/cases/count").with(user(bart, "applicant")))
+    mockMvc
+        .perform(get("/api/cases/count").with(user(bart, "applicant")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.count").value(2));
   }
@@ -136,7 +138,8 @@ class CaseHistoryControllerTest {
     endedCase(bart, T0);
     String newest = endedCase(bart, T0.plusSeconds(60));
 
-    mvc.perform(get("/api/cases").param("page", "1").param("size", "1").with(user(bart)))
+    mockMvc
+        .perform(get("/api/cases").param("page", "1").param("size", "1").with(user(bart)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.total").value(2))
         .andExpect(jsonPath("$.page").value(1))
@@ -150,7 +153,8 @@ class CaseHistoryControllerTest {
     endedCase(bart, T0);
     String reviewer = "homer-" + UUID.randomUUID();
 
-    mvc.perform(get("/api/cases").with(user(reviewer, "civil-servant")))
+    mockMvc
+        .perform(get("/api/cases").with(user(reviewer, "civil-servant")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.total").value(0))
         .andExpect(jsonPath("$.items.length()").value(0));
@@ -160,7 +164,8 @@ class CaseHistoryControllerTest {
   void starterReadsTheHistoryOfTheirEndedCase() throws Exception {
     String pi = sentBackCase(bart, T0);
 
-    mvc.perform(get("/api/cases/{id}/history", pi).with(user(bart, "applicant")))
+    mockMvc
+        .perform(get("/api/cases/{id}/history", pi).with(user(bart, "applicant")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.processInstanceId").value(pi))
         .andExpect(jsonPath("$.serviceKey").value(service))
@@ -183,11 +188,13 @@ class CaseHistoryControllerTest {
   void anotherApplicantGetsTheSame404AsAnUnknownId() throws Exception {
     String pi = endedCase(bart, T0);
 
-    mvc.perform(get("/api/cases/{id}/history", pi).with(user(lisa, "applicant")))
+    mockMvc
+        .perform(get("/api/cases/{id}/history", pi).with(user(lisa, "applicant")))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"))
         .andExpect(jsonPath("$.message").value("No such case."));
-    mvc.perform(get("/api/cases/{id}/history", id()).with(user(lisa, "applicant")))
+    mockMvc
+        .perform(get("/api/cases/{id}/history", id()).with(user(lisa, "applicant")))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"))
         .andExpect(jsonPath("$.message").value("No such case."));
@@ -197,26 +204,32 @@ class CaseHistoryControllerTest {
   void civilServantReadsAnyCaseButNotAnUnknownOne() throws Exception {
     String pi = endedCase(bart, T0);
 
-    mvc.perform(get("/api/cases/{id}/history", pi).with(civilServant()))
+    mockMvc
+        .perform(get("/api/cases/{id}/history", pi).with(civilServant()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.startedBy").value(bart));
-    mvc.perform(get("/api/cases/{id}/history", id()).with(civilServant()))
+    mockMvc
+        .perform(get("/api/cases/{id}/history", id()).with(civilServant()))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.message").value("No such case."));
   }
 
   @Test
   void aDeletedDraftIsGoneForItsStarterAndReviewers() throws Exception {
-    String pi = fixtures.start(id(), service, bart, T0).apply();
-    transactions.executeWithoutResult(s -> cases.findById(pi).orElseThrow().markDeleted(T0));
+    String pi = caseFixtures.start(id(), service, bart, T0).apply();
+    transactionTemplate.executeWithoutResult(
+        s -> caseHistoryRepository.findById(pi).orElseThrow().markDeleted(T0));
 
-    mvc.perform(get("/api/cases/{id}/history", pi).with(user(bart, "applicant")))
+    mockMvc
+        .perform(get("/api/cases/{id}/history", pi).with(user(bart, "applicant")))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
-    mvc.perform(get("/api/cases/{id}/history", pi).with(civilServant()))
+    mockMvc
+        .perform(get("/api/cases/{id}/history", pi).with(civilServant()))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
-    mvc.perform(get("/api/cases/count").with(user(bart)))
+    mockMvc
+        .perform(get("/api/cases/count").with(user(bart)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.count").value(0));
   }
@@ -226,7 +239,8 @@ class CaseHistoryControllerTest {
     String running = sentBackCase(bart, T0.plusSeconds(60));
     String ended = endedCase(lisa, T0);
 
-    mvc.perform(get("/api/review/cases").param("service", service).with(civilServant()))
+    mockMvc
+        .perform(get("/api/review/cases").param("service", service).with(civilServant()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.total").value(2))
         .andExpect(jsonPath("$.items[0].processInstanceId").value(running))
@@ -237,7 +251,8 @@ class CaseHistoryControllerTest {
         .andExpect(jsonPath("$.items[1].applicantName").value("Lisa"))
         .andExpect(jsonPath("$.items[1].status").value("completed"));
 
-    mvc.perform(
+    mockMvc
+        .perform(
             get("/api/review/cases")
                 .param("service", service)
                 .param("status", "completed")
@@ -251,7 +266,7 @@ class CaseHistoryControllerTest {
   void anAssistedCaseInCorrectionsCarriesItsOperatorAndThePersonsContacts() throws Exception {
     String person = "person:" + UUID.randomUUID();
     String assisted =
-        fixtures
+        caseFixtures
             .start(id(), service, "service-account", T0.plusSeconds(60))
             .data("onBehalfOf", "\"" + person + "\"")
             .data("assistedBy", "\"homer\"")
@@ -268,7 +283,8 @@ class CaseHistoryControllerTest {
             .apply();
     String selfStarted = endedCase(lisa, T0);
 
-    mvc.perform(get("/api/review/cases").param("service", service).with(civilServant()))
+    mockMvc
+        .perform(get("/api/review/cases").param("service", service).with(civilServant()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items[0].processInstanceId").value(assisted))
         .andExpect(jsonPath("$.items[0].sendBackReason").value("Insurance missing"))
@@ -279,7 +295,8 @@ class CaseHistoryControllerTest {
         .andExpect(jsonPath("$.items[1].assistedBy").doesNotExist())
         .andExpect(jsonPath("$.items[1].ownerContacts").doesNotExist());
 
-    mvc.perform(get("/api/cases/" + assisted + "/history").with(civilServant()))
+    mockMvc
+        .perform(get("/api/cases/" + assisted + "/history").with(civilServant()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.assistedBy").value("homer"))
         .andExpect(jsonPath("$.steps[0].assignee").value(person))
@@ -290,18 +307,21 @@ class CaseHistoryControllerTest {
   @Test
   void anApplicantMayNotListEveryCase() throws Exception {
     sentBackCase(bart, T0);
-    mvc.perform(get("/api/review/cases").param("service", service).with(civilServant()))
+    mockMvc
+        .perform(get("/api/review/cases").param("service", service).with(civilServant()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.total").value(1));
 
-    mvc.perform(get("/api/review/cases").param("service", service).with(user(bart, "applicant")))
+    mockMvc
+        .perform(get("/api/review/cases").param("service", service).with(user(bart, "applicant")))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("forbidden"));
   }
 
   @Test
   void anUnknownStatusFilterIs400() throws Exception {
-    mvc.perform(get("/api/review/cases").param("status", "deleted").with(civilServant()))
+    mockMvc
+        .perform(get("/api/review/cases").param("status", "deleted").with(civilServant()))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("bad_request"));
   }
@@ -315,7 +335,8 @@ class CaseHistoryControllerTest {
             "/api/cases/count",
             "/api/cases/" + pi + "/history",
             "/api/review/cases")) {
-      mvc.perform(get(path))
+      mockMvc
+          .perform(get(path))
           .andExpect(status().isUnauthorized())
           .andExpect(jsonPath("$.code").value("unauthorized"));
     }

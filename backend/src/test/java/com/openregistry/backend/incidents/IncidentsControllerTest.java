@@ -35,9 +35,9 @@ import tools.jackson.databind.node.ObjectNode;
 @AutoConfigureMockMvc
 class IncidentsControllerTest {
 
-  @Autowired MockMvc mvc;
-  @Autowired ObjectMapper json;
-  @MockitoBean CallerEngine engine;
+  @Autowired MockMvc mockMvc;
+  @Autowired ObjectMapper objectMapper;
+  @MockitoBean CallerEngine callerEngine;
   @MockitoBean EngineClient engineClient;
 
   private static RequestPostProcessor token(String name, String azp, String... roles) {
@@ -55,7 +55,7 @@ class IncidentsControllerTest {
   }
 
   private ObjectNode incident(String id, String type, String configuration) {
-    ObjectNode incident = json.createObjectNode();
+    ObjectNode incident = objectMapper.createObjectNode();
     incident.put("id", id);
     incident.put("processDefinitionId", "testCases:3:def-1");
     incident.put("processInstanceId", "pi-1");
@@ -69,13 +69,15 @@ class IncidentsControllerTest {
 
   @Test
   void aCivilServantListsTheIncidentsWithoutTheirJobIds() throws Exception {
-    when(engine.incidents(anyString()))
+    when(callerEngine.incidents(anyString()))
         .thenReturn(
-            json.createArrayNode()
+            objectMapper
+                .createArrayNode()
                 .add(incident("inc-1", "failedJob", "job-1"))
                 .add(incident("inc-2", "failedExternalTask", "ext-1")));
 
-    mvc.perform(get("/api/backoffice/incidents").with(homerInTheBackoffice()))
+    mockMvc
+        .perform(get("/api/backoffice/incidents").with(homerInTheBackoffice()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].id").value("inc-1"))
         .andExpect(jsonPath("$[0].retryable").value(true))
@@ -85,54 +87,59 @@ class IncidentsControllerTest {
 
   @Test
   void theRetryRestartsTheIncidentsOwnJob() throws Exception {
-    when(engine.incident(anyString(), eq("inc-1")))
+    when(callerEngine.incident(anyString(), eq("inc-1")))
         .thenReturn(Optional.of(incident("inc-1", "failedJob", "job-1")));
 
-    mvc.perform(post("/api/backoffice/incidents/{id}/retry", "inc-1").with(homerInTheBackoffice()))
+    mockMvc
+        .perform(post("/api/backoffice/incidents/{id}/retry", "inc-1").with(homerInTheBackoffice()))
         .andExpect(status().isNoContent());
 
-    verify(engine).setJobRetries(anyString(), eq("job-1"), eq(1));
+    verify(callerEngine).setJobRetries(anyString(), eq("job-1"), eq(1));
   }
 
   @Test
   void anIncidentThatIsNoFailedJobCannotBeRetried() throws Exception {
-    when(engine.incident(anyString(), eq("inc-2")))
+    when(callerEngine.incident(anyString(), eq("inc-2")))
         .thenReturn(Optional.of(incident("inc-2", "failedExternalTask", "ext-1")));
 
-    mvc.perform(post("/api/backoffice/incidents/{id}/retry", "inc-2").with(homerInTheBackoffice()))
+    mockMvc
+        .perform(post("/api/backoffice/incidents/{id}/retry", "inc-2").with(homerInTheBackoffice()))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("not_retryable"));
 
-    verify(engine, never()).setJobRetries(anyString(), anyString(), anyInt());
+    verify(callerEngine, never()).setJobRetries(anyString(), anyString(), anyInt());
   }
 
   @Test
   void anIncidentTheCallerMayNotSeeIsNotFoundAndNothingIsRetried() throws Exception {
-    when(engine.incident(anyString(), eq("inc-x"))).thenReturn(Optional.empty());
+    when(callerEngine.incident(anyString(), eq("inc-x"))).thenReturn(Optional.empty());
 
-    mvc.perform(post("/api/backoffice/incidents/{id}/retry", "inc-x").with(homerInTheBackoffice()))
+    mockMvc
+        .perform(post("/api/backoffice/incidents/{id}/retry", "inc-x").with(homerInTheBackoffice()))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
 
-    verify(engine, never()).setJobRetries(anyString(), anyString(), anyInt());
+    verify(callerEngine, never()).setJobRetries(anyString(), anyString(), anyInt());
   }
 
   @Test
   void anEngineThatRefusesTheRetryAnswersNotFound() throws Exception {
-    when(engine.incident(anyString(), eq("inc-1")))
+    when(callerEngine.incident(anyString(), eq("inc-1")))
         .thenReturn(Optional.of(incident("inc-1", "failedJob", "job-1")));
     org.mockito.Mockito.doThrow(new EngineException(403, "AuthorizationException", "no grant"))
-        .when(engine)
+        .when(callerEngine)
         .setJobRetries(anyString(), eq("job-1"), anyInt());
 
-    mvc.perform(post("/api/backoffice/incidents/{id}/retry", "inc-1").with(homerInTheBackoffice()))
+    mockMvc
+        .perform(post("/api/backoffice/incidents/{id}/retry", "inc-1").with(homerInTheBackoffice()))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
   }
 
   @Test
   void anApplicantIsRefused() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             get("/api/backoffice/incidents")
                 .with(token("bart", "openregistry-frontend", "applicant")))
         .andExpect(status().isForbidden())
@@ -141,17 +148,18 @@ class IncidentsControllerTest {
 
   @Test
   void aCivilServantOutsideTheBackofficeIsRefused() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/backoffice/incidents/{id}/retry", "inc-1")
                 .with(token("homer", Backoffice.CLIENT, "civil-servant", "applicant")))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("forbidden"));
 
-    verify(engine, never()).setJobRetries(anyString(), anyString(), anyInt());
+    verify(callerEngine, never()).setJobRetries(anyString(), anyString(), anyInt());
   }
 
   @Test
   void noTokenIsUnauthorized() throws Exception {
-    mvc.perform(get("/api/backoffice/incidents")).andExpect(status().isUnauthorized());
+    mockMvc.perform(get("/api/backoffice/incidents")).andExpect(status().isUnauthorized());
   }
 }

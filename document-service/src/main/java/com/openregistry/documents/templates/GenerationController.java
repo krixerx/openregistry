@@ -20,16 +20,16 @@ import tools.jackson.databind.node.ObjectNode;
 @RestController
 public class GenerationController {
 
-  private final GenerationService service;
+  private final GenerationService generationService;
 
-  public GenerationController(GenerationService service) {
-    this.service = service;
+  public GenerationController(GenerationService generationService) {
+    this.generationService = generationService;
   }
 
   @PostMapping("/v1/documents")
   ResponseEntity<FiledResponse> create(
       @Valid @RequestBody CreateRequest request, Authentication authentication) {
-    return FiledResponse.of(service.create(request, Caller.of(authentication)));
+    return FiledResponse.of(generationService.create(request, Caller.of(authentication)));
   }
 
   /**

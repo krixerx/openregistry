@@ -16,15 +16,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/public/mock-provider/sessions")
 public class MockProviderController {
 
-  private final MockPaymentProvider provider;
+  private final MockPaymentProvider mockPaymentProvider;
 
-  public MockProviderController(MockPaymentProvider provider) {
-    this.provider = provider;
+  public MockProviderController(MockPaymentProvider mockPaymentProvider) {
+    this.mockPaymentProvider = mockPaymentProvider;
   }
 
   @GetMapping("/{sessionId}")
   public ResponseEntity<?> get(@PathVariable String sessionId) {
-    return view(provider.find(sessionId));
+    return view(mockPaymentProvider.find(sessionId));
   }
 
   @PostMapping("/{sessionId}/pay")
@@ -39,7 +39,7 @@ public class MockProviderController {
 
   private ResponseEntity<?> settle(String sessionId, String outcome) {
     try {
-      return view(provider.settle(sessionId, outcome));
+      return view(mockPaymentProvider.settle(sessionId, outcome));
     } catch (MockPaymentProvider.CallbackFailedException e) {
       return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
           .body(

@@ -32,7 +32,7 @@ public class CapabilityLinkVerifier {
   private static final Pattern FIELD = Pattern.compile("[A-Za-z0-9_-]{1,64}");
 
   private final byte[] secret;
-  private final EngineClient engine;
+  private final EngineClient engineClient;
   private final Clock clock;
   private Duration paymentTtl = Duration.ofDays(30);
 
@@ -40,17 +40,17 @@ public class CapabilityLinkVerifier {
   public CapabilityLinkVerifier(
       @Value("${app.links.secret}") String secret,
       @Value("${app.links.payment-ttl:P30D}") Duration paymentTtl,
-      EngineClient engine) {
-    this(secret, engine, Clock.systemUTC());
+      EngineClient engineClient) {
+    this(secret, engineClient, Clock.systemUTC());
     this.paymentTtl = paymentTtl;
   }
 
-  public CapabilityLinkVerifier(String secret, EngineClient engine, Clock clock) {
+  public CapabilityLinkVerifier(String secret, EngineClient engineClient, Clock clock) {
     if (secret == null || secret.isEmpty()) {
       throw new IllegalStateException("app.links.secret (LINK_SIGNING_SECRET) must be set");
     }
     this.secret = secret.getBytes(StandardCharsets.UTF_8);
-    this.engine = engine;
+    this.engineClient = engineClient;
     this.clock = clock;
   }
 
@@ -98,11 +98,11 @@ public class CapabilityLinkVerifier {
       return Optional.empty();
     }
     CapabilityLink link = verified.get();
-    ProcessInstanceRef instance = engine.findActiveById(link.processInstanceId());
+    ProcessInstanceRef instance = engineClient.findActiveById(link.processInstanceId());
     if (instance == null || !processKey.equals(instance.definitionKey())) {
       return Optional.empty();
     }
-    Object round = engine.getRawVariable(link.processInstanceId(), ROUND_VARIABLE);
+    Object round = engineClient.getRawVariable(link.processInstanceId(), ROUND_VARIABLE);
     if (!(round instanceof Number current) || current.longValue() != link.round()) {
       return Optional.empty();
     }

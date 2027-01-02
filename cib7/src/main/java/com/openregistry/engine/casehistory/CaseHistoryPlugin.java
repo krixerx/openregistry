@@ -16,15 +16,17 @@ import org.springframework.stereotype.Component;
 @Component
 public class CaseHistoryPlugin extends AbstractProcessEnginePlugin {
 
-  private final CaseEventOutbox outbox;
-  private final CaseDataAllowlist allowlist;
-  private final CaseEventDispatcher dispatcher;
+  private final CaseEventOutbox caseEventOutbox;
+  private final CaseDataAllowlist caseDataAllowlist;
+  private final CaseEventDispatcher caseEventDispatcher;
 
   public CaseHistoryPlugin(
-      CaseEventOutbox outbox, CaseDataAllowlist allowlist, CaseEventDispatcher dispatcher) {
-    this.outbox = outbox;
-    this.allowlist = allowlist;
-    this.dispatcher = dispatcher;
+      CaseEventOutbox caseEventOutbox,
+      CaseDataAllowlist caseDataAllowlist,
+      CaseEventDispatcher caseEventDispatcher) {
+    this.caseEventOutbox = caseEventOutbox;
+    this.caseDataAllowlist = caseDataAllowlist;
+    this.caseEventDispatcher = caseEventDispatcher;
   }
 
   @Override
@@ -32,13 +34,13 @@ public class CaseHistoryPlugin extends AbstractProcessEnginePlugin {
     if (configuration.getCustomHistoryEventHandlers() == null) {
       configuration.setCustomHistoryEventHandlers(new ArrayList<>());
     }
-    CaseHistoryEventHandler handler =
-        new CaseHistoryEventHandler(outbox, allowlist, dispatcher::nudge);
-    configuration.getCustomHistoryEventHandlers().add(handler);
+    CaseHistoryEventHandler caseHistoryEventHandler =
+        new CaseHistoryEventHandler(caseEventOutbox, caseDataAllowlist, caseEventDispatcher::nudge);
+    configuration.getCustomHistoryEventHandlers().add(caseHistoryEventHandler);
     if (configuration.getCustomPostBPMNParseListeners() == null) {
       configuration.setCustomPostBPMNParseListeners(new ArrayList<>());
     }
-    ExecutionListener naming = new CaseNameListener(handler);
+    ExecutionListener naming = new CaseNameListener(caseHistoryEventHandler);
     configuration
         .getCustomPostBPMNParseListeners()
         .add(

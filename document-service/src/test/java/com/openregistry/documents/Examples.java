@@ -14,7 +14,7 @@ public record Examples(String name, ObjectNode request) {
   private static final Path FOLDER = Path.of("src/test/resources/examples");
 
   public static List<Examples> all() throws IOException {
-    JsonMapper json = new JsonMapper();
+    JsonMapper jsonMapper = new JsonMapper();
     try (Stream<Path> files = Files.list(FOLDER)) {
       return files
           .sorted()
@@ -22,7 +22,7 @@ public record Examples(String name, ObjectNode request) {
               f ->
                   new Examples(
                       f.getFileName().toString().replace(".json", ""),
-                      (ObjectNode) json.readTree(f)))
+                      (ObjectNode) jsonMapper.readTree(f)))
           .toList();
     }
   }

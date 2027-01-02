@@ -22,13 +22,14 @@ public class CaseRecords implements RecordSource {
 
   private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {};
 
-  private final VariablePolicyRegistry policies;
+  private final VariablePolicyRegistry variablePolicyRegistry;
   private final String registryBaseUrl;
-  private final ObjectMapper json = new ObjectMapper();
+  private final ObjectMapper objectMapper = new ObjectMapper();
 
   public CaseRecords(
-      VariablePolicyRegistry policies, @Qualifier("registryBaseUrl") String registryBaseUrl) {
-    this.policies = policies;
+      VariablePolicyRegistry variablePolicyRegistry,
+      @Qualifier("registryBaseUrl") String registryBaseUrl) {
+    this.variablePolicyRegistry = variablePolicyRegistry;
     this.registryBaseUrl = registryBaseUrl;
   }
 
@@ -44,12 +45,14 @@ public class CaseRecords implements RecordSource {
             .getRepositoryService()
             .getProcessDefinition(delegate.getProcessDefinitionId())
             .getKey();
-    String entity = policies.forProcess(processKey).map(VariablePolicy::record).orElse(null);
+    String entity =
+        variablePolicyRegistry.forProcess(processKey).map(VariablePolicy::record).orElse(null);
     if (entity == null) {
       throw new IllegalStateException("Process " + processKey + " has no case record");
     }
     HttpConnector http = Connectors.getConnector(Connectors.HTTP_CONNECTOR_ID);
-    String body = json.writeValueAsString(Map.of("case_id", delegate.getProcessInstanceId()));
+    String body =
+        objectMapper.writeValueAsString(Map.of("case_id", delegate.getProcessInstanceId()));
     HttpResponse response =
         http.createRequest()
             .url(registryBaseUrl + "/rpc/get_" + entity.replace('-', '_'))
@@ -64,7 +67,7 @@ public class CaseRecords implements RecordSource {
         throw new IllegalStateException(
             "The case record of " + delegate.getProcessInstanceId() + " answered " + status);
       }
-      return json.readValue(response.getResponse(), MAP);
+      return objectMapper.readValue(response.getResponse(), MAP);
     } finally {
       response.close();
     }

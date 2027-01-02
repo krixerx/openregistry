@@ -37,24 +37,24 @@ public class BackofficeCasesController {
 
   private static final Set<String> PHONE_KINDS = Set.of("mobile", "phone");
 
-  private final PersonDirectory persons;
-  private final AccountLinks links;
-  private final ServicesController services;
-  private final EngineClient engine;
-  private final CaseAccessService caseAccess;
-  private final ObjectMapper json = new ObjectMapper();
+  private final PersonDirectory personDirectory;
+  private final AccountLinks accountLinks;
+  private final ServicesController servicesController;
+  private final EngineClient engineClient;
+  private final CaseAccessService caseAccessService;
+  private final ObjectMapper objectMapper = new ObjectMapper();
 
   public BackofficeCasesController(
-      PersonDirectory persons,
-      AccountLinks links,
-      ServicesController services,
-      EngineClient engine,
-      CaseAccessService caseAccess) {
-    this.persons = persons;
-    this.links = links;
-    this.services = services;
-    this.engine = engine;
-    this.caseAccess = caseAccess;
+      PersonDirectory personDirectory,
+      AccountLinks accountLinks,
+      ServicesController servicesController,
+      EngineClient engineClient,
+      CaseAccessService caseAccessService) {
+    this.personDirectory = personDirectory;
+    this.accountLinks = accountLinks;
+    this.servicesController = servicesController;
+    this.engineClient = engineClient;
+    this.caseAccessService = caseAccessService;
   }
 
   /** Other fields, contacts included, are ignored. */
@@ -74,16 +74,16 @@ public class BackofficeCasesController {
     }
     String serviceKey = request.serviceKey();
     if (serviceKey == null
-        || services.services().stream().noneMatch(s -> s.key().equals(serviceKey))) {
+        || servicesController.services().stream().noneMatch(s -> s.key().equals(serviceKey))) {
       return ResponseEntity.badRequest()
           .body(new ApiError("unknown_service", "No startable service has this key."));
     }
-    String operator = caseAccess.callerUsername();
+    String operator = caseAccessService.callerUsername();
     if (operator == null) {
       return ResponseEntity.status(HttpStatus.FORBIDDEN)
           .body(ApiError.forStatus(HttpStatus.FORBIDDEN));
     }
-    Person person = persons.find(code).orElse(null);
+    Person person = personDirectory.find(code).orElse(null);
     if (person == null) {
       return refused(HttpStatus.NOT_FOUND, "person_not_found");
     }
@@ -103,13 +103,13 @@ public class BackofficeCasesController {
                   missing));
     }
 
-    String owner = links.usernameOf(code).orElse("person:" + person.id());
+    String owner = accountLinks.usernameOf(code).orElse("person:" + person.id());
     Map<String, String> strings = new LinkedHashMap<>();
     strings.put("onBehalfOf", owner);
     strings.put("assistedBy", operator);
     strings.put("applicantCode", code);
     String id =
-        engine.startProcess(
+        engineClient.startProcess(
             serviceKey, strings, Map.of("personSnapshot", snapshot(person)), acceptLanguage);
     log.info("Civil servant {} started case {} of {} for its owner", operator, id, serviceKey);
     return ResponseEntity.status(HttpStatus.CREATED).body(new Started(id, owner));
@@ -126,7 +126,7 @@ public class BackofficeCasesController {
     snapshot.put("givenName", person.givenName());
     snapshot.put("familyName", person.familyName());
     snapshot.put("contacts", person.contacts());
-    return json.valueToTree(snapshot);
+    return objectMapper.valueToTree(snapshot);
   }
 
   private static boolean hasPrimary(Person person, Set<String> kinds) {

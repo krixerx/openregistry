@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 /** The person of the snapshot in an assisted case, else the owner's account. */
 class OwnerIdentityTest {
 
-  private final OwnerIdentity owner = new OwnerIdentity();
+  private final OwnerIdentity ownerIdentity = new OwnerIdentity();
 
   @Test
   void anAssistedCaseTakesThePersonFromTheSnapshotAndNeverTheAccount() {
@@ -27,7 +27,7 @@ class OwnerIdentityTest {
                 "{\"givenName\":\"Lisa\",\"familyName\":\"Simpson\",\"contacts\":["
                     + "{\"kind\":\"email\",\"value\":\"lisa@example.com\",\"primary\":true}]}"));
 
-    assertThat(owner.of(execution))
+    assertThat(ownerIdentity.of(execution))
         .containsExactly(
             Map.entry("givenName", "Lisa"),
             Map.entry("familyName", "Simpson"),
@@ -49,7 +49,7 @@ class OwnerIdentityTest {
     when(services.getIdentityService().createUserQuery().userId("bart").singleResult())
         .thenReturn(bart);
 
-    assertThat(owner.of(execution))
+    assertThat(ownerIdentity.of(execution))
         .containsExactly(Map.entry("givenName", "Bart"), Map.entry("email", "bart@example.com"));
   }
 
@@ -58,6 +58,6 @@ class OwnerIdentityTest {
     DelegateExecution execution = mock(DelegateExecution.class);
     when(execution.getVariable("onBehalfOf")).thenReturn("person:abc");
 
-    assertThat(owner.of(execution)).isEmpty();
+    assertThat(ownerIdentity.of(execution)).isEmpty();
   }
 }

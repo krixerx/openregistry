@@ -13,11 +13,13 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 /** Turns the realm roles of a token into {@code ROLE_<name>} authorities. */
 public class RealmRoleAuthorities implements Converter<Jwt, Collection<GrantedAuthority>> {
 
-  private final JwtGrantedAuthoritiesConverter scopes = new JwtGrantedAuthoritiesConverter();
+  private final JwtGrantedAuthoritiesConverter jwtGrantedAuthoritiesConverter =
+      new JwtGrantedAuthoritiesConverter();
 
   @Override
   public Collection<GrantedAuthority> convert(Jwt jwt) {
-    List<GrantedAuthority> authorities = new ArrayList<>(scopes.convert(jwt));
+    List<GrantedAuthority> authorities =
+        new ArrayList<>(jwtGrantedAuthoritiesConverter.convert(jwt));
     Map<String, Object> realmAccess = jwt.getClaimAsMap("realm_access");
     if (realmAccess != null && realmAccess.get("roles") instanceof List<?> roles) {
       for (Object role : roles) {

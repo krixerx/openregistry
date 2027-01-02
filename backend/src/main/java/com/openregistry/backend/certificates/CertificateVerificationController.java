@@ -33,10 +33,10 @@ public class CertificateVerificationController {
 
   private static final Pattern TOKEN = Pattern.compile("^[A-Za-z0-9_-]{22}$");
 
-  private final RegistryClient registry;
+  private final RegistryClient registryClient;
 
-  public CertificateVerificationController(RegistryClient registry) {
-    this.registry = registry;
+  public CertificateVerificationController(RegistryClient registryClient) {
+    this.registryClient = registryClient;
   }
 
   public record VerifiedCertificate(
@@ -91,7 +91,7 @@ public class CertificateVerificationController {
           String token) {
     Optional<VerifiedCertificate> certificate =
         TOKEN.matcher(token).matches()
-            ? registry.verifyCertificate(token).map(VerifiedCertificate::of)
+            ? registryClient.verifyCertificate(token).map(VerifiedCertificate::of)
             : Optional.empty();
     if (certificate.isEmpty()) {
       return uncached(HttpStatus.NOT_FOUND, ApiError.forStatus(HttpStatus.NOT_FOUND));

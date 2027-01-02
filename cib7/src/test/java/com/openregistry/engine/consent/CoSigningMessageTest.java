@@ -22,7 +22,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 class CoSigningMessageTest {
 
   @MockitoBean private KeycloakIdentityProvider keycloakIdentityProvider;
-  @Autowired private ProcessEngine engine;
+  @Autowired private ProcessEngine processEngine;
 
   private String deployment;
   private String caseId;
@@ -30,14 +30,14 @@ class CoSigningMessageTest {
   @BeforeEach
   void start() {
     deployment =
-        engine
+        processEngine
             .getRepositoryService()
             .createDeployment()
             .addClasspathResource("consent/co-signing-test.bpmn")
             .deploy()
             .getId();
     caseId =
-        engine
+        processEngine
             .getRuntimeService()
             .startProcessInstanceByKey(
                 "coSigningTest",
@@ -47,11 +47,11 @@ class CoSigningMessageTest {
 
   @AfterEach
   void remove() {
-    engine.getRepositoryService().deleteDeployment(deployment, true);
+    processEngine.getRepositoryService().deleteDeployment(deployment, true);
   }
 
   private void sign(String partyId, Map<String, Object> variables) {
-    engine
+    processEngine
         .getRuntimeService()
         .createMessageCorrelation("CoSigningTestSignature")
         .processInstanceId(caseId)
@@ -61,7 +61,7 @@ class CoSigningMessageTest {
   }
 
   private long waitingAfterSignatures() {
-    return engine.getTaskService().createTaskQuery().processInstanceId(caseId).count();
+    return processEngine.getTaskService().createTaskQuery().processInstanceId(caseId).count();
   }
 
   @Test
@@ -69,8 +69,9 @@ class CoSigningMessageTest {
     sign("p1", Map.of("rejected", true, "confirmations", "p1 rejected"));
 
     assertThat(waitingAfterSignatures()).isEqualTo(1);
-    assertThat(engine.getRuntimeService().getVariableLocal(caseId, "rejected")).isEqualTo(true);
-    assertThat(engine.getRuntimeService().getVariableLocal(caseId, "confirmations"))
+    assertThat(processEngine.getRuntimeService().getVariableLocal(caseId, "rejected"))
+        .isEqualTo(true);
+    assertThat(processEngine.getRuntimeService().getVariableLocal(caseId, "confirmations"))
         .isEqualTo("p1 rejected");
   }
 
@@ -87,12 +88,12 @@ class CoSigningMessageTest {
         });
 
     assertThat(waits()).isEqualTo(1);
-    assertThat(engine.getRuntimeService().getVariableLocal(caseId, "confirmations"))
+    assertThat(processEngine.getRuntimeService().getVariableLocal(caseId, "confirmations"))
         .hasToString("{\"p1\":{}}");
   }
 
   private long waits() {
-    return engine
+    return processEngine
         .getRuntimeService()
         .createEventSubscriptionQuery()
         .processInstanceId(caseId)
@@ -102,11 +103,11 @@ class CoSigningMessageTest {
   }
 
   private <T> T as(String group, Supplier<T> work) {
-    engine.getIdentityService().setAuthentication("someone", List.of(group));
+    processEngine.getIdentityService().setAuthentication("someone", List.of(group));
     try {
       return work.get();
     } finally {
-      engine.getIdentityService().clearAuthentication();
+      processEngine.getIdentityService().clearAuthentication();
     }
   }
 
@@ -117,7 +118,7 @@ class CoSigningMessageTest {
 
     sign("p2", Map.of("confirmations", "p1, p2"));
     assertThat(waitingAfterSignatures()).isEqualTo(1);
-    assertThat(engine.getRuntimeService().getVariableLocal(caseId, "confirmations"))
+    assertThat(processEngine.getRuntimeService().getVariableLocal(caseId, "confirmations"))
         .isEqualTo("p1, p2");
   }
 }

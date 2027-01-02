@@ -38,17 +38,17 @@ class PostgresTest extends ApiTest {
   private static final int ROUNDS = 10;
 
   private final Flyway flyway;
-  private final JdbcTemplate jdbc;
+  private final JdbcTemplate jdbcTemplate;
 
   PostgresTest(
-      RestTestClient client,
-      DocumentRepository documents,
-      MemoryFileStore files,
+      RestTestClient restTestClient,
+      DocumentRepository documentRepository,
+      MemoryFileStore memoryFileStore,
       Flyway flyway,
-      JdbcTemplate jdbc) {
-    super(client, documents, files);
+      JdbcTemplate jdbcTemplate) {
+    super(restTestClient, documentRepository, memoryFileStore);
     this.flyway = flyway;
-    this.jdbc = jdbc;
+    this.jdbcTemplate = jdbcTemplate;
   }
 
   @DynamicPropertySource
@@ -61,14 +61,15 @@ class PostgresTest extends ApiTest {
   void everyMigrationIsApplied() {
     assertThat(flyway.info().current()).isNotNull();
     assertThat(flyway.info().pending()).isEmpty();
-    assertThat(jdbc.queryForObject("select version()", String.class)).startsWith("PostgreSQL 17");
+    assertThat(jdbcTemplate.queryForObject("select version()", String.class))
+        .startsWith("PostgreSQL 17");
   }
 
   @Test
   void theDatabaseRefusesAnUnknownOwnerType() {
     assertThatThrownBy(
             () ->
-                jdbc.update(
+                jdbcTemplate.update(
                     "insert into documents (id, owner_type, owner_id, category, filename,"
                         + " content_type, s3_key, created_by, request_key, created_at)"
                         + " values ('1', 'PLANET', 'x', 'c', 'f', 't', 'k', 'ENGINE', 'r', now())"))
@@ -80,7 +81,7 @@ class PostgresTest extends ApiTest {
   void parallelRequestsForOneUploadFileOneDocument() throws Exception {
     for (int round = 0; round < ROUNDS; round++) {
       String key = "pending/bart/" + round + "/id.pdf";
-      files.put(key, "application/pdf", new byte[] {1});
+      memoryFileStore.put(key, "application/pdf", new byte[] {1});
       Map<String, Object> request =
           Map.of(
               "owner", owner("case", "c-" + round),
@@ -90,13 +91,13 @@ class PostgresTest extends ApiTest {
               "contentType", "application/pdf");
       assertThat(inParallel(() -> id(post(ENGINE, "/v1/uploads/file", request)))).hasSize(1);
     }
-    assertThat(documents.count()).isEqualTo(ROUNDS);
-    assertThat(files.keys()).hasSize(ROUNDS).allMatch(k -> k.startsWith("process/"));
+    assertThat(documentRepository.count()).isEqualTo(ROUNDS);
+    assertThat(memoryFileStore.keys()).hasSize(ROUNDS).allMatch(k -> k.startsWith("process/"));
   }
 
   @Test
   void parallelRequestsForOneCertificateFileOneDocumentAndOneFile() throws Exception {
-    JsonMapper json = new JsonMapper();
+    JsonMapper jsonMapper = new JsonMapper();
     ObjectNode certificate =
         Examples.all().stream()
             .filter(e -> e.name().equals("vehicle-certificate.short"))
@@ -106,11 +107,11 @@ class PostgresTest extends ApiTest {
     certificate.remove(List.of("texts", "pages"));
     for (int round = 0; round < ROUNDS; round++) {
       JsonNode request =
-          certificate.deepCopy().set("owner", json.valueToTree(owner("case", "c-" + round)));
+          certificate.deepCopy().set("owner", jsonMapper.valueToTree(owner("case", "c-" + round)));
       assertThat(inParallel(() -> id(post(ENGINE, "/v1/documents", request)))).hasSize(1);
     }
-    assertThat(documents.count()).isEqualTo(ROUNDS);
-    assertThat(files.keys()).hasSize(ROUNDS);
+    assertThat(documentRepository.count()).isEqualTo(ROUNDS);
+    assertThat(memoryFileStore.keys()).hasSize(ROUNDS);
   }
 
   /** The different answers. */

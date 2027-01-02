@@ -22,21 +22,21 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Cases")
 public class PaymentLinkController {
 
-  private final CaseAccessService caseAccess;
-  private final EngineClient engine;
-  private final CapabilityLinkVerifier links;
+  private final CaseAccessService caseAccessService;
+  private final EngineClient engineClient;
+  private final CapabilityLinkVerifier capabilityLinkVerifier;
 
-  private final FeeSchedule fees;
+  private final FeeSchedule feeSchedule;
 
   public PaymentLinkController(
-      CaseAccessService caseAccess,
-      EngineClient engine,
-      CapabilityLinkVerifier links,
-      FeeSchedule fees) {
-    this.caseAccess = caseAccess;
-    this.engine = engine;
-    this.links = links;
-    this.fees = fees;
+      CaseAccessService caseAccessService,
+      EngineClient engineClient,
+      CapabilityLinkVerifier capabilityLinkVerifier,
+      FeeSchedule feeSchedule) {
+    this.caseAccessService = caseAccessService;
+    this.engineClient = engineClient;
+    this.capabilityLinkVerifier = capabilityLinkVerifier;
+    this.feeSchedule = feeSchedule;
   }
 
   @GetMapping("/{processInstanceId}/payment-link")
@@ -52,14 +52,15 @@ public class PaymentLinkController {
       content = @Content(schema = @Schema(implementation = PaymentLink.class)))
   @ApiResponse(responseCode = "404", description = "No payable case of the caller's.")
   public ResponseEntity<?> paymentLink(@PathVariable String processInstanceId) {
-    if (!caseAccess.isCaseStarter(processInstanceId)) {
+    if (!caseAccessService.isCaseStarter(processInstanceId)) {
       return notFound();
     }
-    ProcessInstanceRef instance = engine.findActiveById(processInstanceId);
-    if (instance == null || !fees.isDue(instance)) {
+    ProcessInstanceRef instance = engineClient.findActiveById(processInstanceId);
+    if (instance == null || !feeSchedule.isDue(instance)) {
       return notFound();
     }
-    return ResponseEntity.ok(new PaymentLink("/pay/" + links.mintPayment(processInstanceId)));
+    return ResponseEntity.ok(
+        new PaymentLink("/pay/" + capabilityLinkVerifier.mintPayment(processInstanceId)));
   }
 
   private static ResponseEntity<?> notFound() {

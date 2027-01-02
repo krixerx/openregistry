@@ -31,10 +31,10 @@ class CaseHistoryIngestControllerTest {
 
   private static final String PATH = "/api/internal/case-history/events";
 
-  @Autowired MockMvc mvc;
-  @Autowired CaseHistoryRepository cases;
-  @Autowired CaseHistoryStepRepository steps;
-  @MockitoBean EngineClient engine;
+  @Autowired MockMvc mockMvc;
+  @Autowired CaseHistoryRepository caseHistoryRepository;
+  @Autowired CaseHistoryStepRepository caseHistoryStepRepository;
+  @MockitoBean EngineClient engineClient;
 
   private String pi;
 
@@ -50,7 +50,7 @@ class CaseHistoryIngestControllerTest {
         .andExpect(jsonPath("$.accepted").value(2))
         .andExpect(jsonPath("$.lastSeq").value(2));
 
-    CaseHistory record = cases.findById(pi).orElseThrow();
+    CaseHistory record = caseHistoryRepository.findById(pi).orElseThrow();
     assertThat(record.getStartedBy()).isEqualTo("bart");
     assertThat(record.getCaseNumber()).isEqualTo("VR-2026-000123");
   }
@@ -95,7 +95,7 @@ class CaseHistoryIngestControllerTest {
         .andExpect(jsonPath("$.accepted").value(10))
         .andExpect(jsonPath("$.lastSeq").value(10));
 
-    CaseHistory record = cases.findById(pi).orElseThrow();
+    CaseHistory record = caseHistoryRepository.findById(pi).orElseThrow();
     assertThat(record.getStatus()).isEqualTo(CaseHistory.COMPLETED);
     assertThat(record.getOutcome()).isEqualTo("EndEvent_Registered");
     assertThat(record.getEndedAt()).isEqualTo(Instant.parse("2026-12-05T10:21:00Z"));
@@ -104,7 +104,8 @@ class CaseHistoryIngestControllerTest {
             "{\"caseNumber\":\"VR-2026-000123\","
                 + "\"owner\":{\"firstName\":\"Bart\",\"children\":[1,2]},"
                 + "\"sendBackReason\":null}");
-    List<CaseHistoryStep> list = steps.findByProcessInstanceIdOrderByPosition(pi);
+    List<CaseHistoryStep> list =
+        caseHistoryStepRepository.findByProcessInstanceIdOrderByPosition(pi);
     assertThat(list).extracting(CaseHistoryStep::getStepId).containsExactly(step, wait);
     CaseHistoryStep submit = list.get(0);
     assertThat(submit.getKind()).isEqualTo("user");
@@ -133,11 +134,12 @@ class CaseHistoryIngestControllerTest {
 
   @Test
   void withoutTheTokenIs401AndStoresNothing() throws Exception {
-    mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(batch(started(1))))
+    mockMvc
+        .perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(batch(started(1))))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("invalid_internal_token"));
 
-    assertThat(cases.findById(pi)).isEmpty();
+    assertThat(caseHistoryRepository.findById(pi)).isEmpty();
   }
 
   @Test
@@ -146,19 +148,20 @@ class CaseHistoryIngestControllerTest {
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("invalid_internal_token"));
 
-    assertThat(cases.findById(pi)).isEmpty();
+    assertThat(caseHistoryRepository.findById(pi)).isEmpty();
   }
 
   @Test
   void aUserJwtIs401AndStoresNothing() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             post(PATH)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(batch(started(1)))
                 .with(jwt().jwt(j -> j.claim("preferred_username", "bart"))))
         .andExpect(status().isUnauthorized());
 
-    assertThat(cases.findById(pi)).isEmpty();
+    assertThat(caseHistoryRepository.findById(pi)).isEmpty();
   }
 
   @Test
@@ -170,7 +173,7 @@ class CaseHistoryIngestControllerTest {
         .andExpect(jsonPath("$.code").value("sequence_gap"))
         .andExpect(jsonPath("$.expectedSeq").value(2));
 
-    assertThat(cases.findById(pi).orElseThrow().getLastSeq()).isEqualTo(1);
+    assertThat(caseHistoryRepository.findById(pi).orElseThrow().getLastSeq()).isEqualTo(1);
   }
 
   @Test
@@ -184,7 +187,7 @@ class CaseHistoryIngestControllerTest {
         .andExpect(jsonPath("$.code").value("bad_request"))
         .andExpect(jsonPath("$.message").value("Event seq 1: unknown type."));
 
-    assertThat(cases.findById(pi)).isEmpty();
+    assertThat(caseHistoryRepository.findById(pi)).isEmpty();
   }
 
   @Test
@@ -199,7 +202,7 @@ class CaseHistoryIngestControllerTest {
         .andExpect(jsonPath("$.code").value("bad_request"))
         .andExpect(jsonPath("$.message").value("Event seq 2: name is required."));
 
-    assertThat(cases.findById(pi)).isEmpty();
+    assertThat(caseHistoryRepository.findById(pi)).isEmpty();
   }
 
   @Test
@@ -217,7 +220,7 @@ class CaseHistoryIngestControllerTest {
   }
 
   private ResultActions send(String token, String body) throws Exception {
-    return mvc.perform(
+    return mockMvc.perform(
         post(PATH)
             .contentType(MediaType.APPLICATION_JSON)
             .header("X-Internal-Token", token)

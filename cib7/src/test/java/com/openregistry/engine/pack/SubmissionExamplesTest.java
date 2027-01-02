@@ -31,7 +31,7 @@ class SubmissionExamplesTest {
 
   @Test
   void everyFormKeepsTheRulesItsSpecsExamplesSay() throws IOException {
-    FormSchemaRegistry schemas =
+    FormSchemaRegistry formSchemaRegistry =
         new FormSchemaRegistry(new String[] {"classpath*:processes/*/schemas/*.json"});
     List<String> problems = new ArrayList<>();
     try (var services = Files.list(ENGINE.resolve("processes"))) {
@@ -43,7 +43,7 @@ class SubmissionExamplesTest {
         JsonNode policy = JSON.readTree(policyFile.toFile());
         String process = policy.path("processDefinitionKey").asText();
         for (String form : (Iterable<String>) () -> policy.path("forms").fieldNames()) {
-          Schema schema = schemas.fullForm(process, form).orElse(null);
+          Schema schema = formSchemaRegistry.fullForm(process, form).orElse(null);
           if (schema == null) {
             continue;
           }

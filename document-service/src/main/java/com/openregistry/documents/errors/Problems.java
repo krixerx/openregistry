@@ -23,10 +23,14 @@ public final class Problems {
 
   /** For refusals before any controller is reached. */
   public static void write(
-      HttpServletResponse response, JsonMapper json, HttpStatus status, String code, String detail)
+      HttpServletResponse response,
+      JsonMapper jsonMapper,
+      HttpStatus status,
+      String code,
+      String detail)
       throws IOException {
     response.setStatus(status.value());
     response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-    json.writeValue(response.getOutputStream(), of(status, code, detail));
+    jsonMapper.writeValue(response.getOutputStream(), of(status, code, detail));
   }
 }

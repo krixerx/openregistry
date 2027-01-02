@@ -19,15 +19,15 @@ public class CaseEventOutbox {
 
   public record Row(long id, long seq, String payload) {}
 
-  private final JdbcTemplate jdbc;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final JdbcTemplate jdbcTemplate;
+  private final JsonMapper jsonMapper = JsonMapper.builder().build();
   private final boolean postgres;
 
   public CaseEventOutbox(DataSource dataSource) {
-    this.jdbc = new JdbcTemplate(dataSource);
+    this.jdbcTemplate = new JdbcTemplate(dataSource);
     this.postgres =
         Boolean.TRUE.equals(
-            jdbc.execute(
+            jdbcTemplate.execute(
                 (java.sql.Connection c) ->
                     c.getMetaData()
                         .getDatabaseProductName()
@@ -36,7 +36,7 @@ public class CaseEventOutbox {
   }
 
   void start(String caseId, Instant occurredAt, ObjectNode facts) {
-    jdbc.update(
+    jdbcTemplate.update(
         "insert into or_case_event_seq (process_instance_id, last_seq) values (?, 1)", caseId);
     insert(caseId, 1L, occurredAt, facts);
   }
@@ -44,14 +44,14 @@ public class CaseEventOutbox {
   /** Writes nothing for a case without an open sequence, so a late event never restarts it at 1. */
   boolean append(String caseId, Instant occurredAt, ObjectNode facts) {
     int updated =
-        jdbc.update(
+        jdbcTemplate.update(
             "update or_case_event_seq set last_seq = last_seq + 1 where process_instance_id = ?",
             caseId);
     if (updated == 0) {
       return false;
     }
     Long seq =
-        jdbc.queryForObject(
+        jdbcTemplate.queryForObject(
             "select last_seq from or_case_event_seq where process_instance_id = ?",
             Long.class,
             caseId);
@@ -63,28 +63,28 @@ public class CaseEventOutbox {
     if (!append(caseId, occurredAt, facts)) {
       return false;
     }
-    jdbc.update("delete from or_case_event_seq where process_instance_id = ?", caseId);
+    jdbcTemplate.update("delete from or_case_event_seq where process_instance_id = ?", caseId);
     return true;
   }
 
   private void insert(String caseId, long seq, Instant occurredAt, ObjectNode facts) {
-    ObjectNode event = json.createObjectNode();
+    ObjectNode event = jsonMapper.createObjectNode();
     event.put("eventId", UUID.randomUUID().toString());
     event.put("seq", seq);
     event.put("occurredAt", occurredAt.toString());
     event.setAll(facts);
-    jdbc.update(
+    jdbcTemplate.update(
         "insert into or_case_event_outbox (process_instance_id, seq, payload, created_at)"
             + " values (?, ?, ?, ?)",
         caseId,
         seq,
-        json.writeValueAsString(event),
+        jsonMapper.writeValueAsString(event),
         Timestamp.from(Instant.now()));
   }
 
   /** The case with the oldest event first. */
   List<String> pendingCases() {
-    return jdbc.queryForList(
+    return jdbcTemplate.queryForList(
         "select process_instance_id from or_case_event_outbox"
             + " group by process_instance_id order by min(id)",
         String.class);
@@ -96,13 +96,13 @@ public class CaseEventOutbox {
         "select id, seq, payload from or_case_event_outbox where process_instance_id = ?"
             + " order by seq limit ?"
             + (postgres ? " for update skip locked" : "");
-    return jdbc.query(
+    return jdbcTemplate.query(
         sql, (rs, i) -> new Row(rs.getLong(1), rs.getLong(2), rs.getString(3)), caseId, limit);
   }
 
   boolean holdsBelow(String caseId, long seq) {
     Integer count =
-        jdbc.queryForObject(
+        jdbcTemplate.queryForObject(
             "select count(*) from or_case_event_outbox where process_instance_id = ? and seq < ?",
             Integer.class,
             caseId,
@@ -111,13 +111,13 @@ public class CaseEventOutbox {
   }
 
   void deleteUpTo(String caseId, long seq) {
-    jdbc.update(
+    jdbcTemplate.update(
         "delete from or_case_event_outbox where process_instance_id = ? and seq <= ?", caseId, seq);
   }
 
   /** The time is null when nothing waits. */
   Backlog backlog() {
-    return jdbc.queryForObject(
+    return jdbcTemplate.queryForObject(
         "select count(*), min(created_at) from or_case_event_outbox",
         (rs, i) -> {
           Timestamp oldest = rs.getTimestamp(2);

@@ -35,15 +35,17 @@ public class LastFormController {
 
   private static final Pattern FORM_ID = Pattern.compile("^[a-z][a-z0-9-]{0,62}$");
 
-  private final CaseAccessService caseAccess;
-  private final CaseHistoryReader records;
-  private final EngineClient engine;
+  private final CaseAccessService caseAccessService;
+  private final CaseHistoryReader caseHistoryReader;
+  private final EngineClient engineClient;
 
   public LastFormController(
-      CaseAccessService caseAccess, CaseHistoryReader records, EngineClient engine) {
-    this.caseAccess = caseAccess;
-    this.records = records;
-    this.engine = engine;
+      CaseAccessService caseAccessService,
+      CaseHistoryReader caseHistoryReader,
+      EngineClient engineClient) {
+    this.caseAccessService = caseAccessService;
+    this.caseHistoryReader = caseHistoryReader;
+    this.engineClient = engineClient;
   }
 
   @GetMapping("/{processInstanceId}/last-form")
@@ -62,16 +64,19 @@ public class LastFormController {
       responseCode = "404",
       description = "No such case, not the caller's, or no completed step with a form.")
   public ResponseEntity<?> lastForm(@PathVariable String processInstanceId) {
-    if (!caseAccess.canAccessCase(processInstanceId)) {
+    if (!caseAccessService.canAccessCase(processInstanceId)) {
       log.warn(
           "Refused the last form of case {} to {}: no access or no such case",
           processInstanceId,
-          caseAccess.callerUsername());
+          caseAccessService.callerUsername());
       return notFound();
     }
     String definitionId =
-        records.find(processInstanceId).map(CaseHistory::getProcessDefinitionId).orElse(null);
-    CaseHistoryStep step = records.lastCompletedUserStep(processInstanceId).orElse(null);
+        caseHistoryReader
+            .find(processInstanceId)
+            .map(CaseHistory::getProcessDefinitionId)
+            .orElse(null);
+    CaseHistoryStep step = caseHistoryReader.lastCompletedUserStep(processInstanceId).orElse(null);
     if (definitionId == null || step == null) {
       return notFound();
     }
@@ -80,9 +85,11 @@ public class LastFormController {
       log.warn("Case {}: step {} has no usable form ref", processInstanceId, step.getTaskKey());
       return notFound();
     }
-    String deploymentId = engine.deploymentIdOf(definitionId);
+    String deploymentId = engineClient.deploymentIdOf(definitionId);
     byte[] form =
-        deploymentId == null ? null : engine.deploymentResource(deploymentId, formId + ".form");
+        deploymentId == null
+            ? null
+            : engineClient.deploymentResource(deploymentId, formId + ".form");
     if (form == null) {
       log.warn(
           "Case {}: no form {} in the deployment of definition {}",

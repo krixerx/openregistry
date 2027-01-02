@@ -13,12 +13,12 @@ import tools.jackson.databind.ObjectMapper;
  */
 public final class CaseFixtures {
 
-  private final CaseHistoryIngest ingest;
-  private final ObjectMapper json;
+  private final CaseHistoryIngest caseHistoryIngest;
+  private final ObjectMapper objectMapper;
 
-  public CaseFixtures(CaseHistoryIngest ingest, ObjectMapper json) {
-    this.ingest = ingest;
-    this.json = json;
+  public CaseFixtures(CaseHistoryIngest caseHistoryIngest, ObjectMapper objectMapper) {
+    this.caseHistoryIngest = caseHistoryIngest;
+    this.objectMapper = objectMapper;
   }
 
   public Case start(String processInstanceId, String serviceKey, String starter, Instant at) {
@@ -101,7 +101,8 @@ public final class CaseFixtures {
     }
 
     public String apply() {
-      CaseHistoryIngest.Result result = ingest.apply(new CaseEventBatch(pi, List.copyOf(events)));
+      CaseHistoryIngest.Result result =
+          caseHistoryIngest.apply(new CaseEventBatch(pi, List.copyOf(events)));
       if (!(result instanceof CaseHistoryIngest.Applied)) {
         throw new IllegalStateException("Fixture batch not applied: " + result);
       }
@@ -160,7 +161,7 @@ public final class CaseFixtures {
 
       Fields data(String variable, String valueJson) {
         name = variable;
-        value = json.readTree(valueJson);
+        value = objectMapper.readTree(valueJson);
         return this;
       }
 

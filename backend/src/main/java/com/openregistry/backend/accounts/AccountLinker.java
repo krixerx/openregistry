@@ -32,11 +32,11 @@ public class AccountLinker {
 
   private static final Pattern PERSONAL_CODE = Pattern.compile("[A-Z0-9]{11}");
 
-  private final AccountLinks links;
-  private final CaseHistoryRepository cases;
-  private final EngineClient engine;
-  private final TransactionTemplate transactions;
-  private final ApplicationEventPublisher publisher;
+  private final AccountLinks accountLinks;
+  private final CaseHistoryRepository caseHistoryRepository;
+  private final EngineClient engineClient;
+  private final TransactionTemplate transactionTemplate;
+  private final ApplicationEventPublisher applicationEventPublisher;
   private final AfterCommitWorker afterCommitWorker;
 
   /** Saves most requests a query. */
@@ -45,17 +45,17 @@ public class AccountLinker {
   private final Set<String> reportedConflicts = ConcurrentHashMap.newKeySet();
 
   public AccountLinker(
-      AccountLinks links,
-      CaseHistoryRepository cases,
-      EngineClient engine,
-      TransactionTemplate transactions,
-      ApplicationEventPublisher publisher,
+      AccountLinks accountLinks,
+      CaseHistoryRepository caseHistoryRepository,
+      EngineClient engineClient,
+      TransactionTemplate transactionTemplate,
+      ApplicationEventPublisher applicationEventPublisher,
       AfterCommitWorker afterCommitWorker) {
-    this.links = links;
-    this.cases = cases;
-    this.engine = engine;
-    this.transactions = transactions;
-    this.publisher = publisher;
+    this.accountLinks = accountLinks;
+    this.caseHistoryRepository = caseHistoryRepository;
+    this.engineClient = engineClient;
+    this.transactionTemplate = transactionTemplate;
+    this.applicationEventPublisher = applicationEventPublisher;
     this.afterCommitWorker = afterCommitWorker;
   }
 
@@ -71,8 +71,8 @@ public class AccountLinker {
       return;
     }
     Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
-    links.insert(personalCode, username, now);
-    Optional<String> owner = links.usernameOf(personalCode);
+    accountLinks.insert(personalCode, username, now);
+    Optional<String> owner = accountLinks.usernameOf(personalCode);
     if (owner.isEmpty()) {
       return;
     }
@@ -89,7 +89,7 @@ public class AccountLinker {
     try {
       link(personalCode, username, now);
     } catch (RuntimeException e) {
-      links.release(personalCode, now);
+      accountLinks.release(personalCode, now);
       log.error(
           "Moving the assisted cases to account {} failed ({}); retried on a request after {}",
           username,
@@ -104,7 +104,7 @@ public class AccountLinker {
    */
   @EventListener
   void reopen(AssistedCaseRecorded recorded) {
-    links.reopen(recorded.applicantCode());
+    accountLinks.reopen(recorded.applicantCode());
   }
 
   @TransactionalEventListener
@@ -116,14 +116,14 @@ public class AccountLinker {
   }
 
   private void linkAgain(String personalCode) {
-    Optional<String> owner = links.usernameOf(personalCode);
+    Optional<String> owner = accountLinks.usernameOf(personalCode);
     if (owner.isEmpty()) {
       return;
     }
     try {
       link(personalCode, owner.get(), Instant.now().truncatedTo(ChronoUnit.MILLIS));
     } catch (RuntimeException e) {
-      links.reopen(personalCode);
+      accountLinks.reopen(personalCode);
       unsettle(personalCode);
       log.error(
           "Moving a newly recorded assisted case to account {} failed ({}); retried on its next"
@@ -135,14 +135,14 @@ public class AccountLinker {
 
   /** Does nothing when another thread is at it. */
   private void link(String personalCode, String username, Instant now) {
-    if (!links.claim(personalCode, username, now)) {
-      if (links.isLinked(personalCode, username)) {
+    if (!accountLinks.claim(personalCode, username, now)) {
+      if (accountLinks.isLinked(personalCode, username)) {
         settled.add(key(personalCode, username));
       }
       return;
     }
     int moved = moveCases(personalCode, username);
-    if (links.done(personalCode, now, Instant.now())) {
+    if (accountLinks.done(personalCode, now, Instant.now())) {
       settled.add(key(personalCode, username));
     }
     if (moved > 0) {
@@ -160,7 +160,7 @@ public class AccountLinker {
 
   private int moveCases(String personalCode, String username) {
     int moved = 0;
-    for (String id : cases.unlinkedIdsOf(personalCode)) {
+    for (String id : caseHistoryRepository.unlinkedIdsOf(personalCode)) {
       if (moveCase(id, username)) {
         moved++;
       }
@@ -170,7 +170,7 @@ public class AccountLinker {
 
   /** False when the case has no {@code person:} owner. */
   private boolean moveCase(String id, String username) {
-    CaseHistory record = cases.findById(id).orElse(null);
+    CaseHistory record = caseHistoryRepository.findById(id).orElse(null);
     if (record == null
         || record.getStartedBy() == null
         || !record.getStartedBy().startsWith("person:")) {
@@ -180,11 +180,11 @@ public class AccountLinker {
     if (CaseHistory.RUNNING.equals(record.getStatus())) {
       moveRunningCase(id, person, username);
     }
-    engine.grantRead(username, EngineClient.HISTORIC_PROCESS_INSTANCE, id);
-    transactions.executeWithoutResult(
+    engineClient.grantRead(username, EngineClient.HISTORIC_PROCESS_INSTANCE, id);
+    transactionTemplate.executeWithoutResult(
         status -> {
-          cases.lockById(id).ifPresent(locked -> locked.linkTo(username));
-          publisher.publishEvent(new CaseChanged(id));
+          caseHistoryRepository.lockById(id).ifPresent(locked -> locked.linkTo(username));
+          applicationEventPublisher.publishEvent(new CaseChanged(id));
         });
     return true;
   }
@@ -192,15 +192,15 @@ public class AccountLinker {
   private void moveRunningCase(String id, String person, String username) {
     try {
       // A failed run starts here again, and the engine moves an owner only once.
-      if (!username.equals(engine.getStringVariable(id, "initiator"))) {
-        engine.setStringVariable(id, "initiator", username);
+      if (!username.equals(engineClient.getStringVariable(id, "initiator"))) {
+        engineClient.setStringVariable(id, "initiator", username);
       }
     } catch (HttpClientErrorException.NotFound e) {
       return;
     }
-    engine.grantRead(username, EngineClient.PROCESS_INSTANCE, id);
-    for (String taskId : engine.openTaskIds(id, person)) {
-      engine.setTaskAssignee(taskId, username);
+    engineClient.grantRead(username, EngineClient.PROCESS_INSTANCE, id);
+    for (String taskId : engineClient.openTaskIds(id, person)) {
+      engineClient.setTaskAssignee(taskId, username);
     }
   }
 }

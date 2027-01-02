@@ -108,13 +108,13 @@ class SnapshotIdentityTest {
   void aSelfStartedCaseIsStillCheckedAgainstTheCallersAccount() {
     DelegateTask task = mock(DelegateTask.class);
     when(task.getVariable("firstName")).thenReturn("Mallory");
-    IdentityService identity = mock(IdentityService.class);
-    when(identity.getCurrentAuthentication()).thenReturn(new Authentication("bart", null));
+    IdentityService identityService = mock(IdentityService.class);
+    when(identityService.getCurrentAuthentication()).thenReturn(new Authentication("bart", null));
     UserQuery query = mock(UserQuery.class, RETURNS_SELF);
     User bart = mock(User.class);
     when(bart.getFirstName()).thenReturn("Bart");
     when(query.singleResult()).thenReturn(bart);
-    when(identity.createUserQuery()).thenReturn(query);
+    when(identityService.createUserQuery()).thenReturn(query);
 
     assertThatThrownBy(
             () ->
@@ -122,7 +122,7 @@ class SnapshotIdentityTest {
                     task,
                     "vehicleRegistration",
                     Map.of("firstName", IdentityFieldRegistry.Source.GIVEN_NAME),
-                    identity))
+                    identityService))
         .isInstanceOf(BadUserRequestException.class)
         .hasMessageContaining("your verified account");
   }

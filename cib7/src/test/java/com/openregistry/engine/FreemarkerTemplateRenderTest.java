@@ -138,10 +138,10 @@ class FreemarkerTemplateRenderTest {
 
   static final DocumentRenderer HOSTILE_DOCUMENTS = documentsReading(HOSTILE_RECORDS);
 
-  private static DocumentRenderer documentsReading(RecordSource records) {
+  private static DocumentRenderer documentsReading(RecordSource recordSource) {
     return new DocumentRenderer(
         Map.<String, Object>of(
-                "frontendBaseUrl", "http://localhost:3000", "links", LINKS, "records", records)
+                "frontendBaseUrl", "http://localhost:3000", "links", LINKS, "records", recordSource)
             ::get,
         "documents",
         "branding");
@@ -149,8 +149,8 @@ class FreemarkerTemplateRenderTest {
 
   /** The fake execution hands over the variables of the model, as the real one does. */
   private static Map<String, Object> withDocuments(
-      Map<String, Object> m, DocumentRenderer documents) {
-    m.put("documents", documents);
+      Map<String, Object> m, DocumentRenderer documentRenderer) {
+    m.put("documents", documentRenderer);
     DelegateExecution execution = (DelegateExecution) m.get("execution");
     when(execution.getVariables()).thenReturn(Variables.fromMap(m));
     return m;

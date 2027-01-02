@@ -86,9 +86,9 @@ class FlowScenariosTest {
 
   @MockitoBean private KeycloakIdentityProvider keycloakIdentityProvider;
 
-  @Autowired private ProcessEngine engine;
+  @Autowired private ProcessEngine processEngine;
 
-  @Autowired private JdbcTemplate jdbc;
+  @Autowired private JdbcTemplate jdbcTemplate;
 
   @Test
   void everyServiceMovesAsItsSpecsScenariosSay() throws IOException {
@@ -116,7 +116,7 @@ class FlowScenariosTest {
    */
   @Test
   void theFlowPatternsRunWithJobsAndTimers() throws IOException {
-    engine
+    processEngine
         .getRepositoryService()
         .createDeployment()
         .name("flow-patterns")
@@ -140,7 +140,7 @@ class FlowScenariosTest {
   /** Proves that the harness itself checks. */
   @Test
   void aWrongExpectationIsReported() throws IOException {
-    engine
+    processEngine
         .getRepositoryService()
         .createDeployment()
         .name("flow-patterns-negative")
@@ -181,11 +181,11 @@ class FlowScenariosTest {
     as(scenario.path("as"));
     try {
       pi =
-          engine
+          processEngine
               .getRuntimeService()
               .startProcessInstanceByKey(processKey, variables(scenario.path("start")));
     } finally {
-      engine.getIdentityService().clearAuthentication();
+      processEngine.getIdentityService().clearAuthentication();
     }
     int n = 0;
     for (JsonNode step : scenario.path("steps")) {
@@ -219,9 +219,9 @@ class FlowScenariosTest {
         }
         as(step.path("as"));
         try {
-          engine.getTaskService().complete(task.getId(), variables(step.path("variables")));
+          processEngine.getTaskService().complete(task.getId(), variables(step.path("variables")));
         } finally {
-          engine.getIdentityService().clearAuthentication();
+          processEngine.getIdentityService().clearAuthentication();
         }
         String failed = runJobsAt(pi, facts.keySet());
         if (failed != null) {
@@ -242,7 +242,7 @@ class FlowScenariosTest {
                 });
       } else if (step.has("expectWaitingAt")) {
         String id = step.get("expectWaitingAt").asText();
-        ActivityInstance tree = engine.getRuntimeService().getActivityInstance(pi.getId());
+        ActivityInstance tree = processEngine.getRuntimeService().getActivityInstance(pi.getId());
         if (tree == null
             || (tree.getActivityInstances(id).length == 0
                 && tree.getTransitionInstances(id).length == 0)) {
@@ -258,7 +258,7 @@ class FlowScenariosTest {
       } else if (step.has("message")) {
         String name = step.get("message").asText();
         try {
-          engine
+          processEngine
               .getRuntimeService()
               .createMessageCorrelation(name)
               .processInstanceId(pi.getId())
@@ -271,7 +271,7 @@ class FlowScenariosTest {
       } else if (step.has("fireTimer")) {
         String id = step.get("fireTimer").asText();
         List<Job> timers =
-            engine
+            processEngine
                 .getManagementService()
                 .createJobQuery()
                 .processInstanceId(pi.getId())
@@ -283,7 +283,7 @@ class FlowScenariosTest {
           return;
         }
         try {
-          engine.getManagementService().executeJob(timers.get(0).getId());
+          processEngine.getManagementService().executeJob(timers.get(0).getId());
         } catch (RuntimeException e) {
           problems.add(where + ": the timer at " + id + " failed: " + e.getMessage());
           return;
@@ -291,14 +291,14 @@ class FlowScenariosTest {
       } else if (step.has("expectEnded")) {
         String id = step.get("expectEnded").asText();
         boolean running =
-            engine
+            processEngine
                     .getRuntimeService()
                     .createProcessInstanceQuery()
                     .processInstanceId(pi.getId())
                     .count()
                 > 0;
         long reached =
-            engine
+            processEngine
                 .getHistoryService()
                 .createHistoricActivityInstanceQuery()
                 .processInstanceId(pi.getId())
@@ -350,7 +350,7 @@ class FlowScenariosTest {
    */
   private List<String> outboxProblems(String at, String processInstanceId) {
     List<Map<String, Object>> rows =
-        jdbc.queryForList(
+        jdbcTemplate.queryForList(
             "select seq, payload from or_case_event_outbox where process_instance_id = ?"
                 + " order by seq",
             processInstanceId);
@@ -367,7 +367,7 @@ class FlowScenariosTest {
       return found;
     }
     boolean running =
-        engine
+        processEngine
                 .getRuntimeService()
                 .createProcessInstanceQuery()
                 .processInstanceId(processInstanceId)
@@ -395,17 +395,17 @@ class FlowScenariosTest {
   /** From history once the case has ended. */
   private Map<String, Object> processVariables(String processInstanceId) {
     boolean running =
-        engine
+        processEngine
                 .getRuntimeService()
                 .createProcessInstanceQuery()
                 .processInstanceId(processInstanceId)
                 .count()
             > 0;
     if (running) {
-      return engine.getRuntimeService().getVariables(processInstanceId);
+      return processEngine.getRuntimeService().getVariables(processInstanceId);
     }
     Map<String, Object> values = new java.util.HashMap<>();
-    engine
+    processEngine
         .getHistoryService()
         .createHistoricVariableInstanceQuery()
         .processInstanceId(processInstanceId)
@@ -420,7 +420,7 @@ class FlowScenariosTest {
   private String runJobs(ProcessInstance pi) {
     for (int i = 0; i < MAX_JOB_RUNS; i++) {
       List<Job> due =
-          engine
+          processEngine
               .getManagementService()
               .createJobQuery()
               .processInstanceId(pi.getId())
@@ -431,7 +431,7 @@ class FlowScenariosTest {
       }
       Job job = due.get(0);
       try {
-        engine.getManagementService().executeJob(job.getId());
+        processEngine.getManagementService().executeJob(job.getId());
       } catch (RuntimeException e) {
         Throwable cause = e;
         while (cause.getCause() != null) {
@@ -459,7 +459,7 @@ class FlowScenariosTest {
   private Map<String, String> factsTasks(ProcessInstance pi) {
     String xml =
         org.cibseven.bpm.model.bpmn.Bpmn.convertToString(
-            engine.getRepositoryService().getBpmnModelInstance(pi.getProcessDefinitionId()));
+            processEngine.getRepositoryService().getBpmnModelInstance(pi.getProcessDefinitionId()));
     Map<String, String> out = new HashMap<>();
     Matcher task = SERVICE_TASK.matcher(xml);
     while (task.find()) {
@@ -476,7 +476,7 @@ class FlowScenariosTest {
       return null;
     }
     for (Job job :
-        engine
+        processEngine
             .getManagementService()
             .createJobQuery()
             .processInstanceId(pi.getId())
@@ -484,7 +484,7 @@ class FlowScenariosTest {
             .list()) {
       if (activities.contains(activityOf(job))) {
         try {
-          engine.getManagementService().executeJob(job.getId());
+          processEngine.getManagementService().executeJob(job.getId());
         } catch (RuntimeException e) {
           return "the job at " + activityOf(job) + " failed: " + e.getMessage();
         }
@@ -494,7 +494,7 @@ class FlowScenariosTest {
   }
 
   private String activityOf(Job job) {
-    return engine
+    return processEngine
         .getManagementService()
         .createJobDefinitionQuery()
         .jobDefinitionId(job.getJobDefinitionId())
@@ -510,15 +510,15 @@ class FlowScenariosTest {
     if (!user.isObject()) {
       return null;
     }
-    IdentityService identity = engine.getIdentityService();
+    IdentityService identityService = processEngine.getIdentityService();
     String id = user.path("id").asText();
-    User existing = identity.createUserQuery().userId(id).singleResult();
-    User u = existing != null ? existing : identity.newUser(id);
+    User existing = identityService.createUserQuery().userId(id).singleResult();
+    User u = existing != null ? existing : identityService.newUser(id);
     u.setFirstName(user.path("firstName").asText(""));
     u.setLastName(user.path("lastName").asText(""));
     u.setEmail(user.path("email").asText(""));
-    identity.saveUser(u);
-    identity.setAuthentication(id, List.of("camunda-admin"));
+    identityService.saveUser(u);
+    identityService.setAuthentication(id, List.of("camunda-admin"));
     return id;
   }
 
@@ -594,7 +594,7 @@ class FlowScenariosTest {
 
   private Task openTask(ProcessInstance pi, String taskId) {
     List<Task> tasks =
-        engine
+        processEngine
             .getTaskService()
             .createTaskQuery()
             .processInstanceId(pi.getId())

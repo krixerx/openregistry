@@ -40,11 +40,12 @@ public class EngineClientConfig {
 
   @Bean
   public RestClient engineRestClient(
-      ClientRegistrationRepository registrations,
-      OAuth2AuthorizedClientService authorizedClients,
+      ClientRegistrationRepository clientRegistrationRepository,
+      OAuth2AuthorizedClientService oauth2AuthorizedClientService,
       @Value("${app.engine-url}") String engineUrl) {
     AuthorizedClientServiceOAuth2AuthorizedClientManager manager =
-        new AuthorizedClientServiceOAuth2AuthorizedClientManager(registrations, authorizedClients);
+        new AuthorizedClientServiceOAuth2AuthorizedClientManager(
+            clientRegistrationRepository, oauth2AuthorizedClientService);
     manager.setAuthorizedClientProvider(
         OAuth2AuthorizedClientProviderBuilder.builder()
             .clientCredentials(

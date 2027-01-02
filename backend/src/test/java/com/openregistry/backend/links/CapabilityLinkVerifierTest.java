@@ -26,16 +26,17 @@ class CapabilityLinkVerifierTest {
       "MGY4ZmFkNWItZDljYi00NjlmLWExNjUtNzA4Njc3Mjg5NTBlfHAxfG93bmVyfDd8MTc2NzIyNTYwMA"
           + ".h8zuf641sJqIleT8wN0KnPWRE3Srm69SxtMLQyeWd-A";
 
-  private final EngineClient engine = mock(EngineClient.class);
+  private final EngineClient engineClient = mock(EngineClient.class);
 
   private CapabilityLinkVerifier verifierAt(String instant) {
     return new CapabilityLinkVerifier(
-        SECRET, engine, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC));
+        SECRET, engineClient, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC));
   }
 
   private void activeVehicleCase(long round) {
-    when(engine.findActiveById(PI)).thenReturn(new ProcessInstanceRef(PI, "vehicleRegistration"));
-    when(engine.getRawVariable(PI, "consentRound")).thenReturn(round);
+    when(engineClient.findActiveById(PI))
+        .thenReturn(new ProcessInstanceRef(PI, "vehicleRegistration"));
+    when(engineClient.getRawVariable(PI, "consentRound")).thenReturn(round);
   }
 
   @Test
@@ -100,15 +101,16 @@ class CapabilityLinkVerifierTest {
   @Test
   void wrongPurposeOrProcessIsRejected() {
     activeVehicleCase(7L);
-    CapabilityLinkVerifier verifier = verifierAt("2025-12-20T00:00:00Z");
+    CapabilityLinkVerifier capabilityLinkVerifier = verifierAt("2025-12-20T00:00:00Z");
 
-    assertThat(verifier.verifySignature(TEST_VECTOR, "payment")).isEmpty();
-    assertThat(verifier.verifyConsent(TEST_VECTOR, "owner", "businessRegistration")).isEmpty();
+    assertThat(capabilityLinkVerifier.verifySignature(TEST_VECTOR, "payment")).isEmpty();
+    assertThat(capabilityLinkVerifier.verifyConsent(TEST_VECTOR, "owner", "businessRegistration"))
+        .isEmpty();
   }
 
   @Test
   void endedCaseIsRejected() {
-    when(engine.findActiveById(PI)).thenReturn(null);
+    when(engineClient.findActiveById(PI)).thenReturn(null);
 
     assertThat(
             verifierAt("2025-12-20T00:00:00Z")
@@ -118,12 +120,14 @@ class CapabilityLinkVerifierTest {
 
   @Test
   void garbageIsRejected() {
-    CapabilityLinkVerifier verifier = verifierAt("2025-12-20T00:00:00Z");
+    CapabilityLinkVerifier capabilityLinkVerifier = verifierAt("2025-12-20T00:00:00Z");
     for (String junk :
         new String[] {
           null, "", ".", "abc", "a.b.c", TEST_VECTOR + "x", "!!!." + TEST_VECTOR.split("[.]")[1]
         }) {
-      assertThat(verifier.verifySignature(junk, "owner")).as(String.valueOf(junk)).isEmpty();
+      assertThat(capabilityLinkVerifier.verifySignature(junk, "owner"))
+          .as(String.valueOf(junk))
+          .isEmpty();
     }
   }
 }

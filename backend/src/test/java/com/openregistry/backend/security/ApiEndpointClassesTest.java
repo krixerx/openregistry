@@ -33,12 +33,13 @@ class ApiEndpointClassesTest {
           + "\"seq\":1,\"occurredAt\":\"2026-12-05T10:00:00Z\",\"type\":\"case-started\","
           + "\"serviceKey\":\"s\",\"processDefinitionId\":\"s:1:d\",\"startedBy\":\"bart\"}]}";
 
-  @Autowired MockMvc mvc;
-  @MockitoBean EngineClient engine;
+  @Autowired MockMvc mockMvc;
+  @MockitoBean EngineClient engineClient;
 
   @Test
   void internalEndpointWithoutTokenIs401() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/internal/case-history/events")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(BATCH))
@@ -48,51 +49,59 @@ class ApiEndpointClassesTest {
 
   @Test
   void feeQuoteWithoutTokenIs401() throws Exception {
-    mvc.perform(get("/api/internal/payments/quote/pi-1")).andExpect(status().isUnauthorized());
+    mockMvc.perform(get("/api/internal/payments/quote/pi-1")).andExpect(status().isUnauthorized());
   }
 
   @Test
   void feeQuoteWithTokenIsThePacksFee() throws Exception {
-    when(engine.findActiveById("pi-1"))
+    when(engineClient.findActiveById("pi-1"))
         .thenReturn(new EngineClient.ProcessInstanceRef("pi-1", "businessRegistration"));
-    mvc.perform(get("/api/internal/payments/quote/pi-1").header("X-Internal-Token", TOKEN))
+    mockMvc
+        .perform(get("/api/internal/payments/quote/pi-1").header("X-Internal-Token", TOKEN))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.amount").value(265.00))
         .andExpect(jsonPath("$.currency").value("EUR"));
-    mvc.perform(get("/api/internal/payments/quote/pi-unknown").header("X-Internal-Token", TOKEN))
+    mockMvc
+        .perform(get("/api/internal/payments/quote/pi-unknown").header("X-Internal-Token", TOKEN))
         .andExpect(status().isNotFound());
   }
 
   @Test
   void formGatewayNeedsAUserJwtAndNotTheInternalToken() throws Exception {
-    mvc.perform(get("/api/forms/tasks/t-1").header("X-Internal-Token", TOKEN))
+    mockMvc
+        .perform(get("/api/forms/tasks/t-1").header("X-Internal-Token", TOKEN))
         .andExpect(status().isUnauthorized());
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/forms/tasks/t-1")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}")
                 .header("X-Internal-Token", TOKEN))
         .andExpect(status().isUnauthorized());
-    mvc.perform(get("/api/public/forms/tasks/t-1")).andExpect(status().isNotFound());
+    mockMvc.perform(get("/api/public/forms/tasks/t-1")).andExpect(status().isNotFound());
   }
 
   @Test
   void notificationsNeedAUserJwtAndNotTheInternalToken() throws Exception {
     for (String path : List.of("", "/stream", "/anything")) {
-      mvc.perform(get("/api/notifications" + path))
+      mockMvc
+          .perform(get("/api/notifications" + path))
           .andExpect(status().isUnauthorized())
           .andExpect(jsonPath("$.code").value("unauthorized"));
-      mvc.perform(get("/api/notifications" + path).header("X-Internal-Token", TOKEN))
+      mockMvc
+          .perform(get("/api/notifications" + path).header("X-Internal-Token", TOKEN))
           .andExpect(status().isUnauthorized());
     }
-    mvc.perform(
+    mockMvc
+        .perform(
             get("/api/notifications").with(jwt().jwt(j -> j.claim("preferred_username", "bart"))))
         .andExpect(status().isOk());
   }
 
   @Test
   void internalEndpointWithWrongTokenIs401() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/internal/case-history/events")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(BATCH)
@@ -103,7 +112,8 @@ class ApiEndpointClassesTest {
   @Test
   void internalEndpointIgnoresAUserJwt() throws Exception {
     // A user's Bearer does not open the engine's paths.
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/internal/case-history/events")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(BATCH)
@@ -113,7 +123,8 @@ class ApiEndpointClassesTest {
 
   @Test
   void internalEndpointWithTheTokenIsServed() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/internal/case-history/events")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(BATCH)
@@ -125,7 +136,8 @@ class ApiEndpointClassesTest {
   @Test
   void anUnknownDocumentPathNeedsABearer() throws Exception {
     // Outside /api/internal/, so it needs a Bearer.
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/documents/server-upload")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}"))
@@ -134,21 +146,24 @@ class ApiEndpointClassesTest {
 
   @Test
   void unmatchedApiPathIsDenied() throws Exception {
-    mvc.perform(get("/api/unclassified/anything")).andExpect(status().isForbidden());
-    mvc.perform(get("/api/internalx/cases")).andExpect(status().isForbidden());
-    mvc.perform(get("/error")).andExpect(status().isForbidden());
+    mockMvc.perform(get("/api/unclassified/anything")).andExpect(status().isForbidden());
+    mockMvc.perform(get("/api/internalx/cases")).andExpect(status().isForbidden());
+    mockMvc.perform(get("/error")).andExpect(status().isForbidden());
   }
 
   @Test
   void unmatchedPathIsDeniedEvenWithAUserJwt() throws Exception {
-    mvc.perform(get("/api/unclassified/anything").with(jwt())).andExpect(status().isForbidden());
+    mockMvc
+        .perform(get("/api/unclassified/anything").with(jwt()))
+        .andExpect(status().isForbidden());
   }
 
   @Test
   void reviewerGets404ForANonExistentCase() throws Exception {
-    when(engine.runningInstanceExists("pi-missing")).thenReturn(false);
+    when(engineClient.runningInstanceExists("pi-missing")).thenReturn(false);
 
-    mvc.perform(
+    mockMvc
+        .perform(
             get("/api/documents/{pi}", "pi-missing")
                 .with(
                     jwt()
@@ -164,17 +179,19 @@ class ApiEndpointClassesTest {
 
   @Test
   void publicReferenceDataStaysPublic() throws Exception {
-    mvc.perform(get("/api/public/services")).andExpect(status().isOk());
+    mockMvc.perform(get("/api/public/services")).andExpect(status().isOk());
   }
 
   @Test
   void theBackendServesNoRegistry() throws Exception {
-    mvc.perform(get("/api/public/registry/vehicles")).andExpect(status().isNotFound());
-    mvc.perform(
+    mockMvc.perform(get("/api/public/registry/vehicles")).andExpect(status().isNotFound());
+    mockMvc
+        .perform(
             get("/api/internal/registry/vehicles/WP0AB2A91KS123456")
                 .header("X-Internal-Token", TOKEN))
         .andExpect(status().isNotFound());
-    mvc.perform(
+    mockMvc
+        .perform(
             put("/api/internal/registry/test-books/BOOK-A")
                 .header("X-Internal-Token", TOKEN)
                 .contentType(MediaType.APPLICATION_JSON)

@@ -43,18 +43,18 @@ class AuthorizationModelTest {
 
   @Autowired private ProcessEngine processEngine;
 
-  private IdentityService identity;
-  private RuntimeService runtime;
-  private TaskService tasks;
-  private HistoryService history;
+  private IdentityService identityService;
+  private RuntimeService runtimeService;
+  private TaskService taskService;
+  private HistoryService historyService;
 
   @BeforeEach
   void deploy() {
-    identity = processEngine.getIdentityService();
-    runtime = processEngine.getRuntimeService();
-    tasks = processEngine.getTaskService();
-    history = processEngine.getHistoryService();
-    identity.clearAuthentication();
+    identityService = processEngine.getIdentityService();
+    runtimeService = processEngine.getRuntimeService();
+    taskService = processEngine.getTaskService();
+    historyService = processEngine.getHistoryService();
+    identityService.clearAuthentication();
     if (processEngine
             .getRepositoryService()
             .createProcessDefinitionQuery()
@@ -72,7 +72,7 @@ class AuthorizationModelTest {
 
   @AfterEach
   void logout() {
-    identity.clearAuthentication();
+    identityService.clearAuthentication();
   }
 
   @Test
@@ -100,24 +100,32 @@ class AuthorizationModelTest {
   void initiatorSeesOwnCaseAndOtherApplicantSeesNothing() {
     String pi = startAs("bart");
     Task bartTask =
-        as("bart", APPLICANT, () -> tasks.createTaskQuery().processInstanceId(pi).singleResult());
+        as(
+            "bart",
+            APPLICANT,
+            () -> taskService.createTaskQuery().processInstanceId(pi).singleResult());
     assertNotNull(bartTask, "bart sees his own task");
 
     as(
         "bart",
         APPLICANT,
         () -> {
-          assertEquals(1, runtime.createProcessInstanceQuery().processInstanceId(pi).count());
           assertEquals(
-              1, history.createHistoricProcessInstanceQuery().processInstanceId(pi).count());
-          assertTrue(history.createHistoricProcessInstanceQuery().startedBy("bart").count() >= 1);
+              1, runtimeService.createProcessInstanceQuery().processInstanceId(pi).count());
+          assertEquals(
+              1, historyService.createHistoricProcessInstanceQuery().processInstanceId(pi).count());
           assertTrue(
-              history.createHistoricVariableInstanceQuery().processInstanceId(pi).count() > 0);
+              historyService.createHistoricProcessInstanceQuery().startedBy("bart").count() >= 1);
           assertTrue(
-              history.createHistoricActivityInstanceQuery().processInstanceId(pi).count() > 0);
-          assertEquals(1, history.createHistoricTaskInstanceQuery().processInstanceId(pi).count());
-          assertTrue(history.createHistoricDetailQuery().processInstanceId(pi).count() > 0);
-          assertEquals("bart", tasks.getVariable(bartTask.getId(), "initiator"));
+              historyService.createHistoricVariableInstanceQuery().processInstanceId(pi).count()
+                  > 0);
+          assertTrue(
+              historyService.createHistoricActivityInstanceQuery().processInstanceId(pi).count()
+                  > 0);
+          assertEquals(
+              1, historyService.createHistoricTaskInstanceQuery().processInstanceId(pi).count());
+          assertTrue(historyService.createHistoricDetailQuery().processInstanceId(pi).count() > 0);
+          assertEquals("bart", taskService.getVariable(bartTask.getId(), "initiator"));
           return null;
         });
 
@@ -125,23 +133,31 @@ class AuthorizationModelTest {
         "lisa",
         APPLICANT,
         () -> {
-          assertEquals(0, history.createHistoricProcessInstanceQuery().startedBy("bart").count());
-          assertEquals(0, runtime.createProcessInstanceQuery().processInstanceId(pi).count());
-          assertEquals(0, tasks.createTaskQuery().processInstanceId(pi).count());
           assertEquals(
-              0, history.createHistoricProcessInstanceQuery().processInstanceId(pi).count());
+              0, historyService.createHistoricProcessInstanceQuery().startedBy("bart").count());
           assertEquals(
-              0, history.createHistoricVariableInstanceQuery().processInstanceId(pi).count());
+              0, runtimeService.createProcessInstanceQuery().processInstanceId(pi).count());
+          assertEquals(0, taskService.createTaskQuery().processInstanceId(pi).count());
           assertEquals(
-              0, history.createHistoricActivityInstanceQuery().processInstanceId(pi).count());
-          assertEquals(0, history.createHistoricTaskInstanceQuery().processInstanceId(pi).count());
-          assertEquals(0, history.createHistoricDetailQuery().processInstanceId(pi).count());
-          assertThrows(AuthorizationException.class, () -> runtime.getVariables(pi));
-          assertThrows(AuthorizationException.class, () -> tasks.getVariables(bartTask.getId()));
+              0, historyService.createHistoricProcessInstanceQuery().processInstanceId(pi).count());
+          assertEquals(
+              0,
+              historyService.createHistoricVariableInstanceQuery().processInstanceId(pi).count());
+          assertEquals(
+              0,
+              historyService.createHistoricActivityInstanceQuery().processInstanceId(pi).count());
+          assertEquals(
+              0, historyService.createHistoricTaskInstanceQuery().processInstanceId(pi).count());
+          assertEquals(0, historyService.createHistoricDetailQuery().processInstanceId(pi).count());
+          assertThrows(AuthorizationException.class, () -> runtimeService.getVariables(pi));
           assertThrows(
-              AuthorizationException.class, () -> tasks.complete(bartTask.getId(), Map.of("x", 1)));
+              AuthorizationException.class, () -> taskService.getVariables(bartTask.getId()));
           assertThrows(
-              AuthorizationException.class, () -> tasks.setAssignee(bartTask.getId(), "lisa"));
+              AuthorizationException.class,
+              () -> taskService.complete(bartTask.getId(), Map.of("x", 1)));
+          assertThrows(
+              AuthorizationException.class,
+              () -> taskService.setAssignee(bartTask.getId(), "lisa"));
           return null;
         });
   }
@@ -150,18 +166,24 @@ class AuthorizationModelTest {
   void civilServantReadsEveryCaseButCannotWorkApplicantTask() {
     String pi = startAs("bart");
     Task bartTask =
-        as("bart", APPLICANT, () -> tasks.createTaskQuery().processInstanceId(pi).singleResult());
+        as(
+            "bart",
+            APPLICANT,
+            () -> taskService.createTaskQuery().processInstanceId(pi).singleResult());
 
     as(
         "homer",
         CIVIL_SERVANT,
         () -> {
-          assertEquals(1, runtime.createProcessInstanceQuery().processInstanceId(pi).count());
-          assertEquals(1, tasks.createTaskQuery().processInstanceId(pi).count());
+          assertEquals(
+              1, runtimeService.createProcessInstanceQuery().processInstanceId(pi).count());
+          assertEquals(1, taskService.createTaskQuery().processInstanceId(pi).count());
           assertTrue(
-              history.createHistoricVariableInstanceQuery().processInstanceId(pi).count() > 0);
-          assertThrows(AuthorizationException.class, () -> tasks.complete(bartTask.getId()));
-          assertThrows(AuthorizationException.class, () -> tasks.claim(bartTask.getId(), "homer"));
+              historyService.createHistoricVariableInstanceQuery().processInstanceId(pi).count()
+                  > 0);
+          assertThrows(AuthorizationException.class, () -> taskService.complete(bartTask.getId()));
+          assertThrows(
+              AuthorizationException.class, () -> taskService.claim(bartTask.getId(), "homer"));
           return null;
         });
   }
@@ -173,12 +195,16 @@ class AuthorizationModelTest {
         "bart",
         APPLICANT,
         () -> {
-          tasks.complete(tasks.createTaskQuery().processInstanceId(pi).singleResult().getId());
+          taskService.complete(
+              taskService.createTaskQuery().processInstanceId(pi).singleResult().getId());
           return null;
         });
 
     Task review =
-        as("bart", APPLICANT, () -> tasks.createTaskQuery().processInstanceId(pi).singleResult());
+        as(
+            "bart",
+            APPLICANT,
+            () -> taskService.createTaskQuery().processInstanceId(pi).singleResult());
     assertNotNull(review, "the initiator can see the review step of their own case");
     assertEquals("Task_Review", review.getTaskDefinitionKey());
 
@@ -186,17 +212,18 @@ class AuthorizationModelTest {
         "bart",
         APPLICANT,
         () -> {
-          assertThrows(AuthorizationException.class, () -> tasks.complete(review.getId()));
-          assertThrows(AuthorizationException.class, () -> tasks.claim(review.getId(), "bart"));
+          assertThrows(AuthorizationException.class, () -> taskService.complete(review.getId()));
           assertThrows(
-              AuthorizationException.class, () -> tasks.setAssignee(review.getId(), "bart"));
+              AuthorizationException.class, () -> taskService.claim(review.getId(), "bart"));
+          assertThrows(
+              AuthorizationException.class, () -> taskService.setAssignee(review.getId(), "bart"));
           return null;
         });
     as(
         "lisa",
         APPLICANT,
         () -> {
-          assertEquals(0, tasks.createTaskQuery().taskId(review.getId()).count());
+          assertEquals(0, taskService.createTaskQuery().taskId(review.getId()).count());
           return null;
         });
 
@@ -204,18 +231,22 @@ class AuthorizationModelTest {
         "homer",
         CIVIL_SERVANT,
         () -> {
-          tasks.setAssignee(review.getId(), "homer");
-          tasks.complete(review.getId());
+          taskService.setAssignee(review.getId(), "homer");
+          taskService.complete(review.getId());
           return null;
         });
-    assertEquals(0, runtime.createProcessInstanceQuery().processInstanceId(pi).count());
+    assertEquals(0, runtimeService.createProcessInstanceQuery().processInstanceId(pi).count());
     as(
         "bart",
         APPLICANT,
         () -> {
           assertEquals(
               1,
-              history.createHistoricProcessInstanceQuery().processInstanceId(pi).finished().count(),
+              historyService
+                  .createHistoricProcessInstanceQuery()
+                  .processInstanceId(pi)
+                  .finished()
+                  .count(),
               "the initiator still sees the finished case");
           return null;
         });
@@ -223,7 +254,8 @@ class AuthorizationModelTest {
 
   @Test
   void startWithoutAuthenticatedUserCreatesNoUserGrant() {
-    String pi = runtime.startProcessInstanceByKey("authzTest", Map.of("initiator", "bart")).getId();
+    String pi =
+        runtimeService.startProcessInstanceByKey("authzTest", Map.of("initiator", "bart")).getId();
     assertEquals(
         0,
         processEngine
@@ -236,16 +268,17 @@ class AuthorizationModelTest {
   }
 
   private String startAs(String user) {
-    ProcessInstance pi = as(user, APPLICANT, () -> runtime.startProcessInstanceByKey("authzTest"));
+    ProcessInstance pi =
+        as(user, APPLICANT, () -> runtimeService.startProcessInstanceByKey("authzTest"));
     return pi.getId();
   }
 
   private <T> T as(String user, List<String> groups, Supplier<T> action) {
-    identity.setAuthentication(user, groups);
+    identityService.setAuthentication(user, groups);
     try {
       return action.get();
     } finally {
-      identity.clearAuthentication();
+      identityService.clearAuthentication();
     }
   }
 }

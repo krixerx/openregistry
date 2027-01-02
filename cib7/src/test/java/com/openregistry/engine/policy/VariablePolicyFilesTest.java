@@ -347,8 +347,8 @@ class VariablePolicyFilesTest {
 
   @Test
   void registryWithoutPolicyAllowsNothing() {
-    VariablePolicyRegistry registry = new VariablePolicyRegistry(Map.of());
-    assertTrue(registry.forProcess("someNewService").isEmpty());
+    VariablePolicyRegistry variablePolicyRegistry = new VariablePolicyRegistry(Map.of());
+    assertTrue(variablePolicyRegistry.forProcess("someNewService").isEmpty());
   }
 
   private static Set<String> fieldNames(JsonNode fields) {

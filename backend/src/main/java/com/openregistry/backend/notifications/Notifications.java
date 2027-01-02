@@ -37,10 +37,10 @@ public class Notifications {
 
   private static final Logger log = LoggerFactory.getLogger(Notifications.class);
 
-  private final NotificationRepository notifications;
+  private final NotificationRepository notificationRepository;
 
-  Notifications(NotificationRepository notifications) {
-    this.notifications = notifications;
+  Notifications(NotificationRepository notificationRepository) {
+    this.notificationRepository = notificationRepository;
   }
 
   /** {@code unread} counts over all cases. */
@@ -50,7 +50,7 @@ public class Notifications {
   /** False when the event is already recorded. */
   @Transactional
   public boolean add(String processInstanceId, String kind, String sourceId) {
-    return notifications.insert(
+    return notificationRepository.insert(
             UUID.randomUUID().toString(), processInstanceId, kind, sourceId, now())
         == 1;
   }
@@ -58,7 +58,7 @@ public class Notifications {
   /** What the step asked for is over, so its notification counts as read. */
   @Transactional
   public void stepEnded(String processInstanceId, String stepId) {
-    notifications.markDone(processInstanceId, TO_DO, stepId, now());
+    notificationRepository.markDone(processInstanceId, TO_DO, stepId, now());
   }
 
   @Transactional(readOnly = true)
@@ -68,7 +68,7 @@ public class Notifications {
     PageRequest wanted =
         PageRequest.of(Math.clamp(page, 0, MAX_PAGE), Math.clamp(size, 1, MAX_PAGE_SIZE));
     Page<NotificationItem> found =
-        notifications.of(
+        notificationRepository.of(
             username,
             processInstanceId == null ? "" : processInstanceId.strip(),
             unreadOnly,
@@ -77,7 +77,7 @@ public class Notifications {
     return new NotificationPage(
         found.getContent(),
         found.getTotalElements(),
-        notifications.countUnread(username, since),
+        notificationRepository.countUnread(username, since),
         found.getNumber(),
         found.getSize());
   }
@@ -85,14 +85,14 @@ public class Notifications {
   /** Answers how many stay unread. */
   @Transactional
   public long markRead(String username, Collection<UUID> ids) {
-    notifications.markRead(username, ids.stream().map(UUID::toString).toList(), now());
-    return notifications.countUnread(username, now().minus(KEPT));
+    notificationRepository.markRead(username, ids.stream().map(UUID::toString).toList(), now());
+    return notificationRepository.countUnread(username, now().minus(KEPT));
   }
 
   @Scheduled(cron = "0 30 3 * * *")
   @Transactional
   public void deleteOld() {
-    int deleted = notifications.deleteOlderThan(now().minus(KEPT));
+    int deleted = notificationRepository.deleteOlderThan(now().minus(KEPT));
     log.info("Deleted {} notifications older than {} days", deleted, KEPT.toDays());
   }
 

@@ -32,10 +32,10 @@ public class StatisticsController {
 
   private static final Pattern FILTER_VALUE = Pattern.compile("[A-Za-z0-9_.:-]{1,255}");
 
-  private final StatisticsService statistics;
+  private final StatisticsService statisticsService;
 
-  public StatisticsController(StatisticsService statistics) {
-    this.statistics = statistics;
+  public StatisticsController(StatisticsService statisticsService) {
+    this.statisticsService = statisticsService;
   }
 
   @GetMapping
@@ -82,7 +82,8 @@ public class StatisticsController {
         serviceSet,
         taskSet);
     return ResponseEntity.ok(
-        statistics.report(new StatisticsQuery(fromDate, toDate, zoneId, serviceSet, taskSet)));
+        statisticsService.report(
+            new StatisticsQuery(fromDate, toDate, zoneId, serviceSet, taskSet)));
   }
 
   /** Null when a value is malformed or there are too many. */

@@ -41,12 +41,12 @@ class BackofficeAccessFilterUnitTest {
             .expiresAt(Instant.now().plusSeconds(60))
             .build();
     SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
-    IdentityService identity = mock(IdentityService.class);
-    when(identity.getCurrentAuthentication())
+    IdentityService identityService = mock(IdentityService.class);
+    when(identityService.getCurrentAuthentication())
         .thenReturn(new Authentication("homer", List.of("civil-servant", "applicant")));
-    BackofficeAccessFilter filter =
+    BackofficeAccessFilter backofficeAccessFilter =
         new BackofficeAccessFilter(
-            identity,
+            identityService,
             mock(TaskService.class),
             "openregistry-backoffice",
             Set.of("civil-servant"),
@@ -58,9 +58,10 @@ class BackofficeAccessFilterUnitTest {
         request.addHeader(BackofficeAccessFilter.INGRESS_HEADER, presented);
       }
       MockHttpServletResponse response = new MockHttpServletResponse();
-      filter.doFilter(request, response, new MockFilterChain());
+      backofficeAccessFilter.doFilter(request, response, new MockFilterChain());
       assertEquals(200, response.getStatus());
     }
-    verify(identity, times(2)).setAuthentication(eq("homer"), eq(List.of("applicant")), any());
+    verify(identityService, times(2))
+        .setAuthentication(eq("homer"), eq(List.of("applicant")), any());
   }
 }

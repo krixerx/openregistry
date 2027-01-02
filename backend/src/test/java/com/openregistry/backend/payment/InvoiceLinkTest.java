@@ -49,26 +49,28 @@ class InvoiceLinkTest {
   private static final Instant T0 = Instant.parse("2026-12-05T10:00:00Z");
   private static final String GONE = "This invoice link is unknown or has expired.";
 
-  @Autowired MockMvc mvc;
-  @Autowired CaseHistoryIngest ingest;
-  @Autowired CaseHistoryRepository cases;
-  @Autowired ObjectMapper json;
-  @MockitoBean EngineClient engine;
-  @MockitoBean DocumentServiceClient documents;
+  @Autowired MockMvc mockMvc;
+  @Autowired CaseHistoryIngest caseHistoryIngest;
+  @Autowired CaseHistoryRepository caseHistoryRepository;
+  @Autowired ObjectMapper objectMapper;
+  @MockitoBean EngineClient engineClient;
+  @MockitoBean DocumentServiceClient documentServiceClient;
 
   private final String pi = "pi-" + UUID.randomUUID();
   private CaseFixtures.Case started;
 
   @BeforeEach
   void aCaseWithAnInvoice() {
-    started = new CaseFixtures(ingest, json).start(pi, "vehicleRegistration", "bart", T0);
-    when(documents.ofCases(List.of(pi)))
+    started =
+        new CaseFixtures(caseHistoryIngest, objectMapper)
+            .start(pi, "vehicleRegistration", "bart", T0);
+    when(documentServiceClient.ofCases(List.of(pi)))
         .thenReturn(
             List.of(
                 document("doc-id", "applicant-id-document"),
                 document("doc-invoice", "generated-approval-pdf"),
                 document("doc-certificate", "generated-certificate")));
-    when(documents.downloadLink("doc-invoice"))
+    when(documentServiceClient.downloadLink("doc-invoice"))
         .thenReturn(Optional.of(new DownloadUrl("https://files.example/invoice", 60)));
   }
 
@@ -82,7 +84,8 @@ class InvoiceLinkTest {
   }
 
   private void expectInvoice() throws Exception {
-    mvc.perform(get(INFO, token()))
+    mockMvc
+        .perform(get(INFO, token()))
         .andExpect(status().isOk())
         .andExpect(
             content()
@@ -93,7 +96,8 @@ class InvoiceLinkTest {
                      "filename": "doc-invoice.pdf", "createdAt": "2026-12-05T10:00:00Z"}
                     """,
                     org.springframework.test.json.JsonCompareMode.STRICT));
-    mvc.perform(post(DOWNLOAD, token()))
+    mockMvc
+        .perform(post(DOWNLOAD, token()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.url").value("https://files.example/invoice"))
         .andExpect(jsonPath("$.expiresIn").value(60));
@@ -101,7 +105,8 @@ class InvoiceLinkTest {
 
   private void expectUnknown(String token) throws Exception {
     for (var request : List.of(get(INFO, token), post(DOWNLOAD, token))) {
-      mvc.perform(request)
+      mockMvc
+          .perform(request)
           .andExpect(status().isNotFound())
           .andExpect(jsonPath("$.code").value("unknown_link"))
           .andExpect(jsonPath("$.message").value(GONE));
@@ -114,16 +119,16 @@ class InvoiceLinkTest {
 
     expectInvoice();
 
-    verifyNoInteractions(engine);
+    verifyNoInteractions(engineClient);
   }
 
   @Test
   void readingTheLinkMakesNoDownloadAddress() throws Exception {
     started.apply();
 
-    mvc.perform(get(INFO, token())).andExpect(status().isOk());
+    mockMvc.perform(get(INFO, token())).andExpect(status().isOk());
 
-    verify(documents, never()).downloadLink(anyString());
+    verify(documentServiceClient, never()).downloadLink(anyString());
   }
 
   @Test
@@ -141,7 +146,7 @@ class InvoiceLinkTest {
     expectUnknown(TestLinks.mint("not-the-secret", pi, "applicant", "invoice", 0, 4_102_444_800L));
     expectUnknown(token() + "x");
     expectUnknown("nonsense");
-    verifyNoInteractions(documents);
+    verifyNoInteractions(documentServiceClient);
   }
 
   @Test
@@ -151,7 +156,7 @@ class InvoiceLinkTest {
     expectUnknown(TestLinks.mint(pi, "applicant", "payment", 0));
     expectUnknown(TestLinks.mint(pi, "p1", "owner", 1));
     expectUnknown(TestLinks.mint(pi, "p1", "founder", 1));
-    verifyNoInteractions(documents);
+    verifyNoInteractions(documentServiceClient);
   }
 
   @Test
@@ -159,16 +164,16 @@ class InvoiceLinkTest {
     expectUnknown(token());
 
     started.apply();
-    CaseHistory record = cases.findById(pi).orElseThrow();
+    CaseHistory record = caseHistoryRepository.findById(pi).orElseThrow();
     record.markDeleted(T0);
-    cases.saveAndFlush(record);
+    caseHistoryRepository.saveAndFlush(record);
     expectUnknown(token());
   }
 
   @Test
   void aCaseWithoutAnInvoiceIsUnknown() throws Exception {
     started.apply();
-    when(documents.ofCases(any()))
+    when(documentServiceClient.ofCases(any()))
         .thenReturn(List.of(document("doc-certificate", "generated-certificate")));
 
     expectUnknown(token());
@@ -177,9 +182,9 @@ class InvoiceLinkTest {
   @Test
   void aServiceThatIsDownIsNotAnUnknownLink() throws Exception {
     started.apply();
-    when(documents.ofCases(any()))
+    when(documentServiceClient.ofCases(any()))
         .thenThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE));
 
-    mvc.perform(get(INFO, token())).andExpect(status().isServiceUnavailable());
+    mockMvc.perform(get(INFO, token())).andExpect(status().isServiceUnavailable());
   }
 }

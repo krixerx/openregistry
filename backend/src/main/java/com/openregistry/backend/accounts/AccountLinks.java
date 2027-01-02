@@ -21,15 +21,15 @@ public class AccountLinks {
 
   static final Duration RETRY_AFTER = Duration.ofMinutes(1);
 
-  private final JdbcTemplate jdbc;
+  private final JdbcTemplate jdbcTemplate;
 
-  public AccountLinks(JdbcTemplate jdbc) {
-    this.jdbc = jdbc;
+  public AccountLinks(JdbcTemplate jdbcTemplate) {
+    this.jdbcTemplate = jdbcTemplate;
   }
 
   public Optional<String> usernameOf(String personalCode) {
     List<String> names =
-        jdbc.queryForList(
+        jdbcTemplate.queryForList(
             "select username from account_link where personal_code = ?",
             String.class,
             personalCode);
@@ -39,7 +39,7 @@ public class AccountLinks {
   /** False when the code already has an account. */
   boolean insert(String personalCode, String username, Instant now) {
     try {
-      return jdbc.update(
+      return jdbcTemplate.update(
               "insert into account_link (personal_code, username, created_at) values (?, ?, ?)",
               personalCode,
               username,
@@ -52,7 +52,7 @@ public class AccountLinks {
 
   /** False when it is done or another request has it. */
   boolean claim(String personalCode, String username, Instant now) {
-    return jdbc.update(
+    return jdbcTemplate.update(
             "update account_link set linking_started_at = ? where personal_code = ?"
                 + " and username = ? and linked_at is null"
                 + " and (linking_started_at is null or linking_started_at < ?)",
@@ -65,7 +65,7 @@ public class AccountLinks {
 
   boolean isLinked(String personalCode, String username) {
     Integer linked =
-        jdbc.queryForObject(
+        jdbcTemplate.queryForObject(
             "select count(*) from account_link where personal_code = ? and username = ?"
                 + " and linked_at is not null",
             Integer.class,
@@ -76,7 +76,7 @@ public class AccountLinks {
 
   /** False when the claim was taken over or the link was reopened meanwhile. */
   boolean done(String personalCode, Instant claimedAt, Instant now) {
-    return jdbc.update(
+    return jdbcTemplate.update(
             "update account_link set linked_at = ? where personal_code = ? and linking_started_at = ?",
             Timestamp.from(now),
             personalCode,
@@ -89,7 +89,7 @@ public class AccountLinks {
    * #RETRY_AFTER} passes before the next try.
    */
   void release(String personalCode, Instant claimedAt) {
-    jdbc.update(
+    jdbcTemplate.update(
         "update account_link set linking_started_at = ? where personal_code = ?"
             + " and linking_started_at = ? and linked_at is null",
         Timestamp.from(claimedAt.minus(CLAIM_TIMEOUT).plus(RETRY_AFTER)),
@@ -99,7 +99,7 @@ public class AccountLinks {
 
   /** The account's next request moves the cases again. */
   void reopen(String personalCode) {
-    jdbc.update(
+    jdbcTemplate.update(
         "update account_link set linked_at = null, linking_started_at = null"
             + " where personal_code = ?",
         personalCode);

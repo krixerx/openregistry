@@ -71,25 +71,27 @@ class PaymentFlowTest {
   private static final String PI = "pi-pay-flow";
   private static final String CALLBACK = "/api/public/payments/callback";
 
-  @Autowired MockMvc mvc;
-  @Autowired PaymentSessionRepository sessions;
-  @MockitoBean EngineClient engine;
-  @Autowired CaseHistoryIngest ingest;
-  @MockitoBean CallbackSender sender;
+  @Autowired MockMvc mockMvc;
+  @Autowired PaymentSessionRepository paymentSessionRepository;
+  @MockitoBean EngineClient engineClient;
+  @Autowired CaseHistoryIngest caseHistoryIngest;
+  @MockitoBean CallbackSender callbackSender;
   @MockitoSpyBean CaseLock caseLock;
 
-  private final ObjectMapper json = new ObjectMapper();
+  private final ObjectMapper objectMapper = new ObjectMapper();
   private final AtomicReference<byte[]> sentBody = new AtomicReference<>();
   private final AtomicReference<String> sentSignature = new AtomicReference<>();
 
   @BeforeEach
   void setUp() {
-    sessions.deleteAll();
-    when(engine.findActiveById(PI)).thenReturn(new ProcessInstanceRef(PI, "vehicleRegistration"));
-    when(engine.getRawVariable(PI, "price")).thenReturn(12_000);
-    when(engine.waitsForMessage(PI, "PaymentReceived")).thenReturn(true);
-    when(engine.correlateMessage(anyString(), anyString(), anyMap(), anyMap())).thenReturn(true);
-    when(sender.send(any(), anyString()))
+    paymentSessionRepository.deleteAll();
+    when(engineClient.findActiveById(PI))
+        .thenReturn(new ProcessInstanceRef(PI, "vehicleRegistration"));
+    when(engineClient.getRawVariable(PI, "price")).thenReturn(12_000);
+    when(engineClient.waitsForMessage(PI, "PaymentReceived")).thenReturn(true);
+    when(engineClient.correlateMessage(anyString(), anyString(), anyMap(), anyMap()))
+        .thenReturn(true);
+    when(callbackSender.send(any(), anyString()))
         .thenAnswer(
             inv -> {
               sentBody.set(inv.getArgument(0));
@@ -104,12 +106,13 @@ class PaymentFlowTest {
 
   private String checkout() throws Exception {
     String body =
-        mvc.perform(post("/api/public/payments/{token}/checkout", payToken(PI)))
+        mockMvc
+            .perform(post("/api/public/payments/{token}/checkout", payToken(PI)))
             .andExpect(status().isOk())
             .andReturn()
             .getResponse()
             .getContentAsString();
-    JsonNode response = json.readTree(body);
+    JsonNode response = objectMapper.readTree(body);
     assertThat(response.path("redirectUrl").asText())
         .isEqualTo("/mock-bank/" + response.path("sessionId").asText());
     return response.path("sessionId").asText();
@@ -123,7 +126,7 @@ class PaymentFlowTest {
 
   private org.springframework.test.web.servlet.ResultActions deliver(byte[] body, String signature)
       throws Exception {
-    return mvc.perform(
+    return mockMvc.perform(
         post(CALLBACK)
             .contentType(MediaType.APPLICATION_JSON)
             .header(PaymentCallbackController.SIGNATURE_HEADER, signature)
@@ -132,10 +135,11 @@ class PaymentFlowTest {
 
   @Test
   void statusShowsTheBillWithoutPersonalData() throws Exception {
-    when(engine.getStringVariable(anyString(), anyString())).thenReturn("SECRET-PERSONAL");
+    when(engineClient.getStringVariable(anyString(), anyString())).thenReturn("SECRET-PERSONAL");
 
     String body =
-        mvc.perform(get("/api/public/payments/{token}", payToken(PI)))
+        mockMvc
+            .perform(get("/api/public/payments/{token}", payToken(PI)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.amount").value(75.0))
             .andExpect(jsonPath("$.currency").value("EUR"))
@@ -151,28 +155,34 @@ class PaymentFlowTest {
   @Test
   void forgedOrWrongPurposeTokenIs404() throws Exception {
     String forged = TestLinks.mint("not-the-secret", PI, "applicant", "payment", 0, 4_102_444_800L);
-    mvc.perform(get("/api/public/payments/{token}", forged))
+    mockMvc
+        .perform(get("/api/public/payments/{token}", forged))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("unknown_link"))
         .andExpect(jsonPath("$.message").value("This payment link is unknown or has expired."));
-    mvc.perform(post("/api/public/payments/{token}/checkout", forged))
+    mockMvc
+        .perform(post("/api/public/payments/{token}/checkout", forged))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("unknown_link"));
-    mvc.perform(get("/api/public/payments/{token}", TestLinks.mint(PI, "applicant", "owner", 0)))
+    mockMvc
+        .perform(get("/api/public/payments/{token}", TestLinks.mint(PI, "applicant", "owner", 0)))
         .andExpect(status().isNotFound());
   }
 
   @Test
   void oldConfirmEndpointIsGone() throws Exception {
-    mvc.perform(post("/api/public/payments/{piId}/confirm", PI))
+    mockMvc
+        .perform(post("/api/public/payments/{piId}/confirm", PI))
         .andExpect(result -> assertThat(result.getResponse().getStatus()).isIn(404, 405));
-    verify(engine, never()).correlateMessage(eq("PaymentReceived"), anyString(), any(), any());
+    verify(engineClient, never())
+        .correlateMessage(eq("PaymentReceived"), anyString(), any(), any());
   }
 
   @Test
   void signedCallbackMarksPaidAndCorrelatesOnce() throws Exception {
     String sessionId = checkout();
-    mvc.perform(post("/api/public/mock-provider/sessions/{id}/pay", sessionId))
+    mockMvc
+        .perform(post("/api/public/mock-provider/sessions/{id}/pay", sessionId))
         .andExpect(status().isOk());
 
     assertThat(sentSignature.get()).isEqualTo(sign(PROVIDER_SECRET, sentBody.get()));
@@ -181,7 +191,7 @@ class PaymentFlowTest {
         .andExpect(jsonPath("$.status").value("PAID"));
     deliver(sentBody.get(), sentSignature.get()).andExpect(status().isOk());
 
-    verify(engine, times(1))
+    verify(engineClient, times(1))
         .correlateMessage(
             eq("PaymentReceived"),
             eq(PI),
@@ -194,12 +204,14 @@ class PaymentFlowTest {
                     PaymentController.reference(PI),
                     "paidAmount",
                     75.0)));
-    assertThat(sessions.findById(sessionId).orElseThrow().getStatus())
+    assertThat(paymentSessionRepository.findById(sessionId).orElseThrow().getStatus())
         .isEqualTo(PaymentSession.Status.PAID);
 
-    mvc.perform(get("/api/public/payments/{token}", payToken(PI)))
+    mockMvc
+        .perform(get("/api/public/payments/{token}", payToken(PI)))
         .andExpect(jsonPath("$.status").value("paid"));
-    mvc.perform(post("/api/public/payments/{token}/checkout", payToken(PI)))
+    mockMvc
+        .perform(post("/api/public/payments/{token}/checkout", payToken(PI)))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("already_paid"));
   }
@@ -213,11 +225,13 @@ class PaymentFlowTest {
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("invalid_signature"));
     deliver(body, "zz-not-hex").andExpect(status().isUnauthorized());
-    mvc.perform(post(CALLBACK).contentType(MediaType.APPLICATION_JSON).content(body))
+    mockMvc
+        .perform(post(CALLBACK).contentType(MediaType.APPLICATION_JSON).content(body))
         .andExpect(status().isUnauthorized());
 
-    verify(engine, never()).correlateMessage(eq("PaymentReceived"), anyString(), any(), any());
-    assertThat(sessions.findById(sessionId).orElseThrow().getStatus())
+    verify(engineClient, never())
+        .correlateMessage(eq("PaymentReceived"), anyString(), any(), any());
+    assertThat(paymentSessionRepository.findById(sessionId).orElseThrow().getStatus())
         .isEqualTo(PaymentSession.Status.PENDING);
   }
 
@@ -240,28 +254,33 @@ class PaymentFlowTest {
             .getBytes(StandardCharsets.UTF_8);
     deliver(usd, sign(PROVIDER_SECRET, usd)).andExpect(status().isBadRequest());
 
-    verify(engine, never()).correlateMessage(eq("PaymentReceived"), anyString(), any(), any());
-    assertThat(sessions.findById(sessionId).orElseThrow().getStatus())
+    verify(engineClient, never())
+        .correlateMessage(eq("PaymentReceived"), anyString(), any(), any());
+    assertThat(paymentSessionRepository.findById(sessionId).orElseThrow().getStatus())
         .isEqualTo(PaymentSession.Status.PENDING);
   }
 
   @Test
   void cancelledPaymentIsNotPaid() throws Exception {
     String sessionId = checkout();
-    mvc.perform(post("/api/public/mock-provider/sessions/{id}/cancel", sessionId))
+    mockMvc
+        .perform(post("/api/public/mock-provider/sessions/{id}/cancel", sessionId))
         .andExpect(status().isOk());
     deliver(sentBody.get(), sentSignature.get()).andExpect(status().isOk());
 
-    assertThat(sessions.findById(sessionId).orElseThrow().getStatus())
+    assertThat(paymentSessionRepository.findById(sessionId).orElseThrow().getStatus())
         .isEqualTo(PaymentSession.Status.CANCELLED);
-    verify(engine, never()).correlateMessage(eq("PaymentReceived"), anyString(), any(), any());
-    mvc.perform(get("/api/public/payments/{token}", payToken(PI)))
+    verify(engineClient, never())
+        .correlateMessage(eq("PaymentReceived"), anyString(), any(), any());
+    mockMvc
+        .perform(get("/api/public/payments/{token}", payToken(PI)))
         .andExpect(jsonPath("$.status").value("pending"));
   }
 
   @Test
   void unknownProviderSessionIs404() throws Exception {
-    mvc.perform(get("/api/public/mock-provider/sessions/{id}", "no-such-session"))
+    mockMvc
+        .perform(get("/api/public/mock-provider/sessions/{id}", "no-such-session"))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("unknown_session"));
     deliver(
@@ -274,9 +293,10 @@ class PaymentFlowTest {
   @Test
   void refusedCallbackIsABadGatewayOnTheBankPage() throws Exception {
     String sessionId = checkout();
-    when(sender.send(any(), anyString())).thenReturn(false);
+    when(callbackSender.send(any(), anyString())).thenReturn(false);
 
-    mvc.perform(post("/api/public/mock-provider/sessions/{id}/pay", sessionId))
+    mockMvc
+        .perform(post("/api/public/mock-provider/sessions/{id}/pay", sessionId))
         .andExpect(status().isBadGateway())
         .andExpect(jsonPath("$.code").value("callback_failed"));
   }
@@ -284,7 +304,8 @@ class PaymentFlowTest {
   @Test
   void paidCallbackForACancelledSessionIsRefused() throws Exception {
     String sessionId = checkout();
-    mvc.perform(post("/api/public/mock-provider/sessions/{id}/cancel", sessionId))
+    mockMvc
+        .perform(post("/api/public/mock-provider/sessions/{id}/cancel", sessionId))
         .andExpect(status().isOk());
     deliver(sentBody.get(), sentSignature.get()).andExpect(status().isOk());
 
@@ -292,83 +313,93 @@ class PaymentFlowTest {
     deliver(paid, sign(PROVIDER_SECRET, paid))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("not_pending"));
-    verify(engine, never()).correlateMessage(eq("PaymentReceived"), anyString(), any(), any());
+    verify(engineClient, never())
+        .correlateMessage(eq("PaymentReceived"), anyString(), any(), any());
   }
 
   @Test
   void tokenForAnotherCaseCannotPayThisOne() throws Exception {
-    when(engine.findActiveById("pi-other")).thenReturn(null);
+    when(engineClient.findActiveById("pi-other")).thenReturn(null);
 
-    mvc.perform(post("/api/public/payments/{token}/checkout", payToken("pi-other")))
+    mockMvc
+        .perform(post("/api/public/payments/{token}/checkout", payToken("pi-other")))
         .andExpect(status().isNotFound());
-    assertThat(sessions.count()).isZero();
+    assertThat(paymentSessionRepository.count()).isZero();
   }
 
   @Test
   void aFeeThatIsNotDueYetCannotBePaid() throws Exception {
-    when(engine.waitsForMessage(PI, "PaymentReceived")).thenReturn(false);
-    when(engine.getRawVariable(PI, "price")).thenReturn(null);
-    when(engine.getStringVariable(PI, "initiator")).thenReturn("bart");
+    when(engineClient.waitsForMessage(PI, "PaymentReceived")).thenReturn(false);
+    when(engineClient.getRawVariable(PI, "price")).thenReturn(null);
+    when(engineClient.getStringVariable(PI, "initiator")).thenReturn("bart");
 
-    mvc.perform(
+    mockMvc
+        .perform(
             get("/api/cases/{pi}/payment-link", PI)
                 .with(jwt().jwt(j -> j.claim("preferred_username", "bart"))))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.message").value("No payable case found."));
-    mvc.perform(post("/api/public/payments/{token}/checkout", payToken(PI)))
+    mockMvc
+        .perform(post("/api/public/payments/{token}/checkout", payToken(PI)))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("no_fee"));
-    mvc.perform(get("/api/public/payments/{token}", payToken(PI)))
+    mockMvc
+        .perform(get("/api/public/payments/{token}", payToken(PI)))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("unknown_link"));
-    assertThat(sessions.count()).isZero();
+    assertThat(paymentSessionRepository.count()).isZero();
   }
 
   @Test
   void aFeeWhoseCallbackIsStillBeingStoredShowsAsPaid() throws Exception {
-    when(engine.waitsForMessage(PI, "PaymentReceived")).thenReturn(false);
-    when(engine.getBooleanVariable(PI, "paymentReceived")).thenReturn(true);
+    when(engineClient.waitsForMessage(PI, "PaymentReceived")).thenReturn(false);
+    when(engineClient.getBooleanVariable(PI, "paymentReceived")).thenReturn(true);
 
-    mvc.perform(get("/api/public/payments/{token}", payToken(PI)))
+    mockMvc
+        .perform(get("/api/public/payments/{token}", payToken(PI)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("paid"));
   }
 
   @Test
   void signedInStarterGetsAWorkingPaymentLinkOthersGet404() throws Exception {
-    when(engine.getStringVariable(PI, "initiator")).thenReturn("bart");
+    when(engineClient.getStringVariable(PI, "initiator")).thenReturn("bart");
 
     String body =
-        mvc.perform(
+        mockMvc
+            .perform(
                 get("/api/cases/{pi}/payment-link", PI)
                     .with(jwt().jwt(j -> j.claim("preferred_username", "bart"))))
             .andExpect(status().isOk())
             .andReturn()
             .getResponse()
             .getContentAsString();
-    String path = json.readTree(body).path("path").asText();
+    String path = objectMapper.readTree(body).path("path").asText();
     assertThat(path).startsWith("/pay/");
-    mvc.perform(get("/api/public/payments/{token}", path.substring("/pay/".length())))
+    mockMvc
+        .perform(get("/api/public/payments/{token}", path.substring("/pay/".length())))
         .andExpect(status().isOk());
 
-    mvc.perform(
+    mockMvc
+        .perform(
             get("/api/cases/{pi}/payment-link", PI)
                 .with(jwt().jwt(j -> j.claim("preferred_username", "homer"))))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
-    mvc.perform(get("/api/cases/{pi}/payment-link", PI)).andExpect(status().isUnauthorized());
+    mockMvc.perform(get("/api/cases/{pi}/payment-link", PI)).andExpect(status().isUnauthorized());
   }
 
   @Test
   void parallelCheckoutsShareOneSession() throws Exception {
     String pi = "pi-" + UUID.randomUUID();
-    new CaseFixtures(ingest, json)
+    new CaseFixtures(caseHistoryIngest, objectMapper)
         .start(pi, "vehicleRegistration", "bart", Instant.parse("2026-12-01T10:00:00Z"))
         .apply();
-    when(engine.findActiveById(pi)).thenReturn(new ProcessInstanceRef(pi, "vehicleRegistration"));
-    when(engine.getRawVariable(pi, "price")).thenReturn(12_000);
+    when(engineClient.findActiveById(pi))
+        .thenReturn(new ProcessInstanceRef(pi, "vehicleRegistration"));
+    when(engineClient.getRawVariable(pi, "price")).thenReturn(12_000);
     CyclicBarrier allHaveReadTheCase = new CyclicBarrier(4);
-    when(engine.waitsForMessage(pi, "PaymentReceived"))
+    when(engineClient.waitsForMessage(pi, "PaymentReceived"))
         .thenAnswer(
             inv -> {
               allHaveReadTheCase.await(10, TimeUnit.SECONDS);
@@ -381,7 +412,8 @@ class PaymentFlowTest {
         answers.add(
             threads.submit(
                 () ->
-                    mvc.perform(post("/api/public/payments/{token}/checkout", payToken(pi)))
+                    mockMvc
+                        .perform(post("/api/public/payments/{token}/checkout", payToken(pi)))
                         .andReturn()
                         .getResponse()
                         .getStatus()));
@@ -391,7 +423,7 @@ class PaymentFlowTest {
       assertThat(answer.get()).isEqualTo(200);
     }
 
-    assertThat(sessions.findAll())
+    assertThat(paymentSessionRepository.findAll())
         .extracting(PaymentSession::getProcessInstanceId)
         .containsExactly(pi);
   }
@@ -399,7 +431,7 @@ class PaymentFlowTest {
   @Test
   void checkoutAsksTheEngineOutsideATransaction() throws Exception {
     List<Boolean> inTransaction = new ArrayList<>();
-    when(engine.findActiveById(PI))
+    when(engineClient.findActiveById(PI))
         .thenAnswer(
             inv -> {
               inTransaction.add(TransactionSynchronizationManager.isActualTransactionActive());
@@ -415,18 +447,18 @@ class PaymentFlowTest {
   void aCallbackTheEngineFailsOnCanBeRepeated() throws Exception {
     String sessionId = checkout();
     byte[] paid = callbackBody(sessionId, PaymentController.reference(PI), "75.00", "PAID");
-    when(engine.correlateMessage(anyString(), anyString(), anyMap(), anyMap()))
+    when(engineClient.correlateMessage(anyString(), anyString(), anyMap(), anyMap()))
         .thenThrow(HttpServerErrorException.class)
         .thenReturn(true);
 
     deliver(paid, sign(PROVIDER_SECRET, paid)).andExpect(status().isInternalServerError());
-    assertThat(sessions.findById(sessionId).orElseThrow().getStatus())
+    assertThat(paymentSessionRepository.findById(sessionId).orElseThrow().getStatus())
         .isEqualTo(PaymentSession.Status.PENDING);
 
     deliver(paid, sign(PROVIDER_SECRET, paid))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("PAID"));
-    assertThat(sessions.findById(sessionId).orElseThrow().getStatus())
+    assertThat(paymentSessionRepository.findById(sessionId).orElseThrow().getStatus())
         .isEqualTo(PaymentSession.Status.PAID);
   }
 
@@ -439,7 +471,7 @@ class PaymentFlowTest {
     deliver(paid, sign(PROVIDER_SECRET, paid))
         .andExpect(status().isServiceUnavailable())
         .andExpect(jsonPath("$.code").value("case_busy"));
-    verify(engine, never()).correlateMessage(anyString(), anyString(), any(), any());
+    verify(engineClient, never()).correlateMessage(anyString(), anyString(), any(), any());
   }
 
   private static byte[] callbackBody(

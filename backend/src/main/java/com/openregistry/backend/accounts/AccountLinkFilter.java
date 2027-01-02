@@ -22,10 +22,10 @@ public class AccountLinkFilter extends OncePerRequestFilter {
 
   static final String CLAIM = "personal_code";
 
-  private final AccountLinker linker;
+  private final AccountLinker accountLinker;
 
-  public AccountLinkFilter(AccountLinker linker) {
-    this.linker = linker;
+  public AccountLinkFilter(AccountLinker accountLinker) {
+    this.accountLinker = accountLinker;
   }
 
   @Override
@@ -37,7 +37,7 @@ public class AccountLinkFilter extends OncePerRequestFilter {
       String code = jwt.getToken().getClaimAsString(CLAIM);
       if (code != null) {
         try {
-          linker.signedIn(code, jwt.getToken().getClaimAsString("preferred_username"));
+          accountLinker.signedIn(code, jwt.getToken().getClaimAsString("preferred_username"));
         } catch (RuntimeException e) {
           log.error("Account linking failed ({})", e.getClass().getSimpleName());
         }

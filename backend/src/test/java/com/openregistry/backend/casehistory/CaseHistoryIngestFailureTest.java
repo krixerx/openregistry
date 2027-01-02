@@ -20,14 +20,16 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc(addFilters = false)
 class CaseHistoryIngestFailureTest {
 
-  @Autowired MockMvc mvc;
-  @MockitoBean CaseHistoryIngest ingest;
+  @Autowired MockMvc mockMvc;
+  @MockitoBean CaseHistoryIngest caseHistoryIngest;
 
   @Test
   void aDatabaseFailureAnswers500() throws Exception {
-    when(ingest.apply(any())).thenThrow(new DataAccessResourceFailureException("db down"));
+    when(caseHistoryIngest.apply(any()))
+        .thenThrow(new DataAccessResourceFailureException("db down"));
 
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/internal/case-history/events")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(

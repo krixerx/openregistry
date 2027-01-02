@@ -33,9 +33,9 @@ public class ReviewerAssignment {
 
   static final int MAX_TRIES = 5;
 
-  private final AssignmentStore store;
-  private final EngineClient engine;
-  private final CaseHistoryReader cases;
+  private final AssignmentStore assignmentStore;
+  private final EngineClient engineClient;
+  private final CaseHistoryReader caseHistoryReader;
   private final AccountLinks accountLinks;
   private final AfterCommitWorker afterCommitWorker;
   private final Clock clock;
@@ -45,18 +45,18 @@ public class ReviewerAssignment {
 
   @Autowired
   public ReviewerAssignment(
-      AssignmentStore store,
-      EngineClient engine,
-      CaseHistoryReader cases,
+      AssignmentStore assignmentStore,
+      EngineClient engineClient,
+      CaseHistoryReader caseHistoryReader,
       AccountLinks accountLinks,
       AfterCommitWorker afterCommitWorker,
       @Value("${app.assignment.reviewer-group:civil-servant}") String reviewerGroup,
       @Value("${app.assignment.window-days:14}") int windowDays,
       @Value("${app.assignment.default-max-open:20}") int defaultMaxOpen) {
     this(
-        store,
-        engine,
-        cases,
+        assignmentStore,
+        engineClient,
+        caseHistoryReader,
         accountLinks,
         afterCommitWorker,
         Clock.systemUTC(),
@@ -66,18 +66,18 @@ public class ReviewerAssignment {
   }
 
   ReviewerAssignment(
-      AssignmentStore store,
-      EngineClient engine,
-      CaseHistoryReader cases,
+      AssignmentStore assignmentStore,
+      EngineClient engineClient,
+      CaseHistoryReader caseHistoryReader,
       AccountLinks accountLinks,
       AfterCommitWorker afterCommitWorker,
       Clock clock,
       String reviewerGroup,
       int windowDays,
       int defaultMaxOpen) {
-    this.store = store;
-    this.engine = engine;
-    this.cases = cases;
+    this.assignmentStore = assignmentStore;
+    this.engineClient = engineClient;
+    this.caseHistoryReader = caseHistoryReader;
     this.accountLinks = accountLinks;
     this.afterCommitWorker = afterCommitWorker;
     this.clock = clock;
@@ -120,13 +120,14 @@ public class ReviewerAssignment {
   private void assign(ReviewStepOpened opened) {
     if (!reviewerGroup.equals(opened.candidateGroup())
         || opened.serviceKey() == null
-        || !store.isAutomatic(opened.serviceKey())) {
+        || !assignmentStore.isAutomatic(opened.serviceKey())) {
       return;
     }
-    if (store.isDecided(opened.stepId())) {
+    if (assignmentStore.isDecided(opened.stepId())) {
       return;
     }
-    String applicant = cases.find(opened.processInstanceId()).map(this::applicantOf).orElse(null);
+    String applicant =
+        caseHistoryReader.find(opened.processInstanceId()).map(this::applicantOf).orElse(null);
     List<ReviewerRule.Reviewer> everyone = reviewers();
     List<ReviewerRule.Reviewer> eligible =
         everyone.stream().filter(r -> !r.username().equals(applicant)).toList();
@@ -136,7 +137,7 @@ public class ReviewerAssignment {
     String outcome = null;
     for (String candidate :
         ranking.ranked().subList(0, Math.min(MAX_TRIES, ranking.ranked().size()))) {
-      ClaimOutcome claim = engine.claimTask(opened.stepId(), candidate);
+      ClaimOutcome claim = engineClient.claimTask(opened.stepId(), candidate);
       if (claim == ClaimOutcome.CLAIMED) {
         assignee = candidate;
         break;
@@ -162,7 +163,8 @@ public class ReviewerAssignment {
     } else if (assignee != null && !ranking.ranked().getFirst().equals(assignee)) {
       reason = "assigned to " + assignee + "; " + reason;
     }
-    store.record(opened.stepId(), opened.processInstanceId(), assignee, reason, clock.instant());
+    assignmentStore.record(
+        opened.stepId(), opened.processInstanceId(), assignee, reason, clock.instant());
     log.info(
         "Task {} of case {} {}: {}",
         opened.stepId(),
@@ -181,10 +183,10 @@ public class ReviewerAssignment {
 
   public List<ReviewerRule.Reviewer> reviewers() {
     Instant since = clock.instant().minus(Duration.ofDays(windowDays));
-    Set<String> names = store.reviewers(reviewerGroup, since);
-    Map<String, Long> completed = store.completed(reviewerGroup, since);
-    Map<String, Integer> open = store.open(names);
-    Map<String, AssignmentStore.ReviewerSettings> settings = store.reviewerSettings();
+    Set<String> names = assignmentStore.reviewers(reviewerGroup, since);
+    Map<String, Long> completed = assignmentStore.completed(reviewerGroup, since);
+    Map<String, Integer> open = assignmentStore.open(names);
+    Map<String, AssignmentStore.ReviewerSettings> settings = assignmentStore.reviewerSettings();
     List<ReviewerRule.Reviewer> reviewers = new ArrayList<>();
     for (String name : names) {
       AssignmentStore.ReviewerSettings set =

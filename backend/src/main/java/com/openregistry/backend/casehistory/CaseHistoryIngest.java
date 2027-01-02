@@ -44,12 +44,12 @@ public class CaseHistoryIngest {
   /** Nothing was applied. */
   public record Gap(long expectedSeq) implements Result {}
 
-  private final CaseHistoryRepository cases;
-  private final CaseHistoryStepRepository steps;
+  private final CaseHistoryRepository caseHistoryRepository;
+  private final CaseHistoryStepRepository caseHistoryStepRepository;
   private final EntityManager entityManager;
-  private final ObjectMapper json;
+  private final ObjectMapper objectMapper;
   private final Notifications notifications;
-  private final ApplicationEventPublisher publisher;
+  private final ApplicationEventPublisher applicationEventPublisher;
 
   /** The batch told whose assisted case it is, and the case still belongs to the person. */
   public record AssistedCaseRecorded(String processInstanceId, String applicantCode) {}
@@ -59,17 +59,17 @@ public class CaseHistoryIngest {
       String processInstanceId, String stepId, String serviceKey, String candidateGroup) {}
 
   public CaseHistoryIngest(
-      CaseHistoryRepository cases,
-      CaseHistoryStepRepository steps,
+      CaseHistoryRepository caseHistoryRepository,
+      CaseHistoryStepRepository caseHistoryStepRepository,
       EntityManager entityManager,
-      ObjectMapper json,
+      ObjectMapper objectMapper,
       Notifications notifications,
-      ApplicationEventPublisher publisher) {
-    this.publisher = publisher;
-    this.cases = cases;
-    this.steps = steps;
+      ApplicationEventPublisher applicationEventPublisher) {
+    this.applicationEventPublisher = applicationEventPublisher;
+    this.caseHistoryRepository = caseHistoryRepository;
+    this.caseHistoryStepRepository = caseHistoryStepRepository;
     this.entityManager = entityManager;
-    this.json = json;
+    this.objectMapper = objectMapper;
     this.notifications = notifications;
   }
 
@@ -77,7 +77,7 @@ public class CaseHistoryIngest {
   public Result apply(CaseEventBatch batch) {
     String id = clip(batch.processInstanceId());
     List<CaseEvent> events = batch.events();
-    CaseHistory record = cases.lockById(id).orElse(null);
+    CaseHistory record = caseHistoryRepository.lockById(id).orElse(null);
     long lastSeq = record == null ? 0 : record.getLastSeq();
 
     if (record != null && record.isDeleted()) {
@@ -108,14 +108,15 @@ public class CaseHistoryIngest {
       applyEvent(record, data, event);
       record.advance(event.seq(), event.occurredAt());
     }
-    record.replaceData(json.writeValueAsString(data));
+    record.replaceData(objectMapper.writeValueAsString(data));
     if (record.getApplicantCode() != null
         && record.getStartedBy() != null
         && record.getStartedBy().startsWith("person:")
         && fresh.stream().anyMatch(e -> OWNER_FACTS.contains(Objects.toString(e.name(), "")))) {
-      publisher.publishEvent(new AssistedCaseRecorded(id, record.getApplicantCode()));
+      applicationEventPublisher.publishEvent(
+          new AssistedCaseRecorded(id, record.getApplicantCode()));
     }
-    publisher.publishEvent(new CaseChanged(id));
+    applicationEventPublisher.publishEvent(new CaseChanged(id));
     return new Applied(fresh.size(), record.getLastSeq());
   }
 
@@ -149,14 +150,14 @@ public class CaseHistoryIngest {
       }
       case CaseEventBatch.CASE_NAMED -> record.setApplicantName(clip(event.name().trim()));
       case CaseEventBatch.STEP_OPENED -> {
-        if (steps.findByProcessInstanceIdAndStepId(id, stepId).isPresent()) {
+        if (caseHistoryStepRepository.findByProcessInstanceIdAndStepId(id, stepId).isPresent()) {
           log.warn("Case {} event {}: step already open, skipped.", id, event.seq());
           return;
         }
-        steps.save(
+        caseHistoryStepRepository.save(
             new CaseHistoryStep(
                 id,
-                steps.countByProcessInstanceId(id),
+                caseHistoryStepRepository.countByProcessInstanceId(id),
                 stepId,
                 event.kind(),
                 clip(event.taskKey()),
@@ -173,7 +174,7 @@ public class CaseHistoryIngest {
         if ("user".equals(event.kind())
             && event.candidateGroup() != null
             && event.assignee() == null) {
-          publisher.publishEvent(
+          applicationEventPublisher.publishEvent(
               new ReviewStepOpened(id, stepId, record.getServiceKey(), event.candidateGroup()));
         }
       }
@@ -220,7 +221,8 @@ public class CaseHistoryIngest {
    * whole case.
    */
   private Optional<CaseHistoryStep> step(String id, String stepId, CaseEvent event) {
-    Optional<CaseHistoryStep> step = steps.findByProcessInstanceIdAndStepId(id, stepId);
+    Optional<CaseHistoryStep> step =
+        caseHistoryStepRepository.findByProcessInstanceIdAndStepId(id, stepId);
     if (step.isEmpty()) {
       log.warn("Case {} event {} ({}): unknown step, skipped.", id, event.seq(), event.type());
     }
@@ -228,7 +230,8 @@ public class CaseHistoryIngest {
   }
 
   private ObjectNode readData(CaseHistory record) {
-    if (record.getData() != null && json.readTree(record.getData()) instanceof ObjectNode node) {
+    if (record.getData() != null
+        && objectMapper.readTree(record.getData()) instanceof ObjectNode node) {
       return node;
     }
     return JsonNodeFactory.instance.objectNode();

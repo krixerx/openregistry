@@ -47,7 +47,7 @@ class OutboundRefusalTest {
 
   @MockitoBean private KeycloakIdentityProvider keycloakIdentityProvider;
 
-  @Autowired private ProcessEngine engine;
+  @Autowired private ProcessEngine processEngine;
 
   @BeforeAll
   static void startPatchbay() throws IOException {
@@ -86,16 +86,17 @@ class OutboundRefusalTest {
 
     RuntimeException failure =
         assertThrows(
-            RuntimeException.class, () -> engine.getManagementService().executeJob(job.getId()));
+            RuntimeException.class,
+            () -> processEngine.getManagementService().executeJob(job.getId()));
 
     Job failed = job(id);
     assertNotNull(failed, "the job was consumed although the call failed");
     assertEquals(job.getRetries() - 1, failed.getRetries());
-    String trace = engine.getManagementService().getJobExceptionStacktrace(failed.getId());
+    String trace = processEngine.getManagementService().getJobExceptionStacktrace(failed.getId());
     assertTrue(trace.contains("mail-send answered " + status), causes(failure));
     assertFalse(trace.contains("to=someone"), trace);
     assertNull(
-        engine
+        processEngine
             .getHistoryService()
             .createHistoricProcessInstanceQuery()
             .processInstanceId(id)
@@ -108,11 +109,11 @@ class OutboundRefusalTest {
   void anAcceptedMailSendCompletesTheTask() {
     STATUS.set(202);
     String id = start();
-    engine.getManagementService().executeJob(job(id).getId());
+    processEngine.getManagementService().executeJob(job(id).getId());
 
     assertNull(job(id));
     assertNotNull(
-        engine
+        processEngine
             .getHistoryService()
             .createHistoricProcessInstanceQuery()
             .processInstanceId(id)
@@ -124,10 +125,10 @@ class OutboundRefusalTest {
   void aLookupThatAcceptsNotFoundReadsA404AsAnAnswer() {
     STATUS.set(404);
     String id = start("outboundLookup");
-    engine.getManagementService().executeJob(job(id).getId());
+    processEngine.getManagementService().executeJob(job(id).getId());
 
     assertNull(job(id));
-    assertEquals("no", engine.getRuntimeService().getVariable(id, "found"));
+    assertEquals("no", processEngine.getRuntimeService().getVariable(id, "found"));
   }
 
   @ParameterizedTest
@@ -138,16 +139,16 @@ class OutboundRefusalTest {
     Job job = job(id);
 
     assertThrows(
-        RuntimeException.class, () -> engine.getManagementService().executeJob(job.getId()));
+        RuntimeException.class, () -> processEngine.getManagementService().executeJob(job.getId()));
 
     Job failed = job(id);
     assertNotNull(failed, "the job was consumed although the call failed");
     assertTrue(
-        engine
+        processEngine
             .getManagementService()
             .getJobExceptionStacktrace(failed.getId())
             .contains("person-read answered " + status));
-    assertNull(engine.getRuntimeService().getVariable(id, "found"));
+    assertNull(processEngine.getRuntimeService().getVariable(id, "found"));
   }
 
   private String start() {
@@ -155,24 +156,24 @@ class OutboundRefusalTest {
   }
 
   private String start(String key) {
-    if (engine
+    if (processEngine
             .getRepositoryService()
             .createProcessDefinitionQuery()
             .processDefinitionKey("outboundRefusal")
             .count()
         == 0) {
-      engine
+      processEngine
           .getRepositoryService()
           .createDeployment()
           .name("outbound-refusal-test")
           .addClasspathResource("outbound-refusal/outbound-refusal-test.bpmn")
           .deploy();
     }
-    return engine.getRuntimeService().startProcessInstanceByKey(key).getId();
+    return processEngine.getRuntimeService().startProcessInstanceByKey(key).getId();
   }
 
   private Job job(String processInstanceId) {
-    return engine
+    return processEngine
         .getManagementService()
         .createJobQuery()
         .processInstanceId(processInstanceId)

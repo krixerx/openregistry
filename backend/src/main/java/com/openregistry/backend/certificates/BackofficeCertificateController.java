@@ -40,23 +40,23 @@ public class BackofficeCertificateController {
   private static final Pattern ID = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9:._-]{0,63}$");
   private static final int MAX_REASON = 500;
 
-  private final RegistryClient registry;
-  private final CaseAccessService caseAccess;
+  private final RegistryClient registryClient;
+  private final CaseAccessService caseAccessService;
   private final CaseLock caseLock;
   private final Notifications notifications;
-  private final ApplicationEventPublisher publisher;
+  private final ApplicationEventPublisher applicationEventPublisher;
 
   public BackofficeCertificateController(
-      RegistryClient registry,
-      CaseAccessService caseAccess,
+      RegistryClient registryClient,
+      CaseAccessService caseAccessService,
       CaseLock caseLock,
       Notifications notifications,
-      ApplicationEventPublisher publisher) {
-    this.registry = registry;
-    this.caseAccess = caseAccess;
+      ApplicationEventPublisher applicationEventPublisher) {
+    this.registryClient = registryClient;
+    this.caseAccessService = caseAccessService;
     this.caseLock = caseLock;
     this.notifications = notifications;
-    this.publisher = publisher;
+    this.applicationEventPublisher = applicationEventPublisher;
   }
 
   /** The last three are null while the certificate is valid. */
@@ -92,7 +92,7 @@ public class BackofficeCertificateController {
     if (!accessible(processInstanceId)) {
       return notFound();
     }
-    return registry
+    return registryClient
         .certificate(processInstanceId)
         .<ResponseEntity<?>>map(entry -> ResponseEntity.ok(Certificate.of(entry)))
         .orElseGet(BackofficeCertificateController::notFound);
@@ -101,14 +101,14 @@ public class BackofficeCertificateController {
   @PostMapping("/withdrawal")
   public ResponseEntity<?> withdraw(
       @PathVariable String processInstanceId, @RequestBody Withdrawal withdrawal) {
-    String me = caseAccess.callerUsername();
+    String me = caseAccessService.callerUsername();
     if (me == null) {
       return refused(HttpStatus.FORBIDDEN, ApiError.forStatus(HttpStatus.FORBIDDEN));
     }
     if (!accessible(processInstanceId)) {
       return notFound();
     }
-    if (caseAccess.isCaseStarter(processInstanceId)) {
+    if (caseAccessService.isCaseStarter(processInstanceId)) {
       log.warn(
           "Refused {} to withdraw the certificate of case {}: they applied for the case themselves",
           me,
@@ -140,8 +140,8 @@ public class BackofficeCertificateController {
     notifications.add(
         processInstanceId, Notifications.CERTIFICATE_WITHDRAWN, Notifications.WITHDRAWAL);
     Certificate withdrawn =
-        Certificate.of(registry.withdrawCertificate(processInstanceId, by, reason));
-    publisher.publishEvent(new CaseChanged(processInstanceId));
+        Certificate.of(registryClient.withdrawCertificate(processInstanceId, by, reason));
+    applicationEventPublisher.publishEvent(new CaseChanged(processInstanceId));
     return withdrawn;
   }
 
@@ -149,7 +149,7 @@ public class BackofficeCertificateController {
   ResponseEntity<?> registryRefused(RegistryException e) {
     log.warn(
         "The register refused a certificate request of {}: {}",
-        caseAccess.callerUsername(),
+        caseAccessService.callerUsername(),
         e.kind());
     return switch (e.kind()) {
       case NOT_FOUND -> notFound();
@@ -163,12 +163,13 @@ public class BackofficeCertificateController {
   }
 
   private boolean accessible(String processInstanceId) {
-    if (ID.matcher(processInstanceId).matches() && caseAccess.canAccessCase(processInstanceId)) {
+    if (ID.matcher(processInstanceId).matches()
+        && caseAccessService.canAccessCase(processInstanceId)) {
       return true;
     }
     log.warn(
         "Refused the certificate of a case to {}: no access or no such case",
-        caseAccess.callerUsername());
+        caseAccessService.callerUsername());
     return false;
   }
 

@@ -72,22 +72,22 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
           Pattern.compile("^/external-task/[^/]+/(complete|failure|bpmnError)$"),
           Pattern.compile("^/case-(definition|execution|instance)/.+$"));
 
-  private final VariablePolicyRegistry registry;
-  private final FormSchemaRegistry schemas;
+  private final VariablePolicyRegistry variablePolicyRegistry;
+  private final FormSchemaRegistry formSchemaRegistry;
   private final IdentityService identityService;
   private final TaskService taskService;
   private final RepositoryService repositoryService;
   private final String adminGroup;
 
   public VariableWritePolicyFilter(
-      VariablePolicyRegistry registry,
-      FormSchemaRegistry schemas,
+      VariablePolicyRegistry variablePolicyRegistry,
+      FormSchemaRegistry formSchemaRegistry,
       IdentityService identityService,
       TaskService taskService,
       RepositoryService repositoryService,
       String adminGroup) {
-    this.registry = registry;
-    this.schemas = schemas;
+    this.variablePolicyRegistry = variablePolicyRegistry;
+    this.formSchemaRegistry = formSchemaRegistry;
     this.identityService = identityService;
     this.taskService = taskService;
     this.repositoryService = repositoryService;
@@ -159,7 +159,7 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
       String processKey = task.map(t -> definitionKey(t.getProcessDefinitionId())).orElse(null);
       Optional<Set<String>> allowed =
           Optional.ofNullable(processKey)
-              .flatMap(registry::forProcess)
+              .flatMap(variablePolicyRegistry::forProcess)
               .flatMap(p -> p.form(formId));
       Optional<String> refused = firstNotIn(written, allowed);
       if (refused.isPresent()) {
@@ -171,7 +171,9 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
       }
       if (values != null && formId != null) {
         Optional<String> invalid =
-            schemas.forForm(processKey, formName).flatMap(schema -> firstViolation(schema, values));
+            formSchemaRegistry
+                .forForm(processKey, formName)
+                .flatMap(schema -> firstViolation(schema, values));
         if (invalid.isPresent()) {
           deny(
               response,
@@ -210,7 +212,7 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
       // The case number becomes the business key.
       if (!fields(root, "businessKey").isEmpty()
           && Optional.ofNullable(processDefinitionKey)
-              .flatMap(registry::forProcess)
+              .flatMap(variablePolicyRegistry::forProcess)
               .map(VariablePolicy::caseNumber)
               .isPresent()) {
         deny(
@@ -229,7 +231,7 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
     }
     Optional<Set<String>> allowed =
         Optional.ofNullable(processDefinitionKey)
-            .flatMap(registry::forProcess)
+            .flatMap(variablePolicyRegistry::forProcess)
             .map(VariablePolicy::start);
     Optional<String> refused = firstNotIn(written, allowed);
     if (refused.isPresent()) {
@@ -242,7 +244,7 @@ public class VariableWritePolicyFilter extends OncePerRequestFilter {
     }
     Optional<String> invalid =
         Optional.ofNullable(processDefinitionKey)
-            .flatMap(schemas::forStart)
+            .flatMap(formSchemaRegistry::forStart)
             .flatMap(schema -> firstViolation(schema, values));
     if (invalid.isPresent()) {
       deny(

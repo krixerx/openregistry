@@ -12,9 +12,9 @@ public final class WorkerGate implements AutoCloseable {
 
   private WorkerGate() {}
 
-  public static void awaitIdle(AfterCommitWorker worker) {
+  public static void awaitIdle(AfterCommitWorker afterCommitWorker) {
     CountDownLatch reached = new CountDownLatch(1);
-    worker.submit("test", reached::countDown);
+    afterCommitWorker.submit("test", reached::countDown);
     try {
       assertThat(reached.await(10, TimeUnit.SECONDS)).isTrue();
     } catch (InterruptedException e) {
@@ -23,18 +23,18 @@ public final class WorkerGate implements AutoCloseable {
     }
   }
 
-  public static WorkerGate hold(AfterCommitWorker worker) {
-    WorkerGate gate = new WorkerGate();
-    worker.submit(
+  public static WorkerGate hold(AfterCommitWorker afterCommitWorker) {
+    WorkerGate workerGate = new WorkerGate();
+    afterCommitWorker.submit(
         "test",
         () -> {
           try {
-            gate.open.await(10, TimeUnit.SECONDS);
+            workerGate.open.await(10, TimeUnit.SECONDS);
           } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
           }
         });
-    return gate;
+    return workerGate;
   }
 
   @Override

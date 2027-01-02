@@ -41,10 +41,13 @@ class GenerationTest extends ApiTest {
   private static final String PATH = "/v1/documents";
   private static final String PERSON = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 
-  private final JsonMapper json = new JsonMapper();
+  private final JsonMapper jsonMapper = new JsonMapper();
 
-  GenerationTest(RestTestClient client, DocumentRepository documents, MemoryFileStore files) {
-    super(client, documents, files);
+  GenerationTest(
+      RestTestClient restTestClient,
+      DocumentRepository documentRepository,
+      MemoryFileStore memoryFileStore) {
+    super(restTestClient, documentRepository, memoryFileStore);
   }
 
   @DynamicPropertySource
@@ -76,8 +79,8 @@ class GenerationTest extends ApiTest {
         .expectBody()
         .jsonPath("$.detail")
         .value(String.class, text -> assertThat(text).contains(detail));
-    assertThat(documents.count()).isZero();
-    assertThat(files.keys()).isEmpty();
+    assertThat(documentRepository.count()).isZero();
+    assertThat(memoryFileStore.keys()).isEmpty();
   }
 
   private static void assertKeyTaken(RestTestClient.ResponseSpec response) {
@@ -94,13 +97,13 @@ class GenerationTest extends ApiTest {
   void everyExampleIsAcceptedAndFiled(Examples example) throws IOException {
     String id = id(post(ENGINE, PATH, request(example.name())).expectStatus().isCreated());
 
-    Document filed = documents.findById(id).orElseThrow();
+    Document filed = documentRepository.findById(id).orElseThrow();
     assertThat(filed.getTemplate()).isEqualTo(example.template());
     assertThat(filed.getOwner().id()).isEqualTo(example.ownerId());
     assertThat(filed.getCategory()).startsWith("generated-");
     assertThat(filed.getContentType()).isEqualTo("application/pdf");
     assertThat(filed.getCreatedBy()).isEqualTo(Caller.ENGINE);
-    assertThat(files.content(filed.getS3Key())).asString().isEqualTo(RendererStub.PDF);
+    assertThat(memoryFileStore.content(filed.getS3Key())).asString().isEqualTo(RendererStub.PDF);
     assertThat(RENDERER.paths).containsExactly("/api/v1/genpdf/openregistry/" + example.template());
   }
 
@@ -111,7 +114,7 @@ class GenerationTest extends ApiTest {
     ((ObjectNode) request.at("/data/owner")).put("age", 37);
 
     assertThat(id(post(ENGINE, PATH, request).expectStatus().isOk())).isEqualTo(first);
-    assertThat(documents.count()).isOne();
+    assertThat(documentRepository.count()).isOne();
     assertThat(RENDERER.paths).hasSize(1);
   }
 
@@ -130,8 +133,8 @@ class GenerationTest extends ApiTest {
         id(post(ENGINE, PATH, request("vehicle-certificate.short")).expectStatus().isCreated());
 
     assertKeyTaken(post(ENGINE, PATH, extract));
-    assertThat(documents.findAll()).extracting(Document::getId).containsExactly(first);
-    assertThat(files.keys()).hasSize(1);
+    assertThat(documentRepository.findAll()).extracting(Document::getId).containsExactly(first);
+    assertThat(memoryFileStore.keys()).hasSize(1);
 
     post(ENGINE, PATH, extract.put("requestKey", "extract")).expectStatus().isCreated();
   }
@@ -139,7 +142,7 @@ class GenerationTest extends ApiTest {
   @Test
   void anUploadUnderTheRequestKeyIsNotReturnedInItsPlace() throws IOException {
     ObjectNode request = request("vehicle-certificate.short");
-    documents.save(
+    documentRepository.save(
         Document.upload(
             new Owner(OwnerType.CASE, request.at("/owner/id").asString()),
             "generated-certificate",
@@ -150,8 +153,8 @@ class GenerationTest extends ApiTest {
             Caller.ENGINE));
 
     assertKeyTaken(post(ENGINE, PATH, request));
-    assertThat(documents.count()).isOne();
-    assertThat(files.keys()).isEmpty();
+    assertThat(documentRepository.count()).isOne();
+    assertThat(memoryFileStore.keys()).isEmpty();
   }
 
   @Test
@@ -167,10 +170,10 @@ class GenerationTest extends ApiTest {
         });
 
     assertKeyTaken(post(ENGINE, PATH, extract));
-    assertThat(documents.findAll())
+    assertThat(documentRepository.findAll())
         .extracting(Document::getTemplate)
         .containsExactly("vehicle-certificate");
-    assertThat(files.keys()).hasSize(1);
+    assertThat(memoryFileStore.keys()).hasSize(1);
   }
 
   @Test
@@ -183,7 +186,7 @@ class GenerationTest extends ApiTest {
   @Test
   void aCertificateIsNotForACompany() throws IOException {
     ObjectNode request = request("vehicle-certificate.short");
-    request.set("owner", json.valueToTree(owner("company", "12345678")));
+    request.set("owner", jsonMapper.valueToTree(owner("company", "12345678")));
     assertRefused(post(ENGINE, PATH, request), 400, "this type of owner");
   }
 
@@ -250,7 +253,7 @@ class GenerationTest extends ApiTest {
     ObjectNode request = request("business-fee-invoice.short").put("language", "es");
     ((ObjectNode) request.at("/data/company")).put("name", "A/B: \"Trade\"\r\n\u0000 Õun");
     String id = id(post(ENGINE, PATH, request).expectStatus().isCreated());
-    assertThat(documents.findById(id).orElseThrow().getFilename())
+    assertThat(documentRepository.findById(id).orElseThrow().getFilename())
         .isEqualTo("factura-tarifa-estatal-A_B_ _Trade____ Õun.pdf");
     assertThat(RENDERER.paths)
         .containsExactly("/api/v1/genpdf/openregistry/business-fee-invoice_es");
@@ -261,7 +264,7 @@ class GenerationTest extends ApiTest {
     ObjectNode request = request("business-fee-invoice.short");
     ((ObjectNode) request.at("/data/company")).put("name", "𠮷".repeat(400));
     String id = id(post(ENGINE, PATH, request).expectStatus().isCreated());
-    assertThat(documents.findById(id).orElseThrow().getFilename())
+    assertThat(documentRepository.findById(id).orElseThrow().getFilename())
         .hasSizeLessThan(256)
         .endsWith("𠮷.pdf");
   }
@@ -272,7 +275,7 @@ class GenerationTest extends ApiTest {
 
     String sent = RENDERER.bodies.getFirst();
     assertThat(sent).doesNotContain(TOKEN);
-    JsonNode input = json.readTree(sent);
+    JsonNode input = jsonMapper.readTree(sent);
     assertThat(input.at("/marks/qr").asString()).startsWith("<svg ");
     assertThat(input.at("/portal").asString()).isEqualTo("https://portal.example");
     assertThat(log).doesNotContain(TOKEN, "Bart Simpson");
@@ -301,8 +304,8 @@ class GenerationTest extends ApiTest {
         .contains("Rendering vehicle-certificate for CASE a1b2c3d4")
         .contains(renderer + " " + type)
         .doesNotContain("glyph", "Bart Simpson", TOKEN);
-    assertThat(documents.count()).isZero();
-    assertThat(files.keys()).isEmpty();
+    assertThat(documentRepository.count()).isZero();
+    assertThat(memoryFileStore.keys()).isEmpty();
   }
 
   @Test
@@ -315,8 +318,8 @@ class GenerationTest extends ApiTest {
         .expectBody(String.class)
         .value(body -> assertThat(body).contains("renderer_unavailable"));
     assertThat(log).contains("failed: no-answer").doesNotContain("Bart Simpson", TOKEN);
-    assertThat(documents.count()).isZero();
-    assertThat(files.keys()).isEmpty();
+    assertThat(documentRepository.count()).isZero();
+    assertThat(memoryFileStore.keys()).isEmpty();
   }
 
   @ParameterizedTest
@@ -332,7 +335,7 @@ class GenerationTest extends ApiTest {
   void anAnswerThatIsNoPdfIsNotFiled(String answer) throws IOException {
     RENDERER.answer(200, answer);
     post(ENGINE, PATH, request("vehicle-certificate.short")).expectStatus().isEqualTo(502);
-    assertThat(files.keys()).isEmpty();
+    assertThat(memoryFileStore.keys()).isEmpty();
   }
 
   @Test
@@ -359,7 +362,7 @@ class GenerationTest extends ApiTest {
         .isEqualTo("bart")
         .jsonPath("$.filename")
         .isEqualTo("letter-Hello.pdf");
-    Document filed = documents.findById(id).orElseThrow();
+    Document filed = documentRepository.findById(id).orElseThrow();
     assertThat(filed.getCreatedBy()).isEqualTo(Caller.BACKEND);
     assertThat(filed.getS3Key()).startsWith("person/" + PERSON + "/");
   }

@@ -64,15 +64,15 @@ class BackofficeCertificateControllerTest {
           + "\"status\":\"withdrawn\",\"withdrawnAt\":\"2026-12-20T10:00:00+00:00\","
           + "\"withdrawnBy\":\"homer\",\"withdrawnReason\":\"Issued in error\"}";
 
-  @Autowired MockMvc mvc;
-  @Autowired CaseHistoryIngest ingest;
-  @Autowired JdbcTemplate jdbc;
-  @Autowired ApplicationEvents events;
+  @Autowired MockMvc mockMvc;
+  @Autowired CaseHistoryIngest caseHistoryIngest;
+  @Autowired JdbcTemplate jdbcTemplate;
+  @Autowired ApplicationEvents applicationEvents;
   @MockitoSpyBean CaseLock caseLock;
-  @MockitoBean EngineClient engine;
+  @MockitoBean EngineClient engineClient;
 
-  private final ObjectMapper json = new ObjectMapper();
-  private CaseFixtures fixtures;
+  private final ObjectMapper objectMapper = new ObjectMapper();
+  private CaseFixtures caseFixtures;
   private String caseId;
 
   @DynamicPropertySource
@@ -91,9 +91,9 @@ class BackofficeCertificateControllerTest {
     REGISTRY.reset();
     REGISTRY.answer("get_certificate", 200, VALID);
     REGISTRY.answer("withdraw_certificate", 200, WITHDRAWN);
-    fixtures = new CaseFixtures(ingest, json);
+    caseFixtures = new CaseFixtures(caseHistoryIngest, objectMapper);
     caseId = "pi-" + UUID.randomUUID();
-    fixtures.start(caseId, "testCases", "bart", T0).apply();
+    caseFixtures.start(caseId, "testCases", "bart", T0).apply();
   }
 
   private static RequestPostProcessor token(String name, String client, String... roles) {
@@ -116,12 +116,12 @@ class BackofficeCertificateControllerTest {
   }
 
   private ResultActions read(String id, RequestPostProcessor caller) throws Exception {
-    return mvc.perform(get("/api/backoffice/cases/{id}/certificate", id).with(caller));
+    return mockMvc.perform(get("/api/backoffice/cases/{id}/certificate", id).with(caller));
   }
 
   private ResultActions withdraw(String id, String body, RequestPostProcessor caller)
       throws Exception {
-    return mvc.perform(
+    return mockMvc.perform(
         post("/api/backoffice/cases/{id}/certificate/withdrawal", id)
             .contentType(MediaType.APPLICATION_JSON)
             .content(body)
@@ -151,9 +151,9 @@ class BackofficeCertificateControllerTest {
         .andExpect(content().json(WITHDRAWN));
 
     assertThat(REGISTRY.calls).hasSize(1);
-    assertThat(json.readTree(REGISTRY.calls.get(0).body()))
+    assertThat(objectMapper.readTree(REGISTRY.calls.get(0).body()))
         .isEqualTo(
-            json.readTree(
+            objectMapper.readTree(
                 "{\"case_id\":\""
                     + caseId
                     + "\",\"by\":\"homer\",\"reason\":\"Issued in error\"}"));
@@ -161,10 +161,12 @@ class BackofficeCertificateControllerTest {
 
   @Test
   void withoutATokenBothAre401() throws Exception {
-    mvc.perform(get("/api/backoffice/cases/{id}/certificate", caseId))
+    mockMvc
+        .perform(get("/api/backoffice/cases/{id}/certificate", caseId))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("unauthorized"));
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/backoffice/cases/{id}/certificate/withdrawal", caseId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(reason("r")))
@@ -210,7 +212,7 @@ class BackofficeCertificateControllerTest {
   @Test
   void aCivilServantCannotWithdrawTheCertificateOfTheirOwnCase() throws Exception {
     String own = "pi-" + UUID.randomUUID();
-    fixtures.start(own, "testCases", "homer", T0).apply();
+    caseFixtures.start(own, "testCases", "homer", T0).apply();
 
     withdraw(own, reason("r"), homer())
         .andExpect(status().isForbidden())
@@ -222,7 +224,7 @@ class BackofficeCertificateControllerTest {
   @Test
   void aCivilServantWhoStartedTheCaseAtTheDeskIsNotItsApplicant() throws Exception {
     String assisted = "pi-" + UUID.randomUUID();
-    fixtures
+    caseFixtures
         .start(assisted, "testCases", "service-account", T0)
         .data("onBehalfOf", "\"bart\"")
         .data("assistedBy", "\"homer\"")
@@ -256,11 +258,12 @@ class BackofficeCertificateControllerTest {
   }
 
   private List<Map<String, Object>> notifications() {
-    return jdbc.queryForList("select * from notifications where process_instance_id = ?", caseId);
+    return jdbcTemplate.queryForList(
+        "select * from notifications where process_instance_id = ?", caseId);
   }
 
   private long changes() {
-    return events.stream(CaseChanged.class)
+    return applicationEvents.stream(CaseChanged.class)
         .filter(c -> c.processInstanceId().equals(caseId))
         .count();
   }
@@ -277,7 +280,8 @@ class BackofficeCertificateControllerTest {
         .containsEntry("source_id", "withdrawal");
     assertThat(notification.toString()).doesNotContain("Issued in error").doesNotContain("homer");
     assertThat(changes()).isEqualTo(before + 1);
-    mvc.perform(
+    mockMvc
+        .perform(
             get("/api/notifications")
                 .with(token("bart", "openregistry-frontend", "applicant"))
                 .param("processInstanceId", caseId))

@@ -44,11 +44,11 @@ class CapabilityLinksTest {
   /** Payment and invoice links have methods of their own. */
   @Test
   void consentRefusesPaymentInvoiceAndMalformedPurposes() {
-    CapabilityLinks links = links(SECRET);
+    CapabilityLinks capabilityLinks = links(SECRET);
     for (String purpose : new String[] {"payment", "invoice", "Owner", "a|b", "", null}) {
       assertThrows(
           IllegalArgumentException.class,
-          () -> links.consent(execution(7L), purpose, "p1"),
+          () -> capabilityLinks.consent(execution(7L), purpose, "p1"),
           String.valueOf(purpose));
     }
   }
@@ -60,11 +60,11 @@ class CapabilityLinksTest {
 
   @Test
   void tokenDependsOnSecretRoundPartyAndPurpose() {
-    CapabilityLinks links = links(SECRET);
+    CapabilityLinks capabilityLinks = links(SECRET);
     assertNotEquals(TEST_VECTOR, links("another-secret").consent(execution(7L), "owner", "p1"));
-    assertNotEquals(TEST_VECTOR, links.consent(execution(8L), "owner", "p1"));
-    assertNotEquals(TEST_VECTOR, links.consent(execution(7L), "owner", "p2"));
-    assertNotEquals(TEST_VECTOR, links.consent(execution(7L), "founder", "p1"));
+    assertNotEquals(TEST_VECTOR, capabilityLinks.consent(execution(8L), "owner", "p1"));
+    assertNotEquals(TEST_VECTOR, capabilityLinks.consent(execution(7L), "owner", "p2"));
+    assertNotEquals(TEST_VECTOR, capabilityLinks.consent(execution(7L), "founder", "p1"));
   }
 
   @Test
@@ -84,17 +84,17 @@ class CapabilityLinksTest {
 
   @Test
   void invoiceLinkHasItsOwnPurposeRoundZeroAndThirtyDayExpiry() {
-    CapabilityLinks links = links(SECRET);
-    String token = links.invoice(execution(7L));
+    CapabilityLinks capabilityLinks = links(SECRET);
+    String token = capabilityLinks.invoice(execution(7L));
     assertEquals(
-        links.mint(
+        capabilityLinks.mint(
             PI,
             CapabilityLinks.APPLICANT_PARTY,
             "invoice",
             0L,
             Instant.parse("2026-01-17T00:00:00Z").getEpochSecond()),
         token);
-    assertNotEquals(links.payment(execution(7L)), token);
+    assertNotEquals(capabilityLinks.payment(execution(7L)), token);
   }
 
   @Test

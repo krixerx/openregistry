@@ -18,27 +18,27 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/v1/documents")
 public class DocumentsController {
 
-  private final DocumentService service;
+  private final DocumentService documentService;
 
-  public DocumentsController(DocumentService service) {
-    this.service = service;
+  public DocumentsController(DocumentService documentService) {
+    this.documentService = documentService;
   }
 
   @GetMapping("/{id}")
   DocumentResponse get(@PathVariable String id) {
-    return DocumentResponse.of(service.get(id));
+    return DocumentResponse.of(documentService.get(id));
   }
 
   /** Oldest first. A POST, because the owners would not fit into an address. */
   @PostMapping("/search")
   SearchResponse search(@Valid @RequestBody SearchRequest request) {
     return new SearchResponse(
-        service.search(request.owners()).stream().map(DocumentResponse::of).toList());
+        documentService.search(request.owners()).stream().map(DocumentResponse::of).toList());
   }
 
   @PostMapping("/{id}/download-link")
   DownloadLinkResponse downloadLink(@PathVariable String id) {
-    FileStore.Link link = service.downloadLink(id);
+    FileStore.Link link = documentService.downloadLink(id);
     return new DownloadLinkResponse(link.url(), link.validFor().toSeconds());
   }
 

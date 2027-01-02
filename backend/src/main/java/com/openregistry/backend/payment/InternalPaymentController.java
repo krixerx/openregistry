@@ -16,12 +16,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/internal/payments")
 public class InternalPaymentController {
 
-  private final EngineClient engine;
-  private final FeeSchedule fees;
+  private final EngineClient engineClient;
+  private final FeeSchedule feeSchedule;
 
-  public InternalPaymentController(EngineClient engine, FeeSchedule fees) {
-    this.engine = engine;
-    this.fees = fees;
+  public InternalPaymentController(EngineClient engineClient, FeeSchedule feeSchedule) {
+    this.engineClient = engineClient;
+    this.feeSchedule = feeSchedule;
   }
 
   public record Quote(
@@ -29,11 +29,12 @@ public class InternalPaymentController {
 
   @GetMapping("/quote/{processInstanceId}")
   public ResponseEntity<?> quote(@PathVariable String processInstanceId) {
-    ProcessInstanceRef instance = engine.findActiveById(processInstanceId);
+    ProcessInstanceRef instance = engineClient.findActiveById(processInstanceId);
     if (instance == null) {
       return notFound("No active case " + processInstanceId + ".");
     }
-    return fees.chargeFor(instance)
+    return feeSchedule
+        .chargeFor(instance)
         .<ResponseEntity<?>>map(c -> ResponseEntity.ok(quoteOf(c)))
         .orElseGet(() -> notFound("Process " + instance.definitionKey() + " charges no fee."));
   }

@@ -13,7 +13,8 @@ import org.junit.jupiter.api.Test;
 /** Which name a starting case gets, and that naming never stops a start. */
 class CaseNameListenerTest {
 
-  private final CaseHistoryEventHandler handler = mock(CaseHistoryEventHandler.class);
+  private final CaseHistoryEventHandler caseHistoryEventHandler =
+      mock(CaseHistoryEventHandler.class);
 
   private static DelegateExecution root() {
     DelegateExecution execution = mock(DelegateExecution.class);
@@ -23,36 +24,38 @@ class CaseNameListenerTest {
 
   @Test
   void theOwnersGivenAndFamilyNameNameTheCase() {
-    new CaseNameListener(handler, e -> Map.of("givenName", " Bart", "familyName", "Simpson "))
+    new CaseNameListener(
+            caseHistoryEventHandler, e -> Map.of("givenName", " Bart", "familyName", "Simpson "))
         .notify(root());
 
-    verify(handler).named("case-1", "Bart Simpson");
+    verify(caseHistoryEventHandler).named("case-1", "Bart Simpson");
   }
 
   @Test
   void aGivenNameAloneStillNamesTheCase() {
-    new CaseNameListener(handler, e -> Map.of("givenName", "Bart")).notify(root());
+    new CaseNameListener(caseHistoryEventHandler, e -> Map.of("givenName", "Bart")).notify(root());
 
-    verify(handler).named("case-1", "Bart");
+    verify(caseHistoryEventHandler).named("case-1", "Bart");
   }
 
   @Test
   void anOwnerWithoutANameLeavesTheCaseUnnamed() {
-    new CaseNameListener(handler, e -> Map.of("email", "bart@example.org")).notify(root());
+    new CaseNameListener(caseHistoryEventHandler, e -> Map.of("email", "bart@example.org"))
+        .notify(root());
 
-    verify(handler, never()).named(anyString(), anyString());
+    verify(caseHistoryEventHandler, never()).named(anyString(), anyString());
   }
 
   @Test
   void aFailedLookupLeavesTheCaseUnnamedAndLetsItStart() {
     new CaseNameListener(
-            handler,
+            caseHistoryEventHandler,
             e -> {
               throw new IllegalStateException("Keycloak down");
             })
         .notify(root());
 
-    verify(handler, never()).named(anyString(), anyString());
+    verify(caseHistoryEventHandler, never()).named(anyString(), anyString());
   }
 
   @Test
@@ -61,8 +64,8 @@ class CaseNameListenerTest {
     DelegateExecution parent = mock(DelegateExecution.class);
     when(called.getSuperExecution()).thenReturn(parent);
 
-    new CaseNameListener(handler, e -> Map.of("givenName", "Bart")).notify(called);
+    new CaseNameListener(caseHistoryEventHandler, e -> Map.of("givenName", "Bart")).notify(called);
 
-    verify(handler, never()).named(anyString(), anyString());
+    verify(caseHistoryEventHandler, never()).named(anyString(), anyString());
   }
 }

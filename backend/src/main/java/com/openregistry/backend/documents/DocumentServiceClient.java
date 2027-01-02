@@ -36,8 +36,8 @@ public class DocumentServiceClient {
 
   private static final Pattern ID = Pattern.compile("[A-Za-z0-9-]{1,255}");
 
-  private final RestClient rest;
-  private final RestClient rendering;
+  private final RestClient restClient;
+  private final RestClient renderingRestClient;
 
   public DocumentServiceClient(
       @Value("${app.documents.url}") String url, @Value("${app.documents.token}") String token) {
@@ -47,9 +47,9 @@ public class DocumentServiceClient {
             .connectTimeout(Duration.ofSeconds(3))
             .followRedirects(HttpClient.Redirect.NEVER)
             .build();
-    this.rest = client(url, token, http, Duration.ofSeconds(30));
+    this.restClient = client(url, token, http, Duration.ofSeconds(30));
     // The document service itself waits up to 45 seconds for a PDF.
-    this.rendering = client(url, token, http, Duration.ofSeconds(60));
+    this.renderingRestClient = client(url, token, http, Duration.ofSeconds(60));
   }
 
   private static RestClient client(String url, String token, HttpClient http, Duration timeout) {
@@ -93,21 +93,22 @@ public class DocumentServiceClient {
    * or a language the service uses its defaults.
    */
   public String create(NewDocument document) {
-    return post(rendering, "/v1/documents", document, FiledId.class).getBody().id();
+    return post(renderingRestClient, "/v1/documents", document, FiledId.class).getBody().id();
   }
 
   public Optional<StoredDocument> find(String id) {
     if (id == null || !ID.matcher(id).matches()) {
       return Optional.empty();
     }
-    return found(() -> rest.get().uri("/v1/documents/{id}", id), StoredDocument.class);
+    return found(() -> restClient.get().uri("/v1/documents/{id}", id), StoredDocument.class);
   }
 
   public Optional<DownloadUrl> downloadLink(String id) {
     if (id == null || !ID.matcher(id).matches()) {
       return Optional.empty();
     }
-    return found(() -> rest.post().uri("/v1/documents/{id}/download-link", id), DownloadUrl.class);
+    return found(
+        () -> restClient.post().uri("/v1/documents/{id}/download-link", id), DownloadUrl.class);
   }
 
   /** Oldest first within each {@link #MAX_OWNERS} cases. */
@@ -132,14 +133,14 @@ public class DocumentServiceClient {
   }
 
   private <T> ResponseEntity<T> post(String path, Object body, Class<T> type) {
-    return post(rest, path, body, type);
+    return post(restClient, path, body, type);
   }
 
   private static <T> ResponseEntity<T> post(
-      RestClient client, String path, Object body, Class<T> type) {
+      RestClient restClient, String path, Object body, Class<T> type) {
     try {
       return answered(
-          client
+          restClient
               .post()
               .uri(path)
               .contentType(MediaType.APPLICATION_JSON)

@@ -25,25 +25,25 @@ public class DefaultSecretsGuard implements InitializingBean {
           "app.s3.secret-key", "cib7admin-secret-change-me",
           "spring.datasource.password", "documents-db-change-me");
 
-  private final Environment env;
+  private final Environment environment;
 
-  public DefaultSecretsGuard(Environment env) {
-    this.env = env;
+  public DefaultSecretsGuard(Environment environment) {
+    this.environment = environment;
   }
 
   @Override
   public void afterPropertiesSet() {
     List<String> hits =
         DEV_DEFAULTS.entrySet().stream()
-            .filter(e -> e.getValue().equals(env.getProperty(e.getKey())))
+            .filter(e -> e.getValue().equals(environment.getProperty(e.getKey())))
             .map(Map.Entry::getKey)
             .toList();
     if (hits.isEmpty()) {
       return;
     }
     boolean enforce =
-        env.acceptsProfiles(Profiles.of("prod"))
-            || Boolean.parseBoolean(env.getProperty("app.require-real-secrets", "false"));
+        environment.acceptsProfiles(Profiles.of("prod"))
+            || Boolean.parseBoolean(environment.getProperty("app.require-real-secrets", "false"));
     if (enforce) {
       throw new IllegalStateException(
           "Refusing to start: dev-default secrets in effect for "

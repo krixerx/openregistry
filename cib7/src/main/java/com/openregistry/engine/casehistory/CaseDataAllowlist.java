@@ -46,13 +46,14 @@ public class CaseDataAllowlist {
   private final Map<String, Set<String>> byProcess;
 
   @Autowired
-  public CaseDataAllowlist(VariablePolicyRegistry policies) throws IOException {
-    this(policies, FORMS);
+  public CaseDataAllowlist(VariablePolicyRegistry variablePolicyRegistry) throws IOException {
+    this(variablePolicyRegistry, FORMS);
   }
 
-  public CaseDataAllowlist(VariablePolicyRegistry policies, String forms) throws IOException {
+  public CaseDataAllowlist(VariablePolicyRegistry variablePolicyRegistry, String forms)
+      throws IOException {
     Map<String, Set<String>> names = new HashMap<>();
-    policies
+    variablePolicyRegistry
         .all()
         .forEach(
             (key, policy) -> {

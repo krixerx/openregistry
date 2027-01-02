@@ -30,15 +30,15 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest
 class StatisticsServiceTest {
 
-  @Autowired StatisticsService statistics;
-  @Autowired CaseHistoryIngest ingest;
-  @Autowired ObjectMapper json;
-  @MockitoBean EngineClient engine;
+  @Autowired StatisticsService statisticsService;
+  @Autowired CaseHistoryIngest caseHistoryIngest;
+  @Autowired ObjectMapper objectMapper;
+  @MockitoBean EngineClient engineClient;
 
   @Test
   void theEngineIsAskedOutsideATransaction() {
     AtomicReference<Boolean> inTransaction = new AtomicReference<>();
-    when(engine.latestProcessDefinitions())
+    when(engineClient.latestProcessDefinitions())
         .thenAnswer(
             inv -> {
               inTransaction.set(TransactionSynchronizationManager.isActualTransactionActive());
@@ -46,7 +46,7 @@ class StatisticsServiceTest {
             });
     LocalDate today = LocalDate.now(ZoneOffset.UTC);
 
-    statistics.report(
+    statisticsService.report(
         new StatisticsQuery(today.minusDays(1), today, ZoneOffset.UTC, Set.of(), Set.of()));
 
     assertThat(inTransaction.get()).isFalse();
@@ -57,9 +57,9 @@ class StatisticsServiceTest {
     String service = "svc-" + UUID.randomUUID();
     Instant today = Instant.now().truncatedTo(ChronoUnit.DAYS);
     Instant longAgo = today.minus(Duration.ofDays(20)).plus(Duration.ofHours(9));
-    CaseFixtures fixtures = new CaseFixtures(ingest, json);
+    CaseFixtures caseFixtures = new CaseFixtures(caseHistoryIngest, objectMapper);
     for (int i = 0; i < 3; i++) {
-      fixtures
+      caseFixtures
           .start("pi-" + UUID.randomUUID(), service, "bart", longAgo.plusSeconds(i))
           .openUser("submit", "Task_Submit", "owner-vehicle", null, "bart")
           .complete("submit", "bart", null)
@@ -69,15 +69,15 @@ class StatisticsServiceTest {
           .apply();
     }
     String running =
-        fixtures
+        caseFixtures
             .start("pi-" + UUID.randomUUID(), service, "bart", today.plus(Duration.ofHours(1)))
             .openUser("review", "Task_Review", "review", "civil-servant", null)
             .apply();
-    when(engine.latestProcessDefinitions()).thenReturn(List.of());
-    when(engine.openIncidents(anyInt()))
+    when(engineClient.latestProcessDefinitions()).thenReturn(List.of());
+    when(engineClient.openIncidents(anyInt()))
         .thenReturn(
             List.of(
-                json.readTree(
+                objectMapper.readTree(
                     "{\"id\":\"i1\",\"rootCauseIncidentId\":\"i1\",\"processInstanceId\":\""
                         + running
                         + "\",\"processDefinitionId\":\"d\",\"activityId\":\"Task_Mail\","
@@ -85,7 +85,7 @@ class StatisticsServiceTest {
 
     LocalDate to = LocalDate.ofInstant(today, ZoneOffset.UTC).plusDays(1);
     StatisticsReport report =
-        statistics.report(
+        statisticsService.report(
             new StatisticsQuery(to.minusDays(30), to, ZoneOffset.UTC, Set.of(service), Set.of()));
 
     assertThat(report.totals().started()).isEqualTo(4);

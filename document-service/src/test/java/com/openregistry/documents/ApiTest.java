@@ -29,26 +29,29 @@ public abstract class ApiTest {
   public static final String ENGINE = "engine-test-token";
   public static final String BACKEND = "backend-test-token";
 
-  protected final RestTestClient client;
-  protected final DocumentRepository documents;
-  protected final MemoryFileStore files;
+  protected final RestTestClient restTestClient;
+  protected final DocumentRepository documentRepository;
+  protected final MemoryFileStore memoryFileStore;
 
-  @MockitoBean private BucketBootstrap bucket;
+  @MockitoBean private BucketBootstrap bucketBootstrap;
 
-  protected ApiTest(RestTestClient client, DocumentRepository documents, MemoryFileStore files) {
-    this.client = client;
-    this.documents = documents;
-    this.files = files;
+  protected ApiTest(
+      RestTestClient restTestClient,
+      DocumentRepository documentRepository,
+      MemoryFileStore memoryFileStore) {
+    this.restTestClient = restTestClient;
+    this.documentRepository = documentRepository;
+    this.memoryFileStore = memoryFileStore;
   }
 
   @BeforeEach
   void empty() {
-    documents.deleteAll();
-    files.clear();
+    documentRepository.deleteAll();
+    memoryFileStore.clear();
   }
 
   protected RestTestClient.ResponseSpec post(String token, String path, Object body) {
-    return client
+    return restTestClient
         .post()
         .uri(path)
         .headers(h -> h.setBearerAuth(token))
@@ -58,7 +61,7 @@ public abstract class ApiTest {
   }
 
   protected RestTestClient.ResponseSpec get(String token, String path) {
-    return client.get().uri(path).headers(h -> h.setBearerAuth(token)).exchange();
+    return restTestClient.get().uri(path).headers(h -> h.setBearerAuth(token)).exchange();
   }
 
   protected static Map<String, Object> owner(String type, String id) {

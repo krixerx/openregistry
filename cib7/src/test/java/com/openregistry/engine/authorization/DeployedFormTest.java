@@ -38,13 +38,13 @@ class DeployedFormTest {
 
   @Autowired private ProcessEngine processEngine;
 
-  private final ObjectMapper json = new ObjectMapper();
-  private IdentityService identity;
+  private final ObjectMapper objectMapper = new ObjectMapper();
+  private IdentityService identityService;
 
   @BeforeEach
   void deploy() {
-    identity = processEngine.getIdentityService();
-    identity.clearAuthentication();
+    identityService = processEngine.getIdentityService();
+    identityService.clearAuthentication();
     if (processEngine
             .getRepositoryService()
             .createProcessDefinitionQuery()
@@ -63,7 +63,7 @@ class DeployedFormTest {
 
   @AfterEach
   void logout() {
-    identity.clearAuthentication();
+    identityService.clearAuthentication();
   }
 
   @Test
@@ -117,18 +117,18 @@ class DeployedFormTest {
 
   private JsonNode read(String taskId) {
     try (InputStream in = processEngine.getFormService().getDeployedTaskForm(taskId)) {
-      return json.readTree(in);
+      return objectMapper.readTree(in);
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
   }
 
   private <T> T as(String user, Supplier<T> action) {
-    identity.setAuthentication(user, APPLICANT);
+    identityService.setAuthentication(user, APPLICANT);
     try {
       return action.get();
     } finally {
-      identity.clearAuthentication();
+      identityService.clearAuthentication();
     }
   }
 }

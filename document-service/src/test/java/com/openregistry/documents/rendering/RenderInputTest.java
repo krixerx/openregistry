@@ -43,8 +43,8 @@ class RenderInputTest {
     try (ServerSocket free = new ServerSocket(0)) {
       port = free.getLocalPort();
     }
-    PdfRenderer renderer = new PdfRenderer("http://127.0.0.1:" + port, JSON);
-    assertThatThrownBy(() -> renderer.render("x", input(null)))
+    PdfRenderer pdfRenderer = new PdfRenderer("http://127.0.0.1:" + port, JSON);
+    assertThatThrownBy(() -> pdfRenderer.render("x", input(null)))
         .isInstanceOf(RenderFailedException.class)
         .hasMessage("no-answer");
   }

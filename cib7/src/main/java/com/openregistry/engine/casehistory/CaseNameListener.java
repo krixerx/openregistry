@@ -13,16 +13,17 @@ class CaseNameListener implements ExecutionListener {
 
   private static final Logger LOG = LoggerFactory.getLogger(CaseNameListener.class);
 
-  private final CaseHistoryEventHandler handler;
+  private final CaseHistoryEventHandler caseHistoryEventHandler;
   private final Function<DelegateExecution, Map<String, String>> owner;
 
-  CaseNameListener(CaseHistoryEventHandler handler) {
-    this(handler, new OwnerIdentity()::of);
+  CaseNameListener(CaseHistoryEventHandler caseHistoryEventHandler) {
+    this(caseHistoryEventHandler, new OwnerIdentity()::of);
   }
 
   CaseNameListener(
-      CaseHistoryEventHandler handler, Function<DelegateExecution, Map<String, String>> owner) {
-    this.handler = handler;
+      CaseHistoryEventHandler caseHistoryEventHandler,
+      Function<DelegateExecution, Map<String, String>> owner) {
+    this.caseHistoryEventHandler = caseHistoryEventHandler;
     this.owner = owner;
   }
 
@@ -44,7 +45,7 @@ class CaseNameListener implements ExecutionListener {
         (identity.getOrDefault("givenName", "") + " " + identity.getOrDefault("familyName", ""))
             .trim();
     if (!name.isEmpty()) {
-      handler.named(caseId, name);
+      caseHistoryEventHandler.named(caseId, name);
     }
   }
 }

@@ -26,12 +26,13 @@ public class CaseHistoryController {
 
   private static final Logger log = LoggerFactory.getLogger(CaseHistoryController.class);
 
-  private final CaseHistoryReader records;
-  private final CaseAccessService caseAccess;
+  private final CaseHistoryReader caseHistoryReader;
+  private final CaseAccessService caseAccessService;
 
-  public CaseHistoryController(CaseHistoryReader records, CaseAccessService caseAccess) {
-    this.records = records;
-    this.caseAccess = caseAccess;
+  public CaseHistoryController(
+      CaseHistoryReader caseHistoryReader, CaseAccessService caseAccessService) {
+    this.caseHistoryReader = caseHistoryReader;
+    this.caseAccessService = caseAccessService;
   }
 
   @GetMapping("/api/cases")
@@ -47,11 +48,11 @@ public class CaseHistoryController {
           int page,
       @Parameter(description = "Cases per page.") @RequestParam(name = "size", defaultValue = "20")
           int size) {
-    String me = caseAccess.callerUsername();
+    String me = caseAccessService.callerUsername();
     if (me == null) {
       return ResponseEntity.ok(new CaseViews.CasePage(List.of(), 0, page, size));
     }
-    return ResponseEntity.ok(records.startedBy(me, page, size));
+    return ResponseEntity.ok(caseHistoryReader.startedBy(me, page, size));
   }
 
   @GetMapping("/api/cases/count")
@@ -63,8 +64,8 @@ public class CaseHistoryController {
       description = "The count.",
       content = @Content(schema = @Schema(implementation = Count.class)))
   public ResponseEntity<?> myCaseCount() {
-    String me = caseAccess.callerUsername();
-    return ResponseEntity.ok(new Count(me == null ? 0 : records.countStartedBy(me)));
+    String me = caseAccessService.callerUsername();
+    return ResponseEntity.ok(new Count(me == null ? 0 : caseHistoryReader.countStartedBy(me)));
   }
 
   @GetMapping("/api/cases/{processInstanceId}/history")
@@ -79,14 +80,14 @@ public class CaseHistoryController {
   @ApiResponse(responseCode = "404", description = "No such case, or not the caller's.")
   public ResponseEntity<?> history(@PathVariable String processInstanceId) {
     Optional<CaseViews.CaseHistoryView> history =
-        caseAccess.canAccessCase(processInstanceId)
-            ? records.history(processInstanceId)
+        caseAccessService.canAccessCase(processInstanceId)
+            ? caseHistoryReader.history(processInstanceId)
             : Optional.empty();
     if (history.isEmpty()) {
       log.warn(
           "Refused the history of case {} to {}: no access or no such case",
           processInstanceId,
-          caseAccess.callerUsername());
+          caseAccessService.callerUsername());
       return ResponseEntity.status(HttpStatus.NOT_FOUND)
           .body(new ApiError("not_found", "No such case."));
     }
@@ -105,7 +106,7 @@ public class CaseHistoryController {
       return ResponseEntity.badRequest()
           .body(new ApiError("bad_request", "status must be running, completed or cancelled."));
     }
-    return ResponseEntity.ok(records.all(serviceFilter, statusFilter, page, size));
+    return ResponseEntity.ok(caseHistoryReader.all(serviceFilter, statusFilter, page, size));
   }
 
   public record Count(long count) {}

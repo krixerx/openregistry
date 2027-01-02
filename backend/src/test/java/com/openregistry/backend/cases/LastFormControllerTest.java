@@ -40,21 +40,21 @@ class LastFormControllerTest {
   private static final byte[] REVIEW_FORM =
       "{\"id\":\"review\",\"type\":\"default\",\"components\":[]}".getBytes(StandardCharsets.UTF_8);
 
-  @Autowired MockMvc mvc;
-  @Autowired CaseHistoryIngest ingest;
-  @Autowired ObjectMapper json;
-  @MockitoBean EngineClient engine;
+  @Autowired MockMvc mockMvc;
+  @Autowired CaseHistoryIngest caseHistoryIngest;
+  @Autowired ObjectMapper objectMapper;
+  @MockitoBean EngineClient engineClient;
 
-  private CaseFixtures fixtures;
+  private CaseFixtures caseFixtures;
   private String bart;
   private String pi;
 
   @BeforeEach
   void setUp() {
-    fixtures = new CaseFixtures(ingest, json);
+    caseFixtures = new CaseFixtures(caseHistoryIngest, objectMapper);
     bart = "bart-" + UUID.randomUUID();
     pi =
-        fixtures
+        caseFixtures
             .start("pi-" + UUID.randomUUID(), "vehicleRegistration", bart, T0)
             .openUser("submit-1", "Task_Submit", "owner-vehicle", null, bart)
             .complete("submit-1", bart, null)
@@ -64,8 +64,8 @@ class LastFormControllerTest {
             .complete("pay-1", null, null)
             .end("completed", "EndEvent_Approved")
             .apply();
-    when(engine.deploymentIdOf(DEFINITION)).thenReturn("dep-1");
-    when(engine.deploymentResource("dep-1", "review.form")).thenReturn(REVIEW_FORM);
+    when(engineClient.deploymentIdOf(DEFINITION)).thenReturn("dep-1");
+    when(engineClient.deploymentResource("dep-1", "review.form")).thenReturn(REVIEW_FORM);
   }
 
   private static JwtRequestPostProcessor user(String name) {
@@ -85,33 +85,37 @@ class LastFormControllerTest {
 
   @Test
   void starterGetsTheFormOfTheLastCompletedUserStepOfAnEndedCase() throws Exception {
-    mvc.perform(get("/api/cases/{pi}/last-form", pi).with(user(bart)))
+    mockMvc
+        .perform(get("/api/cases/{pi}/last-form", pi).with(user(bart)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.id").value("review"));
 
-    verify(engine).deploymentIdOf(DEFINITION);
+    verify(engineClient).deploymentIdOf(DEFINITION);
   }
 
   @Test
   void civilServantGetsTheFormOfAnyCase() throws Exception {
-    mvc.perform(get("/api/cases/{pi}/last-form", pi).with(civilServant()))
+    mockMvc
+        .perform(get("/api/cases/{pi}/last-form", pi).with(civilServant()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.id").value("review"));
   }
 
   @Test
   void anotherApplicantGets404AndNoFormIsRead() throws Exception {
-    mvc.perform(get("/api/cases/{pi}/last-form", pi).with(user("lisa")))
+    mockMvc
+        .perform(get("/api/cases/{pi}/last-form", pi).with(user("lisa")))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"))
         .andExpect(jsonPath("$.message").value("No such case."));
 
-    verify(engine, never()).deploymentResource(anyString(), anyString());
+    verify(engineClient, never()).deploymentResource(anyString(), anyString());
   }
 
   @Test
   void unknownCaseGets404LikeAForbiddenOne() throws Exception {
-    mvc.perform(get("/api/cases/{pi}/last-form", "pi-unknown").with(civilServant()))
+    mockMvc
+        .perform(get("/api/cases/{pi}/last-form", "pi-unknown").with(civilServant()))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"))
         .andExpect(jsonPath("$.message").value("No such case."));
@@ -120,12 +124,13 @@ class LastFormControllerTest {
   @Test
   void caseWithoutACompletedUserStepGets404() throws Exception {
     String draft =
-        fixtures
+        caseFixtures
             .start("pi-" + UUID.randomUUID(), "vehicleRegistration", bart, T0)
             .openUser("submit-1", "Task_Submit", "owner-vehicle", null, bart)
             .apply();
 
-    mvc.perform(get("/api/cases/{pi}/last-form", draft).with(user(bart)))
+    mockMvc
+        .perform(get("/api/cases/{pi}/last-form", draft).with(user(bart)))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
   }
@@ -133,24 +138,26 @@ class LastFormControllerTest {
   @Test
   void aFormRefOutsideTheFormIdPatternIsNotFollowed() throws Exception {
     String odd =
-        fixtures
+        caseFixtures
             .start("pi-" + UUID.randomUUID(), "vehicleRegistration", bart, T0)
             .openUser("submit-1", "Task_Submit", "../../secret", null, bart)
             .complete("submit-1", bart, null)
             .apply();
 
-    mvc.perform(get("/api/cases/{pi}/last-form", odd).with(user(bart)))
+    mockMvc
+        .perform(get("/api/cases/{pi}/last-form", odd).with(user(bart)))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
-    verify(engine, never()).deploymentResource(anyString(), anyString());
+    verify(engineClient, never()).deploymentResource(anyString(), anyString());
   }
 
   @Test
   void requestWithoutJwtIs401() throws Exception {
-    mvc.perform(get("/api/cases/{pi}/last-form", pi))
+    mockMvc
+        .perform(get("/api/cases/{pi}/last-form", pi))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("unauthorized"));
 
-    verify(engine, never()).deploymentIdOf(anyString());
+    verify(engineClient, never()).deploymentIdOf(anyString());
   }
 }

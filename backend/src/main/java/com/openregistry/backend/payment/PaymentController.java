@@ -41,25 +41,25 @@ public class PaymentController {
   private static final String PURPOSE = "payment";
   private static final SecureRandom RANDOM = new SecureRandom();
 
-  private final EngineClient engine;
-  private final CapabilityLinkVerifier verifier;
-  private final FeeSchedule fees;
-  private final PaymentSessionRepository sessions;
-  private final PaymentProvider provider;
+  private final EngineClient engineClient;
+  private final CapabilityLinkVerifier capabilityLinkVerifier;
+  private final FeeSchedule feeSchedule;
+  private final PaymentSessionRepository paymentSessionRepository;
+  private final PaymentProvider paymentProvider;
   private final CaseLock caseLock;
 
   public PaymentController(
-      EngineClient engine,
-      CapabilityLinkVerifier verifier,
-      FeeSchedule fees,
-      PaymentSessionRepository sessions,
-      PaymentProvider provider,
+      EngineClient engineClient,
+      CapabilityLinkVerifier capabilityLinkVerifier,
+      FeeSchedule feeSchedule,
+      PaymentSessionRepository paymentSessionRepository,
+      PaymentProvider paymentProvider,
       CaseLock caseLock) {
-    this.engine = engine;
-    this.verifier = verifier;
-    this.fees = fees;
-    this.sessions = sessions;
-    this.provider = provider;
+    this.engineClient = engineClient;
+    this.capabilityLinkVerifier = capabilityLinkVerifier;
+    this.feeSchedule = feeSchedule;
+    this.paymentSessionRepository = paymentSessionRepository;
+    this.paymentProvider = paymentProvider;
     this.caseLock = caseLock;
   }
 
@@ -79,7 +79,7 @@ public class PaymentController {
       description = "The link is unknown or has expired, or no fee is due (unknown_link).")
   public ResponseEntity<?> getStatus(
       @Parameter(description = "The token from the payment link.") @PathVariable String token) {
-    Optional<CapabilityLink> link = verifier.verifySignature(token, PURPOSE);
+    Optional<CapabilityLink> link = capabilityLinkVerifier.verifySignature(token, PURPOSE);
     if (link.isEmpty()) {
       return unknown();
     }
@@ -88,15 +88,16 @@ public class PaymentController {
     Optional<Charge> charge = activeCharge(pi);
     if (charge.isPresent()) {
       boolean isPaid =
-          paid.isPresent() || Boolean.TRUE.equals(engine.getBooleanVariable(pi, "paymentReceived"));
+          paid.isPresent()
+              || Boolean.TRUE.equals(engineClient.getBooleanVariable(pi, "paymentReceived"));
       return ResponseEntity.ok(status(charge.get(), reference(pi), isPaid));
     }
     // The callback may have moved the case on since the reads above.
-    ProcessInstanceRef instance = engine.findActiveById(pi);
+    ProcessInstanceRef instance = engineClient.findActiveById(pi);
     if (instance != null
-        && fees.isPayable(instance.definitionKey())
-        && Boolean.TRUE.equals(engine.getBooleanVariable(pi, "paymentReceived"))) {
-      Optional<Charge> settled = fees.chargeFor(instance);
+        && feeSchedule.isPayable(instance.definitionKey())
+        && Boolean.TRUE.equals(engineClient.getBooleanVariable(pi, "paymentReceived"))) {
+      Optional<Charge> settled = feeSchedule.chargeFor(instance);
       if (settled.isPresent()) {
         return ResponseEntity.ok(status(settled.get(), reference(pi), true));
       }
@@ -139,20 +140,21 @@ public class PaymentController {
       description = "Too many cases are being changed (case_busy); try again.")
   public ResponseEntity<?> checkout(
       @Parameter(description = "The token from the payment link.") @PathVariable String token) {
-    Optional<CapabilityLink> link = verifier.verifySignature(token, PURPOSE);
+    Optional<CapabilityLink> link = capabilityLinkVerifier.verifySignature(token, PURPOSE);
     if (link.isEmpty()) {
       return unknown();
     }
     String pi = link.get().processInstanceId();
-    ProcessInstanceRef instance = engine.findActiveById(pi);
-    if (instance == null || !fees.isPayable(instance.definitionKey())) {
+    ProcessInstanceRef instance = engineClient.findActiveById(pi);
+    if (instance == null || !feeSchedule.isPayable(instance.definitionKey())) {
       return unknown();
     }
     if (paidSession(pi).isPresent()
-        || Boolean.TRUE.equals(engine.getBooleanVariable(pi, "paymentReceived"))) {
+        || Boolean.TRUE.equals(engineClient.getBooleanVariable(pi, "paymentReceived"))) {
       return alreadyPaid();
     }
-    Charge charge = fees.isDue(instance) ? fees.chargeFor(instance).orElse(null) : null;
+    Charge charge =
+        feeSchedule.isDue(instance) ? feeSchedule.chargeFor(instance).orElse(null) : null;
     if (charge == null || charge.amount().signum() <= 0) {
       return error(HttpStatus.CONFLICT, "no_fee", "No fee is due for this case yet.");
     }
@@ -162,7 +164,7 @@ public class PaymentController {
     }
     PaymentSession session = open.get();
     String redirectUrl =
-        provider.startCheckout(
+        paymentProvider.startCheckout(
             session.getId(),
             session.getReference(),
             session.getAmount(),
@@ -181,14 +183,14 @@ public class PaymentController {
       return Optional.empty();
     }
     return Optional.of(
-        sessions
+        paymentSessionRepository
             .findFirstByProcessInstanceIdAndStatusOrderByCreatedAtDesc(
                 pi, PaymentSession.Status.PENDING.name())
             .filter(s -> s.getAmount().compareTo(charge.amount()) == 0)
             .filter(s -> s.getCurrency().equals(charge.currency()))
             .orElseGet(
                 () ->
-                    sessions.save(
+                    paymentSessionRepository.save(
                         new PaymentSession(
                             newSessionId(),
                             pi,
@@ -202,15 +204,15 @@ public class PaymentController {
   }
 
   private Optional<Charge> activeCharge(String pi) {
-    ProcessInstanceRef instance = engine.findActiveById(pi);
-    if (instance == null || !fees.isDue(instance)) {
+    ProcessInstanceRef instance = engineClient.findActiveById(pi);
+    if (instance == null || !feeSchedule.isDue(instance)) {
       return Optional.empty();
     }
-    return fees.chargeFor(instance);
+    return feeSchedule.chargeFor(instance);
   }
 
   private Optional<PaymentSession> paidSession(String pi) {
-    return sessions.findFirstByProcessInstanceIdAndStatusOrderByCreatedAtDesc(
+    return paymentSessionRepository.findFirstByProcessInstanceIdAndStatusOrderByCreatedAtDesc(
         pi, PaymentSession.Status.PAID.name());
   }
 

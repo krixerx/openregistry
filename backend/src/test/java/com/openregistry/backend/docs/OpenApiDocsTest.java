@@ -83,14 +83,14 @@ class OpenApiDocsTest {
 
   private static final Set<String> METHODS = Set.of("get", "put", "post", "delete", "patch");
 
-  @Autowired MockMvc mvc;
+  @Autowired MockMvc mockMvc;
   @MockitoBean EngineClient engineClient;
 
   private JsonNode spec;
 
   @BeforeEach
   void readSpec() throws Exception {
-    MockHttpServletResponse response = mvc.perform(get(SPEC)).andReturn().getResponse();
+    MockHttpServletResponse response = mockMvc.perform(get(SPEC)).andReturn().getResponse();
     assertThat(response.getStatus()).isEqualTo(HttpStatus.OK.value());
     spec = new ObjectMapper().readTree(response.getContentAsString());
   }
@@ -201,10 +201,10 @@ class OpenApiDocsTest {
   @Test
   void theSwaggerUiAndEveryFileItLoadsAreServedWithoutSignIn() throws Exception {
     String url = "/api/public/docs/index.html";
-    MockHttpServletResponse response = mvc.perform(get(url)).andReturn().getResponse();
+    MockHttpServletResponse response = mockMvc.perform(get(url)).andReturn().getResponse();
     for (int hops = 0; response.getRedirectedUrl() != null && hops < 3; hops++) {
       url = response.getRedirectedUrl();
-      response = mvc.perform(get(url)).andReturn().getResponse();
+      response = mockMvc.perform(get(url)).andReturn().getResponse();
     }
     assertThat(url).isEqualTo(UI + "index.html");
     assertThat(response.getStatus()).isEqualTo(HttpStatus.OK.value());
@@ -220,13 +220,13 @@ class OpenApiDocsTest {
             "swagger-ui-standalone-preset.js",
             "oauth2-redirect.html",
             "oauth2-redirect.js")) {
-      assertThat(mvc.perform(get(UI + file)).andReturn().getResponse().getStatus())
+      assertThat(mockMvc.perform(get(UI + file)).andReturn().getResponse().getStatus())
           .as(file)
           .isEqualTo(HttpStatus.OK.value());
     }
 
     MockHttpServletResponse initializer =
-        mvc.perform(get(UI + "swagger-initializer.js")).andReturn().getResponse();
+        mockMvc.perform(get(UI + "swagger-initializer.js")).andReturn().getResponse();
     assertThat(initializer.getStatus()).isEqualTo(HttpStatus.OK.value());
     assertThat(initializer.getContentAsString())
         .contains("\"configUrl\" : \"" + SPEC + "/swagger-config\"")
@@ -234,7 +234,7 @@ class OpenApiDocsTest {
         .contains("\"usePkceWithAuthorizationCodeGrant\":true");
 
     MockHttpServletResponse config =
-        mvc.perform(get(SPEC + "/swagger-config")).andReturn().getResponse();
+        mockMvc.perform(get(SPEC + "/swagger-config")).andReturn().getResponse();
     assertThat(config.getStatus()).isEqualTo(HttpStatus.OK.value());
     assertThat(config.getContentAsString())
         .contains("\"url\":\"" + SPEC + "\"")

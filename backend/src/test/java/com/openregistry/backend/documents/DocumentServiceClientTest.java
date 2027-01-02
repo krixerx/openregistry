@@ -31,12 +31,12 @@ class DocumentServiceClientTest {
   private final List<String> requests = new CopyOnWriteArrayList<>();
   private final List<String> bodies = new CopyOnWriteArrayList<>();
   private final List<String> authorizations = new CopyOnWriteArrayList<>();
-  private final ObjectMapper json = new ObjectMapper();
+  private final ObjectMapper objectMapper = new ObjectMapper();
   private volatile int status = 200;
   private volatile String answer = "{}";
   private volatile String location;
   private HttpServer server;
-  private DocumentServiceClient client;
+  private DocumentServiceClient documentServiceClient;
 
   @BeforeEach
   void setUp() throws IOException {
@@ -57,7 +57,8 @@ class DocumentServiceClientTest {
           ex.close();
         });
     server.start();
-    client = new DocumentServiceClient("http://127.0.0.1:" + server.getAddress().getPort(), TOKEN);
+    documentServiceClient =
+        new DocumentServiceClient("http://127.0.0.1:" + server.getAddress().getPort(), TOKEN);
   }
 
   @AfterEach
@@ -80,7 +81,7 @@ class DocumentServiceClientTest {
          "contentType":"application/pdf","uploaderUserId":null,"createdAt":"2026-11-01T08:00:00Z"}
         """;
 
-    StoredDocument found = client.find("d-1").orElseThrow();
+    StoredDocument found = documentServiceClient.find("d-1").orElseThrow();
 
     assertThat(found.caseId()).isEqualTo("pi-1");
     assertThat(found.createdAt()).isEqualTo(Instant.parse("2026-11-01T08:00:00Z"));
@@ -91,29 +92,29 @@ class DocumentServiceClientTest {
   @Test
   void aDocumentOfAPersonHasNoCase() {
     answer = "{\"id\":\"d-1\",\"owner\":{\"type\":\"person\",\"id\":\"pi-1\"}}";
-    assertThat(client.find("d-1").orElseThrow().caseId()).isNull();
+    assertThat(documentServiceClient.find("d-1").orElseThrow().caseId()).isNull();
   }
 
   @Test
   void aMissingDocumentIsEmpty() {
     status = 404;
     answer = "{\"code\":\"not_found\",\"detail\":\"No such document.\"}";
-    assertThat(client.find("d-1")).isEmpty();
-    assertThat(client.downloadLink("d-1")).isEmpty();
+    assertThat(documentServiceClient.find("d-1")).isEmpty();
+    assertThat(documentServiceClient.downloadLink("d-1")).isEmpty();
   }
 
   @Test
   void aNotFoundThatIsNotTheServicesOwnIsAFailure() {
     status = 404;
     answer = "<html>wrong address</html>";
-    assertUnavailable(() -> client.find("d-1"));
+    assertUnavailable(() -> documentServiceClient.find("d-1"));
   }
 
   @ParameterizedTest
   @ValueSource(strings = {"", "../uploads/link", "a/b", "a?b", "a%2Fb", "a b"})
   void anIdThatIsNoIdIsNotSent(String id) {
-    assertThat(client.find(id)).isEmpty();
-    assertThat(client.downloadLink(id)).isEmpty();
+    assertThat(documentServiceClient.find(id)).isEmpty();
+    assertThat(documentServiceClient.downloadLink(id)).isEmpty();
     assertThat(requests).isEmpty();
   }
 
@@ -122,30 +123,33 @@ class DocumentServiceClientTest {
   void anyOtherAnswerIsUnavailable(int code) {
     status = code;
     answer = "{\"code\":\"x\",\"detail\":\"internal detail\"}";
-    assertUnavailable(() -> client.find("d-1"));
-    assertUnavailable(() -> client.ofCases(List.of("pi-1")));
-    assertUnavailable(() -> client.fileUpload("pi-1", "k", "c", "f.pdf", "application/pdf"));
+    assertUnavailable(() -> documentServiceClient.find("d-1"));
+    assertUnavailable(() -> documentServiceClient.ofCases(List.of("pi-1")));
+    assertUnavailable(
+        () -> documentServiceClient.fileUpload("pi-1", "k", "c", "f.pdf", "application/pdf"));
   }
 
   @Test
   void aServiceThatIsDownIsUnavailable() {
     server.stop(0);
-    assertUnavailable(() -> client.find("d-1"));
-    assertUnavailable(() -> client.uploadLink("bart", "f.pdf", "application/pdf", 1));
+    assertUnavailable(() -> documentServiceClient.find("d-1"));
+    assertUnavailable(
+        () -> documentServiceClient.uploadLink("bart", "f.pdf", "application/pdf", 1));
   }
 
   @Test
   void aSuccessWithoutABodyIsUnavailable() {
     answer = "";
-    assertUnavailable(() -> client.find("d-1"));
+    assertUnavailable(() -> documentServiceClient.find("d-1"));
   }
 
   @Test
   void aRedirectIsNotFollowed() {
     status = 302;
     location = "/elsewhere";
-    assertUnavailable(() -> client.find("d-1"));
-    assertUnavailable(() -> client.stage("bart", "f.pdf", "application/pdf", "c", "AA=="));
+    assertUnavailable(() -> documentServiceClient.find("d-1"));
+    assertUnavailable(
+        () -> documentServiceClient.stage("bart", "f.pdf", "application/pdf", "c", "AA=="));
     assertThat(requests).hasSize(2);
   }
 
@@ -153,7 +157,8 @@ class DocumentServiceClientTest {
   void aRefusalKeepsTheServicesMessage() {
     status = 400;
     answer = "{\"code\":\"bad_request\",\"detail\":\"size must be between 1 and 10 bytes.\"}";
-    assertThatThrownBy(() -> client.uploadLink("bart", "f.pdf", "application/pdf", 0))
+    assertThatThrownBy(
+            () -> documentServiceClient.uploadLink("bart", "f.pdf", "application/pdf", 0))
         .isInstanceOf(DocumentRefusedException.class)
         .hasMessage("size must be between 1 and 10 bytes.");
   }
@@ -161,10 +166,10 @@ class DocumentServiceClientTest {
   @Test
   void manyCasesAreAskedInPartsTheServiceAccepts() {
     answer = "{\"documents\":[]}";
-    client.ofCases(IntStream.range(0, 2001).mapToObj(i -> "pi-" + i).toList());
+    documentServiceClient.ofCases(IntStream.range(0, 2001).mapToObj(i -> "pi-" + i).toList());
 
     assertThat(bodies)
-        .extracting(b -> json.readTree(b).path("owners").size())
+        .extracting(b -> objectMapper.readTree(b).path("owners").size())
         .containsExactly(1000, 1000, 1);
   }
 
@@ -174,7 +179,7 @@ class DocumentServiceClientTest {
     status = 201;
     answer = "{\"id\":\"d-1\"}";
     String id =
-        client.create(
+        documentServiceClient.create(
             new DocumentServiceClient.NewDocument(
                 "test-letter",
                 null,
@@ -185,9 +190,9 @@ class DocumentServiceClientTest {
 
     assertThat(id).isEqualTo("d-1");
     assertThat(requests).containsExactly("POST /v1/documents");
-    assertThat(json.readTree(bodies.getFirst()))
+    assertThat(objectMapper.readTree(bodies.getFirst()))
         .isEqualTo(
-            json.readTree(
+            objectMapper.readTree(
                 """
                 {"template":"test-letter","language":null,
                  "owner":{"type":"person","id":"7c9e6679-7425-40de-944b-e07fc1f90ae7"},
@@ -200,7 +205,7 @@ class DocumentServiceClientTest {
         {"id":"d-1","owner":{"type":"person","id":"7c9e6679-7425-40de-944b-e07fc1f90ae7"},
          "category":"c","filename":"letter-Hello.pdf","requestedBy":"bart"}
         """;
-    StoredDocument record = client.find("d-1").orElseThrow();
+    StoredDocument record = documentServiceClient.find("d-1").orElseThrow();
     assertThat(record.requestedBy()).isEqualTo("bart");
     assertThat(record.caseId()).isNull();
   }
@@ -209,21 +214,23 @@ class DocumentServiceClientTest {
   @Test
   void theBodiesHaveTheFieldsTheServiceKnows() {
     answer = "{\"id\":\"d-1\",\"pendingKey\":\"k\",\"expiresIn\":300}";
-    client.uploadLink("bart", "f.pdf", "application/pdf", 1);
-    client.stage("bart", "f.pdf", "application/pdf", "c", "AA==");
-    client.fileUpload("pi-1", "k", "c", "f.pdf", "application/pdf");
+    documentServiceClient.uploadLink("bart", "f.pdf", "application/pdf", 1);
+    documentServiceClient.stage("bart", "f.pdf", "application/pdf", "c", "AA==");
+    documentServiceClient.fileUpload("pi-1", "k", "c", "f.pdf", "application/pdf");
 
     assertThat(requests)
         .containsExactly(
             "POST /v1/uploads/link", "POST /v1/uploads/stage", "POST /v1/uploads/file");
     assertThat(bodies)
         .extracting(
-            b -> String.join(" ", json.readTree(b).propertyNames().stream().sorted().toList()))
+            b ->
+                String.join(
+                    " ", objectMapper.readTree(b).propertyNames().stream().sorted().toList()))
         .containsExactly(
             "contentType filename size userId",
             "base64 category contentType filename userId",
             "category contentType filename owner pendingKey");
-    assertThat(json.readTree(bodies.get(2)).path("owner").propertyNames())
+    assertThat(objectMapper.readTree(bodies.get(2)).path("owner").propertyNames())
         .containsExactlyInAnyOrder("type", "id");
   }
 }

@@ -28,14 +28,14 @@ class PaymentStepTest {
   @Tag("pack")
   @Test
   void everyServiceWithAFeeNamesItsPaymentStep() throws IOException {
-    FeeCatalog fees = new FeeCatalog(new String[] {"classpath*:payment/*.yaml"});
+    FeeCatalog feeCatalog = new FeeCatalog(new String[] {"classpath*:payment/*.yaml"});
     int withFee = 0;
     try (Stream<Path> files = Files.walk(RepoPaths.PROCESSES)) {
       for (Path file : files.filter(f -> f.toString().endsWith(".bpmn")).toList()) {
         String bpmn = Files.readString(file);
         Matcher id = PROCESS_ID.matcher(bpmn);
         assertThat(id.find()).as(file + " has a process id").isTrue();
-        boolean fee = fees.forProcess(id.group(1)).isPresent();
+        boolean fee = feeCatalog.forProcess(id.group(1)).isPresent();
         withFee += fee ? 1 : 0;
         assertThat(problem(bpmn, fee)).as(file.toString()).isEmpty();
       }

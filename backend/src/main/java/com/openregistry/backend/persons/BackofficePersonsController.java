@@ -26,12 +26,13 @@ public class BackofficePersonsController {
 
   static final Pattern PERSONAL_CODE = Pattern.compile("[A-Z0-9]{11}");
 
-  private final PersonDirectory persons;
-  private final CaseAccessService caseAccess;
+  private final PersonDirectory personDirectory;
+  private final CaseAccessService caseAccessService;
 
-  public BackofficePersonsController(PersonDirectory persons, CaseAccessService caseAccess) {
-    this.persons = persons;
-    this.caseAccess = caseAccess;
+  public BackofficePersonsController(
+      PersonDirectory personDirectory, CaseAccessService caseAccessService) {
+    this.personDirectory = personDirectory;
+    this.caseAccessService = caseAccessService;
   }
 
   /** {@code personalCode} is read only on search and create. */
@@ -44,7 +45,7 @@ public class BackofficePersonsController {
     if (code == null) {
       return refused(HttpStatus.BAD_REQUEST, "invalid_personal_code");
     }
-    return persons
+    return personDirectory
         .find(code)
         .<ResponseEntity<?>>map(ResponseEntity::ok)
         .orElseGet(() -> refused(HttpStatus.NOT_FOUND, "person_not_found"));
@@ -59,12 +60,13 @@ public class BackofficePersonsController {
     if (request.contacts() == null) {
       return refused(HttpStatus.BAD_REQUEST, "invalid_contacts");
     }
-    String me = caseAccess.callerUsername();
+    String me = caseAccessService.callerUsername();
     if (me == null) {
       return refused(HttpStatus.FORBIDDEN, null);
     }
     Person created =
-        persons.create(code, request.givenName(), request.familyName(), request.contacts(), me);
+        personDirectory.create(
+            code, request.givenName(), request.familyName(), request.contacts(), me);
     return ResponseEntity.status(HttpStatus.CREATED).body(created);
   }
 
@@ -77,12 +79,13 @@ public class BackofficePersonsController {
     if (request.contacts() == null) {
       return refused(HttpStatus.BAD_REQUEST, "invalid_contacts");
     }
-    String me = caseAccess.callerUsername();
+    String me = caseAccessService.callerUsername();
     if (me == null) {
       return refused(HttpStatus.FORBIDDEN, null);
     }
     return ResponseEntity.ok(
-        persons.update(id, request.givenName(), request.familyName(), request.contacts(), me));
+        personDirectory.update(
+            id, request.givenName(), request.familyName(), request.contacts(), me));
   }
 
   @ExceptionHandler(PersonDirectoryException.class)

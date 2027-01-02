@@ -33,10 +33,10 @@ public class ServiceModelController {
 
   private static final Pattern PROCESS_KEY = Pattern.compile("^[A-Za-z][A-Za-z0-9_-]{0,63}$");
 
-  private final CallerEngine engine;
+  private final CallerEngine callerEngine;
 
-  public ServiceModelController(CallerEngine engine) {
-    this.engine = engine;
+  public ServiceModelController(CallerEngine callerEngine) {
+    this.callerEngine = callerEngine;
   }
 
   @GetMapping("/api/services/{key}/model")
@@ -58,7 +58,7 @@ public class ServiceModelController {
     if (!PROCESS_KEY.matcher(key).matches()) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
-    String xml = engine.processXml(bearer(), key).path("bpmn20Xml").asString(null);
+    String xml = callerEngine.processXml(bearer(), key).path("bpmn20Xml").asString(null);
     if (xml == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }

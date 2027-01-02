@@ -55,28 +55,28 @@ public class AssignmentAdminController {
 
   public record ReviewerChange(Boolean available, Integer maxOpen) {}
 
-  private final AssignmentStore store;
-  private final ReviewerAssignment assignment;
-  private final EngineClient engine;
-  private final CaseAccessService caseAccess;
+  private final AssignmentStore assignmentStore;
+  private final ReviewerAssignment reviewerAssignment;
+  private final EngineClient engineClient;
+  private final CaseAccessService caseAccessService;
   private final Clock clock = Clock.systemUTC();
 
   public AssignmentAdminController(
-      AssignmentStore store,
-      ReviewerAssignment assignment,
-      EngineClient engine,
-      CaseAccessService caseAccess) {
-    this.store = store;
-    this.assignment = assignment;
-    this.engine = engine;
-    this.caseAccess = caseAccess;
+      AssignmentStore assignmentStore,
+      ReviewerAssignment reviewerAssignment,
+      EngineClient engineClient,
+      CaseAccessService caseAccessService) {
+    this.assignmentStore = assignmentStore;
+    this.reviewerAssignment = reviewerAssignment;
+    this.engineClient = engineClient;
+    this.caseAccessService = caseAccessService;
   }
 
   @GetMapping
   public Overview overview() {
-    Set<String> automatic = store.automaticServices();
+    Set<String> automatic = assignmentStore.automaticServices();
     List<ServiceMode> services =
-        engine.latestProcessDefinitions().stream()
+        engineClient.latestProcessDefinitions().stream()
             .map(
                 d ->
                     new ServiceMode(
@@ -85,9 +85,9 @@ public class AssignmentAdminController {
                         automatic.contains(d.path("key").asString())))
             .sorted(Comparator.comparing(ServiceMode::key))
             .toList();
-    var settings = store.reviewerSettings();
+    var settings = assignmentStore.reviewerSettings();
     List<ReviewerView> reviewers =
-        assignment.reviewers().stream()
+        reviewerAssignment.reviewers().stream()
             .map(
                 r ->
                     new ReviewerView(
@@ -100,12 +100,12 @@ public class AssignmentAdminController {
             .sorted(Comparator.comparing(ReviewerView::username))
             .toList();
     return new Overview(
-        assignment.reviewerGroup(),
-        assignment.windowDays(),
-        assignment.defaultMaxOpen(),
+        reviewerAssignment.reviewerGroup(),
+        reviewerAssignment.windowDays(),
+        reviewerAssignment.defaultMaxOpen(),
         services,
         reviewers,
-        store.recent(RECENT));
+        assignmentStore.recent(RECENT));
   }
 
   @PutMapping("/services/{key}")
@@ -114,15 +114,15 @@ public class AssignmentAdminController {
       return bad("invalid_mode", "Send {\"automatic\": true} or {\"automatic\": false}.");
     }
     boolean known =
-        engine.latestProcessDefinitions().stream()
+        engineClient.latestProcessDefinitions().stream()
             .anyMatch(d -> key.equals(d.path("key").asString()));
     if (!known) {
       log.warn("Refused an assignment mode for unknown service {}", key);
       return ResponseEntity.status(HttpStatus.NOT_FOUND)
           .body(new ApiError("unknown_service", "No such service."));
     }
-    String by = caseAccess.callerUsername();
-    store.setAutomatic(key, change.automatic(), by, clock.instant());
+    String by = caseAccessService.callerUsername();
+    assignmentStore.setAutomatic(key, change.automatic(), by, clock.instant());
     log.info(
         "{} turned automatic assignment {} for {}", by, change.automatic() ? "on" : "off", key);
     return ResponseEntity.noContent().build();
@@ -143,8 +143,9 @@ public class AssignmentAdminController {
           "invalid_reviewer",
           "Send available (true or false) and maxOpen from 1 to " + MAX_OPEN_LIMIT + ".");
     }
-    String by = caseAccess.callerUsername();
-    store.setReviewer(username, change.available(), change.maxOpen(), by, clock.instant());
+    String by = caseAccessService.callerUsername();
+    assignmentStore.setReviewer(
+        username, change.available(), change.maxOpen(), by, clock.instant());
     log.info(
         "{} set reviewer {} to {}, at most {} open",
         by,

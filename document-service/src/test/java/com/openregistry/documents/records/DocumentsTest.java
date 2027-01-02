@@ -17,13 +17,16 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 /** Reading records, searching by owner and download links. */
 class DocumentsTest extends ApiTest {
 
-  DocumentsTest(RestTestClient client, DocumentRepository documents, MemoryFileStore files) {
-    super(client, documents, files);
+  DocumentsTest(
+      RestTestClient restTestClient,
+      DocumentRepository documentRepository,
+      MemoryFileStore memoryFileStore) {
+    super(restTestClient, documentRepository, memoryFileStore);
   }
 
   @Test
   void aRecordIsReadWithoutItsStorageKey() {
-    Document document = documents.save(invoice("c-1"));
+    Document document = documentRepository.save(invoice("c-1"));
     Map<?, ?> body =
         get(BACKEND, "/v1/documents/" + document.getId())
             .expectStatus()
@@ -37,7 +40,7 @@ class DocumentsTest extends ApiTest {
 
   @Test
   void aDownloadLinkLastsAMinute() {
-    Document document = documents.save(invoice("c-1"));
+    Document document = documentRepository.save(invoice("c-1"));
     post(BACKEND, "/v1/documents/" + document.getId() + "/download-link", Map.of())
         .expectStatus()
         .isOk()
@@ -61,10 +64,10 @@ class DocumentsTest extends ApiTest {
 
   @Test
   void aSearchFindsOnlyTheNamedOwnersAlsoAThousandOfThem() {
-    documents.save(invoice("c-1"));
-    documents.save(invoice("c-999"));
-    documents.save(invoice("other"));
-    documents.save(invoice(new Owner(OwnerType.COMPANY, "c-2")));
+    documentRepository.save(invoice("c-1"));
+    documentRepository.save(invoice("c-999"));
+    documentRepository.save(invoice("other"));
+    documentRepository.save(invoice(new Owner(OwnerType.COMPANY, "c-2")));
     List<Map<String, Object>> owners =
         IntStream.range(0, 1000).mapToObj(i -> owner("case", "c-" + i)).toList();
     SearchResponse found =
@@ -79,9 +82,9 @@ class DocumentsTest extends ApiTest {
 
   @Test
   void aSearchAnswersTheOldestFirst() {
-    documents.save(dated("a", "2026-12-03T00:00:00Z"));
-    documents.save(dated("b", "2026-12-01T00:00:00Z"));
-    documents.save(dated("c", "2026-12-02T00:00:00Z"));
+    documentRepository.save(dated("a", "2026-12-03T00:00:00Z"));
+    documentRepository.save(dated("b", "2026-12-01T00:00:00Z"));
+    documentRepository.save(dated("c", "2026-12-02T00:00:00Z"));
     SearchResponse found =
         post(BACKEND, "/v1/documents/search", Map.of("owners", List.of(owner("case", "c-1"))))
             .expectBody(SearchResponse.class)

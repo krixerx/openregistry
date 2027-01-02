@@ -36,9 +36,9 @@ class ApiExceptionHandlerTokenLeakTest {
 
   private static final String TOKEN = "eyJsZWFrIjoidG9rZW4ifQ.c2lnbmF0dXJlLXNlY3JldA";
 
-  @Autowired MockMvc mvc;
-  @MockitoBean EngineClient engine;
-  @MockitoBean CapabilityLinkVerifier verifier;
+  @Autowired MockMvc mockMvc;
+  @MockitoBean EngineClient engineClient;
+  @MockitoBean CapabilityLinkVerifier capabilityLinkVerifier;
 
   private final Logger logger = (Logger) LoggerFactory.getLogger(ApiExceptionHandler.class);
   private final ListAppender<ILoggingEvent> appender = new ListAppender<>();
@@ -71,7 +71,8 @@ class ApiExceptionHandlerTokenLeakTest {
 
   @Test
   void anUnreadableConsentBodyIsLoggedByRouteWithoutTheToken() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/public/consent/owner/" + TOKEN)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{not json"))
@@ -86,10 +87,11 @@ class ApiExceptionHandlerTokenLeakTest {
 
   @Test
   void aFailedPaymentCheckoutIsLoggedByRouteWithoutTheToken() throws Exception {
-    when(verifier.verifySignature(anyString(), any()))
+    when(capabilityLinkVerifier.verifySignature(anyString(), any()))
         .thenThrow(new IllegalStateException("verifier down"));
 
-    mvc.perform(post("/api/public/payments/" + TOKEN + "/checkout"))
+    mockMvc
+        .perform(post("/api/public/payments/" + TOKEN + "/checkout"))
         .andExpect(status().isInternalServerError())
         .andExpect(jsonPath("$.code").value("internal_error"));
 
@@ -101,10 +103,12 @@ class ApiExceptionHandlerTokenLeakTest {
 
   @Test
   void anUnmatchedPublicPathIsLoggedWithItsSegmentsMasked() throws Exception {
-    mvc.perform(get("/api/public/payments/" + TOKEN + "/nothing-here"))
+    mockMvc
+        .perform(get("/api/public/payments/" + TOKEN + "/nothing-here"))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
-    mvc.perform(get("/api/public/" + TOKEN))
+    mockMvc
+        .perform(get("/api/public/" + TOKEN))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
 

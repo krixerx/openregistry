@@ -19,7 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 /** What the handler logs for a refusal or failure. */
 class ApiExceptionHandlerLoggingTest {
 
-  private final ApiExceptionHandler handler = new ApiExceptionHandler();
+  private final ApiExceptionHandler apiExceptionHandler = new ApiExceptionHandler();
   private final Logger logger = (Logger) LoggerFactory.getLogger(ApiExceptionHandler.class);
   private final ListAppender<ILoggingEvent> appender = new ListAppender<>();
   private Level previousLevel;
@@ -43,7 +43,9 @@ class ApiExceptionHandlerLoggingTest {
         new ServletWebRequest(new MockHttpServletRequest("GET", "/api/public/nothing/here"));
     assertEquals(
         status,
-        handler.handleException(new ResponseStatusException(status), request).getStatusCode());
+        apiExceptionHandler
+            .handleException(new ResponseStatusException(status), request)
+            .getStatusCode());
     return appender.list.stream().map(ILoggingEvent::getLevel).toList();
   }
 

@@ -35,26 +35,26 @@ public class DraftCaseController {
 
   private static final Logger log = LoggerFactory.getLogger(DraftCaseController.class);
 
-  private final CaseAccessService caseAccess;
-  private final CaseHistoryReader records;
-  private final CaseDrafts drafts;
-  private final EngineClient engine;
-  private final FormDescriptors descriptors;
-  private final RegistryClient registry;
+  private final CaseAccessService caseAccessService;
+  private final CaseHistoryReader caseHistoryReader;
+  private final CaseDrafts caseDrafts;
+  private final EngineClient engineClient;
+  private final FormDescriptors formDescriptors;
+  private final RegistryClient registryClient;
 
   public DraftCaseController(
-      CaseAccessService caseAccess,
-      CaseHistoryReader records,
-      CaseDrafts drafts,
-      EngineClient engine,
-      FormDescriptors descriptors,
-      RegistryClient registry) {
-    this.caseAccess = caseAccess;
-    this.records = records;
-    this.drafts = drafts;
-    this.engine = engine;
-    this.descriptors = descriptors;
-    this.registry = registry;
+      CaseAccessService caseAccessService,
+      CaseHistoryReader caseHistoryReader,
+      CaseDrafts caseDrafts,
+      EngineClient engineClient,
+      FormDescriptors formDescriptors,
+      RegistryClient registryClient) {
+    this.caseAccessService = caseAccessService;
+    this.caseHistoryReader = caseHistoryReader;
+    this.caseDrafts = caseDrafts;
+    this.engineClient = engineClient;
+    this.formDescriptors = formDescriptors;
+    this.registryClient = registryClient;
   }
 
   @GetMapping("/drafts")
@@ -66,11 +66,11 @@ public class DraftCaseController {
       description = "The draft cases' ids.",
       content = @Content(schema = @Schema(implementation = DraftsResponse.class)))
   public ResponseEntity<?> drafts() {
-    String me = caseAccess.callerUsername();
+    String me = caseAccessService.callerUsername();
     if (me == null) {
       return ResponseEntity.ok(new DraftsResponse(List.of()));
     }
-    return ResponseEntity.ok(new DraftsResponse(records.draftIdsStartedBy(me)));
+    return ResponseEntity.ok(new DraftsResponse(caseHistoryReader.draftIdsStartedBy(me)));
   }
 
   @DeleteMapping("/{processInstanceId}")
@@ -90,17 +90,17 @@ public class DraftCaseController {
           "The case record could not be updated (registry_unavailable), or too many cases are"
               + " being changed (case_busy); try again.")
   public ResponseEntity<?> delete(@PathVariable String processInstanceId) {
-    String me = caseAccess.callerUsername();
+    String me = caseAccessService.callerUsername();
     CaseDrafts.Outcome outcome;
     String entity = recordEntity(processInstanceId);
     try {
       outcome =
-          drafts.delete(
+          caseDrafts.delete(
               processInstanceId,
               me,
               () -> {
                 deleteRecordDraft(entity, processInstanceId);
-                engine.deleteProcessInstance(processInstanceId);
+                engineClient.deleteProcessInstance(processInstanceId);
               });
     } catch (HttpClientErrorException.NotFound e) {
       outcome = CaseDrafts.Outcome.NOT_FOUND;
@@ -133,17 +133,18 @@ public class DraftCaseController {
 
   /** Must be read before the delete clears the record. */
   private String recordEntity(String processInstanceId) {
-    return records
+    return caseHistoryReader
         .find(processInstanceId)
         .map(r -> r.getServiceKey())
-        .flatMap(descriptors::forProcess)
+        .flatMap(formDescriptors::forProcess)
         .map(FormDescriptors.Descriptor::record)
         .orElse(null);
   }
 
   private void deleteRecordDraft(String entity, String processInstanceId) {
     if (entity != null
-        && registry.deleteDraft(entity, processInstanceId) == RegistryClient.Deleted.SUBMITTED) {
+        && registryClient.deleteDraft(entity, processInstanceId)
+            == RegistryClient.Deleted.SUBMITTED) {
       throw new RecordSubmitted();
     }
   }

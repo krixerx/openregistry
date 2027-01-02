@@ -42,23 +42,23 @@ public class PaymentCallbackController {
   private static final Logger log = LoggerFactory.getLogger(PaymentCallbackController.class);
   private static final String HMAC = "HmacSHA256";
 
-  private final PaymentSessionRepository sessions;
-  private final EngineClient engine;
+  private final PaymentSessionRepository paymentSessionRepository;
+  private final EngineClient engineClient;
   private final CaseLock caseLock;
   private final byte[] secret;
-  private final ObjectMapper mapper = new ObjectMapper();
+  private final ObjectMapper objectMapper = new ObjectMapper();
 
   public PaymentCallbackController(
-      PaymentSessionRepository sessions,
-      EngineClient engine,
+      PaymentSessionRepository paymentSessionRepository,
+      EngineClient engineClient,
       CaseLock caseLock,
       @Value("${app.payment.provider-secret}") String secret) {
     if (secret == null || secret.isEmpty()) {
       throw new IllegalStateException(
           "app.payment.provider-secret (PAYMENT_PROVIDER_SECRET) must be set");
     }
-    this.sessions = sessions;
-    this.engine = engine;
+    this.paymentSessionRepository = paymentSessionRepository;
+    this.engineClient = engineClient;
     this.caseLock = caseLock;
     this.secret = secret.getBytes(StandardCharsets.UTF_8);
   }
@@ -73,18 +73,18 @@ public class PaymentCallbackController {
     }
     JsonNode payload;
     try {
-      payload = mapper.readTree(body);
+      payload = objectMapper.readTree(body);
     } catch (JacksonException e) {
       return error(HttpStatus.BAD_REQUEST, "bad_request", "Body is not JSON.");
     }
     String sessionId = payload.path("sessionId").asText("");
-    Optional<PaymentSession> found = sessions.findById(sessionId);
+    Optional<PaymentSession> found = paymentSessionRepository.findById(sessionId);
     if (found.isEmpty()) {
       return error(HttpStatus.NOT_FOUND, "unknown_session", "Unknown payment session.");
     }
     return caseLock.hold(
         found.get().getProcessInstanceId(),
-        () -> settle(sessions.findById(sessionId).orElseThrow(), payload));
+        () -> settle(paymentSessionRepository.findById(sessionId).orElseThrow(), payload));
   }
 
   /**
@@ -106,7 +106,7 @@ public class PaymentCallbackController {
     if ("CANCELLED".equals(outcome)) {
       if (session.getStatus() == PaymentSession.Status.PENDING) {
         session.markCancelled();
-        sessions.saveAndFlush(session);
+        paymentSessionRepository.saveAndFlush(session);
       }
       return ResponseEntity.ok(new CallbackResult(session.getStatus().name()));
     }
@@ -123,9 +123,9 @@ public class PaymentCallbackController {
     // For a case without a record there is no lock, and a parallel duplicate fails here on the
     // version check.
     session.markPaid(Instant.now());
-    sessions.saveAndFlush(session);
+    paymentSessionRepository.saveAndFlush(session);
     boolean correlated =
-        engine.correlateMessage(
+        engineClient.correlateMessage(
             PAYMENT_MESSAGE,
             session.getProcessInstanceId(),
             Map.of(),

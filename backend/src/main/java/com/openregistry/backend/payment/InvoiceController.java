@@ -39,20 +39,20 @@ public class InvoiceController {
 
   private static final String PURPOSE = "invoice";
 
-  private final CapabilityLinkVerifier verifier;
-  private final CaseHistoryRepository cases;
-  private final FeeCatalog fees;
-  private final DocumentServiceClient documents;
+  private final CapabilityLinkVerifier capabilityLinkVerifier;
+  private final CaseHistoryRepository caseHistoryRepository;
+  private final FeeCatalog feeCatalog;
+  private final DocumentServiceClient documentServiceClient;
 
   public InvoiceController(
-      CapabilityLinkVerifier verifier,
-      CaseHistoryRepository cases,
-      FeeCatalog fees,
-      DocumentServiceClient documents) {
-    this.verifier = verifier;
-    this.cases = cases;
-    this.fees = fees;
-    this.documents = documents;
+      CapabilityLinkVerifier capabilityLinkVerifier,
+      CaseHistoryRepository caseHistoryRepository,
+      FeeCatalog feeCatalog,
+      DocumentServiceClient documentServiceClient) {
+    this.capabilityLinkVerifier = capabilityLinkVerifier;
+    this.caseHistoryRepository = caseHistoryRepository;
+    this.feeCatalog = feeCatalog;
+    this.documentServiceClient = documentServiceClient;
   }
 
   @GetMapping("/{token}")
@@ -94,26 +94,26 @@ public class InvoiceController {
   public ResponseEntity<?> download(
       @Parameter(description = "The token from the invoice link.") @PathVariable String token) {
     return invoice(token)
-        .flatMap(i -> documents.downloadLink(i.document().id()))
+        .flatMap(i -> documentServiceClient.downloadLink(i.document().id()))
         .<ResponseEntity<?>>map(ResponseEntity::ok)
         .orElseGet(InvoiceController::unknown);
   }
 
   private Optional<Invoice> invoice(String token) {
-    return verifier
+    return capabilityLinkVerifier
         .verifySignature(token, PURPOSE)
-        .flatMap(link -> cases.findById(link.processInstanceId()))
+        .flatMap(link -> caseHistoryRepository.findById(link.processInstanceId()))
         .filter(c -> !c.isDeleted())
         .flatMap(this::invoiceOf);
   }
 
   private Optional<Invoice> invoiceOf(CaseHistory record) {
     return Optional.ofNullable(record.getServiceKey())
-        .flatMap(fees::forProcess)
+        .flatMap(feeCatalog::forProcess)
         .filter(fee -> fee.invoice() != null)
         .flatMap(
             fee ->
-                documents.ofCases(List.of(record.getProcessInstanceId())).stream()
+                documentServiceClient.ofCases(List.of(record.getProcessInstanceId())).stream()
                     .filter(d -> fee.invoice().equals(d.category()))
                     .findFirst()
                     .map(d -> new Invoice(fee, d)));

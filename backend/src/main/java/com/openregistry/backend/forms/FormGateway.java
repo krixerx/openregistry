@@ -59,48 +59,48 @@ public class FormGateway {
       String definitionId,
       String assignee) {}
 
-  private final CallerEngine engine;
-  private final RegistryClient registry;
-  private final FormDescriptors descriptors;
-  private final FormSchemas schemas;
-  private final CaseAccessService caseAccess;
-  private final CaseHistoryReader records;
-  private final CaseHistoryStepRepository steps;
-  private final ObjectMapper json = new ObjectMapper();
+  private final CallerEngine callerEngine;
+  private final RegistryClient registryClient;
+  private final FormDescriptors formDescriptors;
+  private final FormSchemas formSchemas;
+  private final CaseAccessService caseAccessService;
+  private final CaseHistoryReader caseHistoryReader;
+  private final CaseHistoryStepRepository caseHistoryStepRepository;
+  private final ObjectMapper objectMapper = new ObjectMapper();
 
   public FormGateway(
-      CallerEngine engine,
-      RegistryClient registry,
-      FormDescriptors descriptors,
-      FormSchemas schemas,
-      CaseAccessService caseAccess,
-      CaseHistoryReader records,
-      CaseHistoryStepRepository steps) {
-    this.engine = engine;
-    this.registry = registry;
-    this.descriptors = descriptors;
-    this.schemas = schemas;
-    this.caseAccess = caseAccess;
-    this.records = records;
-    this.steps = steps;
+      CallerEngine callerEngine,
+      RegistryClient registryClient,
+      FormDescriptors formDescriptors,
+      FormSchemas formSchemas,
+      CaseAccessService caseAccessService,
+      CaseHistoryReader caseHistoryReader,
+      CaseHistoryStepRepository caseHistoryStepRepository) {
+    this.callerEngine = callerEngine;
+    this.registryClient = registryClient;
+    this.formDescriptors = formDescriptors;
+    this.formSchemas = formSchemas;
+    this.caseAccessService = caseAccessService;
+    this.caseHistoryReader = caseHistoryReader;
+    this.caseHistoryStepRepository = caseHistoryStepRepository;
   }
 
   public Answer taskValues(String taskId) {
-    String me = caseAccess.callerUsername();
+    String me = caseAccessService.callerUsername();
     Optional<TaskInfo> found = visibleTask(taskId);
-    if (found.isEmpty() || !caseAccess.canAccessCase(found.get().caseId())) {
+    if (found.isEmpty() || !caseAccessService.canAccessCase(found.get().caseId())) {
       log.warn("Refused the form values of task {} to {}: no access or no such task", taskId, me);
       return notFound();
     }
     TaskInfo task = found.get();
-    ObjectNode values = FormValues.readable(engine.formVariables(bearer(), task.taskId()));
+    ObjectNode values = FormValues.readable(callerEngine.formVariables(bearer(), task.taskId()));
     boolean draft = false;
-    Optional<Descriptor> descriptor = descriptors.forProcess(task.processKey());
+    Optional<Descriptor> descriptor = formDescriptors.forProcess(task.processKey());
     Optional<Form> form = descriptor.flatMap(d -> d.form(task.formId()));
     if (form.isPresent() && descriptor.get().record() != null) {
       Optional<ObjectNode> row;
       try {
-        row = registry.get(descriptor.get().record(), task.caseId());
+        row = registryClient.get(descriptor.get().record(), task.caseId());
       } catch (RegistryException e) {
         return registryFailure(e);
       }
@@ -121,7 +121,7 @@ public class FormGateway {
         }
       }
     }
-    ObjectNode answer = json.createObjectNode();
+    ObjectNode answer = objectMapper.createObjectNode();
     answer.set("values", values);
     answer.put("draft", draft);
     return Answer.ok(answer);
@@ -138,13 +138,13 @@ public class FormGateway {
     if (reviewsOwnCase(task)) {
       return ownCase(task);
     }
-    Optional<Descriptor> descriptor = descriptors.forProcess(task.processKey());
+    Optional<Descriptor> descriptor = formDescriptors.forProcess(task.processKey());
     Optional<Form> form = descriptor.flatMap(d -> d.form(task.formId()));
     try {
-      Uploads.requireOwn(FormValues.values(variables), caseAccess.callerUsername());
+      Uploads.requireOwn(FormValues.values(variables), caseAccessService.callerUsername());
       if (form.isEmpty() || !form.get().recordBacked()) {
         if (variables != null && variables.isObject() && !variables.isEmpty()) {
-          engine.saveLocal(bearer(), task.taskId(), (ObjectNode) variables);
+          callerEngine.saveLocal(bearer(), task.taskId(), (ObjectNode) variables);
         }
         return new Answer(204, null);
       }
@@ -154,15 +154,15 @@ public class FormGateway {
         return refused.get();
       }
       List<String> violations =
-          schemas.violations(task.processKey(), task.formId(), values.toString(), true);
+          formSchemas.violations(task.processKey(), task.formId(), values.toString(), true);
       if (!violations.isEmpty()) {
         return invalid(task, violations);
       }
-      registry.saveDraft(
+      registryClient.saveDraft(
           descriptor.get().record(), task.caseId(), FormValues.subset(values, form.get().record()));
       ObjectNode engineFields = FormValues.typedSubset(variables, form.get().engine());
       if (!engineFields.isEmpty()) {
-        engine.saveLocal(bearer(), task.taskId(), engineFields);
+        callerEngine.saveLocal(bearer(), task.taskId(), engineFields);
       }
       return new Answer(204, null);
     } catch (BadValues e) {
@@ -180,11 +180,11 @@ public class FormGateway {
    */
   public Answer submit(String taskId, JsonNode body) {
     JsonNode variables = body == null ? null : body.get("variables");
-    String me = caseAccess.callerUsername();
+    String me = caseAccessService.callerUsername();
     if (!validId(taskId)) {
       return notFound();
     }
-    Optional<JsonNode> visible = engine.task(bearer(), taskId);
+    Optional<JsonNode> visible = callerEngine.task(bearer(), taskId);
     if (visible.isEmpty()) {
       return alreadySubmitted(taskId, me);
     }
@@ -197,7 +197,7 @@ public class FormGateway {
     if (reviewsOwnCase(task)) {
       return ownCase(task);
     }
-    Optional<Descriptor> descriptor = descriptors.forProcess(task.processKey());
+    Optional<Descriptor> descriptor = formDescriptors.forProcess(task.processKey());
     Optional<Form> form = descriptor.flatMap(d -> d.form(task.formId()));
     ObjectNode engineFields;
     try {
@@ -206,7 +206,7 @@ public class FormGateway {
         engineFields =
             variables != null && variables.isObject()
                 ? (ObjectNode) variables
-                : json.createObjectNode();
+                : objectMapper.createObjectNode();
       } else {
         ObjectNode values = FormValues.values(variables);
         Optional<Answer> refused = refuseUnknown(task, form.get(), values);
@@ -214,7 +214,7 @@ public class FormGateway {
           return refused.get();
         }
         List<String> violations =
-            schemas.violations(task.processKey(), task.formId(), values.toString(), false);
+            formSchemas.violations(task.processKey(), task.formId(), values.toString(), false);
         if (!violations.isEmpty()) {
           return invalid(task, violations);
         }
@@ -235,9 +235,9 @@ public class FormGateway {
       claimBeforeCompleting(task.taskId(), me);
     }
     try {
-      engine.complete(bearer(), task.taskId(), engineFields);
+      callerEngine.complete(bearer(), task.taskId(), engineFields);
     } catch (EngineException e) {
-      if (engine.task(bearer(), taskId).isEmpty()) {
+      if (callerEngine.task(bearer(), taskId).isEmpty()) {
         return alreadySubmitted(taskId, me);
       }
       log.warn("The engine refused to complete task {}: {} {}", taskId, e.status(), e.getMessage());
@@ -255,8 +255,8 @@ public class FormGateway {
    * the applicant's tasks to civil servants too.
    */
   private boolean reviewsOwnCase(TaskInfo task) {
-    return !Objects.equals(caseAccess.callerUsername(), task.assignee())
-        && caseAccess.isCaseStarter(task.caseId());
+    return !Objects.equals(caseAccessService.callerUsername(), task.assignee())
+        && caseAccessService.isCaseStarter(task.caseId());
   }
 
   private Answer ownCase(TaskInfo task) {
@@ -264,7 +264,7 @@ public class FormGateway {
         "Refused task {} of case {} to {}: they applied for the case themselves",
         task.taskId(),
         task.caseId(),
-        caseAccess.callerUsername());
+        caseAccessService.callerUsername());
     return Answer.error(
         403, "own_case", "A case cannot be reviewed by the person who applied for it.");
   }
@@ -272,7 +272,7 @@ public class FormGateway {
   /** So the case history names who acted. A failed claim stops nothing: the completion decides. */
   private void claimBeforeCompleting(String taskId, String me) {
     try {
-      engine.claim(bearer(), taskId, me);
+      callerEngine.claim(bearer(), taskId, me);
     } catch (EngineException e) {
       log.warn("Could not claim task {} for {} before completing: {}", taskId, me, e.status());
     }
@@ -286,11 +286,11 @@ public class FormGateway {
     ObjectNode typed =
         variables != null && variables.isObject()
             ? (ObjectNode) variables
-            : json.createObjectNode();
+            : objectMapper.createObjectNode();
     try {
       ObjectNode values = FormValues.values(typed);
-      Uploads.requireOwn(values, caseAccess.callerUsername());
-      Optional<Descriptor> descriptor = descriptors.forProcess(processKey);
+      Uploads.requireOwn(values, caseAccessService.callerUsername());
+      Optional<Descriptor> descriptor = formDescriptors.forProcess(processKey);
       if (descriptor.isPresent()) {
         for (String name : names(values)) {
           if (!descriptor.get().startEngine().contains(name)) {
@@ -301,15 +301,15 @@ public class FormGateway {
         }
       }
       List<String> violations =
-          schemas.violations(processKey, FormSchemas.START, values.toString(), false);
+          formSchemas.violations(processKey, FormSchemas.START, values.toString(), false);
       if (!violations.isEmpty()) {
         return Answer.error(
             400,
             "invalid_values",
             "invalid value when starting '" + processKey + "': " + String.join("; ", violations));
       }
-      JsonNode started = engine.start(bearer(), processKey, typed, acceptLanguage);
-      ObjectNode answer = json.createObjectNode();
+      JsonNode started = callerEngine.start(bearer(), processKey, typed, acceptLanguage);
+      ObjectNode answer = objectMapper.createObjectNode();
       answer.put("id", started.path("id").asString(null));
       return Answer.ok(answer);
     } catch (BadValues e) {
@@ -321,21 +321,22 @@ public class FormGateway {
 
   /** The history data and the record fields the form reads. */
   public Answer caseValues(String caseId, String formId) {
-    if (!validId(caseId) || !caseAccess.canAccessCase(caseId)) {
+    if (!validId(caseId) || !caseAccessService.canAccessCase(caseId)) {
       log.warn(
           "Refused the values of case {} to {}: no access or no such case",
           caseId,
-          caseAccess.callerUsername());
+          caseAccessService.callerUsername());
       return notFound();
     }
-    Optional<CaseHistory> record = records.find(caseId);
-    ObjectNode values = record.map(records::data).orElseGet(json::createObjectNode).deepCopy();
+    Optional<CaseHistory> record = caseHistoryReader.find(caseId);
+    ObjectNode values =
+        record.map(caseHistoryReader::data).orElseGet(objectMapper::createObjectNode).deepCopy();
     if (formId != null && FORM_ID.matcher(formId).matches() && record.isPresent()) {
-      Optional<Descriptor> descriptor = descriptors.forProcess(record.get().getServiceKey());
+      Optional<Descriptor> descriptor = formDescriptors.forProcess(record.get().getServiceKey());
       Optional<Form> form = descriptor.flatMap(d -> d.form(formId));
       if (form.isPresent() && descriptor.get().record() != null) {
         try {
-          registry
+          registryClient
               .get(descriptor.get().record(), caseId)
               .ifPresent(
                   row -> {
@@ -353,7 +354,7 @@ public class FormGateway {
         }
       }
     }
-    ObjectNode answer = json.createObjectNode();
+    ObjectNode answer = objectMapper.createObjectNode();
     answer.set("values", values);
     return Answer.ok(answer);
   }
@@ -362,7 +363,8 @@ public class FormGateway {
       TaskInfo task, Descriptor descriptor, Form form, ObjectNode values, String me) {
     String entity = descriptor.record();
     if (!form.identity().isEmpty()) {
-      ObjectNode row = registry.get(entity, task.caseId()).orElseGet(json::createObjectNode);
+      ObjectNode row =
+          registryClient.get(entity, task.caseId()).orElseGet(objectMapper::createObjectNode);
       for (String field : form.identity()) {
         if (values.has(field) && !sameText(values.get(field), row.get(field))) {
           log.warn(
@@ -376,18 +378,18 @@ public class FormGateway {
         }
       }
     }
-    ObjectNode meta = json.createObjectNode();
+    ObjectNode meta = objectMapper.createObjectNode();
     meta.put("processDefinitionKey", task.processKey());
     meta.put("processDefinitionVersion", definitionVersion(task));
     meta.put("formId", task.formId());
     meta.put("submittedBy", me);
-    registry.submit(
+    registryClient.submit(
         entity, task.caseId(), task.taskId(), meta, FormValues.subset(values, form.record()));
     return Optional.empty();
   }
 
   private Answer alreadySubmitted(String taskId, String me) {
-    Optional<CaseHistoryStep> step = steps.findByStepId(taskId);
+    Optional<CaseHistoryStep> step = caseHistoryStepRepository.findByStepId(taskId);
     if (step.isEmpty()) {
       return Answer.error(
           409, "submission_pending", "The task is not open; reload the case to see where it is.");
@@ -396,19 +398,19 @@ public class FormGateway {
     boolean mine = me != null && (me.equals(s.getAssignee()) || me.equals(s.getCompletedBy()));
     if (!CaseHistoryStep.COMPLETED.equals(s.getStatus())
         || !mine
-        || !caseAccess.canAccessCase(s.getProcessInstanceId())) {
+        || !caseAccessService.canAccessCase(s.getProcessInstanceId())) {
       log.warn("Refused task {} to {}: not open and not completed by them", taskId, me);
       return notFound();
     }
     Optional<Descriptor> descriptor =
-        records
+        caseHistoryReader
             .find(s.getProcessInstanceId())
-            .flatMap(r -> descriptors.forProcess(r.getServiceKey()));
+            .flatMap(r -> formDescriptors.forProcess(r.getServiceKey()));
     Optional<Form> form = descriptor.flatMap(d -> d.form(s.getFormRef()));
     if (form.isPresent() && form.get().recordBacked()) {
       try {
         String operation =
-            registry
+            registryClient
                 .get(descriptor.get().record(), s.getProcessInstanceId())
                 .map(row -> row.path("operationId").asString(null))
                 .orElse(null);
@@ -441,7 +443,7 @@ public class FormGateway {
     if (!validId(taskId)) {
       return Optional.empty();
     }
-    return engine.task(bearer(), taskId).map(this::info);
+    return callerEngine.task(bearer(), taskId).map(this::info);
   }
 
   /**
@@ -449,11 +451,11 @@ public class FormGateway {
    * read every one.
    */
   private Optional<TaskInfo> writableTask(String taskId) {
-    String me = caseAccess.callerUsername();
+    String me = caseAccessService.callerUsername();
     if (!validId(taskId)) {
       return Optional.empty();
     }
-    Optional<TaskInfo> task = engine.task(bearer(), taskId).flatMap(t -> writable(t, me));
+    Optional<TaskInfo> task = callerEngine.task(bearer(), taskId).flatMap(t -> writable(t, me));
     if (task.isEmpty()) {
       log.warn("Refused to write task {} for {}: not its assignee or candidate", taskId, me);
     }
@@ -468,7 +470,9 @@ public class FormGateway {
     if (me.equals(info.assignee())) {
       return Optional.of(info);
     }
-    return engine.isCandidate(bearer(), info.taskId(), me) ? Optional.of(info) : Optional.empty();
+    return callerEngine.isCandidate(bearer(), info.taskId(), me)
+        ? Optional.of(info)
+        : Optional.empty();
   }
 
   private TaskInfo info(JsonNode task) {
@@ -493,7 +497,7 @@ public class FormGateway {
       if (parts.length == 3) {
         return parts[0];
       }
-      return engine.processDefinition(bearer(), definitionId).path("key").asString(null);
+      return callerEngine.processDefinition(bearer(), definitionId).path("key").asString(null);
     }
     return null;
   }
@@ -503,7 +507,7 @@ public class FormGateway {
     if (parts.length == 3 && parts[1].matches("[0-9]{1,9}")) {
       return Integer.parseInt(parts[1]);
     }
-    return engine.processDefinition(bearer(), task.definitionId()).path("version").asInt(0);
+    return callerEngine.processDefinition(bearer(), task.definitionId()).path("version").asInt(0);
   }
 
   private Answer invalid(TaskInfo task, List<String> violations) {

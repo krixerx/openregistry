@@ -33,9 +33,9 @@ public class CallerEngine {
 
   private static final Logger log = LoggerFactory.getLogger(CallerEngine.class);
 
-  private final RestClient rest;
+  private final RestClient restClient;
   private final String backofficeIngressToken;
-  private final ObjectMapper json = new ObjectMapper();
+  private final ObjectMapper objectMapper = new ObjectMapper();
 
   public CallerEngine(
       @Value("${app.engine-url}") String engineUrl,
@@ -47,7 +47,7 @@ public class CallerEngine {
             .build();
     JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(http);
     requests.setReadTimeout(Duration.ofSeconds(30));
-    this.rest =
+    this.restClient =
         RestClient.builder().baseUrl(engineUrl + "/engine-rest").requestFactory(requests).build();
     this.backofficeIngressToken = backofficeIngressToken;
   }
@@ -133,7 +133,7 @@ public class CallerEngine {
   }
 
   public void claim(String bearer, String taskId, String userId) {
-    ObjectNode body = json.createObjectNode();
+    ObjectNode body = objectMapper.createObjectNode();
     body.put("userId", userId);
     post(bearer, "/task/{id}/claim", body, null, taskId);
   }
@@ -155,7 +155,7 @@ public class CallerEngine {
   }
 
   public void setJobRetries(String bearer, String jobId, int retries) {
-    ObjectNode body = json.createObjectNode();
+    ObjectNode body = objectMapper.createObjectNode();
     body.put("retries", retries);
     put(bearer, "/job/{id}/retries", body, jobId);
   }
@@ -169,20 +169,20 @@ public class CallerEngine {
   }
 
   public void complete(String bearer, String taskId, ObjectNode variables) {
-    ObjectNode body = json.createObjectNode();
+    ObjectNode body = objectMapper.createObjectNode();
     body.set("variables", variables);
     post(bearer, "/task/{id}/complete", body, null, taskId);
   }
 
   public void saveLocal(String bearer, String taskId, ObjectNode modifications) {
-    ObjectNode body = json.createObjectNode();
+    ObjectNode body = objectMapper.createObjectNode();
     body.set("modifications", modifications);
     post(bearer, "/task/{id}/localVariables", body, null, taskId);
   }
 
   public JsonNode start(
       String bearer, String processKey, ObjectNode variables, String acceptLanguage) {
-    ObjectNode body = json.createObjectNode();
+    ObjectNode body = objectMapper.createObjectNode();
     body.set("variables", variables);
     return post(bearer, "/process-definition/key/{key}/start", body, acceptLanguage, processKey);
   }
@@ -190,15 +190,16 @@ public class CallerEngine {
   private JsonNode get(String bearer, String uri, Object... vars) {
     try {
       RestClient.RequestHeadersSpec<?> request =
-          rest.get()
+          restClient
+              .get()
               .uri(uri, vars)
               .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
               .accept(MediaType.APPLICATION_JSON);
       forwardBackofficeProof(request);
       String answer = request.retrieve().body(String.class);
-      return answer == null ? json.createObjectNode() : json.readTree(answer);
+      return answer == null ? objectMapper.createObjectNode() : objectMapper.readTree(answer);
     } catch (RestClientResponseException e) {
-      throw EngineException.of(e, json);
+      throw EngineException.of(e, objectMapper);
     } catch (RestClientException e) {
       log.error("Engine call failed: {}", e.getClass().getSimpleName());
       throw EngineException.unavailable();
@@ -209,7 +210,8 @@ public class CallerEngine {
       String bearer, String uri, ObjectNode body, String acceptLanguage, Object... vars) {
     try {
       RestClient.RequestBodySpec request =
-          rest.post()
+          restClient
+              .post()
               .uri(uri, vars)
               .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
               .contentType(MediaType.APPLICATION_JSON)
@@ -218,10 +220,13 @@ public class CallerEngine {
       if (acceptLanguage != null && !acceptLanguage.isBlank()) {
         request.header(HttpHeaders.ACCEPT_LANGUAGE, acceptLanguage);
       }
-      String answer = request.body(json.writeValueAsString(body)).retrieve().body(String.class);
-      return answer == null || answer.isBlank() ? json.createObjectNode() : json.readTree(answer);
+      String answer =
+          request.body(objectMapper.writeValueAsString(body)).retrieve().body(String.class);
+      return answer == null || answer.isBlank()
+          ? objectMapper.createObjectNode()
+          : objectMapper.readTree(answer);
     } catch (RestClientResponseException e) {
-      throw EngineException.of(e, json);
+      throw EngineException.of(e, objectMapper);
     } catch (RestClientException e) {
       log.error("Engine call failed: {}", e.getClass().getSimpleName());
       throw EngineException.unavailable();
@@ -231,15 +236,16 @@ public class CallerEngine {
   private void put(String bearer, String uri, ObjectNode body, Object... vars) {
     try {
       RestClient.RequestBodySpec request =
-          rest.put()
+          restClient
+              .put()
               .uri(uri, vars)
               .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
               .contentType(MediaType.APPLICATION_JSON)
               .accept(MediaType.APPLICATION_JSON);
       forwardBackofficeProof(request);
-      request.body(json.writeValueAsString(body)).retrieve().toBodilessEntity();
+      request.body(objectMapper.writeValueAsString(body)).retrieve().toBodilessEntity();
     } catch (RestClientResponseException e) {
-      throw EngineException.of(e, json);
+      throw EngineException.of(e, objectMapper);
     } catch (RestClientException e) {
       log.error("Engine call failed: {}", e.getClass().getSimpleName());
       throw EngineException.unavailable();
@@ -270,11 +276,11 @@ public class CallerEngine {
       return new EngineException(502, null, "The engine could not be reached.");
     }
 
-    static EngineException of(RestClientResponseException e, ObjectMapper json) {
+    static EngineException of(RestClientResponseException e, ObjectMapper objectMapper) {
       String message = null;
       String type = null;
       try {
-        JsonNode body = json.readTree(e.getResponseBodyAsString());
+        JsonNode body = objectMapper.readTree(e.getResponseBodyAsString());
         message = body.path("message").asString(null);
         type = body.path("type").asString(null);
       } catch (RuntimeException ignored) {

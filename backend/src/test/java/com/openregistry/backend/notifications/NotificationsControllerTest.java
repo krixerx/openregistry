@@ -43,12 +43,12 @@ class NotificationsControllerTest {
 
   private static final Instant T0 = Instant.parse("2026-12-01T08:00:00Z");
 
-  @Autowired MockMvc mvc;
-  @Autowired CaseHistoryIngest ingest;
+  @Autowired MockMvc mockMvc;
+  @Autowired CaseHistoryIngest caseHistoryIngest;
   @Autowired Notifications notifications;
-  @Autowired ObjectMapper json;
-  @Autowired JdbcTemplate jdbc;
-  @MockitoBean EngineClient engine;
+  @Autowired ObjectMapper objectMapper;
+  @Autowired JdbcTemplate jdbcTemplate;
+  @MockitoBean EngineClient engineClient;
 
   private final String run = UUID.randomUUID().toString();
   private final String bart = "bart-" + run;
@@ -60,15 +60,15 @@ class NotificationsControllerTest {
 
   @BeforeEach
   void threeCasesWithOneNotificationEach() {
-    CaseFixtures fixtures = new CaseFixtures(ingest, json);
-    fixtures.start(bartsFirst, "svc", bart, T0).data("caseNumber", "\"VR-1\"").apply();
-    fixtures.start(bartsSecond, "svc", bart, T0).apply();
-    fixtures.start(lisasCase, "svc", lisa, T0).apply();
+    CaseFixtures caseFixtures = new CaseFixtures(caseHistoryIngest, objectMapper);
+    caseFixtures.start(bartsFirst, "svc", bart, T0).data("caseNumber", "\"VR-1\"").apply();
+    caseFixtures.start(bartsSecond, "svc", bart, T0).apply();
+    caseFixtures.start(lisasCase, "svc", lisa, T0).apply();
     notifications.add(bartsFirst, Notifications.CERTIFICATE_ISSUED, "doc-secret");
     notifications.add(bartsSecond, Notifications.PAYMENT_DUE, "step");
     notifications.add(lisasCase, Notifications.SENT_BACK, "step");
     // Two could get the same time, and the order is tested.
-    jdbc.update(
+    jdbcTemplate.update(
         "update notifications set created_at = ? where process_instance_id = ?",
         Timestamp.from(Instant.now().minusSeconds(60)),
         bartsFirst);
@@ -91,19 +91,22 @@ class NotificationsControllerTest {
   }
 
   private ResultActions list(String query, RequestPostProcessor caller) throws Exception {
-    return mvc.perform(get("/api/notifications" + query).with(caller)).andExpect(status().isOk());
+    return mockMvc
+        .perform(get("/api/notifications" + query).with(caller))
+        .andExpect(status().isOk());
   }
 
   private ResultActions markRead(Object ids, RequestPostProcessor caller) throws Exception {
-    return mvc.perform(
+    return mockMvc.perform(
         post("/api/notifications/read")
             .contentType(MediaType.APPLICATION_JSON)
-            .content(json.writeValueAsString(Collections.singletonMap("ids", ids)))
+            .content(objectMapper.writeValueAsString(Collections.singletonMap("ids", ids)))
             .with(caller));
   }
 
   private String idOf(String owner) throws Exception {
-    return json.readTree(list("", user(owner)).andReturn().getResponse().getContentAsString())
+    return objectMapper
+        .readTree(list("", user(owner)).andReturn().getResponse().getContentAsString())
         .at("/items/0/id")
         .asString();
   }
@@ -130,10 +133,12 @@ class NotificationsControllerTest {
 
   @Test
   void withoutATokenBothAre401() throws Exception {
-    mvc.perform(get("/api/notifications"))
+    mockMvc
+        .perform(get("/api/notifications"))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("unauthorized"));
-    mvc.perform(
+    mockMvc
+        .perform(
             post("/api/notifications/read")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"ids\":[\"" + UUID.randomUUID() + "\"]}"))
@@ -143,7 +148,8 @@ class NotificationsControllerTest {
 
   @Test
   void aTokenWithoutAUsernameIsRefused() throws Exception {
-    mvc.perform(get("/api/notifications").with(jwt()))
+    mockMvc
+        .perform(get("/api/notifications").with(jwt()))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("forbidden"));
     markRead(List.of(UUID.randomUUID()), jwt())
@@ -242,7 +248,7 @@ class NotificationsControllerTest {
     String code = ("A" + run.replace("-", "").substring(0, 10)).toUpperCase(Locale.ROOT);
     String person = "person:" + UUID.randomUUID();
     String assisted = "pi-4-" + run;
-    new CaseFixtures(ingest, json)
+    new CaseFixtures(caseHistoryIngest, objectMapper)
         .start(assisted, "svc", "service-account", T0)
         .data("onBehalfOf", "\"" + person + "\"")
         .data("assistedBy", "\"" + homer + "\"")

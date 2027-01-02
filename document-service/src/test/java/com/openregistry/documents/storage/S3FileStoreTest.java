@@ -32,12 +32,13 @@ class S3FileStoreTest {
           1000,
           List.of());
 
-  private final S3Client s3 = RecordingS3.create();
-  private final S3FileStore store = new S3FileStore(s3, new S3Config().s3Presigner(PROPS), PROPS);
+  private final S3Client s3Client = RecordingS3.create();
+  private final S3FileStore s3FileStore =
+      new S3FileStore(s3Client, new S3Config().s3Presigner(PROPS), PROPS);
 
   @Test
   void anUploadLinkIsBoundToTypeAndSizeForFiveMinutes() {
-    FileStore.Link link = store.uploadLink("pending/bart/1/id.pdf", "application/pdf", 42);
+    FileStore.Link link = s3FileStore.uploadLink("pending/bart/1/id.pdf", "application/pdf", 42);
     assertThat(link.url())
         .startsWith("https://files.example/docs/pending/bart/1/id.pdf?")
         .contains("X-Amz-Expires=300", "X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost");
@@ -46,7 +47,7 @@ class S3FileStoreTest {
 
   @Test
   void aDownloadLinkLastsAMinuteAndSavesUnderASafeName() {
-    FileStore.Link link = store.downloadLink("process/c/1/x.pdf", "a\"b/c.pdf");
+    FileStore.Link link = s3FileStore.downloadLink("process/c/1/x.pdf", "a\"b/c.pdf");
     assertThat(link.url())
         .startsWith("https://files.example/docs/process/c/1/x.pdf?")
         .contains("X-Amz-Expires=60", "a_b_c.pdf");
@@ -55,17 +56,17 @@ class S3FileStoreTest {
   @Test
   void aMissingSourceIsToldApartFromAFailure() {
     doThrow(failure(404, "NoSuchKey"), failure(500, "InternalError"), failure(404, "NoSuchBucket"))
-        .when(s3)
+        .when(s3Client)
         .copyObject(any(CopyObjectRequest.class));
-    assertThat(store.copy("a", "b")).isFalse();
-    assertThatThrownBy(() -> store.copy("a", "b")).isInstanceOf(S3Exception.class);
-    assertThatThrownBy(() -> store.copy("a", "b")).isInstanceOf(S3Exception.class);
+    assertThat(s3FileStore.copy("a", "b")).isFalse();
+    assertThatThrownBy(() -> s3FileStore.copy("a", "b")).isInstanceOf(S3Exception.class);
+    assertThatThrownBy(() -> s3FileStore.copy("a", "b")).isInstanceOf(S3Exception.class);
   }
 
   @Test
   void aCopyGoesFromTheFirstKeyToTheSecond() {
-    assertThat(store.copy("from", "to")).isTrue();
-    verify(s3)
+    assertThat(s3FileStore.copy("from", "to")).isTrue();
+    verify(s3Client)
         .copyObject(
             CopyObjectRequest.builder()
                 .sourceBucket("docs")
@@ -77,9 +78,9 @@ class S3FileStoreTest {
 
   @Test
   void aFileIsStoredWithItsTypeAndContentAndDeletedByItsKey() throws Exception {
-    store.put("k", "application/pdf", new byte[] {1, 2});
+    s3FileStore.put("k", "application/pdf", new byte[] {1, 2});
     ArgumentCaptor<RequestBody> body = ArgumentCaptor.captor();
-    verify(s3)
+    verify(s3Client)
         .putObject(
             eq(
                 PutObjectRequest.builder()
@@ -92,8 +93,8 @@ class S3FileStoreTest {
     assertThat(body.getValue().contentStreamProvider().newStream().readAllBytes())
         .containsExactly(1, 2);
 
-    store.delete("k");
-    verify(s3).deleteObject(DeleteObjectRequest.builder().bucket("docs").key("k").build());
+    s3FileStore.delete("k");
+    verify(s3Client).deleteObject(DeleteObjectRequest.builder().bucket("docs").key("k").build());
   }
 
   private static S3Exception failure(int status, String code) {

@@ -18,27 +18,28 @@ public class CaseNumberCounter {
 
   private static final int ATTEMPTS = 5;
 
-  private final HikariDataSource dataSource;
+  private final HikariDataSource hikariDataSource;
 
   /**
    * With connections of its own: a start already holds one of the engine's, so many parallel starts
    * would wait for each other's.
    */
   public CaseNumberCounter(DataSourceProperties properties) {
-    dataSource = properties.initializeDataSourceBuilder().type(HikariDataSource.class).build();
-    dataSource.setPoolName("case-numbers");
-    dataSource.setMaximumPoolSize(2);
+    hikariDataSource =
+        properties.initializeDataSourceBuilder().type(HikariDataSource.class).build();
+    hikariDataSource.setPoolName("case-numbers");
+    hikariDataSource.setMaximumPoolSize(2);
   }
 
   @PreDestroy
   void close() {
-    dataSource.close();
+    hikariDataSource.close();
   }
 
   public long next(String processKey) {
     SQLException last = null;
     for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
-      try (Connection connection = dataSource.getConnection()) {
+      try (Connection connection = hikariDataSource.getConnection()) {
         boolean autoCommit = connection.getAutoCommit();
         connection.setAutoCommit(false);
         try {

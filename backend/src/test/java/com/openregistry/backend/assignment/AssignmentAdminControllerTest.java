@@ -31,22 +31,23 @@ import tools.jackson.databind.ObjectMapper;
 @AutoConfigureMockMvc
 class AssignmentAdminControllerTest {
 
-  @Autowired MockMvc mvc;
-  @Autowired JdbcTemplate jdbc;
-  @Autowired ObjectMapper json;
-  @Autowired AssignmentStore store;
-  @MockitoBean EngineClient engine;
+  @Autowired MockMvc mockMvc;
+  @Autowired JdbcTemplate jdbcTemplate;
+  @Autowired ObjectMapper objectMapper;
+  @Autowired AssignmentStore assignmentStore;
+  @MockitoBean EngineClient engineClient;
 
   @BeforeEach
   void setUp() {
-    jdbc.update("delete from assignment_record");
-    jdbc.update("delete from assignment_reviewer");
-    jdbc.update("delete from assignment_service");
-    when(engine.latestProcessDefinitions())
+    jdbcTemplate.update("delete from assignment_record");
+    jdbcTemplate.update("delete from assignment_reviewer");
+    jdbcTemplate.update("delete from assignment_service");
+    when(engineClient.latestProcessDefinitions())
         .thenReturn(
             List.of(
-                json.valueToTree(Map.of("key", "vehicleRegistration", "name", "Vehicle")),
-                json.valueToTree(Map.of("key", "businessRegistration", "name", "Business"))));
+                objectMapper.valueToTree(Map.of("key", "vehicleRegistration", "name", "Vehicle")),
+                objectMapper.valueToTree(
+                    Map.of("key", "businessRegistration", "name", "Business"))));
   }
 
   private static RequestPostProcessor user(String name, String... roles) {
@@ -67,10 +68,11 @@ class AssignmentAdminControllerTest {
 
   @Test
   void anAdministratorSeesTheServicesAndReviewers() throws Exception {
-    store.setAutomatic("vehicleRegistration", true, "admin", java.time.Instant.now());
-    store.setReviewer("marge", false, 7, "admin", java.time.Instant.now());
+    assignmentStore.setAutomatic("vehicleRegistration", true, "admin", java.time.Instant.now());
+    assignmentStore.setReviewer("marge", false, 7, "admin", java.time.Instant.now());
 
-    mvc.perform(get("/api/admin/assignment").with(admin()))
+    mockMvc
+        .perform(get("/api/admin/assignment").with(admin()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.reviewerGroup").value("civil-servant"))
         .andExpect(jsonPath("$.services[0].key").value("businessRegistration"))
@@ -89,16 +91,19 @@ class AssignmentAdminControllerTest {
 
   @Test
   void onlyAnAdministratorReachesThePage() throws Exception {
-    mvc.perform(get("/api/admin/assignment"))
+    mockMvc
+        .perform(get("/api/admin/assignment"))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("unauthorized"));
-    mvc.perform(
+    mockMvc
+        .perform(
             put("/api/admin/assignment/services/vehicleRegistration")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"automatic\":true}"))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("unauthorized"));
-    mvc.perform(
+    mockMvc
+        .perform(
             put("/api/admin/assignment/reviewers/homer")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"available\":true,\"maxOpen\":99}"))
@@ -106,17 +111,20 @@ class AssignmentAdminControllerTest {
         .andExpect(jsonPath("$.code").value("unauthorized"));
     for (RequestPostProcessor other :
         List.of(user("homer", "civil-servant", "statistics-viewer"), user("bart", "applicant"))) {
-      mvc.perform(get("/api/admin/assignment").with(other))
+      mockMvc
+          .perform(get("/api/admin/assignment").with(other))
           .andExpect(status().isForbidden())
           .andExpect(jsonPath("$.code").value("forbidden"));
-      mvc.perform(
+      mockMvc
+          .perform(
               put("/api/admin/assignment/services/vehicleRegistration")
                   .with(other)
                   .contentType(MediaType.APPLICATION_JSON)
                   .content("{\"automatic\":true}"))
           .andExpect(status().isForbidden())
           .andExpect(jsonPath("$.code").value("forbidden"));
-      mvc.perform(
+      mockMvc
+          .perform(
               put("/api/admin/assignment/reviewers/homer")
                   .with(other)
                   .contentType(MediaType.APPLICATION_JSON)
@@ -124,57 +132,62 @@ class AssignmentAdminControllerTest {
           .andExpect(status().isForbidden())
           .andExpect(jsonPath("$.code").value("forbidden"));
     }
-    assertThat(store.automaticServices()).isEmpty();
-    assertThat(store.reviewerSettings()).isEmpty();
+    assertThat(assignmentStore.automaticServices()).isEmpty();
+    assertThat(assignmentStore.reviewerSettings()).isEmpty();
   }
 
   @Test
   void anAdministratorTurnsAServiceOnAndOff() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             put("/api/admin/assignment/services/vehicleRegistration")
                 .with(admin())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"automatic\":true}"))
         .andExpect(status().isNoContent());
-    assertThat(store.isAutomatic("vehicleRegistration")).isTrue();
+    assertThat(assignmentStore.isAutomatic("vehicleRegistration")).isTrue();
 
-    mvc.perform(
+    mockMvc
+        .perform(
             put("/api/admin/assignment/services/vehicleRegistration")
                 .with(admin())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"automatic\":false}"))
         .andExpect(status().isNoContent());
-    assertThat(store.isAutomatic("vehicleRegistration")).isFalse();
+    assertThat(assignmentStore.isAutomatic("vehicleRegistration")).isFalse();
   }
 
   @Test
   void anUnknownServiceOrAMissingModeIsRefused() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             put("/api/admin/assignment/services/noSuchService")
                 .with(admin())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"automatic\":true}"))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("unknown_service"));
-    mvc.perform(
+    mockMvc
+        .perform(
             put("/api/admin/assignment/services/vehicleRegistration")
                 .with(admin())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("invalid_mode"));
-    assertThat(store.automaticServices()).isEmpty();
+    assertThat(assignmentStore.automaticServices()).isEmpty();
   }
 
   @Test
   void aReviewerIsSetWithinTheLimits() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             put("/api/admin/assignment/reviewers/marge")
                 .with(admin())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"available\":false,\"maxOpen\":12}"))
         .andExpect(status().isNoContent());
-    assertThat(store.reviewerSettings().get("marge"))
+    assertThat(assignmentStore.reviewerSettings().get("marge"))
         .isEqualTo(new AssignmentStore.ReviewerSettings(false, 12));
 
     for (String body :
@@ -183,7 +196,8 @@ class AssignmentAdminControllerTest {
             "{\"available\":true,\"maxOpen\":501}",
             "{\"available\":true}",
             "{\"maxOpen\":5}")) {
-      mvc.perform(
+      mockMvc
+          .perform(
               put("/api/admin/assignment/reviewers/marge")
                   .with(admin())
                   .contentType(MediaType.APPLICATION_JSON)
@@ -191,14 +205,15 @@ class AssignmentAdminControllerTest {
           .andExpect(status().isBadRequest())
           .andExpect(jsonPath("$.code").value("invalid_reviewer"));
     }
-    mvc.perform(
+    mockMvc
+        .perform(
             put("/api/admin/assignment/reviewers/Not A Name")
                 .with(admin())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"available\":true,\"maxOpen\":5}"))
         .andExpect(status().isBadRequest())
         .andExpect(content().string(org.hamcrest.Matchers.containsString("invalid_username")));
-    assertThat(store.reviewerSettings())
+    assertThat(assignmentStore.reviewerSettings())
         .containsExactly(Map.entry("marge", new AssignmentStore.ReviewerSettings(false, 12)));
   }
 }

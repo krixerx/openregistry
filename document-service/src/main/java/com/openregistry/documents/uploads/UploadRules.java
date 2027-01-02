@@ -14,11 +14,11 @@ public class UploadRules {
   private static final Set<String> CONTENT_TYPES =
       Set.of("application/pdf", "image/jpeg", "image/png");
 
-  private final DocumentCategories categories;
+  private final DocumentCategories documentCategories;
   private final long maxBytes;
 
-  public UploadRules(DocumentCategories categories, S3Properties props) {
-    this.categories = categories;
+  public UploadRules(DocumentCategories documentCategories, S3Properties props) {
+    this.documentCategories = documentCategories;
     this.maxBytes = props.maxBytes();
   }
 
@@ -29,7 +29,7 @@ public class UploadRules {
   }
 
   void requireApplicantCategory(String category) {
-    if (!categories.isApplicantUpload(category)) {
+    if (!documentCategories.isApplicantUpload(category)) {
       throw Refusal.badRequest("category must be one that an applicant may upload.");
     }
   }

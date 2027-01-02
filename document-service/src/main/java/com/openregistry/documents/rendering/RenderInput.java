@@ -18,12 +18,13 @@ public class RenderInput {
 
   private final Brand brand;
   private final String portal;
-  private final JsonMapper json;
+  private final JsonMapper jsonMapper;
 
-  public RenderInput(Brand brand, @Value("${app.portal-url}") String portal, JsonMapper json) {
+  public RenderInput(
+      Brand brand, @Value("${app.portal-url}") String portal, JsonMapper jsonMapper) {
     this.brand = brand;
     this.portal = portal.replaceAll("/+$", "");
-    this.json = json;
+    this.jsonMapper = jsonMapper;
   }
 
   /**
@@ -31,7 +32,7 @@ public class RenderInput {
    * the same value. {@code markColour} is null for a document without marks.
    */
   public ObjectNode build(String reference, String language, String markColour, JsonNode data) {
-    ObjectNode input = json.createObjectNode();
+    ObjectNode input = jsonMapper.createObjectNode();
     JsonNode shown = data.deepCopy();
     JsonNode token =
         shown.get("certificate") instanceof ObjectNode certificate

@@ -41,12 +41,12 @@ class DraftCaseRecordTest {
 
   private static final Instant T0 = Instant.parse("2026-11-01T08:00:00Z");
 
-  @Autowired MockMvc mvc;
-  @Autowired CaseHistoryIngest ingest;
-  @Autowired CaseHistoryRepository cases;
-  @Autowired ObjectMapper json;
-  @MockitoBean EngineClient engine;
-  @MockitoBean RegistryClient registry;
+  @Autowired MockMvc mockMvc;
+  @Autowired CaseHistoryIngest caseHistoryIngest;
+  @Autowired CaseHistoryRepository caseHistoryRepository;
+  @Autowired ObjectMapper objectMapper;
+  @MockitoBean EngineClient engineClient;
+  @MockitoBean RegistryClient registryClient;
 
   private String bart;
   private String draft;
@@ -55,7 +55,7 @@ class DraftCaseRecordTest {
   void setUp() {
     bart = "bart-" + UUID.randomUUID();
     draft =
-        new CaseFixtures(ingest, json)
+        new CaseFixtures(caseHistoryIngest, objectMapper)
             .start("pi-" + UUID.randomUUID(), "testCases", bart, T0)
             .openUser("form-1", "Task_Form", "case-form", null, bart)
             .apply();
@@ -63,55 +63,61 @@ class DraftCaseRecordTest {
 
   @Test
   void theRecordDraftIsDeletedBeforeTheCase() throws Exception {
-    when(registry.deleteDraft("test-cases", draft)).thenReturn(RegistryClient.Deleted.DELETED);
+    when(registryClient.deleteDraft("test-cases", draft))
+        .thenReturn(RegistryClient.Deleted.DELETED);
 
-    mvc.perform(
+    mockMvc
+        .perform(
             delete("/api/cases/{pi}", draft)
                 .with(jwt().jwt(j -> j.claim("preferred_username", bart))))
         .andExpect(status().isNoContent());
 
-    InOrder order = inOrder(registry, engine);
-    order.verify(registry).deleteDraft("test-cases", draft);
-    order.verify(engine).deleteProcessInstance(draft);
-    assertThat(cases.findById(draft).orElseThrow().isDeleted()).isTrue();
+    InOrder order = inOrder(registryClient, engineClient);
+    order.verify(registryClient).deleteDraft("test-cases", draft);
+    order.verify(engineClient).deleteProcessInstance(draft);
+    assertThat(caseHistoryRepository.findById(draft).orElseThrow().isDeleted()).isTrue();
   }
 
   @Test
   void aSubmittedRecordMakesTheCaseNoDraft() throws Exception {
-    when(registry.deleteDraft("test-cases", draft)).thenReturn(RegistryClient.Deleted.SUBMITTED);
+    when(registryClient.deleteDraft("test-cases", draft))
+        .thenReturn(RegistryClient.Deleted.SUBMITTED);
 
-    mvc.perform(
+    mockMvc
+        .perform(
             delete("/api/cases/{pi}", draft)
                 .with(jwt().jwt(j -> j.claim("preferred_username", bart))))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("not_a_draft"));
 
-    verify(engine, never()).deleteProcessInstance(anyString());
-    assertThat(cases.findById(draft).orElseThrow().isDeleted()).isFalse();
+    verify(engineClient, never()).deleteProcessInstance(anyString());
+    assertThat(caseHistoryRepository.findById(draft).orElseThrow().isDeleted()).isFalse();
   }
 
   @Test
   void anUnreachableRegistryKeepsTheCase() throws Exception {
-    when(registry.deleteDraft("test-cases", draft))
+    when(registryClient.deleteDraft("test-cases", draft))
         .thenThrow(new RegistryException(RegistryException.Kind.UNAVAILABLE, "down"));
 
-    mvc.perform(
+    mockMvc
+        .perform(
             delete("/api/cases/{pi}", draft)
                 .with(jwt().jwt(j -> j.claim("preferred_username", bart))))
         .andExpect(status().isServiceUnavailable())
         .andExpect(jsonPath("$.code").value("registry_unavailable"));
 
-    verify(engine, never()).deleteProcessInstance(anyString());
-    assertThat(cases.findById(draft).orElseThrow().isDeleted()).isFalse();
+    verify(engineClient, never()).deleteProcessInstance(anyString());
+    assertThat(caseHistoryRepository.findById(draft).orElseThrow().isDeleted()).isFalse();
   }
 
   @Test
   void anotherUserCannotDeleteTheRecord() throws Exception {
-    mvc.perform(
+    mockMvc
+        .perform(
             delete("/api/cases/{pi}", draft)
                 .with(jwt().jwt(j -> j.claim("preferred_username", "lisa-" + UUID.randomUUID()))))
         .andExpect(status().isNotFound());
 
-    verify(registry, never()).deleteDraft(anyString(), anyString());
+    verify(registryClient, never()).deleteDraft(anyString(), anyString());
   }
 }

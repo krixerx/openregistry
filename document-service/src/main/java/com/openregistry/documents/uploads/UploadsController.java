@@ -25,15 +25,15 @@ public class UploadsController {
   /** Postgres stores no NUL in a text. */
   public static final String NO_CONTROL_CHARACTERS = "\\P{Cc}*";
 
-  private final UploadService service;
+  private final UploadService uploadService;
 
-  public UploadsController(UploadService service) {
-    this.service = service;
+  public UploadsController(UploadService uploadService) {
+    this.uploadService = uploadService;
   }
 
   @PostMapping("/link")
   LinkResponse link(@Valid @RequestBody LinkRequest request) {
-    StagedLink staged = service.link(request);
+    StagedLink staged = uploadService.link(request);
     return new LinkResponse(
         staged.pendingKey(),
         staged.link().url(),
@@ -44,13 +44,14 @@ public class UploadsController {
   /** For MCP, which cannot reach the public storage address of a link. */
   @PostMapping("/stage")
   StageResponse stage(@Valid @RequestBody StageRequest request) {
-    return new StageResponse(service.stage(request), request.filename(), request.contentType());
+    return new StageResponse(
+        uploadService.stage(request), request.filename(), request.contentType());
   }
 
   @PostMapping("/file")
   ResponseEntity<FiledResponse> file(
       @Valid @RequestBody FileRequest request, Authentication authentication) {
-    return FiledResponse.of(service.file(request, Caller.of(authentication)));
+    return FiledResponse.of(uploadService.file(request, Caller.of(authentication)));
   }
 
   public record LinkRequest(

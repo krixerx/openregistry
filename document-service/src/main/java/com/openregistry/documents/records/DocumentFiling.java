@@ -18,22 +18,23 @@ public class DocumentFiling {
 
   private static final Logger LOG = LoggerFactory.getLogger(DocumentFiling.class);
 
-  private final DocumentRepository documents;
-  private final FileStore files;
+  private final DocumentRepository documentRepository;
+  private final FileStore fileStore;
 
-  public DocumentFiling(DocumentRepository documents, FileStore files) {
-    this.documents = documents;
-    this.files = files;
+  public DocumentFiling(DocumentRepository documentRepository, FileStore fileStore) {
+    this.documentRepository = documentRepository;
+    this.fileStore = fileStore;
   }
 
   public Optional<Document> find(Owner owner, String requestKey) {
-    return documents.findByOwnerTypeAndOwnerIdAndRequestKey(owner.type(), owner.id(), requestKey);
+    return documentRepository.findByOwnerTypeAndOwnerIdAndRequestKey(
+        owner.type(), owner.id(), requestKey);
   }
 
   /** The file must be stored already. When another request was first, this one's file goes. */
   public Filed file(Document document) {
     try {
-      return new Filed(documents.saveAndFlush(document), true);
+      return new Filed(documentRepository.saveAndFlush(document), true);
     } catch (DataIntegrityViolationException e) {
       Document first =
           find(document.getOwner(), document.getRequestKey())
@@ -56,7 +57,7 @@ public class DocumentFiling {
   /** For a file that is no longer needed; the document is filed, so a failure is only logged. */
   public void discard(String key) {
     try {
-      files.delete(key);
+      fileStore.delete(key);
     } catch (SdkException e) {
       LOG.warn("Could not delete the unneeded file {}", StorageKeys.uuidOf(key).orElse("?"), e);
     }

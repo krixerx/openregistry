@@ -28,7 +28,7 @@ class MdcUserFilterTest {
 
   private final HttpServletRequest request = mock(HttpServletRequest.class);
   private final HttpServletResponse response = mock(HttpServletResponse.class);
-  private final MdcUserFilter filter = new MdcUserFilter(USER_NAME_ATTRIBUTE);
+  private final MdcUserFilter mdcUserFilter = new MdcUserFilter(USER_NAME_ATTRIBUTE);
 
   @AfterEach
   void clear() {
@@ -40,7 +40,7 @@ class MdcUserFilterTest {
   void putsTheJwtUsernameInTheMdcForTheDurationOfTheRequest() throws Exception {
     SecurityContextHolder.getContext().setAuthentication(jwtToken("bart"));
 
-    assertEquals("bart", userIdSeenBy(filter));
+    assertEquals("bart", userIdSeenBy(mdcUserFilter));
   }
 
   @Test
@@ -53,7 +53,7 @@ class MdcUserFilterTest {
     SecurityContextHolder.getContext()
         .setAuthentication(new JwtAuthenticationToken(jwt, AuthorityUtils.NO_AUTHORITIES));
 
-    assertEquals("service-account-openregistry-business", userIdSeenBy(filter));
+    assertEquals("service-account-openregistry-business", userIdSeenBy(mdcUserFilter));
   }
 
   @Test
@@ -63,19 +63,19 @@ class MdcUserFilterTest {
             new AnonymousAuthenticationToken(
                 "key", "anonymousUser", AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS")));
 
-    assertNull(userIdSeenBy(filter));
+    assertNull(userIdSeenBy(mdcUserFilter));
   }
 
   @Test
   void logsNoUserWhenThereIsNoAuthenticationAtAll() throws Exception {
-    assertNull(userIdSeenBy(filter));
+    assertNull(userIdSeenBy(mdcUserFilter));
   }
 
   @Test
   void clearsTheMdcAfterTheRequest() throws Exception {
     SecurityContextHolder.getContext().setAuthentication(jwtToken("homer"));
 
-    filter.doFilter(request, response, mock(FilterChain.class));
+    mdcUserFilter.doFilter(request, response, mock(FilterChain.class));
 
     assertNull(MDC.get(MdcUserFilter.USER_ID));
   }
@@ -91,7 +91,7 @@ class MdcUserFilterTest {
               })
           .when(failing)
           .doFilter(request, response);
-      filter.doFilter(request, response, failing);
+      mdcUserFilter.doFilter(request, response, failing);
     } catch (Exception expected) {
       // Only the cleanup is tested.
     }
@@ -100,7 +100,7 @@ class MdcUserFilterTest {
   }
 
   /** What the MDC held while the request ran. */
-  private String userIdSeenBy(MdcUserFilter subject) throws Exception {
+  private String userIdSeenBy(MdcUserFilter mdcUserFilter) throws Exception {
     String[] seen = new String[1];
     FilterChain chain = mock(FilterChain.class);
     doAnswer(
@@ -111,7 +111,7 @@ class MdcUserFilterTest {
         .when(chain)
         .doFilter(request, response);
 
-    subject.doFilter(request, response, chain);
+    mdcUserFilter.doFilter(request, response, chain);
     return seen[0];
   }
 

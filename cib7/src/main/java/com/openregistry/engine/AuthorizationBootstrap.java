@@ -39,36 +39,37 @@ public class AuthorizationBootstrap {
 
   @EventListener(ApplicationReadyEvent.class)
   public void grantAuthorizations() {
-    AuthorizationService auth = processEngine.getAuthorizationService();
+    AuthorizationService authorizationService = processEngine.getAuthorizationService();
 
-    grantApplicant(auth);
-    grantCivilServant(auth);
-    grantBusiness(auth);
+    grantApplicant(authorizationService);
+    grantCivilServant(authorizationService);
+    grantBusiness(authorizationService);
 
     // A database may still hold these from an earlier version.
-    revoke(auth, APPLICANT_GROUP, Resources.TASK, "*");
-    revoke(auth, CIVIL_SERVANT_GROUP, Resources.TASK, "*");
+    revoke(authorizationService, APPLICANT_GROUP, Resources.TASK, "*");
+    revoke(authorizationService, CIVIL_SERVANT_GROUP, Resources.TASK, "*");
   }
 
   /** {@code PROCESS_INSTANCE:* CREATE} is needed to start a case and opens no existing one. */
-  private void grantApplicant(AuthorizationService auth) {
+  private void grantApplicant(AuthorizationService authorizationService) {
     grant(
-        auth,
+        authorizationService,
         APPLICANT_GROUP,
         Resources.PROCESS_DEFINITION,
         "*",
         ProcessDefinitionPermissions.READ,
         ProcessDefinitionPermissions.CREATE_INSTANCE);
-    grant(auth, APPLICANT_GROUP, Resources.PROCESS_INSTANCE, "*", Permissions.CREATE);
+    grant(
+        authorizationService, APPLICANT_GROUP, Resources.PROCESS_INSTANCE, "*", Permissions.CREATE);
   }
 
   /**
    * {@code RETRY_JOB} is the narrowest permission for retrying a job; {@code UPDATE_INSTANCE} would
    * also allow changing variables.
    */
-  private void grantCivilServant(AuthorizationService auth) {
+  private void grantCivilServant(AuthorizationService authorizationService) {
     grant(
-        auth,
+        authorizationService,
         CIVIL_SERVANT_GROUP,
         Resources.PROCESS_DEFINITION,
         "*",
@@ -80,9 +81,9 @@ public class AuthorizationBootstrap {
   }
 
   /** Wider than what the backend does; {@code BusinessAccountFilter} narrows it to its calls. */
-  private void grantBusiness(AuthorizationService auth) {
+  private void grantBusiness(AuthorizationService authorizationService) {
     grant(
-        auth,
+        authorizationService,
         BUSINESS_GROUP,
         Resources.PROCESS_DEFINITION,
         "*",
@@ -94,21 +95,28 @@ public class AuthorizationBootstrap {
         ProcessDefinitionPermissions.READ_TASK,
         ProcessDefinitionPermissions.TASK_ASSIGN,
         ProcessDefinitionPermissions.TASK_WORK);
-    grant(auth, BUSINESS_GROUP, Resources.PROCESS_INSTANCE, "*", Permissions.CREATE);
-    grant(auth, BUSINESS_GROUP, Resources.DEPLOYMENT, "*", Permissions.READ);
-    grant(auth, BUSINESS_GROUP, Resources.AUTHORIZATION, "*", Permissions.READ, Permissions.CREATE);
+    grant(
+        authorizationService, BUSINESS_GROUP, Resources.PROCESS_INSTANCE, "*", Permissions.CREATE);
+    grant(authorizationService, BUSINESS_GROUP, Resources.DEPLOYMENT, "*", Permissions.READ);
+    grant(
+        authorizationService,
+        BUSINESS_GROUP,
+        Resources.AUTHORIZATION,
+        "*",
+        Permissions.READ,
+        Permissions.CREATE);
   }
 
   private void grant(
-      AuthorizationService auth,
+      AuthorizationService authorizationService,
       String group,
       Resource resource,
       String resourceId,
       Permission... permissions) {
-    List<Authorization> existing = find(auth, group, resource, resourceId);
+    List<Authorization> existing = find(authorizationService, group, resource, resourceId);
     Authorization authorization;
     if (existing.isEmpty()) {
-      authorization = auth.createNewAuthorization(Authorization.AUTH_TYPE_GRANT);
+      authorization = authorizationService.createNewAuthorization(Authorization.AUTH_TYPE_GRANT);
       authorization.setGroupId(group);
       authorization.setResource(resource);
       authorization.setResourceId(resourceId);
@@ -122,7 +130,7 @@ public class AuthorizationBootstrap {
     for (Permission permission : permissions) {
       authorization.addPermission(permission);
     }
-    auth.saveAuthorization(authorization);
+    authorizationService.saveAuthorization(authorization);
     LOG.info(
         "Granted {} on {}:{} to group {}",
         Arrays.toString(permissions),
@@ -131,16 +139,21 @@ public class AuthorizationBootstrap {
         group);
   }
 
-  private void revoke(AuthorizationService auth, String group, Resource resource, String id) {
-    for (Authorization authorization : find(auth, group, resource, id)) {
-      auth.deleteAuthorization(authorization.getId());
+  private void revoke(
+      AuthorizationService authorizationService, String group, Resource resource, String id) {
+    for (Authorization authorization : find(authorizationService, group, resource, id)) {
+      authorizationService.deleteAuthorization(authorization.getId());
       LOG.info("Removed grant on {}:{} from group {}", resource.resourceName(), id, group);
     }
   }
 
   private static List<Authorization> find(
-      AuthorizationService auth, String group, Resource resource, String resourceId) {
-    return auth.createAuthorizationQuery()
+      AuthorizationService authorizationService,
+      String group,
+      Resource resource,
+      String resourceId) {
+    return authorizationService
+        .createAuthorizationQuery()
         .authorizationType(Authorization.AUTH_TYPE_GRANT)
         .resourceType(resource)
         .resourceId(resourceId)

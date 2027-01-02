@@ -63,8 +63,8 @@ class PaymentLogicTest {
     assertThat(FeeSchedule.parseAmount(Boolean.TRUE)).isEqualTo(0.0);
   }
 
-  private final EngineClient engine = mock(EngineClient.class);
-  private final FeeSchedule fees = new FeeSchedule(engine, referencePackFees());
+  private final EngineClient engineClient = mock(EngineClient.class);
+  private final FeeSchedule feeSchedule = new FeeSchedule(engineClient, referencePackFees());
 
   private static FeeCatalog referencePackFees() {
     try {
@@ -78,6 +78,6 @@ class PaymentLogicTest {
 
   @Test
   void unknownDefinitionKeyHasNoCharge() {
-    assertThat(fees.chargeFor(new ProcessInstanceRef(PI, "someOtherProcess"))).isEmpty();
+    assertThat(feeSchedule.chargeFor(new ProcessInstanceRef(PI, "someOtherProcess"))).isEmpty();
   }
 }

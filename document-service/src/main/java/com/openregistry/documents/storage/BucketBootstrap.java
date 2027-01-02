@@ -29,12 +29,12 @@ public class BucketBootstrap {
 
   private static final Logger LOG = LoggerFactory.getLogger(BucketBootstrap.class);
 
-  private final S3Client s3;
+  private final S3Client s3Client;
   private final S3Properties props;
   private volatile boolean done;
 
-  public BucketBootstrap(S3Client s3, S3Properties props) {
-    this.s3 = s3;
+  public BucketBootstrap(S3Client s3Client, S3Properties props) {
+    this.s3Client = s3Client;
     this.props = props;
   }
 
@@ -63,14 +63,14 @@ public class BucketBootstrap {
 
   private void ensureBucketExists() {
     try {
-      s3.headBucket(HeadBucketRequest.builder().bucket(props.bucket()).build());
+      s3Client.headBucket(HeadBucketRequest.builder().bucket(props.bucket()).build());
     } catch (NoSuchBucketException e) {
-      s3.createBucket(CreateBucketRequest.builder().bucket(props.bucket()).build());
+      s3Client.createBucket(CreateBucketRequest.builder().bucket(props.bucket()).build());
       LOG.info("Created RustFS bucket '{}'", props.bucket());
     } catch (S3Exception e) {
       // The SDK does not always turn the 404 of RustFS into NoSuchBucketException.
       if (e.statusCode() == 404) {
-        s3.createBucket(CreateBucketRequest.builder().bucket(props.bucket()).build());
+        s3Client.createBucket(CreateBucketRequest.builder().bucket(props.bucket()).build());
         LOG.info("Created RustFS bucket '{}'", props.bucket());
       } else {
         throw e;
@@ -87,7 +87,7 @@ public class BucketBootstrap {
             .exposeHeaders("ETag")
             .maxAgeSeconds(3600)
             .build();
-    s3.putBucketCors(
+    s3Client.putBucketCors(
         PutBucketCorsRequest.builder()
             .bucket(props.bucket())
             .corsConfiguration(CORSConfiguration.builder().corsRules(rule).build())
@@ -102,7 +102,7 @@ public class BucketBootstrap {
             .filter(LifecycleRuleFilter.builder().prefix("pending/").build())
             .expiration(LifecycleExpiration.builder().days(1).build())
             .build();
-    s3.putBucketLifecycleConfiguration(
+    s3Client.putBucketLifecycleConfiguration(
         PutBucketLifecycleConfigurationRequest.builder()
             .bucket(props.bucket())
             .lifecycleConfiguration(

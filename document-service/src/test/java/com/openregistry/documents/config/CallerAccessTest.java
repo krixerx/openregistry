@@ -17,8 +17,11 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 /** Who may use which call (docs/security.md rule 5). */
 class CallerAccessTest extends ApiTest {
 
-  CallerAccessTest(RestTestClient client, DocumentRepository documents, MemoryFileStore files) {
-    super(client, documents, files);
+  CallerAccessTest(
+      RestTestClient restTestClient,
+      DocumentRepository documentRepository,
+      MemoryFileStore memoryFileStore) {
+    super(restTestClient, documentRepository, memoryFileStore);
   }
 
   @ParameterizedTest
@@ -32,7 +35,7 @@ class CallerAccessTest extends ApiTest {
         "/v1/documents/x/download-link"
       })
   void noCallAnswersWithoutAKnownToken(String path) {
-    client
+    restTestClient
         .post()
         .uri(path)
         .contentType(MediaType.APPLICATION_JSON)
@@ -52,7 +55,7 @@ class CallerAccessTest extends ApiTest {
 
   @Test
   void aTokenOutsideABearerHeaderIsNotAccepted() {
-    client
+    restTestClient
         .get()
         .uri("/v1/documents/x")
         .header(HttpHeaders.AUTHORIZATION, BACKEND)
@@ -85,7 +88,7 @@ class CallerAccessTest extends ApiTest {
 
   @Test
   void aCallerNamedInTheBodyIsRefusedAndNothingIsFiled() {
-    files.put("pending/bart/1/id.pdf", "application/pdf", new byte[] {1});
+    memoryFileStore.put("pending/bart/1/id.pdf", "application/pdf", new byte[] {1});
     post(
             ENGINE,
             "/v1/uploads/file",
@@ -101,14 +104,14 @@ class CallerAccessTest extends ApiTest {
         .expectBody()
         .jsonPath("$.code")
         .isEqualTo("bad_request");
-    assertThat(documents.count()).isZero();
+    assertThat(documentRepository.count()).isZero();
   }
 
   @Test
   void onlyHealthIsOpenAndItShowsNothingElse() {
     for (String path : new String[] {"", "/liveness", "/readiness"}) {
       Map<?, ?> body =
-          client
+          restTestClient
               .get()
               .uri("/actuator/health" + path)
               .exchange()

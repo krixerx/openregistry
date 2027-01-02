@@ -47,10 +47,10 @@ class CaseDataAllowlistTest {
 
   @Test
   void everySystemFactOccursInAService() throws IOException {
-    VariablePolicyRegistry policies = registry();
-    assertThat(policies.all().keySet()).containsAll(SERVICES);
+    VariablePolicyRegistry variablePolicyRegistry = registry();
+    assertThat(variablePolicyRegistry.all().keySet()).containsAll(SERVICES);
     Set<String> inPolicies = new HashSet<>();
-    policies
+    variablePolicyRegistry
         .all()
         .values()
         .forEach(
@@ -78,42 +78,42 @@ class CaseDataAllowlistTest {
 
   @Test
   void noTokenConsentOrConfigurationVariablePassesForEitherService() throws IOException {
-    CaseDataAllowlist allowlist = new CaseDataAllowlist(registry());
+    CaseDataAllowlist caseDataAllowlist = new CaseDataAllowlist(registry());
     Set<String> forbidden = new HashSet<>(NEVER_IN_HISTORY);
     forbidden.addAll(ReservedBeansPlugin.RESERVED_NAMES);
 
     for (String service : SERVICES) {
       for (String name : forbidden) {
-        assertThat(allowlist.allows(service, name)).as("%s in %s", name, service).isFalse();
+        assertThat(caseDataAllowlist.allows(service, name)).as("%s in %s", name, service).isFalse();
       }
     }
   }
 
   @Test
   void thePolicyTheDisplayedFieldsAndTheSystemFactsAreAllThatPasses() throws IOException {
-    CaseDataAllowlist allowlist = new CaseDataAllowlist(registry());
+    CaseDataAllowlist caseDataAllowlist = new CaseDataAllowlist(registry());
 
-    assertThat(allowlist.allows("vehicleRegistration", "pendingIdDocument")).isTrue();
-    assertThat(allowlist.allows("vehicleRegistration", "pendingAoaDocument")).isFalse();
-    assertThat(allowlist.allows("businessRegistration", "pendingAoaDocument")).isTrue();
-    assertThat(allowlist.allows("businessRegistration", "companyName")).isFalse();
-    assertThat(allowlist.allows("vehicleRegistration", "objectId")).isFalse();
+    assertThat(caseDataAllowlist.allows("vehicleRegistration", "pendingIdDocument")).isTrue();
+    assertThat(caseDataAllowlist.allows("vehicleRegistration", "pendingAoaDocument")).isFalse();
+    assertThat(caseDataAllowlist.allows("businessRegistration", "pendingAoaDocument")).isTrue();
+    assertThat(caseDataAllowlist.allows("businessRegistration", "companyName")).isFalse();
+    assertThat(caseDataAllowlist.allows("vehicleRegistration", "objectId")).isFalse();
     // Shown on the review form, so an ended case's page needs it.
-    assertThat(allowlist.allows("vehicleRegistration", "price")).isTrue();
-    assertThat(allowlist.allows("businessRegistration", "price")).isFalse();
-    assertThat(allowlist.allows("unknownProcess", "objectId")).isFalse();
-    assertThat(allowlist.allows("unknownProcess", "decision")).isTrue();
-    assertThat(allowlist.allows("vehicleRegistration", null)).isFalse();
+    assertThat(caseDataAllowlist.allows("vehicleRegistration", "price")).isTrue();
+    assertThat(caseDataAllowlist.allows("businessRegistration", "price")).isFalse();
+    assertThat(caseDataAllowlist.allows("unknownProcess", "objectId")).isFalse();
+    assertThat(caseDataAllowlist.allows("unknownProcess", "decision")).isTrue();
+    assertThat(caseDataAllowlist.allows("vehicleRegistration", null)).isFalse();
   }
 
   @Test
   void anEmptyRegistryLetsOnlyTheSystemFactsThrough() throws IOException {
-    CaseDataAllowlist allowlist =
+    CaseDataAllowlist caseDataAllowlist =
         new CaseDataAllowlist(
             new VariablePolicyRegistry(new String[] {"classpath*:no-such-folder/*.json"}),
             "classpath*:no-such-folder/*.form");
 
-    assertThat(allowlist.allNames()).isEqualTo(CaseDataAllowlist.SYSTEM_FACTS);
+    assertThat(caseDataAllowlist.allNames()).isEqualTo(CaseDataAllowlist.SYSTEM_FACTS);
   }
 
   private static String specText() throws IOException {

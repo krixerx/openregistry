@@ -154,22 +154,22 @@ class DocumentRendererTest {
   void aDocumentReadsTheCaseRecordOnlyWhenItUsesIt() {
     java.util.concurrent.atomic.AtomicInteger reads =
         new java.util.concurrent.atomic.AtomicInteger();
-    com.openregistry.engine.records.RecordSource records =
+    com.openregistry.engine.records.RecordSource recordSource =
         execution -> {
           reads.incrementAndGet();
           return Map.of("companyName", "Näidis <OÜ>");
         };
-    DocumentRenderer renderer =
+    DocumentRenderer documentRenderer =
         new DocumentRenderer(
-            name -> "records".equals(name) ? records : null,
+            name -> "records".equals(name) ? recordSource : null,
             "documents-i18n",
             "branding-i18n",
             new Languages(List.of("en")));
 
-    renderer.text("certificate", caseIn("en"));
+    documentRenderer.text("certificate", caseIn("en"));
     assertTrue(reads.get() == 0, "a document without record fields makes no registry call");
 
-    String html = renderer.text("record-card", caseIn("en"));
+    String html = documentRenderer.text("record-card", caseIn("en"));
     assertTrue(html.contains("<p>Company Näidis <OÜ></p>"), html);
     assertTrue(reads.get() == 1, "one read per render: " + reads.get());
   }

@@ -52,14 +52,14 @@ class HistoryCleanupTest {
 
   @MockitoBean private KeycloakIdentityProvider keycloakIdentityProvider;
 
-  @Autowired private ProcessEngine engine;
+  @Autowired private ProcessEngine processEngine;
 
   private String deploymentId;
 
   @BeforeEach
   void deploy() {
     deploymentId =
-        engine
+        processEngine
             .getRepositoryService()
             .createDeployment()
             .addString("cleanup-probe.bpmn", BPMN)
@@ -71,13 +71,13 @@ class HistoryCleanupTest {
   @AfterEach
   void reset() {
     ClockUtil.reset();
-    engine.getRepositoryService().deleteDeployment(deploymentId, true);
+    processEngine.getRepositoryService().deleteDeployment(deploymentId, true);
   }
 
   @Test
   void theEngineIsConfiguredForRemovalTimeCleanupAllDay() {
     ProcessEngineConfigurationImpl config =
-        (ProcessEngineConfigurationImpl) engine.getProcessEngineConfiguration();
+        (ProcessEngineConfigurationImpl) processEngine.getProcessEngineConfiguration();
     assertThat(config.getHistoryCleanupStrategy()).isEqualTo("removalTimeBased");
     assertThat(config.getHistoryRemovalTimeStrategy()).isEqualTo("end");
     assertThat(config.getHistoryCleanupBatchWindowStartTime()).isEqualTo("00:00");
@@ -99,11 +99,18 @@ class HistoryCleanupTest {
 
     runCleanupAt(start.plus(Duration.ofHours(25)));
 
-    HistoryService history = engine.getHistoryService();
+    HistoryService historyService = processEngine.getHistoryService();
     assertThat(
-            history.createHistoricProcessInstanceQuery().processInstanceId(ended.getId()).count())
+            historyService
+                .createHistoricProcessInstanceQuery()
+                .processInstanceId(ended.getId())
+                .count())
         .isZero();
-    assertThat(history.createHistoricTaskInstanceQuery().processInstanceId(ended.getId()).count())
+    assertThat(
+            historyService
+                .createHistoricTaskInstanceQuery()
+                .processInstanceId(ended.getId())
+                .count())
         .isZero();
     assertThat(activities(ended)).isZero();
     assertThat(variables(ended)).isZero();
@@ -112,7 +119,10 @@ class HistoryCleanupTest {
     runCleanupAt(start.plus(Duration.ofDays(30)));
 
     assertThat(
-            history.createHistoricProcessInstanceQuery().processInstanceId(running.getId()).count())
+            historyService
+                .createHistoricProcessInstanceQuery()
+                .processInstanceId(running.getId())
+                .count())
         .isOne();
     assertThat(activities(running)).isEqualTo(runningActivities);
     assertThat(variables(running)).isEqualTo(runningVariables);
@@ -129,7 +139,7 @@ class HistoryCleanupTest {
     runCleanupAt(start.plus(Duration.ofHours(23)));
 
     assertThat(
-            engine
+            processEngine
                 .getHistoryService()
                 .createHistoricProcessInstanceQuery()
                 .processInstanceId(ended.getId())
@@ -139,17 +149,17 @@ class HistoryCleanupTest {
   }
 
   private ProcessInstance startWithVariable() {
-    return engine
+    return processEngine
         .getRuntimeService()
         .startProcessInstanceByKey(
             "cleanupProbe", Variables.createVariables().putValue("note", "x"));
   }
 
   private void complete(ProcessInstance instance) {
-    engine
+    processEngine
         .getTaskService()
         .complete(
-            engine
+            processEngine
                 .getTaskService()
                 .createTaskQuery()
                 .processInstanceId(instance.getId())
@@ -158,7 +168,7 @@ class HistoryCleanupTest {
   }
 
   private long activities(ProcessInstance instance) {
-    return engine
+    return processEngine
         .getHistoryService()
         .createHistoricActivityInstanceQuery()
         .processInstanceId(instance.getId())
@@ -166,7 +176,7 @@ class HistoryCleanupTest {
   }
 
   private long variables(ProcessInstance instance) {
-    return engine
+    return processEngine
         .getHistoryService()
         .createHistoricVariableInstanceQuery()
         .processInstanceId(instance.getId())
@@ -174,7 +184,7 @@ class HistoryCleanupTest {
   }
 
   private long decisions(ProcessInstance instance) {
-    return engine
+    return processEngine
         .getHistoryService()
         .createHistoricDecisionInstanceQuery()
         .processInstanceId(instance.getId())
@@ -184,10 +194,10 @@ class HistoryCleanupTest {
   /** A lost lock means the job executor has just run the same cleanup, so it is tried again. */
   private void runCleanupAt(Instant now) {
     ClockUtil.setCurrentTime(Date.from(now));
-    String jobId = engine.getHistoryService().cleanUpHistoryAsync(true).getId();
+    String jobId = processEngine.getHistoryService().cleanUpHistoryAsync(true).getId();
     for (int attempt = 0; attempt < 5; attempt++) {
       try {
-        engine.getManagementService().executeJob(jobId);
+        processEngine.getManagementService().executeJob(jobId);
         return;
       } catch (OptimisticLockingException e) {
       }

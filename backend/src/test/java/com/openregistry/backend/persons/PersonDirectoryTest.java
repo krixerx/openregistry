@@ -31,13 +31,13 @@ class PersonDirectoryTest {
   private static final List<Person.Contact> CONTACTS =
       List.of(new Person.Contact("email", "lisa@example.com", "self", null, true));
 
-  private StubPatchbay patchbay;
+  private StubPatchbay stubPatchbay;
   private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
   private final Logger logger = (Logger) LoggerFactory.getLogger(PersonDirectory.class);
 
   @BeforeEach
   void setUp() throws Exception {
-    patchbay = new StubPatchbay();
+    stubPatchbay = new StubPatchbay();
     logs.start();
     logger.addAppender(logs);
   }
@@ -45,31 +45,31 @@ class PersonDirectoryTest {
   @AfterEach
   void tearDown() {
     logger.detachAppender(logs);
-    patchbay.close();
+    stubPatchbay.close();
   }
 
   private PersonDirectory directory(boolean writes) {
-    return new PersonDirectory(patchbay.url(), KEY, writes);
+    return new PersonDirectory(stubPatchbay.url(), KEY, writes);
   }
 
   @Test
   void aFoundPersonComesBackWithContactsAndTheKeyIsSent() {
-    patchbay.answer("person-find", 200, StubPatchbay.BART);
+    stubPatchbay.answer("person-find", 200, StubPatchbay.BART);
 
     Optional<Person> bart = directory(true).find("39001010001");
 
     assertThat(bart).isPresent();
     assertThat(bart.get().givenName()).isEqualTo("Bart");
     assertThat(bart.get().contacts()).hasSize(2);
-    assertThat(patchbay.calls).hasSize(1);
-    assertThat(patchbay.calls.get(0).path()).isEqualTo("/api/v1/integrations/person-find");
-    assertThat(patchbay.calls.get(0).apiKey()).isEqualTo(KEY);
-    assertThat(patchbay.calls.get(0).body()).isEqualTo("{\"personalCode\":\"39001010001\"}");
+    assertThat(stubPatchbay.calls).hasSize(1);
+    assertThat(stubPatchbay.calls.get(0).path()).isEqualTo("/api/v1/integrations/person-find");
+    assertThat(stubPatchbay.calls.get(0).apiKey()).isEqualTo(KEY);
+    assertThat(stubPatchbay.calls.get(0).body()).isEqualTo("{\"personalCode\":\"39001010001\"}");
   }
 
   @Test
   void theRegistrysNotFoundIsAnEmptyAnswer() {
-    patchbay.answer("person-find", 404, StubPatchbay.NOT_FOUND);
+    stubPatchbay.answer("person-find", 404, StubPatchbay.NOT_FOUND);
 
     assertThat(directory(true).find("39001010009")).isEmpty();
   }
@@ -86,7 +86,7 @@ class PersonDirectoryTest {
 
   @Test
   void aDuplicateIsRefusedWithItsCode() {
-    patchbay.answer("person-create", 409, StubPatchbay.EXISTS);
+    stubPatchbay.answer("person-create", 409, StubPatchbay.EXISTS);
 
     PersonDirectoryException refused =
         catchThrowableOfType(
@@ -99,7 +99,7 @@ class PersonDirectoryTest {
 
   @Test
   void aPublishedCodeWithTheWrongStatusIsAFailure() {
-    patchbay.answer("person-create", 500, StubPatchbay.EXISTS);
+    stubPatchbay.answer("person-create", 500, StubPatchbay.EXISTS);
 
     PersonDirectoryException failed =
         catchThrowableOfType(
@@ -111,11 +111,11 @@ class PersonDirectoryTest {
 
   @Test
   void aRefusedKeyAndPatchbaysInputCheckAreFailures() {
-    patchbay.answer(
+    stubPatchbay.answer(
         "person-find",
         401,
         "{\"error\":\"unauthorized\",\"detail\":\"The X-API-Key header does not match\"}");
-    patchbay.answer(
+    stubPatchbay.answer(
         "person-update",
         400,
         "{\"error\":\"bad-request\",\"problems\":[\"actingUser: required\"]}");
@@ -146,38 +146,40 @@ class PersonDirectoryTest {
     try (ServerSocket socket = new ServerSocket(0)) {
       closedPort = socket.getLocalPort();
     }
-    PersonDirectory directory = new PersonDirectory("http://127.0.0.1:" + closedPort, KEY, true);
+    PersonDirectory personDirectory =
+        new PersonDirectory("http://127.0.0.1:" + closedPort, KEY, true);
 
     PersonDirectoryException failed =
-        catchThrowableOfType(PersonDirectoryException.class, () -> directory.find("39001010001"));
+        catchThrowableOfType(
+            PersonDirectoryException.class, () -> personDirectory.find("39001010001"));
 
     assertThat(failed.status()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
   }
 
   @Test
   void withWritesOffCreateAndUpdateAnswerNotSupportedWithoutACall() {
-    PersonDirectory directory = directory(false);
+    PersonDirectory personDirectory = directory(false);
 
     PersonDirectoryException create =
         catchThrowableOfType(
             PersonDirectoryException.class,
-            () -> directory.create("39001010001", "Bart", "Simpson", CONTACTS, "homer"));
+            () -> personDirectory.create("39001010001", "Bart", "Simpson", CONTACTS, "homer"));
     PersonDirectoryException update =
         catchThrowableOfType(
             PersonDirectoryException.class,
             () ->
-                directory.update(
+                personDirectory.update(
                     "e698078e-6cd0-4ae0-804a-19138936165a", "Bart", "Simpson", CONTACTS, "homer"));
 
     assertThat(create.status()).isEqualTo(HttpStatus.NOT_IMPLEMENTED);
     assertThat(create.code()).isEqualTo("not_supported");
     assertThat(update.code()).isEqualTo("not_supported");
-    assertThat(patchbay.calls).isEmpty();
+    assertThat(stubPatchbay.calls).isEmpty();
   }
 
   @Test
   void aFailureLogsNeitherTheCodeNorTheBody() {
-    patchbay.answer(
+    stubPatchbay.answer(
         "person-find", 502, "{\"message\":\"upstream\",\"personalCode\":\"39001010001\"}");
 
     catchThrowableOfType(PersonDirectoryException.class, () -> directory(true).find("39001010001"));
@@ -193,26 +195,27 @@ class PersonDirectoryTest {
 
   @Test
   void aRedirectIsNotFollowedSoTheKeyStaysWithPatchbay() {
-    patchbay.redirect("person-find", patchbay.url() + "/admin/x");
+    stubPatchbay.redirect("person-find", stubPatchbay.url() + "/admin/x");
 
     PersonDirectoryException failed =
         catchThrowableOfType(
             PersonDirectoryException.class, () -> directory(true).find("39001010001"));
 
     assertThat(failed.code()).isEqualTo("person_registry_unavailable");
-    assertThat(patchbay.calls).hasSize(1);
+    assertThat(stubPatchbay.calls).hasSize(1);
   }
 
   @Test
   void aKeyAlreadyOnAnotherRequestIsRemoved() throws Exception {
-    PatchbayKeyInterceptor interceptor = new PatchbayKeyInterceptor("http://patchbay:8080", KEY);
+    PatchbayKeyInterceptor patchbayKeyInterceptor =
+        new PatchbayKeyInterceptor("http://patchbay:8080", KEY);
     HttpRequest request =
         new SimpleClientHttpRequestFactory()
             .createRequest(URI.create("http://patchbay:8080/admin/api/contracts"), HttpMethod.GET);
     request.getHeaders().set(PatchbayKeyInterceptor.HEADER, "leaked");
     List<HttpHeaders> sent = new ArrayList<>();
 
-    interceptor.intercept(
+    patchbayKeyInterceptor.intercept(
         request,
         new byte[0],
         (sentRequest, body) -> {
@@ -226,10 +229,11 @@ class PersonDirectoryTest {
 
   @Test
   void theKeyGoesOnlyToThePersonIntegrations() {
-    PatchbayKeyInterceptor interceptor = new PatchbayKeyInterceptor("http://patchbay:8080", KEY);
+    PatchbayKeyInterceptor patchbayKeyInterceptor =
+        new PatchbayKeyInterceptor("http://patchbay:8080", KEY);
 
     assertThat(
-            interceptor.isPersonIntegration(
+            patchbayKeyInterceptor.isPersonIntegration(
                 URI.create("http://patchbay:8080/api/v1/integrations/person-find")))
         .isTrue();
     assertThat(
@@ -244,7 +248,7 @@ class PersonDirectoryTest {
                     "http://patchbay:8080/api/v1/integrations/person-find?x=1",
                     "http://patchbay:8080/api/v1/integrations/person-find%2F..%2Fx")
                 .stream()
-                .filter(url -> interceptor.isPersonIntegration(URI.create(url))))
+                .filter(url -> patchbayKeyInterceptor.isPersonIntegration(URI.create(url))))
         .isEmpty();
   }
 }

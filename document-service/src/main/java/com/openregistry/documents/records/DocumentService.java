@@ -19,29 +19,30 @@ public class DocumentService {
   private static final Comparator<Document> OLDEST_FIRST =
       Comparator.comparing(Document::getCreatedAt).thenComparing(Document::getId);
 
-  private final DocumentRepository documents;
-  private final FileStore files;
+  private final DocumentRepository documentRepository;
+  private final FileStore fileStore;
 
-  public DocumentService(DocumentRepository documents, FileStore files) {
-    this.documents = documents;
-    this.files = files;
+  public DocumentService(DocumentRepository documentRepository, FileStore fileStore) {
+    this.documentRepository = documentRepository;
+    this.fileStore = fileStore;
   }
 
   public Document get(String id) {
-    return documents.findById(id).orElseThrow(Refusal::notFound);
+    return documentRepository.findById(id).orElseThrow(Refusal::notFound);
   }
 
   public List<Document> search(List<Owner> owners) {
     Map<OwnerType, Set<String>> ids = new EnumMap<>(OwnerType.class);
     owners.forEach(o -> ids.computeIfAbsent(o.type(), t -> new TreeSet<>()).add(o.id()));
     return ids.entrySet().stream()
-        .flatMap(e -> documents.findByOwnerTypeAndOwnerIdIn(e.getKey(), e.getValue()).stream())
+        .flatMap(
+            e -> documentRepository.findByOwnerTypeAndOwnerIdIn(e.getKey(), e.getValue()).stream())
         .sorted(OLDEST_FIRST)
         .toList();
   }
 
   public FileStore.Link downloadLink(String id) {
     Document document = get(id);
-    return files.downloadLink(document.getS3Key(), document.getFilename());
+    return fileStore.downloadLink(document.getS3Key(), document.getFilename());
   }
 }

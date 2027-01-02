@@ -18,11 +18,11 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public class EngineClient {
 
-  private final RestClient rest;
-  private final ObjectMapper mapper = new ObjectMapper();
+  private final RestClient restClient;
+  private final ObjectMapper objectMapper = new ObjectMapper();
 
   public EngineClient(RestClient engineRestClient) {
-    this.rest = engineRestClient;
+    this.restClient = engineRestClient;
   }
 
   public record ProcessInstanceRef(String id, String definitionKey) {}
@@ -52,7 +52,8 @@ public class EngineClient {
   public ProcessInstanceRef findActiveById(String processInstanceId) {
     try {
       JsonNode pi =
-          rest.get()
+          restClient
+              .get()
               .uri("/process-instance/{id}", processInstanceId)
               .retrieve()
               .body(JsonNode.class);
@@ -78,7 +79,8 @@ public class EngineClient {
   public boolean runningInstanceExists(String processInstanceId) {
     try {
       JsonNode pi =
-          rest.get()
+          restClient
+              .get()
               .uri("/process-instance/{id}", processInstanceId)
               .retrieve()
               .body(JsonNode.class);
@@ -92,7 +94,8 @@ public class EngineClient {
   public String processDefinitionXml(String processDefinitionId) {
     try {
       JsonNode xml =
-          rest.get()
+          restClient
+              .get()
               .uri("/process-definition/{id}/xml", processDefinitionId)
               .retrieve()
               .body(JsonNode.class);
@@ -106,7 +109,8 @@ public class EngineClient {
   public String deploymentIdOf(String processDefinitionId) {
     try {
       JsonNode definition =
-          rest.get()
+          restClient
+              .get()
               .uri("/process-definition/{id}", processDefinitionId)
               .retrieve()
               .body(JsonNode.class);
@@ -122,11 +126,16 @@ public class EngineClient {
    */
   public byte[] deploymentResource(String deploymentId, String fileName) {
     JsonNode resources =
-        rest.get().uri("/deployment/{id}/resources", deploymentId).retrieve().body(JsonNode.class);
+        restClient
+            .get()
+            .uri("/deployment/{id}/resources", deploymentId)
+            .retrieve()
+            .body(JsonNode.class);
     for (JsonNode resource : toList(resources)) {
       String name = resource.path("name").asText("");
       if (name.equals(fileName) || name.endsWith("/" + fileName)) {
-        return rest.get()
+        return restClient
+            .get()
             .uri(
                 "/deployment/{id}/resources/{resourceId}/data",
                 deploymentId,
@@ -140,7 +149,8 @@ public class EngineClient {
 
   /** Skips listeners and I/O mappings: a draft has started nothing that needs undoing. */
   public void deleteProcessInstance(String processInstanceId) {
-    rest.delete()
+    restClient
+        .delete()
         .uri(
             "/process-instance/{id}?skipCustomListeners=true&skipIoMappings=true",
             processInstanceId)
@@ -150,7 +160,7 @@ public class EngineClient {
 
   private List<String> queryInstanceIds(Map<String, Object> queryBody) {
     JsonNode result =
-        rest.post().uri("/process-instance").body(queryBody).retrieve().body(JsonNode.class);
+        restClient.post().uri("/process-instance").body(queryBody).retrieve().body(JsonNode.class);
     List<String> ids = new ArrayList<>();
     if (result != null && result.isArray()) {
       result.forEach(pi -> ids.add(pi.path("id").asText()));
@@ -162,7 +172,11 @@ public class EngineClient {
 
   public List<JsonNode> latestProcessDefinitions() {
     JsonNode result =
-        rest.get().uri("/process-definition?latestVersion=true").retrieve().body(JsonNode.class);
+        restClient
+            .get()
+            .uri("/process-definition?latestVersion=true")
+            .retrieve()
+            .body(JsonNode.class);
     return toList(result);
   }
 
@@ -174,7 +188,8 @@ public class EngineClient {
       int max = Math.min(PAGE_SIZE, limit - first);
       List<JsonNode> page =
           toList(
-              rest.get()
+              restClient
+                  .get()
                   .uri("/incident?firstResult={first}&maxResults={max}", first, max)
                   .retrieve()
                   .body(JsonNode.class));
@@ -221,7 +236,7 @@ public class EngineClient {
     JsonNode v = getVariable(processInstanceId, name);
     if (v == null || v.path("value").isNull()) return null;
     try {
-      return mapper.readTree(v.path("value").asText());
+      return objectMapper.readTree(v.path("value").asText());
     } catch (tools.jackson.core.JacksonException e) {
       throw new IllegalStateException(
           "Variable " + name + " on PI " + processInstanceId + " is not valid JSON", e);
@@ -230,7 +245,8 @@ public class EngineClient {
 
   private JsonNode getVariable(String processInstanceId, String name) {
     try {
-      return rest.get()
+      return restClient
+          .get()
           .uri(
               "/process-instance/{id}/variables/{name}?deserializeValue=false",
               processInstanceId,
@@ -247,7 +263,8 @@ public class EngineClient {
   }
 
   private void putVariable(String processInstanceId, String name, Map<String, Object> body) {
-    rest.put()
+    restClient
+        .put()
         .uri("/process-instance/{id}/variables/{name}", processInstanceId, name)
         .body(body)
         .retrieve()
@@ -265,7 +282,8 @@ public class EngineClient {
     jsons.forEach(
         (name, value) -> variables.put(name, Map.of("value", value.toString(), "type", "Json")));
     JsonNode started =
-        rest.post()
+        restClient
+            .post()
             .uri("/process-definition/key/{key}/start", definitionKey)
             .headers(
                 headers -> {
@@ -288,7 +306,8 @@ public class EngineClient {
   /** Does nothing when the user already has a grant on it. */
   public void grantRead(String userId, int resourceType, String resourceId) {
     JsonNode existing =
-        rest.get()
+        restClient
+            .get()
             .uri(
                 b ->
                     b.path("/authorization/count")
@@ -308,12 +327,13 @@ public class EngineClient {
     body.put("userId", userId);
     body.put("resourceType", resourceType);
     body.put("resourceId", resourceId);
-    rest.post().uri("/authorization/create").body(body).retrieve().toBodilessEntity();
+    restClient.post().uri("/authorization/create").body(body).retrieve().toBodilessEntity();
   }
 
   public List<String> openTaskIds(String processInstanceId, String assignee) {
     JsonNode tasks =
-        rest.post()
+        restClient
+            .post()
             .uri("/task")
             .body(Map.of("processInstanceId", processInstanceId, "assignee", assignee))
             .retrieve()
@@ -326,7 +346,8 @@ public class EngineClient {
   }
 
   public void setTaskAssignee(String taskId, String userId) {
-    rest.post()
+    restClient
+        .post()
         .uri("/task/{id}/assignee", taskId)
         .body(Map.of("userId", userId))
         .retrieve()
@@ -347,7 +368,8 @@ public class EngineClient {
    */
   public ClaimOutcome claimTask(String taskId, String userId) {
     try {
-      rest.post()
+      restClient
+          .post()
           .uri("/task/{id}/claim", taskId)
           .body(Map.of("userId", userId))
           .retrieve()
@@ -365,7 +387,12 @@ public class EngineClient {
 
   private boolean isUnassigned(String taskId) {
     JsonNode tasks =
-        rest.post().uri("/task").body(Map.of("taskId", taskId)).retrieve().body(JsonNode.class);
+        restClient
+            .post()
+            .uri("/task")
+            .body(Map.of("taskId", taskId))
+            .retrieve()
+            .body(JsonNode.class);
     return tasks != null
         && tasks.isArray()
         && tasks.size() == 1
@@ -395,7 +422,7 @@ public class EngineClient {
       body.put("processVariables", vars);
     }
     try {
-      rest.post().uri("/message").body(body).retrieve().toBodilessEntity();
+      restClient.post().uri("/message").body(body).retrieve().toBodilessEntity();
       return true;
     } catch (HttpClientErrorException.BadRequest e) {
       return false;
@@ -404,7 +431,8 @@ public class EngineClient {
 
   public boolean waitsForMessage(String processInstanceId, String messageName) {
     JsonNode waits =
-        rest.get()
+        restClient
+            .get()
             .uri(
                 "/event-subscription?processInstanceId={id}&eventType=message&eventName={name}",
                 processInstanceId,

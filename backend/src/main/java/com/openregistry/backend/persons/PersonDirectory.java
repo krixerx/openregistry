@@ -42,9 +42,9 @@ public class PersonDirectory {
           "two_primary_contacts", HttpStatus.BAD_REQUEST,
           "acting_user_required", HttpStatus.BAD_REQUEST);
 
-  private final RestClient rest;
+  private final RestClient restClient;
   private final boolean writes;
-  private final ObjectMapper json =
+  private final ObjectMapper objectMapper =
       JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
 
   public PersonDirectory(
@@ -58,7 +58,7 @@ public class PersonDirectory {
             .build();
     JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(http);
     requests.setReadTimeout(Duration.ofSeconds(10));
-    this.rest =
+    this.restClient =
         RestClient.builder()
             .baseUrl(patchbayUrl)
             .requestFactory(requests)
@@ -125,7 +125,8 @@ public class PersonDirectory {
     String answer;
     try {
       answer =
-          rest.post()
+          restClient
+              .post()
               .uri("/api/v1/integrations/{slug}", integration)
               .contentType(MediaType.APPLICATION_JSON)
               .body(body)
@@ -138,7 +139,7 @@ public class PersonDirectory {
       throw PersonDirectoryException.unavailable();
     }
     try {
-      Person person = json.readValue(answer == null ? "" : answer, Person.class);
+      Person person = objectMapper.readValue(answer == null ? "" : answer, Person.class);
       if (person.id() == null || person.personalCode() == null) {
         throw new IllegalStateException("no id or personal code");
       }
@@ -173,7 +174,7 @@ public class PersonDirectory {
 
   private String messageOf(String body) {
     try {
-      JsonNode message = json.readTree(body).get("message");
+      JsonNode message = objectMapper.readTree(body).get("message");
       return message != null && message.isString() ? message.asString() : null;
     } catch (JacksonException e) {
       return null;

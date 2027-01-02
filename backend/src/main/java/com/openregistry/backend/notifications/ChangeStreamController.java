@@ -24,21 +24,21 @@ public class ChangeStreamController {
 
   private static final Logger log = LoggerFactory.getLogger(ChangeStreamController.class);
 
-  private final ChangeStreams streams;
-  private final CaseAccessService caseAccess;
+  private final ChangeStreams changeStreams;
+  private final CaseAccessService caseAccessService;
 
-  public ChangeStreamController(ChangeStreams streams, CaseAccessService caseAccess) {
-    this.streams = streams;
-    this.caseAccess = caseAccess;
+  public ChangeStreamController(ChangeStreams changeStreams, CaseAccessService caseAccessService) {
+    this.changeStreams = changeStreams;
+    this.caseAccessService = caseAccessService;
   }
 
   @GetMapping("/api/notifications/stream")
   public SseEmitter stream(HttpServletResponse response) {
-    String me = caseAccess.callerUsername();
+    String me = caseAccessService.callerUsername();
     if (me == null) {
       throw new AccessDeniedException("The token names no user.");
     }
-    SseEmitter emitter = streams.open(me);
+    SseEmitter emitter = changeStreams.open(me);
     response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
     // Without it nginx holds the events back.
     response.setHeader("X-Accel-Buffering", "no");

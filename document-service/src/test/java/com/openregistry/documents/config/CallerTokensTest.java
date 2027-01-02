@@ -10,26 +10,26 @@ import org.springframework.context.annotation.Configuration;
 /** The service does not start with tokens that cannot tell the callers apart. */
 class CallerTokensTest {
 
-  private final ApplicationContextRunner runner =
+  private final ApplicationContextRunner applicationContextRunner =
       new ApplicationContextRunner().withUserConfiguration(Settings.class);
 
   @Test
   void differentTokensStart() {
-    runner
+    applicationContextRunner
         .withPropertyValues("app.callers.engine-token=a", "app.callers.backend-token=b")
         .run(context -> assertThat(context).hasNotFailed());
   }
 
   @Test
   void equalTokensDoNot() {
-    runner
+    applicationContextRunner
         .withPropertyValues("app.callers.engine-token=a", "app.callers.backend-token=a")
         .run(context -> assertThat(context).hasFailed());
   }
 
   @Test
   void anEmptyTokenDoesNot() {
-    runner
+    applicationContextRunner
         .withPropertyValues("app.callers.engine-token=", "app.callers.backend-token=b")
         .run(context -> assertThat(context).hasFailed());
   }

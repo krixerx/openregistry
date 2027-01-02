@@ -37,7 +37,7 @@ class FeeExamplesTest {
 
   @Test
   void everyFeeChargesWhatItsSpecsExamplesSay() throws IOException {
-    FeeCatalog catalog = new FeeCatalog(new String[] {"classpath*:payment/*.yaml"});
+    FeeCatalog feeCatalog = new FeeCatalog(new String[] {"classpath*:payment/*.yaml"});
     List<String> problems = new ArrayList<>();
     for (Path readme : readmes()) {
       String service = readme.getParent().getFileName().toString();
@@ -62,13 +62,15 @@ class FeeExamplesTest {
       int row = 0;
       for (Map<String, String> example : examples.rows()) {
         row++;
-        EngineClient engine = mock(EngineClient.class);
+        EngineClient engineClient = mock(EngineClient.class);
         try {
           if (variable != null) {
-            when(engine.getRawVariable(PI, variable)).thenReturn(value(example.get(variable)));
+            when(engineClient.getRawVariable(PI, variable))
+                .thenReturn(value(example.get(variable)));
           }
           Optional<Charge> charge =
-              new FeeSchedule(engine, catalog).chargeFor(new ProcessInstanceRef(PI, process));
+              new FeeSchedule(engineClient, feeCatalog)
+                  .chargeFor(new ProcessInstanceRef(PI, process));
           BigDecimal expected = new BigDecimal(SpecTables.unquote(example.get("Amount")));
           if (charge.isEmpty()) {
             problems.add(at + " row " + row + ": no charge for " + process);
@@ -82,7 +84,7 @@ class FeeExamplesTest {
                 at,
                 items.get(),
                 "Invoice",
-                catalog.forProcess(process).orElseThrow().invoice(),
+                feeCatalog.forProcess(process).orElseThrow().invoice(),
                 problems);
           }
         } catch (IOException | NumberFormatException e) {

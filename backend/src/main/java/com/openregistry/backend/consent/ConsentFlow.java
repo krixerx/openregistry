@@ -86,24 +86,24 @@ public final class ConsentFlow {
 
   private final Config config;
   private final Messages messages;
-  private final EngineClient engine;
-  private final CapabilityLinkVerifier verifier;
-  private final RegistryClient registry;
+  private final EngineClient engineClient;
+  private final CapabilityLinkVerifier capabilityLinkVerifier;
+  private final RegistryClient registryClient;
   private final CaseLock caseLock;
-  private final ObjectMapper mapper = new ObjectMapper();
+  private final ObjectMapper objectMapper = new ObjectMapper();
 
   public ConsentFlow(
       Config config,
       Messages messages,
-      EngineClient engine,
-      CapabilityLinkVerifier verifier,
-      RegistryClient registry,
+      EngineClient engineClient,
+      CapabilityLinkVerifier capabilityLinkVerifier,
+      RegistryClient registryClient,
       CaseLock caseLock) {
     this.config = config;
     this.messages = messages;
-    this.engine = engine;
-    this.verifier = verifier;
-    this.registry = registry;
+    this.engineClient = engineClient;
+    this.capabilityLinkVerifier = capabilityLinkVerifier;
+    this.registryClient = registryClient;
     this.caseLock = caseLock;
   }
 
@@ -139,10 +139,10 @@ public final class ConsentFlow {
           409, "applicant_auto_confirmed", "The applicant's signature is recorded automatically.");
     }
     String pi = ctx.link().processInstanceId();
-    if (Boolean.TRUE.equals(engine.getBooleanVariable(pi, config.rejectedVariable()))) {
+    if (Boolean.TRUE.equals(engineClient.getBooleanVariable(pi, config.rejectedVariable()))) {
       return Outcome.refused(409, "already_rejected", messages.alreadyRejected());
     }
-    if (Boolean.TRUE.equals(engine.getBooleanVariable(pi, config.sentVariable()))) {
+    if (Boolean.TRUE.equals(engineClient.getBooleanVariable(pi, config.sentVariable()))) {
       return Outcome.refused(409, "already_sent", messages.alreadySent());
     }
     ObjectNode confirmations = ctx.confirmations();
@@ -150,7 +150,7 @@ public final class ConsentFlow {
       return Outcome.refused(409, "already_signed", messages.alreadySigned());
     }
 
-    ObjectNode entry = mapper.createObjectNode();
+    ObjectNode entry = objectMapper.createObjectNode();
     entry.put("status", "approve".equals(decision) ? "approved" : "rejected");
     entry.put("signedAt", Instant.now().toString());
     if (reason != null && !reason.isBlank()) {
@@ -170,7 +170,7 @@ public final class ConsentFlow {
     }
 
     boolean correlated =
-        engine.correlateMessage(
+        engineClient.correlateMessage(
             config.signatureMessage(), pi, Map.of("partyId", ctx.link().partyId()), variables);
     if (!correlated) {
       return Outcome.refused(409, "not_waiting", messages.notWaiting());
@@ -185,17 +185,17 @@ public final class ConsentFlow {
     }
     Context ctx = resolved.get();
     String pi = ctx.link().processInstanceId();
-    if (Boolean.TRUE.equals(engine.getBooleanVariable(pi, config.sentVariable()))) {
+    if (Boolean.TRUE.equals(engineClient.getBooleanVariable(pi, config.sentVariable()))) {
       return Outcome.refused(409, "already_sent", messages.alreadySent());
     }
-    if (Boolean.TRUE.equals(engine.getBooleanVariable(pi, config.rejectedVariable()))) {
+    if (Boolean.TRUE.equals(engineClient.getBooleanVariable(pi, config.rejectedVariable()))) {
       return Outcome.refused(409, "already_rejected", messages.rejectedBack());
     }
     if (!"ready_to_send".equals(snapshot(ctx).state())) {
       return Outcome.refused(409, "not_ready", messages.notReady());
     }
     boolean correlated =
-        engine.correlateMessage(
+        engineClient.correlateMessage(
             config.sendMessage(), pi, Map.of(), Map.of(config.sentVariable(), true));
     if (!correlated) {
       return Outcome.refused(409, "not_waiting", messages.notWaitingForSend());
@@ -218,7 +218,7 @@ public final class ConsentFlow {
   /** A party no longer on the case is treated like an invalid link. */
   private Optional<Context> resolve(String token) {
     Optional<CapabilityLink> link =
-        verifier.verifyConsent(token, config.purpose(), config.processKey());
+        capabilityLinkVerifier.verifyConsent(token, config.purpose(), config.processKey());
     if (link.isEmpty()) {
       return Optional.empty();
     }
@@ -232,11 +232,12 @@ public final class ConsentFlow {
 
   private Context load(CapabilityLink link) {
     String pi = link.processInstanceId();
-    JsonNode parties = engine.getJsonVariable(pi, config.partiesVariable());
+    JsonNode parties = engineClient.getJsonVariable(pi, config.partiesVariable());
     String applicantName;
     JsonNode named;
     if (config.record() != null) {
-      ObjectNode row = registry.get(config.record(), pi).orElseGet(mapper::createObjectNode);
+      ObjectNode row =
+          registryClient.get(config.record(), pi).orElseGet(objectMapper::createObjectNode);
       applicantName =
           (row.path(config.firstNameVariable()).asString("")
                   + " "
@@ -245,9 +246,10 @@ public final class ConsentFlow {
       named = row.get(config.partiesVariable());
     } else {
       applicantName =
-          (Objects.toString(engine.getStringVariable(pi, config.firstNameVariable()), "")
+          (Objects.toString(engineClient.getStringVariable(pi, config.firstNameVariable()), "")
                   + " "
-                  + Objects.toString(engine.getStringVariable(pi, config.lastNameVariable()), ""))
+                  + Objects.toString(
+                      engineClient.getStringVariable(pi, config.lastNameVariable()), ""))
               .trim();
       named = parties;
     }
@@ -257,9 +259,9 @@ public final class ConsentFlow {
         names.put(party.path("partyId").asText(""), party.path("name").asText(""));
       }
     }
-    JsonNode rawConfirmations = engine.getJsonVariable(pi, config.confirmationsVariable());
+    JsonNode rawConfirmations = engineClient.getJsonVariable(pi, config.confirmationsVariable());
     ObjectNode confirmations =
-        rawConfirmations instanceof ObjectNode obj ? obj : mapper.createObjectNode();
+        rawConfirmations instanceof ObjectNode obj ? obj : objectMapper.createObjectNode();
     String partyName = null;
     if (APPLICANT.equals(link.partyId())) {
       partyName = applicantName;
@@ -289,9 +291,9 @@ public final class ConsentFlow {
     }
     boolean allApproved = parties.stream().allMatch(p -> "approved".equals(p.status()));
     String state;
-    if (Boolean.TRUE.equals(engine.getBooleanVariable(pi, config.rejectedVariable()))) {
+    if (Boolean.TRUE.equals(engineClient.getBooleanVariable(pi, config.rejectedVariable()))) {
       state = "rejected";
-    } else if (Boolean.TRUE.equals(engine.getBooleanVariable(pi, config.sentVariable()))) {
+    } else if (Boolean.TRUE.equals(engineClient.getBooleanVariable(pi, config.sentVariable()))) {
       state = "sent";
     } else if (allApproved) {
       state = "ready_to_send";

@@ -39,21 +39,21 @@ class CaseOwnerTest {
 
   @MockitoBean private KeycloakIdentityProvider keycloakIdentityProvider;
 
-  @Autowired private ProcessEngine engine;
+  @Autowired private ProcessEngine processEngine;
 
-  private IdentityService identity;
+  private IdentityService identityService;
 
   @BeforeEach
   void deploy() {
-    identity = engine.getIdentityService();
-    identity.clearAuthentication();
-    if (engine
+    identityService = processEngine.getIdentityService();
+    identityService.clearAuthentication();
+    if (processEngine
             .getRepositoryService()
             .createProcessDefinitionQuery()
             .processDefinitionKey("authzTest")
             .count()
         == 0) {
-      engine
+      processEngine
           .getRepositoryService()
           .createDeployment()
           .name("authz-test")
@@ -64,20 +64,25 @@ class CaseOwnerTest {
 
   @AfterEach
   void logout() {
-    identity.clearAuthentication();
+    identityService.clearAuthentication();
   }
 
   @Test
   void anAssistedStartForBartMakesBartTheInitiatorWithHisGrants() {
     String pi = startAs(SERVICE_ACCOUNT, STARTER_GROUPS, Map.of("onBehalfOf", "bart"));
 
-    assertThat(engine.getRuntimeService().getVariable(pi, "initiator")).isEqualTo("bart");
+    assertThat(processEngine.getRuntimeService().getVariable(pi, "initiator")).isEqualTo("bart");
     assertThat(instanceGrantees(pi)).containsExactly("bart");
     Task bartsTask =
         as(
             "bart",
             List.of("applicant"),
-            () -> engine.getTaskService().createTaskQuery().processInstanceId(pi).singleResult());
+            () ->
+                processEngine
+                    .getTaskService()
+                    .createTaskQuery()
+                    .processInstanceId(pi)
+                    .singleResult());
     assertThat(bartsTask).isNotNull();
     assertThat(bartsTask.getAssignee()).isEqualTo("bart");
   }
@@ -86,10 +91,10 @@ class CaseOwnerTest {
   void anAssistedStartForAPersonWithoutAccountGivesNoApplicantAGrant() {
     String pi = startAs(SERVICE_ACCOUNT, STARTER_GROUPS, Map.of("onBehalfOf", PERSON));
 
-    assertThat(engine.getRuntimeService().getVariable(pi, "initiator")).isEqualTo(PERSON);
+    assertThat(processEngine.getRuntimeService().getVariable(pi, "initiator")).isEqualTo(PERSON);
     assertThat(instanceGrantees(pi)).containsExactly(PERSON);
     assertThat(
-            engine
+            processEngine
                 .getTaskService()
                 .createTaskQuery()
                 .processInstanceId(pi)
@@ -100,7 +105,8 @@ class CaseOwnerTest {
             as(
                 "bart",
                 List.of("applicant"),
-                () -> engine.getTaskService().createTaskQuery().processInstanceId(pi).count()))
+                () ->
+                    processEngine.getTaskService().createTaskQuery().processInstanceId(pi).count()))
         .isZero();
   }
 
@@ -108,7 +114,7 @@ class CaseOwnerTest {
   void aStartWithoutOnBehalfOfKeepsTheStarterAsOwner() {
     String pi = startAs("bart", List.of("applicant"), Map.of());
 
-    assertThat(engine.getRuntimeService().getVariable(pi, "initiator")).isEqualTo("bart");
+    assertThat(processEngine.getRuntimeService().getVariable(pi, "initiator")).isEqualTo("bart");
     assertThat(instanceGrantees(pi)).containsExactly("bart");
   }
 
@@ -122,17 +128,22 @@ class CaseOwnerTest {
         as(
             "homer",
             List.of("civil-servant"),
-            () -> engine.getTaskService().createTaskQuery().processInstanceId(pi).singleResult());
+            () ->
+                processEngine
+                    .getTaskService()
+                    .createTaskQuery()
+                    .processInstanceId(pi)
+                    .singleResult());
     assertThat(task).isNotNull();
     assertThat(task.getAssignee()).isEqualTo(PERSON);
     as(
         "homer",
         List.of("civil-servant"),
         () -> {
-          engine.getTaskService().setVariable(task.getId(), "note", "filled by homer");
+          processEngine.getTaskService().setVariable(task.getId(), "note", "filled by homer");
           return null;
         });
-    assertThat(engine.getTaskService().getVariable(task.getId(), "note"))
+    assertThat(processEngine.getTaskService().getVariable(task.getId(), "note"))
         .isEqualTo("filled by homer");
   }
 
@@ -145,11 +156,12 @@ class CaseOwnerTest {
         "homer",
         List.of("civil-servant"),
         () -> {
-          engine.getTaskService().complete(taskId);
+          processEngine.getTaskService().complete(taskId);
           return null;
         });
 
-    assertThat(engine.getTaskService().createTaskQuery().processInstanceId(pi).singleResult())
+    assertThat(
+            processEngine.getTaskService().createTaskQuery().processInstanceId(pi).singleResult())
         .extracting(Task::getTaskDefinitionKey)
         .isEqualTo("Task_Review");
   }
@@ -164,13 +176,18 @@ class CaseOwnerTest {
                     "homer",
                     List.of("civil-servant"),
                     () -> {
-                      engine.getTaskService().setAssignee(taskId, "homer");
+                      processEngine.getTaskService().setAssignee(taskId, "homer");
                       return null;
                     }))
         .isInstanceOf(ProcessEngineException.class)
         .hasMessageContaining("stays with its owner");
     assertThat(
-            engine.getTaskService().createTaskQuery().taskId(taskId).singleResult().getAssignee())
+            processEngine
+                .getTaskService()
+                .createTaskQuery()
+                .taskId(taskId)
+                .singleResult()
+                .getAssignee())
         .isEqualTo(PERSON);
   }
 
@@ -179,8 +196,8 @@ class CaseOwnerTest {
     String pi = assistedStart();
     String taskId = applicantTask(pi).getId();
 
-    engine.getRuntimeService().setVariable(pi, "initiator", "bart");
-    engine.getTaskService().setAssignee(taskId, "bart");
+    processEngine.getRuntimeService().setVariable(pi, "initiator", "bart");
+    processEngine.getTaskService().setAssignee(taskId, "bart");
 
     assertThat(applicantTask(pi).getAssignee()).isEqualTo("bart");
   }
@@ -188,9 +205,9 @@ class CaseOwnerTest {
   @Test
   void aRecreatedApplicantTaskIsRoutedToCivilServantsAgain() {
     String pi = assistedStart();
-    engine.getTaskService().complete(applicantTask(pi).getId());
+    processEngine.getTaskService().complete(applicantTask(pi).getId());
 
-    engine
+    processEngine
         .getRuntimeService()
         .createProcessInstanceModification(pi)
         .cancelAllForActivity("Task_Review")
@@ -199,7 +216,7 @@ class CaseOwnerTest {
 
     Task again = applicantTask(pi);
     assertThat(again.getAssignee()).isEqualTo(PERSON);
-    assertThat(engine.getTaskService().getIdentityLinksForTask(again.getId()))
+    assertThat(processEngine.getTaskService().getIdentityLinksForTask(again.getId()))
         .anyMatch(link -> "civil-servant".equals(link.getGroupId()));
   }
 
@@ -209,7 +226,7 @@ class CaseOwnerTest {
   }
 
   private Task applicantTask(String pi) {
-    return engine
+    return processEngine
         .getTaskService()
         .createTaskQuery()
         .processInstanceId(pi)
@@ -222,7 +239,12 @@ class CaseOwnerTest {
   void aCivilServantCannotFillTheApplicantTaskOfASelfStartedCase() {
     String pi = startAs("bart", List.of("applicant"), Map.of());
     String taskId =
-        engine.getTaskService().createTaskQuery().processInstanceId(pi).singleResult().getId();
+        processEngine
+            .getTaskService()
+            .createTaskQuery()
+            .processInstanceId(pi)
+            .singleResult()
+            .getId();
 
     assertThatThrownBy(
             () ->
@@ -230,18 +252,18 @@ class CaseOwnerTest {
                     "homer",
                     List.of("civil-servant"),
                     () -> {
-                      engine.getTaskService().setVariable(taskId, "note", "filled by homer");
+                      processEngine.getTaskService().setVariable(taskId, "note", "filled by homer");
                       return null;
                     }))
         .isInstanceOf(AuthorizationException.class)
         .hasMessageContaining("homer")
         .hasMessageContaining("UPDATE");
-    assertThat(engine.getTaskService().getIdentityLinksForTask(taskId))
+    assertThat(processEngine.getTaskService().getIdentityLinksForTask(taskId))
         .noneMatch(link -> "civil-servant".equals(link.getGroupId()));
   }
 
   private List<String> instanceGrantees(String pi) {
-    return engine
+    return processEngine
         .getAuthorizationService()
         .createAuthorizationQuery()
         .resourceType(Resources.PROCESS_INSTANCE)
@@ -257,15 +279,19 @@ class CaseOwnerTest {
     return as(
         user,
         groups,
-        () -> engine.getRuntimeService().startProcessInstanceByKey("authzTest", variables).getId());
+        () ->
+            processEngine
+                .getRuntimeService()
+                .startProcessInstanceByKey("authzTest", variables)
+                .getId());
   }
 
   private <T> T as(String user, List<String> groups, Supplier<T> action) {
-    identity.setAuthentication(user, groups);
+    identityService.setAuthentication(user, groups);
     try {
       return action.get();
     } finally {
-      identity.clearAuthentication();
+      identityService.clearAuthentication();
     }
   }
 }

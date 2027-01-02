@@ -43,12 +43,12 @@ public class TasksController {
 
   private static final Pattern ID = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9:._-]{0,63}$");
 
-  private final CallerEngine engine;
-  private final CaseAccessService caseAccess;
+  private final CallerEngine callerEngine;
+  private final CaseAccessService caseAccessService;
 
-  public TasksController(CallerEngine engine, CaseAccessService caseAccess) {
-    this.engine = engine;
-    this.caseAccess = caseAccess;
+  public TasksController(CallerEngine callerEngine, CaseAccessService caseAccessService) {
+    this.callerEngine = callerEngine;
+    this.caseAccessService = caseAccessService;
   }
 
   public record Task(
@@ -112,8 +112,8 @@ public class TasksController {
     }
     Iterable<JsonNode> found =
         workable
-            ? engine.workableTasks(bearer(), caseAccess.callerUsername())
-            : engine.tasks(bearer(), processInstanceId);
+            ? callerEngine.workableTasks(bearer(), caseAccessService.callerUsername())
+            : callerEngine.tasks(bearer(), processInstanceId);
     List<Task> tasks = new ArrayList<>();
     for (JsonNode node : found) {
       Task task = Task.of(node);
@@ -138,7 +138,7 @@ public class TasksController {
       description = "The task.",
       content = @Content(schema = @Schema(implementation = Task.class)))
   public Task task(@PathVariable String taskId) {
-    return engine
+    return callerEngine
         .task(bearer(), checked(taskId))
         .map(Task::of)
         .orElseThrow(
@@ -146,7 +146,7 @@ public class TasksController {
               log.warn(
                   "Refused task {} to {}: no such task or not visible",
                   taskId,
-                  caseAccess.callerUsername());
+                  caseAccessService.callerUsername());
               return none();
             });
   }
@@ -169,7 +169,7 @@ public class TasksController {
       responseCode = "502",
       description = "The engine could not be reached (engine_failed).")
   public JsonNode form(@PathVariable String taskId) {
-    return engine.deployedForm(bearer(), checked(taskId));
+    return callerEngine.deployedForm(bearer(), checked(taskId));
   }
 
   @ExceptionHandler(EngineException.class)
@@ -181,7 +181,7 @@ public class TasksController {
     } else {
       log.warn(
           "Refused a task read to {}: the engine answered {}",
-          caseAccess.callerUsername(),
+          caseAccessService.callerUsername(),
           e.status());
     }
     return ResponseEntity.status(status)

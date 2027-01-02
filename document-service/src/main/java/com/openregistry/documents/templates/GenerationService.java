@@ -24,23 +24,23 @@ public class GenerationService {
 
   private static final Logger LOG = LoggerFactory.getLogger(GenerationService.class);
 
-  private final DocumentTemplates templates;
-  private final RenderInput inputs;
-  private final PdfRenderer renderer;
-  private final FileStore files;
-  private final DocumentFiling filing;
+  private final DocumentTemplates documentTemplates;
+  private final RenderInput renderInput;
+  private final PdfRenderer pdfRenderer;
+  private final FileStore fileStore;
+  private final DocumentFiling documentFiling;
 
   public GenerationService(
-      DocumentTemplates templates,
-      RenderInput inputs,
-      PdfRenderer renderer,
-      FileStore files,
-      DocumentFiling filing) {
-    this.templates = templates;
-    this.inputs = inputs;
-    this.renderer = renderer;
-    this.files = files;
-    this.filing = filing;
+      DocumentTemplates documentTemplates,
+      RenderInput renderInput,
+      PdfRenderer pdfRenderer,
+      FileStore fileStore,
+      DocumentFiling documentFiling) {
+    this.documentTemplates = documentTemplates;
+    this.renderInput = renderInput;
+    this.pdfRenderer = pdfRenderer;
+    this.fileStore = fileStore;
+    this.documentFiling = documentFiling;
   }
 
   /**
@@ -49,7 +49,7 @@ public class GenerationService {
    */
   Filed create(CreateRequest request, Caller caller) {
     DocumentTemplate template =
-        templates
+        documentTemplates
             .find(request.template())
             .orElseThrow(() -> Refusal.badRequest("No such template."));
     if (!template.callers().contains(caller)) {
@@ -70,7 +70,7 @@ public class GenerationService {
           "Missing, unknown or invalid in data: " + String.join(", ", invalid) + ".");
     }
     String requestKey = request.requestKey() == null ? template.category() : request.requestKey();
-    Optional<Document> filed = filing.find(owner, requestKey);
+    Optional<Document> filed = documentFiling.find(owner, requestKey);
     if (filed.isPresent()) {
       return sameTemplate(new Filed(filed.get(), false), template);
     }
@@ -84,8 +84,8 @@ public class GenerationService {
             template.name(),
             request.requestedBy(),
             caller);
-    files.put(document.getS3Key(), document.getContentType(), pdf);
-    return sameTemplate(filing.file(document), template);
+    fileStore.put(document.getS3Key(), document.getContentType(), pdf);
+    return sameTemplate(documentFiling.file(document), template);
   }
 
   private static Filed sameTemplate(Filed filed, DocumentTemplate template) {
@@ -101,9 +101,9 @@ public class GenerationService {
   private byte[] render(DocumentTemplate template, String language, CreateRequest request) {
     Owner owner = request.owner();
     try {
-      return renderer.render(
+      return pdfRenderer.render(
           template.file(language),
-          inputs.build(owner.id(), language, template.markColour(), request.data()));
+          renderInput.build(owner.id(), language, template.markColour(), request.data()));
     } catch (RenderFailedException e) {
       LOG.error(
           "Rendering {} for {} {} failed: {}",

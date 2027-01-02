@@ -38,20 +38,20 @@ class CaseSearchControllerWebTest {
 
   private static final Instant T0 = Instant.parse("2026-11-01T08:00:00Z");
 
-  @Autowired MockMvc mvc;
-  @Autowired CaseHistoryIngest ingest;
-  @Autowired CaseHistoryReader reader;
-  @Autowired ObjectMapper json;
-  @MockitoBean EngineClient engine;
+  @Autowired MockMvc mockMvc;
+  @Autowired CaseHistoryIngest caseHistoryIngest;
+  @Autowired CaseHistoryReader caseHistoryReader;
+  @Autowired ObjectMapper objectMapper;
+  @MockitoBean EngineClient engineClient;
 
-  private CaseFixtures fixtures;
+  private CaseFixtures caseFixtures;
   private String bart;
   private String lisa;
   private String service;
 
   @BeforeEach
   void setUp() {
-    fixtures = new CaseFixtures(ingest, json);
+    caseFixtures = new CaseFixtures(caseHistoryIngest, objectMapper);
     String run = UUID.randomUUID().toString();
     bart = "bart-" + run;
     lisa = "lisa-" + run;
@@ -59,7 +59,7 @@ class CaseSearchControllerWebTest {
   }
 
   private String caseOf(String starter, Instant at, String dataName, String dataJson) {
-    return fixtures
+    return caseFixtures
         .start("pi-" + UUID.randomUUID(), service, starter, at)
         .data(dataName, dataJson)
         .apply();
@@ -74,7 +74,8 @@ class CaseSearchControllerWebTest {
     String mine = caseOf(bart, T0, "note", "\"missing insurance clearance\"");
     caseOf(lisa, T0.plusSeconds(60), "note", "\"also stuck on insurance\"");
 
-    mvc.perform(get("/api/cases/search").param("q", "stuck because of insurance").with(user(bart)))
+    mockMvc
+        .perform(get("/api/cases/search").param("q", "stuck because of insurance").with(user(bart)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.count").value(1))
         .andExpect(jsonPath("$.results[0].processInstanceId").value(mine))
@@ -88,10 +89,13 @@ class CaseSearchControllerWebTest {
   @Test
   void aCaseIsFoundByItsApplicantsName() {
     String named =
-        fixtures.start("pi-" + UUID.randomUUID(), service, bart, T0).named("Bart Simpson").apply();
+        caseFixtures
+            .start("pi-" + UUID.randomUUID(), service, bart, T0)
+            .named("Bart Simpson")
+            .apply();
     caseOf(bart, T0, "note", "\"insurance\"");
 
-    List<CaseHistory> found = reader.search(bart, service, null, Set.of("simpson"), 200);
+    List<CaseHistory> found = caseHistoryReader.search(bart, service, null, Set.of("simpson"), 200);
 
     assertThat(found).extracting(CaseHistory::getProcessInstanceId).containsExactly(named);
   }
@@ -101,7 +105,8 @@ class CaseSearchControllerWebTest {
     caseOf(bart, T0, "note", "\"insurance\"");
     caseOf(lisa, T0, "note", "\"insurance\"");
 
-    List<CaseHistory> found = reader.search(bart, service, null, Set.of("insurance"), 200);
+    List<CaseHistory> found =
+        caseHistoryReader.search(bart, service, null, Set.of("insurance"), 200);
 
     assertThat(found).extracting(CaseHistory::getStartedBy).containsExactly(bart);
   }
@@ -111,7 +116,8 @@ class CaseSearchControllerWebTest {
     String strong = caseOf(bart, T0, "note", "\"permit rejected over insurance\"");
     String weak = caseOf(bart, T0.plusSeconds(60), "note", "\"permit awaiting review\"");
 
-    mvc.perform(
+    mockMvc
+        .perform(
             get("/api/cases/search").param("q", "permit rejected over insurance").with(user(bart)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.count").value(2))
@@ -123,7 +129,8 @@ class CaseSearchControllerWebTest {
   void nonMatchingCasesAreDroppedWhenAQueryIsGiven() throws Exception {
     caseOf(bart, T0, "vin", "\"WVW123\"");
 
-    mvc.perform(get("/api/cases/search").param("q", "medical assessment").with(user(bart)))
+    mockMvc
+        .perform(get("/api/cases/search").param("q", "medical assessment").with(user(bart)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.count").value(0));
   }
@@ -131,13 +138,14 @@ class CaseSearchControllerWebTest {
   @Test
   void statusAndServiceFiltersApply() throws Exception {
     String ended =
-        fixtures
+        caseFixtures
             .start("pi-" + UUID.randomUUID(), service, bart, T0)
             .end("completed", "EndEvent_Approved")
             .apply();
     caseOf(bart, T0.plusSeconds(60), "note", "\"running\"");
 
-    mvc.perform(
+    mockMvc
+        .perform(
             get("/api/cases/search")
                 .param("service", service)
                 .param("status", "completed")
@@ -151,7 +159,8 @@ class CaseSearchControllerWebTest {
   void aReviewerAtTheCitizenPortalSearchesOnlyTheirOwnCases() throws Exception {
     caseOf(bart, T0, "note", "\"insurance\"");
 
-    mvc.perform(
+    mockMvc
+        .perform(
             get("/api/cases/search")
                 .param("service", service)
                 .with(
@@ -173,7 +182,8 @@ class CaseSearchControllerWebTest {
     caseOf(bart, T0, "note", "\"insurance\"");
     caseOf(lisa, T0, "note", "\"insurance\"");
 
-    mvc.perform(
+    mockMvc
+        .perform(
             get("/api/cases/search")
                 .param("service", service)
                 .with(
@@ -196,7 +206,8 @@ class CaseSearchControllerWebTest {
     caseOf(bart, T0, "a", "1");
     String newest = caseOf(bart, T0.plusSeconds(60), "a", "2");
 
-    mvc.perform(get("/api/cases/search").with(user(bart)))
+    mockMvc
+        .perform(get("/api/cases/search").with(user(bart)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.count").value(2))
         .andExpect(jsonPath("$.results[0].processInstanceId").value(newest));
@@ -204,14 +215,16 @@ class CaseSearchControllerWebTest {
 
   @Test
   void anUnknownStatusIs400() throws Exception {
-    mvc.perform(get("/api/cases/search").param("status", "sent-back").with(user(bart)))
+    mockMvc
+        .perform(get("/api/cases/search").param("status", "sent-back").with(user(bart)))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.message").value("status must be running, completed or cancelled."));
   }
 
   @Test
   void searchWithoutJwtIs401() throws Exception {
-    mvc.perform(get("/api/cases/search"))
+    mockMvc
+        .perform(get("/api/cases/search"))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("unauthorized"));
   }

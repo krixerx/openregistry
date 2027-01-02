@@ -23,12 +23,12 @@ class ServicesControllerTest {
 
   private static final ObjectMapper JSON = new ObjectMapper();
 
-  @Autowired MockMvc mvc;
-  @MockitoBean EngineClient engine;
+  @Autowired MockMvc mockMvc;
+  @MockitoBean EngineClient engineClient;
 
   @Test
   void listsActiveServicesWithoutTokenAndOnlyTheirPublicFields() throws Exception {
-    when(engine.latestProcessDefinitions())
+    when(engineClient.latestProcessDefinitions())
         .thenReturn(
             List.of(
                 definition(
@@ -42,7 +42,8 @@ class ServicesControllerTest {
                     "{\"id\":\"br:1:c\",\"key\":\"br\",\"name\":\"Business registration\","
                         + "\"version\":1,\"suspended\":false}")));
 
-    mvc.perform(get("/api/public/services"))
+    mockMvc
+        .perform(get("/api/public/services"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(2))
         .andExpect(jsonPath("$[0].key").value("br"))

@@ -34,9 +34,9 @@ import tools.jackson.databind.node.ObjectNode;
 @AutoConfigureMockMvc
 class TasksControllerTest {
 
-  @Autowired MockMvc mvc;
-  @Autowired ObjectMapper json;
-  @MockitoBean CallerEngine engine;
+  @Autowired MockMvc mockMvc;
+  @Autowired ObjectMapper objectMapper;
+  @MockitoBean CallerEngine callerEngine;
   @MockitoBean EngineClient engineClient;
 
   private static RequestPostProcessor bart() {
@@ -49,7 +49,7 @@ class TasksControllerTest {
   }
 
   private ObjectNode task(String id) {
-    ObjectNode task = json.createObjectNode();
+    ObjectNode task = objectMapper.createObjectNode();
     task.put("id", id);
     task.put("name", "Fill in the application");
     task.put("created", "2026-12-21T08:00:00.000+0000");
@@ -67,10 +67,11 @@ class TasksControllerTest {
 
   @Test
   void theCallersTasksAreListedInTheGatewaysOwnShape() throws Exception {
-    ArrayNode list = json.createArrayNode().add(task("t-1"));
-    when(engine.tasks(anyString(), isNull())).thenReturn(list);
+    ArrayNode list = objectMapper.createArrayNode().add(task("t-1"));
+    when(callerEngine.tasks(anyString(), isNull())).thenReturn(list);
 
-    mvc.perform(get("/api/tasks").with(bart()))
+    mockMvc
+        .perform(get("/api/tasks").with(bart()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].id").value("t-1"))
         .andExpect(jsonPath("$[0].taskDefinitionKey").value("Task_Form"))
@@ -81,32 +82,38 @@ class TasksControllerTest {
 
   @Test
   void theTasksOfOneCaseAreAskedOfTheEngineForThatCase() throws Exception {
-    when(engine.tasks(anyString(), eq("pi-1"))).thenReturn(json.createArrayNode().add(task("t-1")));
+    when(callerEngine.tasks(anyString(), eq("pi-1")))
+        .thenReturn(objectMapper.createArrayNode().add(task("t-1")));
 
-    mvc.perform(get("/api/tasks").param("processInstanceId", "pi-1").with(bart()))
+    mockMvc
+        .perform(get("/api/tasks").param("processInstanceId", "pi-1").with(bart()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(1));
   }
 
   @Test
   void workableTasksAreAskedForTheCallerAndNobodyElse() throws Exception {
-    when(engine.workableTasks(anyString(), eq("bart"))).thenReturn(List.of(task("t-1")));
+    when(callerEngine.workableTasks(anyString(), eq("bart"))).thenReturn(List.of(task("t-1")));
 
-    mvc.perform(get("/api/tasks").param("workable", "true").param("assignee", "homer").with(bart()))
+    mockMvc
+        .perform(
+            get("/api/tasks").param("workable", "true").param("assignee", "homer").with(bart()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(1))
         .andExpect(jsonPath("$[0].id").value("t-1"));
 
-    verify(engine, never()).tasks(anyString(), isNull());
+    verify(callerEngine, never()).tasks(anyString(), isNull());
   }
 
   @Test
   void workableTasksOfOneCaseLeaveOutTheOtherCases() throws Exception {
     ObjectNode other = task("t-2");
     other.put("processInstanceId", "pi-2");
-    when(engine.workableTasks(anyString(), eq("bart"))).thenReturn(List.of(task("t-1"), other));
+    when(callerEngine.workableTasks(anyString(), eq("bart")))
+        .thenReturn(List.of(task("t-1"), other));
 
-    mvc.perform(
+    mockMvc
+        .perform(
             get("/api/tasks")
                 .param("workable", "true")
                 .param("processInstanceId", "pi-2")
@@ -118,65 +125,71 @@ class TasksControllerTest {
 
   @Test
   void aMalformedCaseIdListsNothingAndAsksTheEngineNothing() throws Exception {
-    mvc.perform(get("/api/tasks").param("processInstanceId", "../x").with(bart()))
+    mockMvc
+        .perform(get("/api/tasks").param("processInstanceId", "../x").with(bart()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(0));
 
-    verify(engine, never()).tasks(anyString(), anyString());
+    verify(callerEngine, never()).tasks(anyString(), anyString());
   }
 
   @Test
   void aTaskTheEngineDoesNotShowTheCallerIsNotFound() throws Exception {
-    when(engine.task(anyString(), eq("t-other"))).thenReturn(Optional.empty());
+    when(callerEngine.task(anyString(), eq("t-other"))).thenReturn(Optional.empty());
 
-    mvc.perform(get("/api/tasks/{id}", "t-other").with(bart()))
+    mockMvc
+        .perform(get("/api/tasks/{id}", "t-other").with(bart()))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
   }
 
   @Test
   void aVisibleTaskIsReturned() throws Exception {
-    when(engine.task(anyString(), eq("t-1"))).thenReturn(Optional.of(task("t-1")));
+    when(callerEngine.task(anyString(), eq("t-1"))).thenReturn(Optional.of(task("t-1")));
 
-    mvc.perform(get("/api/tasks/{id}", "t-1").with(bart()))
+    mockMvc
+        .perform(get("/api/tasks/{id}", "t-1").with(bart()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.processInstanceId").value("pi-1"));
   }
 
   @Test
   void theFormOfAnotherPersonsTaskIsNotFound() throws Exception {
-    when(engine.deployedForm(anyString(), eq("t-other")))
+    when(callerEngine.deployedForm(anyString(), eq("t-other")))
         .thenThrow(new EngineException(403, "AuthorizationException", "no grant"));
 
-    mvc.perform(get("/api/tasks/{id}/form", "t-other").with(bart()))
+    mockMvc
+        .perform(get("/api/tasks/{id}/form", "t-other").with(bart()))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
   }
 
   @Test
   void theFormOfAVisibleTaskIsTheDeployedForm() throws Exception {
-    ObjectNode form = json.createObjectNode();
+    ObjectNode form = objectMapper.createObjectNode();
     form.put("id", "case-form");
-    when(engine.deployedForm(anyString(), eq("t-1"))).thenReturn(form);
+    when(callerEngine.deployedForm(anyString(), eq("t-1"))).thenReturn(form);
 
-    mvc.perform(get("/api/tasks/{id}/form", "t-1").with(bart()))
+    mockMvc
+        .perform(get("/api/tasks/{id}/form", "t-1").with(bart()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.id").value("case-form"));
   }
 
   @Test
   void anEngineOutageIsABadGateway() throws Exception {
-    when(engine.tasks(anyString(), isNull()))
+    when(callerEngine.tasks(anyString(), isNull()))
         .thenThrow(new EngineException(502, null, "The engine could not be reached."));
 
-    mvc.perform(get("/api/tasks").with(bart()))
+    mockMvc
+        .perform(get("/api/tasks").with(bart()))
         .andExpect(status().isBadGateway())
         .andExpect(jsonPath("$.code").value("engine_failed"));
   }
 
   @Test
   void noTokenIsUnauthorized() throws Exception {
-    mvc.perform(get("/api/tasks")).andExpect(status().isUnauthorized());
-    mvc.perform(get("/api/tasks/{id}/form", "t-1")).andExpect(status().isUnauthorized());
+    mockMvc.perform(get("/api/tasks")).andExpect(status().isUnauthorized());
+    mockMvc.perform(get("/api/tasks/{id}/form", "t-1")).andExpect(status().isUnauthorized());
   }
 }

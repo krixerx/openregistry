@@ -16,10 +16,10 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Services")
 public class ServicesController {
 
-  private final EngineClient engine;
+  private final EngineClient engineClient;
 
-  public ServicesController(EngineClient engine) {
-    this.engine = engine;
+  public ServicesController(EngineClient engineClient) {
+    this.engineClient = engineClient;
   }
 
   @GetMapping("/api/public/services")
@@ -30,7 +30,7 @@ public class ServicesController {
               + "Anonymous: it is shown before anyone signs in. Start one with POST "
               + "/api/forms/processes/{processKey}/start, using its key.")
   public List<Service> services() {
-    return engine.latestProcessDefinitions().stream()
+    return engineClient.latestProcessDefinitions().stream()
         .filter(d -> !d.path("suspended").asBoolean(false))
         .map(
             d ->

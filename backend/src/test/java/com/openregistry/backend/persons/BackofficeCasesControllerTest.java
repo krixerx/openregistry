@@ -49,11 +49,11 @@ class BackofficeCasesControllerTest {
   private static final String BART_ID = "e698078e-6cd0-4ae0-804a-19138936165a";
   private static final StubPatchbay PATCHBAY = start();
 
-  @Autowired MockMvc mvc;
-  @Autowired JdbcTemplate jdbc;
-  @MockitoBean EngineClient engine;
+  @Autowired MockMvc mockMvc;
+  @Autowired JdbcTemplate jdbcTemplate;
+  @MockitoBean EngineClient engineClient;
 
-  private final ObjectMapper json = new ObjectMapper();
+  private final ObjectMapper objectMapper = new ObjectMapper();
 
   private static StubPatchbay start() {
     try {
@@ -78,17 +78,17 @@ class BackofficeCasesControllerTest {
   @BeforeEach
   void setUp() {
     PATCHBAY.reset();
-    jdbc.update("delete from account_link where personal_code = '39001010001'");
-    when(engine.latestProcessDefinitions())
+    jdbcTemplate.update("delete from account_link where personal_code = '39001010001'");
+    when(engineClient.latestProcessDefinitions())
         .thenReturn(
             List.of(
-                json.readTree(
+                objectMapper.readTree(
                     "{\"id\":\"vehicleRegistration:1:a\",\"key\":\"vehicleRegistration\","
                         + "\"name\":\"Vehicle\",\"version\":1,\"suspended\":false}"),
-                json.readTree(
+                objectMapper.readTree(
                     "{\"id\":\"old:1:b\",\"key\":\"oldService\",\"version\":1,"
                         + "\"suspended\":true}")));
-    when(engine.startProcess(anyString(), anyMap(), anyMap(), any())).thenReturn("pi-new");
+    when(engineClient.startProcess(anyString(), anyMap(), anyMap(), any())).thenReturn("pi-new");
   }
 
   private static RequestPostProcessor user(String name, String role) {
@@ -113,14 +113,15 @@ class BackofficeCasesControllerTest {
   @SuppressWarnings("unchecked")
   private Map<String, String> startedStrings() {
     ArgumentCaptor<Map<String, String>> strings = ArgumentCaptor.forClass(Map.class);
-    verify(engine).startProcess(eq("vehicleRegistration"), strings.capture(), anyMap(), any());
+    verify(engineClient)
+        .startProcess(eq("vehicleRegistration"), strings.capture(), anyMap(), any());
     return strings.getValue();
   }
 
   @SuppressWarnings("unchecked")
   private JsonNode startedSnapshot() {
     ArgumentCaptor<Map<String, JsonNode>> jsons = ArgumentCaptor.forClass(Map.class);
-    verify(engine).startProcess(eq("vehicleRegistration"), anyMap(), jsons.capture(), any());
+    verify(engineClient).startProcess(eq("vehicleRegistration"), anyMap(), jsons.capture(), any());
     return jsons.getValue().get("personSnapshot");
   }
 
@@ -128,7 +129,8 @@ class BackofficeCasesControllerTest {
   void anUnlinkedPersonsCaseStartsForThePersonId() throws Exception {
     PATCHBAY.answer("person-find", 200, StubPatchbay.BART);
 
-    mvc.perform(start(BART_START).with(user("homer", "civil-servant")))
+    mockMvc
+        .perform(start(BART_START).with(user("homer", "civil-servant")))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.processInstanceId").value("pi-new"))
         .andExpect(jsonPath("$.owner").value("person:" + BART_ID));
@@ -142,13 +144,14 @@ class BackofficeCasesControllerTest {
   @Test
   void aLinkedPersonsCaseStartsForTheirAccount() throws Exception {
     PATCHBAY.answer("person-find", 200, StubPatchbay.BART);
-    jdbc.update(
+    jdbcTemplate.update(
         "insert into account_link (personal_code, username, created_at) values (?, ?, ?)",
         "39001010001",
         "bart",
         Timestamp.from(Instant.now()));
 
-    mvc.perform(start(BART_START).with(user("homer", "civil-servant")))
+    mockMvc
+        .perform(start(BART_START).with(user("homer", "civil-servant")))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.owner").value("bart"));
 
@@ -159,7 +162,8 @@ class BackofficeCasesControllerTest {
   void contactDataAndOwnerInTheBodyAreIgnored() throws Exception {
     PATCHBAY.answer("person-find", 200, StubPatchbay.BART);
 
-    mvc.perform(
+    mockMvc
+        .perform(
             start(
                     "{\"serviceKey\":\"vehicleRegistration\",\"personalCode\":\"39001010001\","
                         + "\"onBehalfOf\":\"mallory\",\"givenName\":\"Mallory\",\"contacts\":"
@@ -186,52 +190,57 @@ class BackofficeCasesControllerTest {
             + "\"familyName\":\"Simpson\",\"contacts\":[{\"kind\":\"mobile\",\"value\":"
             + "\"+372 5555 0009\",\"relation\":\"relative\",\"name\":\"Marge\",\"primary\":false}]}");
 
-    mvc.perform(start(BART_START).with(user("homer", "civil-servant")))
+    mockMvc
+        .perform(start(BART_START).with(user("homer", "civil-servant")))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("missing_contacts"))
         .andExpect(jsonPath("$.missing[0]").value("email"))
         .andExpect(jsonPath("$.missing[1]").value("phone"));
 
-    verify(engine, never()).startProcess(anyString(), anyMap(), anyMap(), any());
+    verify(engineClient, never()).startProcess(anyString(), anyMap(), anyMap(), any());
   }
 
   @Test
   void anUnknownOrSuspendedServiceIsRefused() throws Exception {
     for (String key : List.of("nope", "oldService")) {
-      mvc.perform(
+      mockMvc
+          .perform(
               start("{\"serviceKey\":\"" + key + "\",\"personalCode\":\"39001010001\"}")
                   .with(user("homer", "civil-servant")))
           .andExpect(status().isBadRequest())
           .andExpect(jsonPath("$.code").value("unknown_service"));
     }
     assertThat(PATCHBAY.calls).isEmpty();
-    verify(engine, never()).startProcess(anyString(), anyMap(), anyMap(), any());
+    verify(engineClient, never()).startProcess(anyString(), anyMap(), anyMap(), any());
   }
 
   @Test
   void anUnknownPersonIsNotFound() throws Exception {
     PATCHBAY.answer("person-find", 404, StubPatchbay.NOT_FOUND);
 
-    mvc.perform(start(BART_START).with(user("homer", "civil-servant")))
+    mockMvc
+        .perform(start(BART_START).with(user("homer", "civil-servant")))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("person_not_found"));
-    verify(engine, never()).startProcess(anyString(), anyMap(), anyMap(), any());
+    verify(engineClient, never()).startProcess(anyString(), anyMap(), anyMap(), any());
   }
 
   @Test
   void anApplicantIsForbiddenAndNothingStarts() throws Exception {
-    mvc.perform(start(BART_START).with(user("bart", "applicant")))
+    mockMvc
+        .perform(start(BART_START).with(user("bart", "applicant")))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("forbidden"));
     assertThat(PATCHBAY.calls).isEmpty();
-    verify(engine, never()).startProcess(anyString(), anyMap(), anyMap(), any());
+    verify(engineClient, never()).startProcess(anyString(), anyMap(), anyMap(), any());
   }
 
   @Test
   void withoutATokenTheStartAnswers401() throws Exception {
-    mvc.perform(start(BART_START))
+    mockMvc
+        .perform(start(BART_START))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("unauthorized"));
-    verify(engine, never()).startProcess(anyString(), anyMap(), anyMap(), any());
+    verify(engineClient, never()).startProcess(anyString(), anyMap(), anyMap(), any());
   }
 }

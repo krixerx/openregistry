@@ -34,21 +34,24 @@ public class InitiatorAuthorizationPlugin extends AbstractProcessEnginePlugin {
 
   private static final class ParseListener extends AbstractBpmnParseListener {
 
-    private final InitiatorAuthorizationListener listener;
+    private final InitiatorAuthorizationListener initiatorAuthorizationListener;
 
-    ParseListener(InitiatorAuthorizationListener listener) {
-      this.listener = listener;
+    ParseListener(InitiatorAuthorizationListener initiatorAuthorizationListener) {
+      this.initiatorAuthorizationListener = initiatorAuthorizationListener;
     }
 
     @Override
     public void parseProcess(Element processElement, ProcessDefinitionEntity processDefinition) {
-      processDefinition.addExecutionListener(ExecutionListener.EVENTNAME_START, listener);
+      processDefinition.addExecutionListener(
+          ExecutionListener.EVENTNAME_START, initiatorAuthorizationListener);
     }
 
     @Override
     public void parseUserTask(Element userTaskElement, ScopeImpl scope, ActivityImpl activity) {
       if (activity.getActivityBehavior() instanceof UserTaskActivityBehavior behavior) {
-        behavior.getTaskDefinition().addTaskListener(TaskListener.EVENTNAME_CREATE, listener);
+        behavior
+            .getTaskDefinition()
+            .addTaskListener(TaskListener.EVENTNAME_CREATE, initiatorAuthorizationListener);
       }
     }
   }

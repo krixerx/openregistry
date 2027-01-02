@@ -25,12 +25,12 @@ public class CaseAccessService {
 
   private static final String INITIATOR = "initiator";
 
-  private final CaseHistoryReader records;
-  private final EngineClient engine;
+  private final CaseHistoryReader caseHistoryReader;
+  private final EngineClient engineClient;
 
-  public CaseAccessService(CaseHistoryReader records, EngineClient engine) {
-    this.records = records;
-    this.engine = engine;
+  public CaseAccessService(CaseHistoryReader caseHistoryReader, EngineClient engineClient) {
+    this.caseHistoryReader = caseHistoryReader;
+    this.engineClient = engineClient;
   }
 
   public boolean canAccessCase(String processInstanceId) {
@@ -43,7 +43,7 @@ public class CaseAccessService {
     if (!reviewer && me == null) {
       return false;
     }
-    Optional<CaseHistory> record = records.find(processInstanceId);
+    Optional<CaseHistory> record = caseHistoryReader.find(processInstanceId);
     if (record.isPresent()) {
       if (record.get().isDeleted()) {
         return false;
@@ -56,8 +56,8 @@ public class CaseAccessService {
       }
     }
     return reviewer
-        ? engine.runningInstanceExists(processInstanceId)
-        : me.equals(engine.getStringVariable(processInstanceId, INITIATOR));
+        ? engineClient.runningInstanceExists(processInstanceId)
+        : me.equals(engineClient.getStringVariable(processInstanceId, INITIATOR));
   }
 
   /** Narrower than {@link #canAccessCase}: a reviewer never acts as the applicant. */
@@ -68,7 +68,7 @@ public class CaseAccessService {
 
   /** Null for a deleted draft or an unknown case. */
   public String starterOf(String processInstanceId) {
-    Optional<CaseHistory> record = records.find(processInstanceId);
+    Optional<CaseHistory> record = caseHistoryReader.find(processInstanceId);
     if (record.isPresent()) {
       if (record.get().isDeleted()) {
         return null;
@@ -77,13 +77,13 @@ public class CaseAccessService {
         return record.get().getStartedBy();
       }
     }
-    return engine.getStringVariable(processInstanceId, INITIATOR);
+    return engineClient.getStringVariable(processInstanceId, INITIATOR);
   }
 
   /** For a reviewer too, only the cases they applied for. */
   public List<String> ownCaseIds() {
     String me = callerUsername();
-    return me == null ? List.of() : records.idsStartedBy(me, MAX_OWN_CASES);
+    return me == null ? List.of() : caseHistoryReader.idsStartedBy(me, MAX_OWN_CASES);
   }
 
   public boolean isReviewer() {

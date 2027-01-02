@@ -19,7 +19,7 @@ final class VariableValues {
 
   private VariableValues() {}
 
-  static Optional<JsonNode> toJson(HistoricVariableUpdateEventEntity event, JsonMapper json) {
+  static Optional<JsonNode> toJson(HistoricVariableUpdateEventEntity event, JsonMapper jsonMapper) {
     String serializer = event.getSerializerName();
     if (serializer == null) {
       return Optional.of(NODES.nullNode());
@@ -47,7 +47,7 @@ final class VariableValues {
               event.getLongValue() == null
                   ? NODES.nullNode()
                   : NODES.stringNode(Instant.ofEpochMilli(event.getLongValue()).toString()));
-      case "json", "spin://application/json", "bytes" -> parsed(event, json);
+      case "json", "spin://application/json", "bytes" -> parsed(event, jsonMapper);
       case "file" -> Optional.of(NODES.objectNode().put("fileName", event.getTextValue()));
       default -> {
         LOG.debug(
@@ -65,13 +65,13 @@ final class VariableValues {
 
   /** Large JSON variables are stored as bytes; other bytes are dropped. */
   private static Optional<JsonNode> parsed(
-      HistoricVariableUpdateEventEntity event, JsonMapper json) {
+      HistoricVariableUpdateEventEntity event, JsonMapper jsonMapper) {
     byte[] bytes = event.getByteValue();
     if (bytes == null) {
       return Optional.of(NODES.nullNode());
     }
     try {
-      return Optional.of(json.readTree(new String(bytes, StandardCharsets.UTF_8)));
+      return Optional.of(jsonMapper.readTree(new String(bytes, StandardCharsets.UTF_8)));
     } catch (JacksonException e) {
       LOG.debug("Variable '{}' does not hold JSON; not carried", event.getVariableName());
       return Optional.empty();

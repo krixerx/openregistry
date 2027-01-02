@@ -40,12 +40,13 @@ public class CaseSearchController {
 
   private static final Pattern NON_ALNUM = Pattern.compile("[^\\p{L}\\p{N}]+");
 
-  private final CaseHistoryReader records;
-  private final CaseAccessService caseAccess;
+  private final CaseHistoryReader caseHistoryReader;
+  private final CaseAccessService caseAccessService;
 
-  public CaseSearchController(CaseHistoryReader records, CaseAccessService caseAccess) {
-    this.records = records;
-    this.caseAccess = caseAccess;
+  public CaseSearchController(
+      CaseHistoryReader caseHistoryReader, CaseAccessService caseAccessService) {
+    this.caseHistoryReader = caseHistoryReader;
+    this.caseAccessService = caseAccessService;
   }
 
   @GetMapping("/search")
@@ -60,8 +61,8 @@ public class CaseSearchController {
       return ResponseEntity.badRequest()
           .body(new ApiError("bad_request", "status must be running, completed or cancelled."));
     }
-    String me = caseAccess.callerUsername();
-    boolean reviewer = caseAccess.isReviewer();
+    String me = caseAccessService.callerUsername();
+    boolean reviewer = caseAccessService.isReviewer();
     if (me == null && !reviewer) {
       return ResponseEntity.ok(new SearchResponse(q, 0, List.of()));
     }
@@ -69,7 +70,7 @@ public class CaseSearchController {
 
     List<ScoredCase> candidates = new ArrayList<>();
     for (CaseHistory record :
-        records.search(
+        caseHistoryReader.search(
             reviewer ? null : me,
             blankToNull(service),
             statusFilter,
@@ -90,7 +91,7 @@ public class CaseSearchController {
 
     List<CaseHit> hits = new ArrayList<>();
     for (ScoredCase candidate : candidates.subList(0, Math.min(max, candidates.size()))) {
-      records
+      caseHistoryReader
           .history(candidate.processInstanceId())
           .ifPresent(h -> hits.add(toHit(h, candidate.updatedAt())));
     }

@@ -18,7 +18,7 @@ class FormSchemaRegistryTest {
 
   private static final ObjectMapper JSON = new ObjectMapper();
 
-  private final FormSchemaRegistry registry =
+  private final FormSchemaRegistry formSchemaRegistry =
       new FormSchemaRegistry(new String[] {"classpath*:processes/*/schemas/*.json"});
 
   FormSchemaRegistryTest() throws Exception {}
@@ -31,12 +31,12 @@ class FormSchemaRegistryTest {
     for (VariablePolicy policy : policies.values()) {
       assertEquals(
           !policy.start().isEmpty(),
-          registry.forStart(policy.processDefinitionKey()).isPresent(),
+          formSchemaRegistry.forStart(policy.processDefinitionKey()).isPresent(),
           policy.processDefinitionKey()
               + " needs a start schema exactly when its policy allows start variables");
       for (String form : policy.forms().keySet()) {
         assertTrue(
-            registry.forForm(policy.processDefinitionKey(), form).isPresent(),
+            formSchemaRegistry.forForm(policy.processDefinitionKey(), form).isPresent(),
             policy.processDefinitionKey() + "/" + form + " has no value schema");
       }
     }
@@ -53,16 +53,18 @@ class FormSchemaRegistryTest {
 
   @Test
   void theEngineChecksItsOwnScopeAndTheFullSchemaStaysAvailable() throws Exception {
-    FormSchemaRegistry registry =
+    FormSchemaRegistry formSchemaRegistry =
         new FormSchemaRegistry(new String[] {"classpath*:schemas-scope/ok/*.json"});
     com.fasterxml.jackson.databind.JsonNode engineOnly =
         new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"note\": \"x\"}");
 
     assertTrue(
-        FormSchemaRegistry.violations(registry.forForm("p", "f").orElseThrow(), engineOnly)
+        FormSchemaRegistry.violations(
+                formSchemaRegistry.forForm("p", "f").orElseThrow(), engineOnly)
             .isEmpty());
     assertFalse(
-        FormSchemaRegistry.violations(registry.fullForm("p", "f").orElseThrow(), engineOnly)
+        FormSchemaRegistry.violations(
+                formSchemaRegistry.fullForm("p", "f").orElseThrow(), engineOnly)
             .isEmpty());
   }
 

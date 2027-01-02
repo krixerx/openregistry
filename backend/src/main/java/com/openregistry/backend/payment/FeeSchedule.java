@@ -15,12 +15,12 @@ import org.springframework.stereotype.Component;
 @Component
 public class FeeSchedule {
 
-  private final EngineClient engine;
-  private final FeeCatalog catalog;
+  private final EngineClient engineClient;
+  private final FeeCatalog feeCatalog;
 
-  public FeeSchedule(EngineClient engine, FeeCatalog catalog) {
-    this.engine = engine;
-    this.catalog = catalog;
+  public FeeSchedule(EngineClient engineClient, FeeCatalog feeCatalog) {
+    this.engineClient = engineClient;
+    this.feeCatalog = feeCatalog;
   }
 
   public record Charge(
@@ -32,25 +32,25 @@ public class FeeSchedule {
       String version) {}
 
   public boolean isPayable(String processDefinitionKey) {
-    return catalog.forProcess(processDefinitionKey).isPresent();
+    return feeCatalog.forProcess(processDefinitionKey).isPresent();
   }
 
   /** Before the case waits for its fee, the amount is not settled. */
   public boolean isDue(ProcessInstanceRef instance) {
     return isPayable(instance.definitionKey())
-        && engine.waitsForMessage(instance.id(), PaymentCallbackController.PAYMENT_MESSAGE);
+        && engineClient.waitsForMessage(instance.id(), PaymentCallbackController.PAYMENT_MESSAGE);
   }
 
   /** Empty when the process has no fee. */
   public Optional<Charge> chargeFor(ProcessInstanceRef instance) {
-    return catalog
+    return feeCatalog
         .forProcess(instance.definitionKey())
         .map(fee -> charge(fee, amountFor(fee, instance.id())));
   }
 
   private BigDecimal amountFor(Fee fee, String pi) {
     String variable = fee.amount().variable();
-    double value = variable == null ? 0 : parseAmount(engine.getRawVariable(pi, variable));
+    double value = variable == null ? 0 : parseAmount(engineClient.getRawVariable(pi, variable));
     return fee.amount().forValue(value);
   }
 

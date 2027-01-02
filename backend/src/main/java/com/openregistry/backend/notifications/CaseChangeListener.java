@@ -20,19 +20,19 @@ class CaseChangeListener {
 
   private static final Logger log = LoggerFactory.getLogger(CaseChangeListener.class);
 
-  private final CaseHistoryRepository cases;
-  private final ChangeStreams streams;
+  private final CaseHistoryRepository caseHistoryRepository;
+  private final ChangeStreams changeStreams;
   private final ExecutorService lookups = Executors.newSingleThreadExecutor();
 
-  CaseChangeListener(CaseHistoryRepository cases, ChangeStreams streams) {
-    this.cases = cases;
-    this.streams = streams;
+  CaseChangeListener(CaseHistoryRepository caseHistoryRepository, ChangeStreams changeStreams) {
+    this.caseHistoryRepository = caseHistoryRepository;
+    this.changeStreams = changeStreams;
   }
 
   /** The change is stored, so a failure here must not fail the request. */
   @TransactionalEventListener(fallbackExecution = true)
   public void onCaseChanged(CaseChanged change) {
-    if (streams.openCount() == 0) {
+    if (changeStreams.openCount() == 0) {
       return;
     }
     try {
@@ -44,11 +44,11 @@ class CaseChangeListener {
 
   private void tell(String processInstanceId) {
     try {
-      cases
+      caseHistoryRepository
           .findById(processInstanceId)
           .filter(record -> !record.isDeleted())
           .map(CaseHistory::getStartedBy)
-          .ifPresent(applicant -> streams.changed(applicant, processInstanceId));
+          .ifPresent(applicant -> changeStreams.changed(applicant, processInstanceId));
     } catch (RuntimeException e) {
       log.error("Telling the open pages about a case change failed", e);
     }
