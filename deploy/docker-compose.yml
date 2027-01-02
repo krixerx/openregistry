@@ -1,9 +1,12 @@
 # The deploy kit: runs the published images of one commit, configured by .env
 # (README.md).
 
-# The OpenTelemetry agent of a Java service (docs/logging.md).
+# The OpenTelemetry agent of a Java service (docs/logging.md) and its heap, a share of the
+# service's mem_limit (README.md, Memory).
 x-otel: &otel
-  JAVA_TOOL_OPTIONS: -javaagent:/app/opentelemetry-javaagent.jar
+  JAVA_TOOL_OPTIONS: >-
+    -javaagent:/app/opentelemetry-javaagent.jar
+    -XX:MaxRAMPercentage=65 -XX:+ExitOnOutOfMemoryError
   OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
   OTEL_METRICS_EXPORTER: none
   # The polling of the engine's job executor alone would be most of all spans.
@@ -52,6 +55,7 @@ services:
     image: rustfs/rustfs:1.0.7
     container_name: openregistry-rustfs
     restart: unless-stopped
+    mem_limit: 512m
     # ingress-s3: Traefik, when it serves the S3 hostname.
     networks: [storage, ingress-s3]
     ports:
@@ -78,6 +82,8 @@ services:
     image: quay.io/keycloak/keycloak:26.8.4-0
     container_name: openregistry-keycloak
     restart: unless-stopped
+    # Its image gives the heap 70% of this.
+    mem_limit: 2g
     # ingress-idp: Traefik, when it serves Keycloak's hostname. idp-mail: Mailpit's
     # SMTP for account mail while .env names no relay.
     networks: [app, idp-mcp, ingress-idp, idp-db, idp-mail]
@@ -189,6 +195,7 @@ services:
     image: ${IMAGE_PREFIX:-docker.io/krixerx/openregistry}-patchbay:${TAG:-latest}
     container_name: openregistry-patchbay
     restart: unless-stopped
+    mem_limit: 1g
     # No network with Keycloak, Postgres, RustFS or OpenObserve: the console can call
     # any host Patchbay reaches.
     networks: [integration, mail, persons, persons-integration]
@@ -197,6 +204,8 @@ services:
       - path: patchbay-pack.env
         required: false
     environment:
+      # Replaces the image's own value, which gives the heap 75%.
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError
       # /mailpit is the mailpit service's MP_WEBROOT; process email breaks if they differ.
       MAPPER_URL_MAILPIT: http://mailpit:8025/mailpit
       MAPPER_URL_PERSON_REGISTRY: http://person-registry:3000
@@ -235,6 +244,7 @@ services:
     image: ${IMAGE_PREFIX:-docker.io/krixerx/openregistry}-engine:${TAG:-latest}
     container_name: openregistry-cib7
     restart: unless-stopped
+    mem_limit: 3g
     networks: [app, integration, registry, documents-engine, logs-cib7, db]
     expose:
       - "8080"
@@ -291,6 +301,17 @@ services:
     # One server, with a database and a login role for each owner (postgres/init/01-databases.sh).
     image: postgres:17.11-alpine3.24
     container_name: openregistry-postgres
+    mem_limit: 2g
+    # The services' connection pools together can ask for more than the default 100;
+    # Keycloak's alone goes to 100.
+    command:
+      - postgres
+      - -c
+      - max_connections=200
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - effective_cache_size=1536MB
     networks: [db, idp-db, persons-db, registry-db, documents-db]
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres-change-me}
@@ -430,6 +451,7 @@ services:
     image: ${IMAGE_PREFIX:-docker.io/krixerx/openregistry}-document-renderer:${TAG:-latest}
     container_name: openregistry-document-renderer
     restart: unless-stopped
+    mem_limit: 512m
     networks: [documents-render]
     read_only: true
     cap_drop: [ALL]
@@ -441,6 +463,7 @@ services:
     image: ${IMAGE_PREFIX:-docker.io/krixerx/openregistry}-document-service:${TAG:-latest}
     container_name: openregistry-document-service
     restart: unless-stopped
+    mem_limit: 1792m
     networks: [documents-engine, documents-backend, documents-db, documents-render, storage, logs-documents]
     expose:
       - "8086"
@@ -490,6 +513,7 @@ services:
     image: ${IMAGE_PREFIX:-docker.io/krixerx/openregistry}-backend:${TAG:-latest}
     container_name: openregistry-backend
     restart: unless-stopped
+    mem_limit: 2g
     networks: [edge, app, logs-backend, db, persons-integration, registry-backend, documents-backend]
     expose:
       - "8085"
@@ -735,6 +759,8 @@ services:
     image: otel/opentelemetry-collector-contrib:0.167.0
     container_name: openregistry-otel-collector
     restart: unless-stopped
+    # Above the memory_limiter in collector.yaml.
+    mem_limit: 384m
     command: ["--config", "/etc/otel/collector.yaml"]
     # One network per sender, so logging does not connect the senders, and none of
     # Patchbay's.

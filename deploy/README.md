@@ -45,7 +45,8 @@ deploy/
   refuses the file. Checked with Compose v5.5.0 (Docker Engine 29.7.2); the
   VM's own version has not been checked yet: run `docker compose version`
   there before the first deploy of this kit.
-- ~6 GB free RAM for the stack (OpenObserve may take 1 GB of it).
+- **Memory:** about 4 GB is in use when the stack is idle. The limits are set for a
+  machine with 16 GB that runs nothing else ([Memory](#memory)).
 - Free host ports — single-machine mode: **3000** (app), **3001** (mobile
   app direct door), **8180** (Keycloak), **9000** (object storage),
   **127.0.0.1:8103** (Patchbay console, loopback only), optionally 9901
@@ -196,6 +197,28 @@ docker compose up -d        # recreates only the affected containers
 > applies the realm file on every `docker compose up -d`, so a changed
 > secret reaches the realm with the next `up -d` or deploy (a `restart` is
 > not enough); see [Changing the realm](#changing-the-realm).
+
+## Memory
+
+The `mem_limit` values in `docker-compose.yml` are ceilings, not reservations. They add up to
+about 14 GB and leave about 1 GB of a 16 GB machine to the system and the small services, which
+have no limit. They are chosen for 1000 users but have not been load-tested.
+
+| Service | Limit | Maximum Java heap |
+|---|---|---|
+| `cib7` | 3 GB | 65% |
+| `backend` | 2 GB | 65% |
+| `keycloak` | 2 GB | 70%, set by its image |
+| `postgres` | 2 GB | |
+| `document-service` | 1.75 GB | 65% |
+| `patchbay` | 1 GB | 60% |
+| `openobserve` | 1 GB (`OPENOBSERVE_MEMORY`) | |
+| `rustfs`, `document-renderer` | 512 MB each | |
+| `otel-collector` | 384 MB | |
+
+A Java heap is a share of its service's limit, so changing `mem_limit` is enough. A Java service
+that runs out of heap exits and Docker starts it again. On a smaller machine, lower the limits, or
+the services together can take more than it has.
 
 ## Deploying with real hostnames + TLS
 
