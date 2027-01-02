@@ -256,7 +256,7 @@ public class FormGateway {
    */
   private boolean reviewsOwnCase(TaskInfo task) {
     return !Objects.equals(caseAccessService.callerUsername(), task.assignee())
-        && caseAccessService.isCaseStarter(task.caseId());
+        && caseAccessService.isApplicant(task.caseId());
   }
 
   private Answer ownCase(TaskInfo task) {

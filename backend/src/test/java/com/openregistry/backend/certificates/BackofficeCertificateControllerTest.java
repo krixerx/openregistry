@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -19,6 +20,7 @@ import com.openregistry.backend.casehistory.CaseLock;
 import com.openregistry.backend.engine.EngineClient;
 import com.openregistry.backend.security.Backoffice;
 import com.openregistry.backend.security.RealmRoleAuthorities;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -215,6 +217,31 @@ class BackofficeCertificateControllerTest {
     caseFixtures.start(own, "testCases", "homer", T0).apply();
 
     withdraw(own, reason("r"), homer())
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("own_case"));
+
+    assertThat(REGISTRY.calls).isEmpty();
+  }
+
+  @Test
+  void aCivilServantCannotWithdrawTheCertificateOfAnAssistedCaseWithTheirPersonalCode()
+      throws Exception {
+    String code = "D" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+    String assisted = "pi-" + UUID.randomUUID();
+    jdbcTemplate.update(
+        "insert into account_link (personal_code, username, created_at) values (?, ?, ?)",
+        code,
+        "homer",
+        Timestamp.from(T0));
+    when(engineClient.getStringVariable(assisted, "initiator"))
+        .thenThrow(new IllegalStateException("down"));
+    caseFixtures
+        .start(assisted, "testCases", "service-account", T0)
+        .data("onBehalfOf", "\"person:p-1\"")
+        .data("applicantCode", "\"" + code + "\"")
+        .apply();
+
+    withdraw(assisted, reason("r"), homer())
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("own_case"));
 

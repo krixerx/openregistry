@@ -1,5 +1,7 @@
 package com.openregistry.backend.security;
 
+import com.openregistry.backend.accounts.AccountLinkFilter;
+import com.openregistry.backend.accounts.AccountLinks;
 import com.openregistry.backend.casehistory.CaseHistory;
 import com.openregistry.backend.casehistory.CaseHistoryReader;
 import com.openregistry.backend.engine.EngineClient;
@@ -24,13 +26,17 @@ public class CaseAccessService {
   public static final int MAX_OWN_CASES = 1000;
 
   private static final String INITIATOR = "initiator";
+  private static final String APPLICANT_CODE = "applicantCode";
 
   private final CaseHistoryReader caseHistoryReader;
   private final EngineClient engineClient;
+  private final AccountLinks accountLinks;
 
-  public CaseAccessService(CaseHistoryReader caseHistoryReader, EngineClient engineClient) {
+  public CaseAccessService(
+      CaseHistoryReader caseHistoryReader, EngineClient engineClient, AccountLinks accountLinks) {
     this.caseHistoryReader = caseHistoryReader;
     this.engineClient = engineClient;
+    this.accountLinks = accountLinks;
   }
 
   public boolean canAccessCase(String processInstanceId) {
@@ -64,6 +70,36 @@ public class CaseAccessService {
   public boolean isCaseStarter(String processInstanceId) {
     String me = callerUsername();
     return me != null && me.equals(starterOf(processInstanceId));
+  }
+
+  /**
+   * Also the person of an assisted case that has not moved to their account. Only for refusing
+   * staff work on one's own case: {@link #isCaseStarter} is what gives an applicant rights.
+   */
+  public boolean isApplicant(String processInstanceId) {
+    String me = callerUsername();
+    if (me == null) {
+      return false;
+    }
+    String starter = starterOf(processInstanceId);
+    if (me.equals(starter)) {
+      return true;
+    }
+    String code =
+        caseHistoryReader.find(processInstanceId).map(CaseHistory::getApplicantCode).orElse(null);
+    if (code == null && starter != null && starter.startsWith("person:")) {
+      code = engineClient.getStringVariable(processInstanceId, APPLICANT_CODE);
+    }
+    return code != null
+        && (code.equals(callerPersonalCode())
+            || accountLinks.usernameOf(code).filter(me::equals).isPresent());
+  }
+
+  private static String callerPersonalCode() {
+    Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+    return auth instanceof JwtAuthenticationToken jwt
+        ? jwt.getToken().getClaimAsString(AccountLinkFilter.CLAIM)
+        : null;
   }
 
   /** Null for a deleted draft or an unknown case. */

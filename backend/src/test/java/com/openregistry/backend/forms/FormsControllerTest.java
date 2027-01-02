@@ -22,6 +22,7 @@ import com.openregistry.backend.casehistory.CaseHistoryIngest;
 import com.openregistry.backend.engine.EngineClient;
 import com.openregistry.backend.security.Backoffice;
 import com.openregistry.backend.security.RealmRoleAuthorities;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +36,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -62,6 +64,7 @@ class FormsControllerTest {
   @Autowired MockMvc mockMvc;
   @Autowired CaseHistoryIngest caseHistoryIngest;
   @Autowired ObjectMapper objectMapper;
+  @Autowired JdbcTemplate jdbcTemplate;
   @MockitoBean CallerEngine callerEngine;
   @MockitoBean RegistryClient registryClient;
   @MockitoBean EngineClient engineClient;
@@ -510,6 +513,52 @@ class FormsControllerTest {
     verify(callerEngine, never()).complete(anyString(), eq(review), any());
     verify(callerEngine, never()).saveLocal(anyString(), eq(review), any());
     verify(registryClient, never()).submit(anyString(), eq(ownCase), anyString(), any(), any());
+  }
+
+  @Test
+  void aCivilServantCannotReviewTheirAssistedCaseBeforeItMovesToTheirAccount() throws Exception {
+    String servant = "servant-" + UUID.randomUUID();
+    String code = "C" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+    String assisted = "pi-" + UUID.randomUUID();
+    String review = "review-" + UUID.randomUUID();
+    jdbcTemplate.update(
+        "insert into account_link (personal_code, username, created_at) values (?, ?, ?)",
+        code,
+        servant,
+        Timestamp.from(T0));
+    when(engineClient.getStringVariable(assisted, "initiator"))
+        .thenThrow(new IllegalStateException("down"));
+    caseFixtures
+        .start(assisted, "testCases", "service-account", T0)
+        .data("onBehalfOf", "\"person:p-1\"")
+        .data("assistedBy", "\"homer\"")
+        .data("applicantCode", "\"" + code + "\"")
+        .engineTaskIds()
+        .openUser(review, "Task_Review", "case-form", "civil-servant", null)
+        .apply();
+    tasks.put(review, task(review, assisted, "case-form", null));
+    when(callerEngine.isCandidate(anyString(), eq(review), anyString())).thenReturn(true);
+
+    mockMvc
+        .perform(
+            post("/api/forms/tasks/{t}", review)
+                .with(user(servant, "civil-servant", "applicant"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(complete("Mine")))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("own_case"));
+    mockMvc
+        .perform(
+            put("/api/forms/tasks/{t}/draft", review)
+                .with(user(servant, "civil-servant", "applicant"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(complete("Mine")))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("own_case"));
+
+    verify(callerEngine, never()).claim(anyString(), eq(review), anyString());
+    verify(callerEngine, never()).complete(anyString(), eq(review), any());
+    verify(registryClient, never()).submit(anyString(), eq(assisted), anyString(), any(), any());
   }
 
   @Test

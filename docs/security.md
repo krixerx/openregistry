@@ -1000,8 +1000,9 @@ Nobody reviews their own application. A staff member who applied for a case may 
 staff tasks: the form gateway refuses a draft or a submission of a task on a case the caller
 started unless the task is assigned to them, as an applicant's tasks always are, with 403
 `own_case` and a WARN log, and automatic assignment
-never picks the case's applicant, nor the account linked to the personal code of an
-assisted case that has not moved yet. A civil servant who started a case at the desk for someone else
+never picks the case's applicant. Both also count as the applicant the account linked to the
+personal code of an assisted case that has not moved yet, and the gateway any account whose token
+carries that code (`CaseAccessService.isApplicant`, which only refuses and never gives access). A civil servant who started a case at the desk for someone else
 is not its applicant and may handle it. The same rule holds for withdrawing a
 certificate (`BackofficeCertificateController`).
 

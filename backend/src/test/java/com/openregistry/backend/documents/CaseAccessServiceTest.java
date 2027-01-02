@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.openregistry.backend.accounts.AccountLinks;
 import com.openregistry.backend.casehistory.CaseHistory;
 import com.openregistry.backend.casehistory.CaseHistoryReader;
 import com.openregistry.backend.engine.EngineClient;
@@ -30,8 +31,9 @@ class CaseAccessServiceTest {
 
   private final CaseHistoryReader caseHistoryReader = mock(CaseHistoryReader.class);
   private final EngineClient engineClient = mock(EngineClient.class);
+  private final AccountLinks accountLinks = mock(AccountLinks.class);
   private final CaseAccessService caseAccessService =
-      new CaseAccessService(caseHistoryReader, engineClient);
+      new CaseAccessService(caseHistoryReader, engineClient, accountLinks);
 
   @AfterEach
   void clearSecurityContext() {
@@ -39,12 +41,20 @@ class CaseAccessServiceTest {
   }
 
   private static void authenticateAs(String preferredUsername, List<String> realmRoles) {
+    authenticateAs(preferredUsername, realmRoles, null);
+  }
+
+  private static void authenticateAs(
+      String preferredUsername, List<String> realmRoles, String personalCode) {
     Jwt.Builder jwt = Jwt.withTokenValue("t").header("alg", "none").claim("sub", "subject-uuid");
     if (preferredUsername != null) {
       jwt.claim("preferred_username", preferredUsername);
     }
     if (realmRoles != null) {
       jwt.claim("realm_access", Map.of("roles", realmRoles));
+    }
+    if (personalCode != null) {
+      jwt.claim("personal_code", personalCode);
     }
     Jwt token = jwt.build();
     SecurityContextHolder.getContext()
@@ -157,6 +167,52 @@ class CaseAccessServiceTest {
     givenRecord("alice");
 
     assertThat(caseAccessService.isCaseStarter(PI)).isFalse();
+  }
+
+  @Test
+  void theLinkedAccountIsTheApplicantOfAnUnmovedAssistedCaseButGetsNoStarterRights() {
+    authenticateAs("homer", List.of("civil-servant"));
+    givenAssistedRecord("person:p-1", "39001010001");
+    when(accountLinks.usernameOf("39001010001")).thenReturn(Optional.of("homer"));
+
+    assertThat(caseAccessService.isApplicant(PI)).isTrue();
+    assertThat(caseAccessService.isCaseStarter(PI)).isFalse();
+  }
+
+  @Test
+  void aSecondAccountWithTheApplicantsPersonalCodeIsTheApplicantToo() {
+    authenticateAs("homer-2", List.of("civil-servant"), "39001010001");
+    givenAssistedRecord("homer", "39001010001");
+    when(accountLinks.usernameOf("39001010001")).thenReturn(Optional.of("homer"));
+
+    assertThat(caseAccessService.isApplicant(PI)).isTrue();
+  }
+
+  @Test
+  void anAssistedCaseWithoutARecordYetIsCheckedWithTheEngine() {
+    authenticateAs("homer", List.of("civil-servant"));
+    when(caseHistoryReader.find(PI)).thenReturn(Optional.empty());
+    when(engineClient.getStringVariable(PI, "initiator")).thenReturn("person:p-1");
+    when(engineClient.getStringVariable(PI, "applicantCode")).thenReturn("39001010001");
+    when(accountLinks.usernameOf("39001010001")).thenReturn(Optional.of("homer"));
+
+    assertThat(caseAccessService.isApplicant(PI)).isTrue();
+  }
+
+  @Test
+  void anotherCivilServantIsNotTheApplicantOfAnAssistedCase() {
+    authenticateAs("marge", List.of("civil-servant"), "49001010002");
+    givenAssistedRecord("person:p-1", "39001010001");
+    when(accountLinks.usernameOf("39001010001")).thenReturn(Optional.of("homer"));
+
+    assertThat(caseAccessService.isApplicant(PI)).isFalse();
+  }
+
+  private void givenAssistedRecord(String owner, String code) {
+    CaseHistory record = mock(CaseHistory.class);
+    when(record.getStartedBy()).thenReturn(owner);
+    when(record.getApplicantCode()).thenReturn(code);
+    when(caseHistoryReader.find(PI)).thenReturn(Optional.of(record));
   }
 
   @Test

@@ -108,7 +108,7 @@ public class BackofficeCertificateController {
     if (!accessible(processInstanceId)) {
       return notFound();
     }
-    if (caseAccessService.isCaseStarter(processInstanceId)) {
+    if (caseAccessService.isApplicant(processInstanceId)) {
       log.warn(
           "Refused {} to withdraw the certificate of case {}: they applied for the case themselves",
           me,

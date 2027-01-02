@@ -20,7 +20,7 @@ public class AccountLinkFilter extends OncePerRequestFilter {
 
   private static final Logger log = LoggerFactory.getLogger(AccountLinkFilter.class);
 
-  static final String CLAIM = "personal_code";
+  public static final String CLAIM = "personal_code";
 
   private final AccountLinker accountLinker;
 
