@@ -379,6 +379,8 @@ pull request must meet before it is merged.
 - Java follows the Google Java Style Guide (enforced by Spotless during `verify`);
   TypeScript and React follow the Google TypeScript Style Guide. Match surrounding
   code.
+- `docs/java-rules.md` holds the general Java rules (style, API, errors, data access,
+  migrations, tests); they add to `backend-conventions`.
 - Java code lives under `com.openregistry.engine` and `com.openregistry.backend`. Prefer
   `application.yaml` over a `@Bean`; the Connect plugin is the canonical exception.
 - Function components only, local state with hooks, no state library. Errors render

@@ -23,7 +23,7 @@ Review the staged changes against the convention skill of every module they touc
    Report the list before going on.
 
 2. **Load the rules**
-   Read the SKILL.md of every group that has files. For each rule whose "Where" column points to `CLAUDE.md` or `docs/security.md`, read that section when the change could touch it.
+   Read the SKILL.md of every group that has files, and `docs/java-rules.md` for the backend group. For each rule whose "Where" column points to `CLAUDE.md` or `docs/security.md`, read that section when the change could touch it.
 
 3. **Read the changes**
    Read the diff, and the whole file where a rule needs context outside it: B3 and B7 (follow a controller into its service and the engine query), D1 and D3 (every `location` in the nginx file), D7 and D12 (every `ports:` item, not only the changed ones).

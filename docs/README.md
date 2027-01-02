@@ -44,6 +44,7 @@ The docs are split into two layers:
 | Touch Java code: Spring Boot wiring, engine config, BPMN auto-deploy, the connector, Keycloak | [`cib7.md`](cib7.md) |
 | Understand the auth chain end-to-end (SPA → JWT → engine identity) | [`architecture.md` § Security posture](architecture.md#security-posture-poc) + [`cib7.md` § Authentication and authorization](cib7.md#authentication-and-authorization) + [`frontend.md` § Authentication](frontend.md#authentication) |
 | Add or change an endpoint, grant, variable, token link, integration or container (mandatory rules) | [`security.md`](security.md) |
+| Write, change or review Java code: style, API, errors, data access, migrations, tests | [`java-rules.md`](java-rules.md) |
 | Write or change any code: the security team's general secure coding rules (mandatory) | [`secure-coding.md`](secure-coding.md) |
 | Reference the original platform design (its React form binding is superseded by Camunda forms) | [`human-role-react-forms-spec.md`](human-role-react-forms-spec.md) |
 | Change a specific business service (flow, forms, integrations) | its spec in [`business/services/<service>/`](business/services/), then `/service-builder` |

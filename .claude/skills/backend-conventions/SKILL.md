@@ -11,6 +11,9 @@ pointed section when your change touches the rule. Rules with a Details section 
 from a sibling project (roppoc) and the team's harid backend practices that this repository had not
 recorded yet.
 
+The general Java rules (JV, API, EH, DA, DB and TS: style, controllers, errors, data access, migrations,
+tests) are in `docs/java-rules.md`. Read it too before changing Java code; `/review` checks both.
+
 Severity: **BLOCKER P1** is a security or data-integrity fault, **BLOCKER P2** a fault that breaks
 behaviour, **BLOCKER P3** a quality fault; all three block a commit. **WARNING** needs a stated reason
 to skip. **INFO** is advice. `/review` uses these levels.

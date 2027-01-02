@@ -4,7 +4,7 @@
 
 | Area | Rules |
 |---|---|
-| Java (`cib7/`, `backend/`, `document-service/`) | `backend-conventions` B1-B21 and "The document service"; Google Java Style through Spotless |
+| Java (`cib7/`, `backend/`, `document-service/`) | `backend-conventions` B1-B21 and "The document service"; `docs/java-rules.md`; Google Java Style through Spotless |
 | React (`frontend/`) | `frontend-conventions` F1-F14; Google TypeScript Style |
 | Deployment files | `deployment-conventions` D1-D14 |
 | Integrations (`patchbay/`) | `patchbay-conventions` PB1-PB6 |
