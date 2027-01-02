@@ -11,6 +11,10 @@ spring:
   flyway:
     # Keeps SQL migrations apart from the Java migration beans.
     locations: classpath:db/migration/engine
+  datasource:
+    hikari:
+      # More than the ten job threads, which each hold one while a connector call waits.
+      maximum-pool-size: 20
 
   # Login of the engine's webapps (docs/cib7.md, "Webapp SSO"). No issuer-uri: it would make
   # Spring call the browser's Keycloak address at startup, which the container cannot reach.

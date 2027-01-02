@@ -7,11 +7,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.apache.hc.core5.http.HttpRequest;
 import org.apache.hc.core5.io.CloseMode;
+import org.apache.hc.core5.util.Timeout;
 import org.cibseven.bpm.engine.impl.cfg.AbstractProcessEnginePlugin;
 import org.cibseven.bpm.engine.impl.cfg.ProcessEngineConfigurationImpl;
 import org.cibseven.connect.Connectors;
@@ -42,8 +45,13 @@ public class OutboundCredentialsInterceptor extends AbstractProcessEnginePlugin
   /** Connector input that lets a 404 reach the process as an answer. */
   public static final String ACCEPT_NOT_FOUND = "acceptNotFound";
 
-  private static final CloseableHttpClient NO_REDIRECTS =
-      HttpClients.custom().useSystemProperties().disableRedirectHandling().build();
+  /** Longer than the document service waits for its renderer, 45 seconds. */
+  static final Timeout READ_TIMEOUT = Timeout.ofSeconds(60);
+
+  /** At least the number of job threads, because a call waits for a free connection for minutes. */
+  private static final int MAX_CONNECTIONS = 20;
+
+  private static final CloseableHttpClient HTTP_CLIENT = client(READ_TIMEOUT);
 
   private final Destination patchbay;
   private final Destination backend;
@@ -88,13 +96,32 @@ public class OutboundCredentialsInterceptor extends AbstractProcessEnginePlugin
     useClientWithoutRedirects((AbstractHttpConnector<?, ?>) http);
   }
 
+  // The timeouts are on the connection, because the connector replaces the request settings.
+  static CloseableHttpClient client(Timeout readTimeout) {
+    return HttpClients.custom()
+        .useSystemProperties()
+        .disableRedirectHandling()
+        .setConnectionManager(
+            PoolingHttpClientConnectionManagerBuilder.create()
+                .useSystemProperties()
+                .setMaxConnPerRoute(MAX_CONNECTIONS)
+                .setMaxConnTotal(MAX_CONNECTIONS * 2)
+                .setDefaultConnectionConfig(
+                    ConnectionConfig.custom()
+                        .setConnectTimeout(Timeout.ofSeconds(5))
+                        .setSocketTimeout(readTimeout)
+                        .build())
+                .build())
+        .build();
+  }
+
   // On the client, so a connector's redirectsEnabled option cannot undo it.
   private static synchronized void useClientWithoutRedirects(AbstractHttpConnector<?, ?> http) {
-    if (http.getHttpClient() == NO_REDIRECTS) {
+    if (http.getHttpClient() == HTTP_CLIENT) {
       return;
     }
     CloseableHttpClient replaced = http.getHttpClient();
-    http.setHttpClient(NO_REDIRECTS);
+    http.setHttpClient(HTTP_CLIENT);
     if (replaced != null) {
       replaced.close(CloseMode.GRACEFUL);
     }

@@ -1,5 +1,6 @@
 package com.openregistry.backend.payment;
 
+import com.openregistry.backend.casehistory.CaseLock;
 import com.openregistry.backend.engine.EngineClient;
 import com.openregistry.backend.engine.EngineClient.ProcessInstanceRef;
 import com.openregistry.backend.links.CapabilityLinkVerifier;
@@ -22,7 +23,6 @@ import java.util.HexFormat;
 import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -46,18 +46,21 @@ public class PaymentController {
   private final FeeSchedule fees;
   private final PaymentSessionRepository sessions;
   private final PaymentProvider provider;
+  private final CaseLock lock;
 
   public PaymentController(
       EngineClient engine,
       CapabilityLinkVerifier verifier,
       FeeSchedule fees,
       PaymentSessionRepository sessions,
-      PaymentProvider provider) {
+      PaymentProvider provider,
+      CaseLock lock) {
     this.engine = engine;
     this.verifier = verifier;
     this.fees = fees;
     this.sessions = sessions;
     this.provider = provider;
+    this.lock = lock;
   }
 
   @GetMapping("/{token}")
@@ -131,7 +134,9 @@ public class PaymentController {
   @ApiResponse(
       responseCode = "409",
       description = "The fee is paid already (already_paid) or not due yet (no_fee).")
-  @Transactional
+  @ApiResponse(
+      responseCode = "503",
+      description = "Too many cases are being changed (case_busy); try again.")
   public ResponseEntity<?> checkout(
       @Parameter(description = "The token from the payment link.") @PathVariable String token) {
     Optional<CapabilityLink> link = verifier.verifySignature(token, PURPOSE);
@@ -145,13 +150,37 @@ public class PaymentController {
     }
     if (paidSession(pi).isPresent()
         || Boolean.TRUE.equals(engine.getBooleanVariable(pi, "paymentReceived"))) {
-      return error(HttpStatus.CONFLICT, "already_paid", "This fee has already been paid.");
+      return alreadyPaid();
     }
     Charge charge = fees.isDue(instance) ? fees.chargeFor(instance).orElse(null) : null;
     if (charge == null || charge.amount().signum() <= 0) {
       return error(HttpStatus.CONFLICT, "no_fee", "No fee is due for this case yet.");
     }
-    PaymentSession session =
+    Optional<PaymentSession> open = lock.hold(pi, () -> openSession(pi, charge));
+    if (open.isEmpty()) {
+      return alreadyPaid();
+    }
+    PaymentSession session = open.get();
+    String redirectUrl =
+        provider.startCheckout(
+            session.getId(),
+            session.getReference(),
+            session.getAmount(),
+            session.getCurrency(),
+            session.getRecipient(),
+            "/pay/" + token);
+    return ResponseEntity.ok(new CheckoutResponse(session.getId(), redirectUrl));
+  }
+
+  /**
+   * Under the case's lock, so parallel checkouts share one session. Empty when the fee was paid
+   * meanwhile.
+   */
+  private Optional<PaymentSession> openSession(String pi, Charge charge) {
+    if (paidSession(pi).isPresent()) {
+      return Optional.empty();
+    }
+    return Optional.of(
         sessions
             .findFirstByProcessInstanceIdAndStatusOrderByCreatedAtDesc(
                 pi, PaymentSession.Status.PENDING.name())
@@ -169,16 +198,7 @@ public class PaymentController {
                             charge.amount(),
                             charge.currency(),
                             reference(pi),
-                            Instant.now())));
-    String redirectUrl =
-        provider.startCheckout(
-            session.getId(),
-            session.getReference(),
-            session.getAmount(),
-            session.getCurrency(),
-            session.getRecipient(),
-            "/pay/" + token);
-    return ResponseEntity.ok(new CheckoutResponse(session.getId(), redirectUrl));
+                            Instant.now()))));
   }
 
   private Optional<Charge> activeCharge(String pi) {
@@ -221,6 +241,10 @@ public class PaymentController {
     byte[] bytes = new byte[16];
     RANDOM.nextBytes(bytes);
     return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+  }
+
+  private static ResponseEntity<?> alreadyPaid() {
+    return error(HttpStatus.CONFLICT, "already_paid", "This fee has already been paid.");
   }
 
   private static ResponseEntity<?> unknown() {

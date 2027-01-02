@@ -86,7 +86,9 @@ public class DraftCaseController {
       description = "The case has been submitted already (not_a_draft).")
   @ApiResponse(
       responseCode = "503",
-      description = "The case record could not be updated (registry_unavailable); try again.")
+      description =
+          "The case record could not be updated (registry_unavailable), or too many cases are"
+              + " being changed (case_busy); try again.")
   public ResponseEntity<?> delete(@PathVariable String processInstanceId) {
     String me = caseAccess.callerUsername();
     CaseDrafts.Outcome outcome;

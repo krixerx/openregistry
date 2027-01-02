@@ -2,7 +2,6 @@ package com.openregistry.backend.casehistory;
 
 import java.time.Instant;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Deletes a draft case under the lock of its record, so no step can complete meanwhile. If the
@@ -17,18 +16,24 @@ public class CaseDrafts {
     NOT_A_DRAFT
   }
 
+  private final CaseLock lock;
   private final CaseHistoryRepository cases;
   private final CaseHistoryStepRepository steps;
 
-  public CaseDrafts(CaseHistoryRepository cases, CaseHistoryStepRepository steps) {
+  public CaseDrafts(CaseLock lock, CaseHistoryRepository cases, CaseHistoryStepRepository steps) {
+    this.lock = lock;
     this.cases = cases;
     this.steps = steps;
   }
 
   /** A case without a record is not found: its first form may be done already. */
-  @Transactional
   public Outcome delete(String processInstanceId, String starter, Runnable engineDelete) {
-    CaseHistory record = cases.lockById(processInstanceId).orElse(null);
+    return lock.hold(
+        processInstanceId, () -> deleteLocked(processInstanceId, starter, engineDelete));
+  }
+
+  private Outcome deleteLocked(String processInstanceId, String starter, Runnable engineDelete) {
+    CaseHistory record = cases.findById(processInstanceId).orElse(null);
     if (record == null
         || record.isDeleted()
         || starter == null

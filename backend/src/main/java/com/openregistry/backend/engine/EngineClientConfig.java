@@ -6,14 +6,20 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.http.converter.FormHttpMessageConverter;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProviderBuilder;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
+import org.springframework.security.oauth2.client.endpoint.OAuth2AccessTokenResponseClient;
+import org.springframework.security.oauth2.client.endpoint.OAuth2ClientCredentialsGrantRequest;
+import org.springframework.security.oauth2.client.endpoint.RestClientClientCredentialsTokenResponseClient;
+import org.springframework.security.oauth2.client.http.OAuth2ErrorResponseErrorHandler;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.client.OAuth2ClientHttpRequestInterceptor;
+import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
 import org.springframework.web.client.RestClient;
 
 /**
@@ -40,24 +46,49 @@ public class EngineClientConfig {
     AuthorizedClientServiceOAuth2AuthorizedClientManager manager =
         new AuthorizedClientServiceOAuth2AuthorizedClientManager(registrations, authorizedClients);
     manager.setAuthorizedClientProvider(
-        OAuth2AuthorizedClientProviderBuilder.builder().clientCredentials().build());
+        OAuth2AuthorizedClientProviderBuilder.builder()
+            .clientCredentials(
+                c -> c.accessTokenResponseClient(tokenClient(Duration.ofSeconds(10))))
+            .build());
 
     OAuth2ClientHttpRequestInterceptor bearer = new OAuth2ClientHttpRequestInterceptor(manager);
     bearer.setClientRegistrationIdResolver(request -> "engine");
     bearer.setPrincipalResolver(request -> ENGINE_PRINCIPAL);
 
     // No RestClient.Builder bean: the web starter does not bring that auto-configuration.
+    return RestClient.builder()
+        .baseUrl(engineUrl + "/engine-rest")
+        .requestFactory(requests(Duration.ofSeconds(30)))
+        .requestInterceptor(bearer)
+        .build();
+  }
+
+  /** Spring's default client for the token request has no timeout. */
+  static OAuth2AccessTokenResponseClient<OAuth2ClientCredentialsGrantRequest> tokenClient(
+      Duration readTimeout) {
+    RestClientClientCredentialsTokenResponseClient client =
+        new RestClientClientCredentialsTokenResponseClient();
+    client.setRestClient(
+        RestClient.builder()
+            .requestFactory(requests(readTimeout))
+            .configureMessageConverters(
+                converters ->
+                    converters
+                        .addCustomConverter(new FormHttpMessageConverter())
+                        .addCustomConverter(new OAuth2AccessTokenResponseHttpMessageConverter()))
+            .defaultStatusHandler(new OAuth2ErrorResponseErrorHandler())
+            .build());
+    return client;
+  }
+
+  private static JdkClientHttpRequestFactory requests(Duration readTimeout) {
     HttpClient http =
         HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(3))
             .followRedirects(HttpClient.Redirect.NEVER)
             .build();
     JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(http);
-    requests.setReadTimeout(Duration.ofSeconds(30));
-    return RestClient.builder()
-        .baseUrl(engineUrl + "/engine-rest")
-        .requestFactory(requests)
-        .requestInterceptor(bearer)
-        .build();
+    requests.setReadTimeout(readTimeout);
+    return requests;
   }
 }

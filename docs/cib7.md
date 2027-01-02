@@ -145,6 +145,11 @@ to Patchbay, the backend, the domain registry and the document service, none of 
 otherwise reach the process as a normal answer. A 3xx therefore surfaces as
 an engine incident; `OutboundRedirectTest` covers it.
 
+The same client gives up after 5 s without a connection and 60 s without an
+answer (`OutboundTimeoutTest`), because the engine's transaction holds a
+database connection while a connector call waits. The document service may wait
+45 s for its renderer, so the limit is above that.
+
 For the same reason the interceptor fails any answer of 400 or above. The
 stock http-connector returns a 4xx or 5xx to the process as an ordinary
 response, so a mail-send that Patchbay refused or could not deliver would
@@ -525,6 +530,7 @@ camunda.bpm:
 | `camunda.bpm.database.schema-update: false` | Flyway creates and upgrades the `ACT_*` tables (`V1__Baseline` runs the jar's create scripts); the engine only checks the schema version. `true` would never apply an upgrade script |
 | `history-cleanup-*`, `history-removal-time-strategy` | Engine history retention, below |
 | `spring.flyway.locations: classpath:db/migration/engine` | Keeps SQL migrations, if any are added, apart from the Java migration beans |
+| `spring.datasource.hikari.maximum-pool-size: 20` | More than the ten job threads, so waiting connector calls leave connections for requests. `CaseNumberCounter` has two of its own, because a start already holds one |
 | `postgres` profile: `spring.datasource.*` | `ENGINE_DB_URL` / `ENGINE_DB_USER` / `ENGINE_DB_PASSWORD`; without the profile Boot provisions in-memory H2 |
 
 **Engine history retention.** Every process and decision declares

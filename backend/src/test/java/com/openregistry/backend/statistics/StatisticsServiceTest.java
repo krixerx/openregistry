@@ -15,10 +15,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -32,6 +34,23 @@ class StatisticsServiceTest {
   @Autowired CaseHistoryIngest ingest;
   @Autowired ObjectMapper json;
   @MockitoBean EngineClient engine;
+
+  @Test
+  void theEngineIsAskedOutsideATransaction() {
+    AtomicReference<Boolean> inTransaction = new AtomicReference<>();
+    when(engine.latestProcessDefinitions())
+        .thenAnswer(
+            inv -> {
+              inTransaction.set(TransactionSynchronizationManager.isActualTransactionActive());
+              return List.of();
+            });
+    LocalDate today = LocalDate.now(ZoneOffset.UTC);
+
+    statistics.report(
+        new StatisticsQuery(today.minusDays(1), today, ZoneOffset.UTC, Set.of(), Set.of()));
+
+    assertThat(inTransaction.get()).isFalse();
+  }
 
   @Test
   void casesThatEndedWeeksAgoAreCountedWithTheirHumanSteps() {

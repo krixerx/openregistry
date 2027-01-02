@@ -1,6 +1,5 @@
 package com.openregistry.backend.consent;
 
-import com.openregistry.backend.casehistory.CaseBusyException;
 import com.openregistry.backend.casehistory.CaseLock;
 import com.openregistry.backend.consent.ConsentCatalog.Descriptor;
 import com.openregistry.backend.consent.ConsentCatalog.Detail;
@@ -356,12 +355,6 @@ public class ConsentController {
   private static ResponseEntity<?> refusal(Outcome outcome) {
     return ResponseEntity.status(outcome.refusal().httpStatus())
         .body(new ErrorResponse(outcome.refusal().code(), outcome.refusal().message()));
-  }
-
-  @ExceptionHandler(CaseBusyException.class)
-  public ResponseEntity<?> caseBusy() {
-    return ResponseEntity.status(503)
-        .body(new ErrorResponse("case_busy", "The service is busy. Try again in a moment."));
   }
 
   /** Tells nothing about the link. */

@@ -1,7 +1,9 @@
 package com.openregistry.backend.cases;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -11,6 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.openregistry.backend.casehistory.CaseBusyException;
 import com.openregistry.backend.casehistory.CaseEventBatch;
 import com.openregistry.backend.casehistory.CaseEventBatch.CaseEvent;
 import com.openregistry.backend.casehistory.CaseFixtures;
@@ -18,6 +21,7 @@ import com.openregistry.backend.casehistory.CaseHistory;
 import com.openregistry.backend.casehistory.CaseHistoryIngest;
 import com.openregistry.backend.casehistory.CaseHistoryRepository;
 import com.openregistry.backend.casehistory.CaseHistoryStepRepository;
+import com.openregistry.backend.casehistory.CaseLock;
 import com.openregistry.backend.engine.EngineClient;
 import com.openregistry.backend.forms.RegistryClient;
 import java.time.Instant;
@@ -32,6 +36,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.client.HttpServerErrorException;
 import tools.jackson.databind.ObjectMapper;
@@ -53,6 +58,7 @@ class DraftCaseControllerTest {
   @Autowired ObjectMapper json;
   @MockitoBean EngineClient engine;
   @MockitoBean RegistryClient registry;
+  @MockitoSpyBean CaseLock lock;
 
   private CaseFixtures fixtures;
   private String bart;
@@ -72,6 +78,18 @@ class DraftCaseControllerTest {
 
   private static JwtRequestPostProcessor user(String name) {
     return jwt().jwt(j -> j.claim("preferred_username", name));
+  }
+
+  @Test
+  void aDraftIsKeptWhileTooManyCasesAreLocked() throws Exception {
+    doThrow(new CaseBusyException()).when(lock).hold(eq(draft), any());
+
+    mvc.perform(delete("/api/cases/{pi}", draft).with(user(bart)))
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(jsonPath("$.code").value("case_busy"));
+
+    verify(engine, never()).deleteProcessInstance(anyString());
+    assertThat(cases.findById(draft).orElseThrow().isDeleted()).isFalse();
   }
 
   private String submittedCase() {

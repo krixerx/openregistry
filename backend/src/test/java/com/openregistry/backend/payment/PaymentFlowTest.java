@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -15,13 +16,26 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.openregistry.backend.casehistory.CaseBusyException;
+import com.openregistry.backend.casehistory.CaseFixtures;
+import com.openregistry.backend.casehistory.CaseHistoryIngest;
+import com.openregistry.backend.casehistory.CaseLock;
 import com.openregistry.backend.engine.EngineClient;
 import com.openregistry.backend.engine.EngineClient.ProcessInstanceRef;
 import com.openregistry.backend.links.TestLinks;
 import com.openregistry.backend.payment.mockprovider.CallbackSender;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -33,7 +47,10 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.client.HttpServerErrorException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -57,7 +74,9 @@ class PaymentFlowTest {
   @Autowired MockMvc mvc;
   @Autowired PaymentSessionRepository sessions;
   @MockitoBean EngineClient engine;
+  @Autowired CaseHistoryIngest ingest;
   @MockitoBean CallbackSender sender;
+  @MockitoSpyBean CaseLock lock;
 
   private final ObjectMapper json = new ObjectMapper();
   private final AtomicReference<byte[]> sentBody = new AtomicReference<>();
@@ -338,6 +357,89 @@ class PaymentFlowTest {
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("not_found"));
     mvc.perform(get("/api/cases/{pi}/payment-link", PI)).andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void parallelCheckoutsShareOneSession() throws Exception {
+    String pi = "pi-" + UUID.randomUUID();
+    new CaseFixtures(ingest, json)
+        .start(pi, "vehicleRegistration", "bart", Instant.parse("2026-12-01T10:00:00Z"))
+        .apply();
+    when(engine.findActiveById(pi)).thenReturn(new ProcessInstanceRef(pi, "vehicleRegistration"));
+    when(engine.getRawVariable(pi, "price")).thenReturn(12_000);
+    CyclicBarrier allHaveReadTheCase = new CyclicBarrier(4);
+    when(engine.waitsForMessage(pi, "PaymentReceived"))
+        .thenAnswer(
+            inv -> {
+              allHaveReadTheCase.await(10, TimeUnit.SECONDS);
+              return true;
+            });
+
+    List<Future<Integer>> answers = new ArrayList<>();
+    try (ExecutorService threads = Executors.newFixedThreadPool(4)) {
+      for (int i = 0; i < 4; i++) {
+        answers.add(
+            threads.submit(
+                () ->
+                    mvc.perform(post("/api/public/payments/{token}/checkout", payToken(pi)))
+                        .andReturn()
+                        .getResponse()
+                        .getStatus()));
+      }
+    }
+    for (Future<Integer> answer : answers) {
+      assertThat(answer.get()).isEqualTo(200);
+    }
+
+    assertThat(sessions.findAll())
+        .extracting(PaymentSession::getProcessInstanceId)
+        .containsExactly(pi);
+  }
+
+  @Test
+  void checkoutAsksTheEngineOutsideATransaction() throws Exception {
+    List<Boolean> inTransaction = new ArrayList<>();
+    when(engine.findActiveById(PI))
+        .thenAnswer(
+            inv -> {
+              inTransaction.add(TransactionSynchronizationManager.isActualTransactionActive());
+              return new ProcessInstanceRef(PI, "vehicleRegistration");
+            });
+
+    checkout();
+
+    assertThat(inTransaction).isNotEmpty().containsOnly(false);
+  }
+
+  @Test
+  void aCallbackTheEngineFailsOnCanBeRepeated() throws Exception {
+    String sessionId = checkout();
+    byte[] paid = callbackBody(sessionId, PaymentController.reference(PI), "75.00", "PAID");
+    when(engine.correlateMessage(anyString(), anyString(), anyMap(), anyMap()))
+        .thenThrow(HttpServerErrorException.class)
+        .thenReturn(true);
+
+    deliver(paid, sign(PROVIDER_SECRET, paid)).andExpect(status().isInternalServerError());
+    assertThat(sessions.findById(sessionId).orElseThrow().getStatus())
+        .isEqualTo(PaymentSession.Status.PENDING);
+
+    deliver(paid, sign(PROVIDER_SECRET, paid))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("PAID"));
+    assertThat(sessions.findById(sessionId).orElseThrow().getStatus())
+        .isEqualTo(PaymentSession.Status.PAID);
+  }
+
+  @Test
+  void aCallbackIsRefusedWhileTooManyCasesAreLocked() throws Exception {
+    String sessionId = checkout();
+    byte[] paid = callbackBody(sessionId, PaymentController.reference(PI), "75.00", "PAID");
+    doThrow(new CaseBusyException()).when(lock).hold(eq(PI), any());
+
+    deliver(paid, sign(PROVIDER_SECRET, paid))
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(jsonPath("$.code").value("case_busy"));
+    verify(engine, never()).correlateMessage(anyString(), anyString(), any(), any());
   }
 
   private static byte[] callbackBody(

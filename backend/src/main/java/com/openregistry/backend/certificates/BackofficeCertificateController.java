@@ -1,6 +1,5 @@
 package com.openregistry.backend.certificates;
 
-import com.openregistry.backend.casehistory.CaseBusyException;
 import com.openregistry.backend.casehistory.CaseChanged;
 import com.openregistry.backend.casehistory.CaseLock;
 import com.openregistry.backend.errors.ApiError;
@@ -144,14 +143,6 @@ public class BackofficeCertificateController {
         Certificate.of(registry.withdrawCertificate(processInstanceId, by, reason));
     publisher.publishEvent(new CaseChanged(processInstanceId));
     return withdrawn;
-  }
-
-  @ExceptionHandler(CaseBusyException.class)
-  ResponseEntity<?> caseBusy() {
-    log.warn("Refused a certificate withdrawal: too many cases are locked");
-    return refused(
-        HttpStatus.SERVICE_UNAVAILABLE,
-        new ApiError("case_busy", "The service is busy. Try again in a moment."));
   }
 
   @ExceptionHandler(RegistryException.class)

@@ -1,10 +1,12 @@
 package com.openregistry.engine.casenumber;
 
+import com.zaxxer.hikari.HikariDataSource;
+import jakarta.annotation.PreDestroy;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import javax.sql.DataSource;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,10 +18,21 @@ public class CaseNumberCounter {
 
   private static final int ATTEMPTS = 5;
 
-  private final DataSource dataSource;
+  private final HikariDataSource dataSource;
 
-  public CaseNumberCounter(DataSource dataSource) {
-    this.dataSource = dataSource;
+  /**
+   * With connections of its own: a start already holds one of the engine's, so many parallel starts
+   * would wait for each other's.
+   */
+  public CaseNumberCounter(DataSourceProperties properties) {
+    dataSource = properties.initializeDataSourceBuilder().type(HikariDataSource.class).build();
+    dataSource.setPoolName("case-numbers");
+    dataSource.setMaximumPoolSize(2);
+  }
+
+  @PreDestroy
+  void close() {
+    dataSource.close();
   }
 
   public long next(String processKey) {

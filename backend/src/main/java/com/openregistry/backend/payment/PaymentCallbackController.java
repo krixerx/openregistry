@@ -1,5 +1,6 @@
 package com.openregistry.backend.payment;
 
+import com.openregistry.backend.casehistory.CaseLock;
 import com.openregistry.backend.engine.EngineClient;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -18,7 +19,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -44,12 +44,14 @@ public class PaymentCallbackController {
 
   private final PaymentSessionRepository sessions;
   private final EngineClient engine;
+  private final CaseLock lock;
   private final byte[] secret;
   private final ObjectMapper mapper = new ObjectMapper();
 
   public PaymentCallbackController(
       PaymentSessionRepository sessions,
       EngineClient engine,
+      CaseLock lock,
       @Value("${app.payment.provider-secret}") String secret) {
     if (secret == null || secret.isEmpty()) {
       throw new IllegalStateException(
@@ -57,11 +59,11 @@ public class PaymentCallbackController {
     }
     this.sessions = sessions;
     this.engine = engine;
+    this.lock = lock;
     this.secret = secret.getBytes(StandardCharsets.UTF_8);
   }
 
   @PostMapping(path = "/callback", consumes = MediaType.APPLICATION_JSON_VALUE)
-  @Transactional
   public ResponseEntity<?> callback(
       @RequestHeader(value = SIGNATURE_HEADER, required = false) String signature,
       @RequestBody byte[] body) {
@@ -75,11 +77,21 @@ public class PaymentCallbackController {
     } catch (JacksonException e) {
       return error(HttpStatus.BAD_REQUEST, "bad_request", "Body is not JSON.");
     }
-    Optional<PaymentSession> found = sessions.findById(payload.path("sessionId").asText(""));
+    String sessionId = payload.path("sessionId").asText("");
+    Optional<PaymentSession> found = sessions.findById(sessionId);
     if (found.isEmpty()) {
       return error(HttpStatus.NOT_FOUND, "unknown_session", "Unknown payment session.");
     }
-    PaymentSession session = found.get();
+    return lock.hold(
+        found.get().getProcessInstanceId(),
+        () -> settle(sessions.findById(sessionId).orElseThrow(), payload));
+  }
+
+  /**
+   * Stores the payment and tells the case in one transaction, so a failed call to the engine leaves
+   * the session pending and the provider's repeat works.
+   */
+  private ResponseEntity<?> settle(PaymentSession session, JsonNode payload) {
     if (!session.getReference().equals(payload.path("reference").asText(""))
         || !amountMatches(session, payload)) {
       log.warn(
@@ -108,8 +120,8 @@ public class PaymentCallbackController {
       return error(HttpStatus.CONFLICT, "not_pending", "The payment session is not pending.");
     }
 
-    // A parallel duplicate fails here on the version check, before the case hears of the payment
-    // twice.
+    // For a case without a record there is no lock, and a parallel duplicate fails here on the
+    // version check.
     session.markPaid(Instant.now());
     sessions.saveAndFlush(session);
     boolean correlated =

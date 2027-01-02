@@ -9,6 +9,9 @@ spring:
   # per application context, in PostgreSQL mode for `on conflict do nothing`.
   datasource:
     url: jdbc:h2:mem:${random.uuid};MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    hikari:
+      # CaseLock.MAX_HELD is a share of these.
+      maximum-pool-size: 10
   jpa:
     open-in-view: false
     hibernate:

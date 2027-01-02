@@ -381,7 +381,9 @@ HMAC-SHA256 of the raw body (session, reference, amount, currency, status)
 under `PAYMENT_PROVIDER_SECRET`. A bad signature is 401; a reference,
 amount or currency that differs from the session is 400; a repeated PAID
 callback is a no-op. Only a valid PAID callback for a pending session
-correlates `PaymentReceived`. In production only the `mockprovider` package
+correlates `PaymentReceived`. Both calls lock the case (`CaseLock`), so parallel
+checkouts share one session; they answer 503 `case_busy` when too many cases
+are locked, and the callback can be sent again. In production only the `mockprovider` package
 is replaced by a real provider's client.
 
 ## 5. Backend endpoint classes

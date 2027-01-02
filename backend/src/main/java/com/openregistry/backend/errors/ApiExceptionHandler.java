@@ -1,5 +1,6 @@
 package com.openregistry.backend.errors;
 
+import com.openregistry.backend.casehistory.CaseBusyException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
@@ -32,6 +33,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
   public ResponseEntity<Object> unexpected(Exception ex, WebRequest request) {
     log.error("Request {} failed", route(request), ex);
     return envelope(HttpStatus.INTERNAL_SERVER_ERROR, new HttpHeaders());
+  }
+
+  @ExceptionHandler
+  public ResponseEntity<ApiError> caseBusy(CaseBusyException ex, WebRequest request) {
+    log.warn("Refused {}: too many cases are locked", route(request));
+    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+        .body(new ApiError("case_busy", "The service is busy. Try again in a moment."));
   }
 
   @Override

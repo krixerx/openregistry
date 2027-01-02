@@ -21,7 +21,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 import tools.jackson.databind.JsonNode;
@@ -31,7 +30,6 @@ import tools.jackson.databind.JsonNode;
  * limits keep one request bounded (docs/statistics.md).
  */
 @Service
-@Transactional(readOnly = true)
 public class StatisticsService {
 
   private static final Logger log = LoggerFactory.getLogger(StatisticsService.class);
