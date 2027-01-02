@@ -58,7 +58,7 @@ class DraftCaseControllerTest {
   @Autowired ObjectMapper json;
   @MockitoBean EngineClient engine;
   @MockitoBean RegistryClient registry;
-  @MockitoSpyBean CaseLock lock;
+  @MockitoSpyBean CaseLock caseLock;
 
   private CaseFixtures fixtures;
   private String bart;
@@ -82,7 +82,7 @@ class DraftCaseControllerTest {
 
   @Test
   void aDraftIsKeptWhileTooManyCasesAreLocked() throws Exception {
-    doThrow(new CaseBusyException()).when(lock).hold(eq(draft), any());
+    doThrow(new CaseBusyException()).when(caseLock).hold(eq(draft), any());
 
     mvc.perform(delete("/api/cases/{pi}", draft).with(user(bart)))
         .andExpect(status().isServiceUnavailable())

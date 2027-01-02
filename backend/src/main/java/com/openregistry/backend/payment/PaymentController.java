@@ -46,7 +46,7 @@ public class PaymentController {
   private final FeeSchedule fees;
   private final PaymentSessionRepository sessions;
   private final PaymentProvider provider;
-  private final CaseLock lock;
+  private final CaseLock caseLock;
 
   public PaymentController(
       EngineClient engine,
@@ -54,13 +54,13 @@ public class PaymentController {
       FeeSchedule fees,
       PaymentSessionRepository sessions,
       PaymentProvider provider,
-      CaseLock lock) {
+      CaseLock caseLock) {
     this.engine = engine;
     this.verifier = verifier;
     this.fees = fees;
     this.sessions = sessions;
     this.provider = provider;
-    this.lock = lock;
+    this.caseLock = caseLock;
   }
 
   @GetMapping("/{token}")
@@ -156,7 +156,7 @@ public class PaymentController {
     if (charge == null || charge.amount().signum() <= 0) {
       return error(HttpStatus.CONFLICT, "no_fee", "No fee is due for this case yet.");
     }
-    Optional<PaymentSession> open = lock.hold(pi, () -> openSession(pi, charge));
+    Optional<PaymentSession> open = caseLock.hold(pi, () -> openSession(pi, charge));
     if (open.isEmpty()) {
       return alreadyPaid();
     }

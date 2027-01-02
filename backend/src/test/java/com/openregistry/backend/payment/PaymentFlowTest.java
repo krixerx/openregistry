@@ -76,7 +76,7 @@ class PaymentFlowTest {
   @MockitoBean EngineClient engine;
   @Autowired CaseHistoryIngest ingest;
   @MockitoBean CallbackSender sender;
-  @MockitoSpyBean CaseLock lock;
+  @MockitoSpyBean CaseLock caseLock;
 
   private final ObjectMapper json = new ObjectMapper();
   private final AtomicReference<byte[]> sentBody = new AtomicReference<>();
@@ -434,7 +434,7 @@ class PaymentFlowTest {
   void aCallbackIsRefusedWhileTooManyCasesAreLocked() throws Exception {
     String sessionId = checkout();
     byte[] paid = callbackBody(sessionId, PaymentController.reference(PI), "75.00", "PAID");
-    doThrow(new CaseBusyException()).when(lock).hold(eq(PI), any());
+    doThrow(new CaseBusyException()).when(caseLock).hold(eq(PI), any());
 
     deliver(paid, sign(PROVIDER_SECRET, paid))
         .andExpect(status().isServiceUnavailable())

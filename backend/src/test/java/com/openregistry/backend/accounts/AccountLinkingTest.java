@@ -19,10 +19,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.openregistry.backend.casehistory.AfterCommitWorker;
 import com.openregistry.backend.casehistory.CaseFixtures;
 import com.openregistry.backend.casehistory.CaseHistory;
 import com.openregistry.backend.casehistory.CaseHistoryIngest;
 import com.openregistry.backend.casehistory.CaseHistoryRepository;
+import com.openregistry.backend.casehistory.WorkerGate;
 import com.openregistry.backend.engine.EngineClient;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -61,6 +63,7 @@ class AccountLinkingTest {
   @Autowired ObjectMapper json;
   @Autowired AccountLinker linker;
   @Autowired JdbcTemplate jdbc;
+  @Autowired AfterCommitWorker afterCommitWorker;
   @MockitoBean EngineClient engine;
 
   private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
@@ -88,6 +91,12 @@ class AccountLinkingTest {
   }
 
   private String assistedCase(String stepId) {
+    String pi = recordAssistedCase(stepId);
+    WorkerGate.awaitIdle(afterCommitWorker);
+    return pi;
+  }
+
+  private String recordAssistedCase(String stepId) {
     return fixtures
         .start("pi-" + UUID.randomUUID(), "vehicleRegistration", "service-account", T0)
         .data("onBehalfOf", "\"" + person + "\"")
@@ -201,6 +210,7 @@ class AccountLinkingTest {
     assertThat(cases.findById(pi).orElseThrow().getStartedBy()).isEqualTo(person);
 
     late.data("applicantCode", "\"" + code + "\"").apply();
+    WorkerGate.awaitIdle(afterCommitWorker);
 
     assertThat(cases.findById(pi).orElseThrow().getStartedBy()).isEqualTo(bart);
   }
@@ -209,7 +219,6 @@ class AccountLinkingTest {
   void aFailedMoveOfANewlyRecordedCaseIsDoneOnTheNextRequest() throws Exception {
     mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
     doThrow(new IllegalStateException("engine down"))
-        .doThrow(new IllegalStateException("engine down"))
         .doNothing()
         .when(engine)
         .setStringVariable(anyString(), eq("initiator"), eq(bart));
@@ -219,6 +228,22 @@ class AccountLinkingTest {
 
     mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
     assertThat(cases.findById(late).orElseThrow().getStartedBy()).isEqualTo(bart);
+  }
+
+  @Test
+  void aCaseWhoseMoveAfterTheCommitIsLostGoesToTheAccountOnTheNextRequest() throws Exception {
+    mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
+
+    try (WorkerGate held = WorkerGate.hold(afterCommitWorker)) {
+      String late = recordAssistedCase("task-" + UUID.randomUUID());
+      assertThat(cases.findById(late).orElseThrow().getStartedBy()).isEqualTo(person);
+      verify(engine, never()).setStringVariable(late, "initiator", bart);
+
+      mvc.perform(get("/api/cases").with(user(bart, code)))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.items[0].processInstanceId").value(late));
+      verify(engine).setStringVariable(late, "initiator", bart);
+    }
   }
 
   @Test
@@ -255,7 +280,6 @@ class AccountLinkingTest {
   void aMoveThatFailedAfterTheOwnerChangedIsFinishedWithoutChangingItAgain() throws Exception {
     mvc.perform(get("/api/cases").with(user(bart, code))).andExpect(status().isOk());
     doThrow(new IllegalStateException("engine down"))
-        .doThrow(new IllegalStateException("engine down"))
         .doNothing()
         .when(engine)
         .grantRead(eq(bart), eq(EngineClient.PROCESS_INSTANCE), anyString());

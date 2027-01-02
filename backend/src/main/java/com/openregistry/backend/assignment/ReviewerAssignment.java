@@ -1,5 +1,7 @@
 package com.openregistry.backend.assignment;
 
+import com.openregistry.backend.accounts.AccountLinks;
+import com.openregistry.backend.casehistory.AfterCommitWorker;
 import com.openregistry.backend.casehistory.CaseHistory;
 import com.openregistry.backend.casehistory.CaseHistoryIngest.ReviewStepOpened;
 import com.openregistry.backend.casehistory.CaseHistoryReader;
@@ -11,15 +13,13 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
@@ -36,29 +36,41 @@ public class ReviewerAssignment {
   private final AssignmentStore store;
   private final EngineClient engine;
   private final CaseHistoryReader cases;
+  private final AccountLinks accountLinks;
+  private final AfterCommitWorker afterCommitWorker;
   private final Clock clock;
   private final String reviewerGroup;
   private final int windowDays;
   private final int defaultMaxOpen;
-
-  /** So two tasks opened together do not see the same load. */
-  private final ReentrantLock deciding = new ReentrantLock();
 
   @Autowired
   public ReviewerAssignment(
       AssignmentStore store,
       EngineClient engine,
       CaseHistoryReader cases,
+      AccountLinks accountLinks,
+      AfterCommitWorker afterCommitWorker,
       @Value("${app.assignment.reviewer-group:civil-servant}") String reviewerGroup,
       @Value("${app.assignment.window-days:14}") int windowDays,
       @Value("${app.assignment.default-max-open:20}") int defaultMaxOpen) {
-    this(store, engine, cases, Clock.systemUTC(), reviewerGroup, windowDays, defaultMaxOpen);
+    this(
+        store,
+        engine,
+        cases,
+        accountLinks,
+        afterCommitWorker,
+        Clock.systemUTC(),
+        reviewerGroup,
+        windowDays,
+        defaultMaxOpen);
   }
 
   ReviewerAssignment(
       AssignmentStore store,
       EngineClient engine,
       CaseHistoryReader cases,
+      AccountLinks accountLinks,
+      AfterCommitWorker afterCommitWorker,
       Clock clock,
       String reviewerGroup,
       int windowDays,
@@ -66,6 +78,8 @@ public class ReviewerAssignment {
     this.store = store;
     this.engine = engine;
     this.cases = cases;
+    this.accountLinks = accountLinks;
+    this.afterCommitWorker = afterCommitWorker;
     this.clock = clock;
     this.reviewerGroup = reviewerGroup;
     this.windowDays = windowDays;
@@ -85,8 +99,12 @@ public class ReviewerAssignment {
   }
 
   @TransactionalEventListener
-  @Transactional(propagation = Propagation.NOT_SUPPORTED)
   void onReviewStepOpened(ReviewStepOpened opened) {
+    afterCommitWorker.submit(
+        "automatic assignment of task " + opened.stepId(), () -> tryToAssign(opened));
+  }
+
+  private void tryToAssign(ReviewStepOpened opened) {
     try {
       assign(opened);
     } catch (RuntimeException e) {
@@ -98,64 +116,67 @@ public class ReviewerAssignment {
     }
   }
 
-  void assign(ReviewStepOpened opened) {
+  /** Only on the worker's one thread, so two tasks opened together do not see the same load. */
+  private void assign(ReviewStepOpened opened) {
     if (!reviewerGroup.equals(opened.candidateGroup())
         || opened.serviceKey() == null
         || !store.isAutomatic(opened.serviceKey())) {
       return;
     }
-    deciding.lock();
-    try {
-      if (store.isDecided(opened.stepId())) {
-        return;
-      }
-      String applicant =
-          cases.find(opened.processInstanceId()).map(CaseHistory::getStartedBy).orElse(null);
-      List<ReviewerRule.Reviewer> everyone = reviewers();
-      List<ReviewerRule.Reviewer> eligible =
-          everyone.stream().filter(r -> !r.username().equals(applicant)).toList();
-      ReviewerRule.Ranking ranking = ReviewerRule.rank(eligible, windowDays);
-      List<String> refused = new ArrayList<>();
-      String assignee = null;
-      String outcome = null;
-      for (String candidate :
-          ranking.ranked().subList(0, Math.min(MAX_TRIES, ranking.ranked().size()))) {
-        ClaimOutcome claim = engine.claimTask(opened.stepId(), candidate);
-        if (claim == ClaimOutcome.CLAIMED) {
-          assignee = candidate;
-          break;
-        }
-        if (claim == ClaimOutcome.TAKEN) {
-          outcome = "taken by hand before automatic assignment";
-          break;
-        }
-        refused.add(candidate);
-      }
-      String reason = ranking.reason();
-      if (eligible.size() < everyone.size()) {
-        reason += "; " + applicant + " applied for the case and does not review it";
-      }
-      if (!refused.isEmpty()) {
-        reason += "; the engine refused " + String.join(", ", refused);
-      }
-      if (assignee == null && outcome == null && !ranking.ranked().isEmpty()) {
-        outcome = "nobody could take it, the task stays with the group";
-      }
-      if (outcome != null) {
-        reason = outcome + "; " + reason;
-      } else if (assignee != null && !ranking.ranked().getFirst().equals(assignee)) {
-        reason = "assigned to " + assignee + "; " + reason;
-      }
-      store.record(opened.stepId(), opened.processInstanceId(), assignee, reason, clock.instant());
-      log.info(
-          "Task {} of case {} {}: {}",
-          opened.stepId(),
-          opened.processInstanceId(),
-          assignee == null ? "left with its group" : "assigned to " + assignee,
-          reason);
-    } finally {
-      deciding.unlock();
+    if (store.isDecided(opened.stepId())) {
+      return;
     }
+    String applicant = cases.find(opened.processInstanceId()).map(this::applicantOf).orElse(null);
+    List<ReviewerRule.Reviewer> everyone = reviewers();
+    List<ReviewerRule.Reviewer> eligible =
+        everyone.stream().filter(r -> !r.username().equals(applicant)).toList();
+    ReviewerRule.Ranking ranking = ReviewerRule.rank(eligible, windowDays);
+    List<String> refused = new ArrayList<>();
+    String assignee = null;
+    String outcome = null;
+    for (String candidate :
+        ranking.ranked().subList(0, Math.min(MAX_TRIES, ranking.ranked().size()))) {
+      ClaimOutcome claim = engine.claimTask(opened.stepId(), candidate);
+      if (claim == ClaimOutcome.CLAIMED) {
+        assignee = candidate;
+        break;
+      }
+      if (claim == ClaimOutcome.TAKEN) {
+        outcome = "taken by hand before automatic assignment";
+        break;
+      }
+      refused.add(candidate);
+    }
+    String reason = ranking.reason();
+    if (eligible.size() < everyone.size()) {
+      reason += "; " + applicant + " applied for the case and does not review it";
+    }
+    if (!refused.isEmpty()) {
+      reason += "; the engine refused " + String.join(", ", refused);
+    }
+    if (assignee == null && outcome == null && !ranking.ranked().isEmpty()) {
+      outcome = "nobody could take it, the task stays with the group";
+    }
+    if (outcome != null) {
+      reason = outcome + "; " + reason;
+    } else if (assignee != null && !ranking.ranked().getFirst().equals(assignee)) {
+      reason = "assigned to " + assignee + "; " + reason;
+    }
+    store.record(opened.stepId(), opened.processInstanceId(), assignee, reason, clock.instant());
+    log.info(
+        "Task {} of case {} {}: {}",
+        opened.stepId(),
+        opened.processInstanceId(),
+        assignee == null ? "left with its group" : "assigned to " + assignee,
+        reason);
+  }
+
+  /** The account of an assisted case's person also before the case has moved to it. */
+  private String applicantOf(CaseHistory record) {
+    String code = record.getApplicantCode();
+    return Optional.ofNullable(code)
+        .flatMap(accountLinks::usernameOf)
+        .orElse(record.getStartedBy());
   }
 
   public List<ReviewerRule.Reviewer> reviewers() {

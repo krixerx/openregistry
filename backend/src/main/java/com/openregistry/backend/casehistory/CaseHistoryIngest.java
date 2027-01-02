@@ -4,7 +4,9 @@ import com.openregistry.backend.casehistory.CaseEventBatch.CaseEvent;
 import com.openregistry.backend.notifications.Notifications;
 import jakarta.persistence.EntityManager;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -32,6 +34,8 @@ public class CaseHistoryIngest {
   /** The engine sets it after the certificate is filed, and no form may write it. */
   static final String CERTIFICATE_DOCUMENT = "certificateDocumentId";
 
+  private static final Set<String> OWNER_FACTS = Set.of("onBehalfOf", "applicantCode");
+
   public sealed interface Result {}
 
   /** {@code accepted} counts the events that changed the record. */
@@ -47,8 +51,8 @@ public class CaseHistoryIngest {
   private final Notifications notifications;
   private final ApplicationEventPublisher publisher;
 
-  /** Handled after the batch commits. */
-  public record AssistedCaseRecorded(String processInstanceId) {}
+  /** The batch told whose assisted case it is, and the case still belongs to the person. */
+  public record AssistedCaseRecorded(String processInstanceId, String applicantCode) {}
 
   /** Handled after the batch commits. */
   public record ReviewStepOpened(
@@ -105,6 +109,12 @@ public class CaseHistoryIngest {
       record.advance(event.seq(), event.occurredAt());
     }
     record.replaceData(json.writeValueAsString(data));
+    if (record.getApplicantCode() != null
+        && record.getStartedBy() != null
+        && record.getStartedBy().startsWith("person:")
+        && fresh.stream().anyMatch(e -> OWNER_FACTS.contains(Objects.toString(e.name(), "")))) {
+      publisher.publishEvent(new AssistedCaseRecorded(id, record.getApplicantCode()));
+    }
     publisher.publishEvent(new CaseChanged(id));
     return new Applied(fresh.size(), record.getLastSeq());
   }
@@ -129,12 +139,10 @@ public class CaseHistoryIngest {
           record.setCaseLanguage(clip(scalar(value)));
         } else if ("onBehalfOf".equals(event.name()) && scalar(value) != null) {
           record.setStartedBy(clip(scalar(value)));
-          publisher.publishEvent(new AssistedCaseRecorded(id));
         } else if ("assistedBy".equals(event.name())) {
           record.setAssistedBy(clip(scalar(value)));
         } else if ("applicantCode".equals(event.name())) {
           record.setApplicantCode(clip(scalar(value)));
-          publisher.publishEvent(new AssistedCaseRecorded(id));
         } else if (CERTIFICATE_DOCUMENT.equals(event.name()) && scalar(value) != null) {
           notifications.add(id, Notifications.CERTIFICATE_ISSUED, clip(scalar(value)));
         }

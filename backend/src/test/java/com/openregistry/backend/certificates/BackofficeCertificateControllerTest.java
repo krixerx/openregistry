@@ -68,7 +68,7 @@ class BackofficeCertificateControllerTest {
   @Autowired CaseHistoryIngest ingest;
   @Autowired JdbcTemplate jdbc;
   @Autowired ApplicationEvents events;
-  @MockitoSpyBean CaseLock lock;
+  @MockitoSpyBean CaseLock caseLock;
   @MockitoBean EngineClient engine;
 
   private final ObjectMapper json = new ObjectMapper();
@@ -348,7 +348,7 @@ class BackofficeCertificateControllerTest {
 
   @Test
   void aWithdrawalIsRefusedWhileTooManyCasesAreLocked() throws Exception {
-    doThrow(new CaseBusyException()).when(lock).hold(eq(caseId), any());
+    doThrow(new CaseBusyException()).when(caseLock).hold(eq(caseId), any());
 
     withdraw(caseId, reason("r"), homer())
         .andExpect(status().isServiceUnavailable())

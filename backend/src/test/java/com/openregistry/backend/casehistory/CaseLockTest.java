@@ -22,7 +22,7 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest
 class CaseLockTest {
 
-  @Autowired CaseLock locks;
+  @Autowired CaseLock caseLock;
   @Autowired CaseHistoryIngest ingest;
   @Autowired ObjectMapper json;
   @MockitoBean EngineClient engine;
@@ -40,7 +40,7 @@ class CaseLockTest {
       Future<?> first =
           threads.submit(
               () ->
-                  locks.hold(
+                  caseLock.hold(
                       pi,
                       () -> {
                         String read = signatures.get();
@@ -50,7 +50,7 @@ class CaseLockTest {
                         return null;
                       }));
       assertThat(firstHasRead.await(5, TimeUnit.SECONDS)).isTrue();
-      locks.hold(
+      caseLock.hold(
           pi,
           () -> {
             signatures.set(signatures.get() + "b");
@@ -71,7 +71,7 @@ class CaseLockTest {
         String pi = "pi-hung-" + i;
         threads.submit(
             () ->
-                locks.hold(
+                caseLock.hold(
                     pi,
                     () -> {
                       held.countDown();
@@ -80,13 +80,13 @@ class CaseLockTest {
       }
       try {
         assertThat(held.await(5, TimeUnit.SECONDS)).isTrue();
-        assertThatThrownBy(() -> locks.hold("pi-next", () -> "done"))
+        assertThatThrownBy(() -> caseLock.hold("pi-next", () -> "done"))
             .isInstanceOf(CaseBusyException.class);
       } finally {
         release.countDown();
       }
     }
-    assertThat(locks.<String>hold("pi-next", () -> "done")).isEqualTo("done");
+    assertThat(caseLock.<String>hold("pi-next", () -> "done")).isEqualTo("done");
   }
 
   private static boolean await(CountDownLatch latch) {
@@ -100,7 +100,7 @@ class CaseLockTest {
 
   @Test
   void aCaseWithoutARecordIsStillWorkedOn() {
-    assertThat(locks.<String>hold("pi-unknown", () -> "done")).isEqualTo("done");
+    assertThat(caseLock.<String>hold("pi-unknown", () -> "done")).isEqualTo("done");
   }
 
   private static void pause() {

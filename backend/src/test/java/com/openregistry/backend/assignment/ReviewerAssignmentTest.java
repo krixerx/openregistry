@@ -7,11 +7,14 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.openregistry.backend.casehistory.AfterCommitWorker;
 import com.openregistry.backend.casehistory.CaseFixtures;
 import com.openregistry.backend.casehistory.CaseHistoryIngest;
 import com.openregistry.backend.casehistory.CaseHistoryRepository;
+import com.openregistry.backend.casehistory.WorkerGate;
 import com.openregistry.backend.engine.EngineClient;
 import com.openregistry.backend.engine.EngineClient.ClaimOutcome;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -46,6 +49,7 @@ class ReviewerAssignmentTest {
   @Autowired ObjectMapper json;
   @Autowired AssignmentStore store;
   @Autowired JdbcTemplate jdbc;
+  @Autowired AfterCommitWorker afterCommitWorker;
   @MockitoBean EngineClient engine;
 
   private CaseFixtures fixtures;
@@ -102,12 +106,52 @@ class ReviewerAssignmentTest {
     var c = fixtures.start("pi-" + UUID.randomUUID(), AUTOMATIC, fast, now);
     String step = c.stepId("Task_Review");
     c.openUser("Task_Review", "Task_Review", "review", GROUP, null).apply();
+    WorkerGate.awaitIdle(afterCommitWorker);
 
     verify(engine, never()).claimTask(step, fast);
     verify(engine).claimTask(step, slow);
     assertThat(decision(step).get("assignee")).isEqualTo(slow);
     assertThat((String) decision(step).get("reason"))
         .contains(fast + " applied for the case and does not review it");
+  }
+
+  @Test
+  void theEventIsStoredWithoutWaitingForTheEngine() {
+    when(engine.claimTask(anyString(), eq(fast))).thenReturn(ClaimOutcome.CLAIMED);
+    var c = fixtures.start("pi-" + UUID.randomUUID(), AUTOMATIC, "bart", now);
+    String step = c.stepId("Task_Review");
+
+    try (WorkerGate held = WorkerGate.hold(afterCommitWorker)) {
+      c.openUser("Task_Review", "Task_Review", "review", GROUP, null).apply();
+      verify(engine, never()).claimTask(anyString(), anyString());
+    }
+    WorkerGate.awaitIdle(afterCommitWorker);
+
+    assertThat(decision(step).get("assignee")).isEqualTo(fast);
+  }
+
+  @Test
+  void theApplicantOfAnAssistedCaseNotYetMovedToTheirAccountIsNeverItsReviewer() {
+    when(engine.claimTask(anyString(), anyString())).thenReturn(ClaimOutcome.CLAIMED);
+    when(engine.getStringVariable(anyString(), eq("initiator")))
+        .thenThrow(new IllegalStateException("down"));
+    String code = "B" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+    jdbc.update(
+        "insert into account_link (personal_code, username, created_at) values (?, ?, ?)",
+        code,
+        fast,
+        Timestamp.from(now));
+    var c =
+        fixtures
+            .start("pi-" + UUID.randomUUID(), AUTOMATIC, "service-account", now)
+            .data("onBehalfOf", "\"person:p-1\"")
+            .data("applicantCode", "\"" + code + "\"");
+    String step = c.stepId("Task_Review");
+    c.openUser("Task_Review", "Task_Review", "review", GROUP, null).apply();
+    WorkerGate.awaitIdle(afterCommitWorker);
+
+    verify(engine, never()).claimTask(step, fast);
+    assertThat(decision(step).get("assignee")).isEqualTo(slow);
   }
 
   @Test
@@ -123,6 +167,7 @@ class ReviewerAssignmentTest {
     var c = fixtures.start("pi-" + UUID.randomUUID(), AUTOMATIC, "bart", now);
     String step = c.stepId("Task_Owner");
     c.openUser("Task_Owner", "Task_Owner", "form", GROUP, "person:p-1").apply();
+    WorkerGate.awaitIdle(afterCommitWorker);
 
     verify(engine, never()).claimTask(anyString(), anyString());
     assertThat(store.isDecided(step)).isFalse();
@@ -177,6 +222,7 @@ class ReviewerAssignmentTest {
     var c = fixtures.start(pi, AUTOMATIC, "bart", now);
     String step = c.stepId("Task_Review");
     c.openUser("Task_Review", "Task_Review", "review", GROUP, null).apply();
+    WorkerGate.awaitIdle(afterCommitWorker);
 
     verify(engine).claimTask(step, fast);
     assertThat(cases.findById(pi)).isPresent();
@@ -187,6 +233,7 @@ class ReviewerAssignmentTest {
     var c = fixtures.start("pi-" + UUID.randomUUID(), service, "bart", now);
     String step = c.stepId("Task_Review");
     c.openUser("Task_Review", "Task_Review", "review", GROUP, null).apply();
+    WorkerGate.awaitIdle(afterCommitWorker);
     return step;
   }
 

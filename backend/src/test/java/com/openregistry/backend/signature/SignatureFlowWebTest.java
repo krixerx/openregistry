@@ -71,11 +71,11 @@ class SignatureFlowWebTest {
   @MockitoBean EngineClient engine;
   @MockitoBean DocumentServiceClient documents;
   @MockitoBean RegistryClient registry;
-  @MockitoBean CaseLock locks;
+  @MockitoBean CaseLock caseLock;
 
   @BeforeEach
   void runLockedWork() {
-    when(locks.hold(anyString(), any())).thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
+    when(caseLock.hold(anyString(), any())).thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
   }
 
   final ObjectMapper json = new ObjectMapper();
@@ -265,7 +265,7 @@ class SignatureFlowWebTest {
       assertThat(confirmations.path("p2").path("status").asText()).isEqualTo("approved");
       assertThat(confirmations.has("p1")).isFalse();
       verify(engine, never()).setStringVariable(anyString(), anyString(), anyString());
-      verify(locks).hold(eq(PI), any());
+      verify(caseLock).hold(eq(PI), any());
     }
 
     @Test

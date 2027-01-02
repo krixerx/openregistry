@@ -74,13 +74,14 @@ public class AccountLinks {
     return linked != null && linked > 0;
   }
 
-  /** Does nothing when the claim was taken over meanwhile. */
-  void done(String personalCode, Instant claimedAt, Instant now) {
-    jdbc.update(
-        "update account_link set linked_at = ? where personal_code = ? and linking_started_at = ?",
-        Timestamp.from(now),
-        personalCode,
-        Timestamp.from(claimedAt));
+  /** False when the claim was taken over or the link was reopened meanwhile. */
+  boolean done(String personalCode, Instant claimedAt, Instant now) {
+    return jdbc.update(
+            "update account_link set linked_at = ? where personal_code = ? and linking_started_at = ?",
+            Timestamp.from(now),
+            personalCode,
+            Timestamp.from(claimedAt))
+        == 1;
   }
 
   /**

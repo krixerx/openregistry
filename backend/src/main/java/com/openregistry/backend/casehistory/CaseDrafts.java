@@ -16,19 +16,20 @@ public class CaseDrafts {
     NOT_A_DRAFT
   }
 
-  private final CaseLock lock;
+  private final CaseLock caseLock;
   private final CaseHistoryRepository cases;
   private final CaseHistoryStepRepository steps;
 
-  public CaseDrafts(CaseLock lock, CaseHistoryRepository cases, CaseHistoryStepRepository steps) {
-    this.lock = lock;
+  public CaseDrafts(
+      CaseLock caseLock, CaseHistoryRepository cases, CaseHistoryStepRepository steps) {
+    this.caseLock = caseLock;
     this.cases = cases;
     this.steps = steps;
   }
 
   /** A case without a record is not found: its first form may be done already. */
   public Outcome delete(String processInstanceId, String starter, Runnable engineDelete) {
-    return lock.hold(
+    return caseLock.hold(
         processInstanceId, () -> deleteLocked(processInstanceId, starter, engineDelete));
   }
 

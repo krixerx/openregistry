@@ -42,19 +42,19 @@ public class BackofficeCertificateController {
 
   private final RegistryClient registry;
   private final CaseAccessService caseAccess;
-  private final CaseLock lock;
+  private final CaseLock caseLock;
   private final Notifications notifications;
   private final ApplicationEventPublisher publisher;
 
   public BackofficeCertificateController(
       RegistryClient registry,
       CaseAccessService caseAccess,
-      CaseLock lock,
+      CaseLock caseLock,
       Notifications notifications,
       ApplicationEventPublisher publisher) {
     this.registry = registry;
     this.caseAccess = caseAccess;
-    this.lock = lock;
+    this.caseLock = caseLock;
     this.notifications = notifications;
     this.publisher = publisher;
   }
@@ -130,7 +130,7 @@ public class BackofficeCertificateController {
       return refused(HttpStatus.BAD_REQUEST, INVALID_REASON);
     }
     Certificate withdrawn =
-        lock.hold(processInstanceId, () -> withdrawAndNotify(processInstanceId, me, reason));
+        caseLock.hold(processInstanceId, () -> withdrawAndNotify(processInstanceId, me, reason));
     log.info("Certificate of case {} withdrawn by {}", processInstanceId, me);
     return ResponseEntity.ok(withdrawn);
   }

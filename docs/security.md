@@ -514,7 +514,8 @@ access to the instance and its history, reassigns the open applicant tasks and
 sets the case history's owner, once, under a claim in `account_link`, so
 parallel requests do not repeat it; a failed run is retried by a request a
 minute later. A case the case history records only after the move (its start
-was still in the engine's outbox) is moved as soon as it is recorded
+was still in the engine's outbox) reopens the link in the same transaction and
+is moved right after it, or by the account's next request when that fails
 (`AccountLinkingTest`). The claim is trusted because only an administrator, or
 in a real deployment an eID provider, sets it (Demo exemptions).
 
@@ -999,7 +1000,8 @@ Nobody reviews their own application. A staff member who applied for a case may 
 staff tasks: the form gateway refuses a draft or a submission of a task on a case the caller
 started unless the task is assigned to them, as an applicant's tasks always are, with 403
 `own_case` and a WARN log, and automatic assignment
-never picks the case's applicant. A civil servant who started a case at the desk for someone else
+never picks the case's applicant, nor the account linked to the personal code of an
+assisted case that has not moved yet. A civil servant who started a case at the desk for someone else
 is not its applicant and may handle it. The same rule holds for withdrawing a
 certificate (`BackofficeCertificateController`).
 

@@ -54,7 +54,7 @@ public class ConsentController {
   private final CapabilityLinkVerifier verifier;
   private final DocumentServiceClient documents;
   private final RegistryClient registry;
-  private final CaseLock locks;
+  private final CaseLock caseLock;
   private final Map<String, ConsentFlow> flows = new ConcurrentHashMap<>();
 
   public ConsentController(
@@ -63,8 +63,8 @@ public class ConsentController {
       CapabilityLinkVerifier verifier,
       DocumentServiceClient documents,
       RegistryClient registry,
-      CaseLock locks) {
-    this.locks = locks;
+      CaseLock caseLock) {
+    this.caseLock = caseLock;
     this.catalog = catalog;
     this.registry = registry;
     this.engine = engine;
@@ -237,7 +237,7 @@ public class ConsentController {
   private ConsentFlow flow(Descriptor d) {
     return flows.computeIfAbsent(
         d.purpose(),
-        p -> new ConsentFlow(d.config(), d.messages(), engine, verifier, registry, locks));
+        p -> new ConsentFlow(d.config(), d.messages(), engine, verifier, registry, caseLock));
   }
 
   /**

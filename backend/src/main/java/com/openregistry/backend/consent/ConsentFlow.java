@@ -89,7 +89,7 @@ public final class ConsentFlow {
   private final EngineClient engine;
   private final CapabilityLinkVerifier verifier;
   private final RegistryClient registry;
-  private final CaseLock locks;
+  private final CaseLock caseLock;
   private final ObjectMapper mapper = new ObjectMapper();
 
   public ConsentFlow(
@@ -98,13 +98,13 @@ public final class ConsentFlow {
       EngineClient engine,
       CapabilityLinkVerifier verifier,
       RegistryClient registry,
-      CaseLock locks) {
+      CaseLock caseLock) {
     this.config = config;
     this.messages = messages;
     this.engine = engine;
     this.verifier = verifier;
     this.registry = registry;
-    this.locks = locks;
+    this.caseLock = caseLock;
   }
 
   public Outcome status(String token) {
@@ -123,7 +123,7 @@ public final class ConsentFlow {
     return resolve(token)
         .map(
             ctx ->
-                locks.hold(
+                caseLock.hold(
                     ctx.link().processInstanceId(), () -> signLocked(token, decision, reason)))
         .orElseGet(this::unknown);
   }

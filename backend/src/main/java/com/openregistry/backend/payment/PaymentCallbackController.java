@@ -44,14 +44,14 @@ public class PaymentCallbackController {
 
   private final PaymentSessionRepository sessions;
   private final EngineClient engine;
-  private final CaseLock lock;
+  private final CaseLock caseLock;
   private final byte[] secret;
   private final ObjectMapper mapper = new ObjectMapper();
 
   public PaymentCallbackController(
       PaymentSessionRepository sessions,
       EngineClient engine,
-      CaseLock lock,
+      CaseLock caseLock,
       @Value("${app.payment.provider-secret}") String secret) {
     if (secret == null || secret.isEmpty()) {
       throw new IllegalStateException(
@@ -59,7 +59,7 @@ public class PaymentCallbackController {
     }
     this.sessions = sessions;
     this.engine = engine;
-    this.lock = lock;
+    this.caseLock = caseLock;
     this.secret = secret.getBytes(StandardCharsets.UTF_8);
   }
 
@@ -82,7 +82,7 @@ public class PaymentCallbackController {
     if (found.isEmpty()) {
       return error(HttpStatus.NOT_FOUND, "unknown_session", "Unknown payment session.");
     }
-    return lock.hold(
+    return caseLock.hold(
         found.get().getProcessInstanceId(),
         () -> settle(sessions.findById(sessionId).orElseThrow(), payload));
   }

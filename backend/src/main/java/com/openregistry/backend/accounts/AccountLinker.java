@@ -1,8 +1,9 @@
 package com.openregistry.backend.accounts;
 
+import com.openregistry.backend.casehistory.AfterCommitWorker;
 import com.openregistry.backend.casehistory.CaseChanged;
 import com.openregistry.backend.casehistory.CaseHistory;
-import com.openregistry.backend.casehistory.CaseHistoryIngest;
+import com.openregistry.backend.casehistory.CaseHistoryIngest.AssistedCaseRecorded;
 import com.openregistry.backend.casehistory.CaseHistoryRepository;
 import com.openregistry.backend.engine.EngineClient;
 import java.time.Instant;
@@ -14,9 +15,8 @@ import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.HttpClientErrorException;
@@ -37,6 +37,7 @@ public class AccountLinker {
   private final EngineClient engine;
   private final TransactionTemplate transactions;
   private final ApplicationEventPublisher publisher;
+  private final AfterCommitWorker afterCommitWorker;
 
   /** Saves most requests a query. */
   private final Set<String> settled = ConcurrentHashMap.newKeySet();
@@ -48,12 +49,14 @@ public class AccountLinker {
       CaseHistoryRepository cases,
       EngineClient engine,
       TransactionTemplate transactions,
-      ApplicationEventPublisher publisher) {
+      ApplicationEventPublisher publisher,
+      AfterCommitWorker afterCommitWorker) {
     this.links = links;
     this.cases = cases;
     this.engine = engine;
     this.transactions = transactions;
     this.publisher = publisher;
+    this.afterCommitWorker = afterCommitWorker;
   }
 
   public void signedIn(String personalCode, String username) {
@@ -63,7 +66,7 @@ public class AccountLinker {
         || !PERSONAL_CODE.matcher(personalCode).matches()) {
       return;
     }
-    String key = personalCode + '\n' + username;
+    String key = key(personalCode, username);
     if (settled.contains(key)) {
       return;
     }
@@ -83,19 +86,8 @@ public class AccountLinker {
       }
       return;
     }
-    if (!links.claim(personalCode, username, now)) {
-      if (links.isLinked(personalCode, username)) {
-        settled.add(key);
-      }
-      return;
-    }
     try {
-      int moved = moveCases(personalCode, username);
-      links.done(personalCode, now, Instant.now());
-      settled.add(key);
-      if (moved > 0) {
-        log.info("Moved {} assisted case(s) to account {}", moved, username);
-      }
+      link(personalCode, username, now);
     } catch (RuntimeException e) {
       links.release(personalCode, now);
       log.error(
@@ -106,42 +98,64 @@ public class AccountLinker {
     }
   }
 
-  @TransactionalEventListener
-  @Transactional(propagation = Propagation.NOT_SUPPORTED)
-  void onAssistedCaseRecorded(CaseHistoryIngest.AssistedCaseRecorded recorded) {
-    caseRecorded(recorded.processInstanceId());
+  /**
+   * In the transaction that records the case, so the account's next request moves it even when the
+   * work after the commit is lost.
+   */
+  @EventListener
+  void reopen(AssistedCaseRecorded recorded) {
+    links.reopen(recorded.applicantCode());
   }
 
-  /**
-   * For a case recorded after its person's cases were moved. If it fails, the next request of the
-   * account moves it.
-   */
-  public void caseRecorded(String processInstanceId) {
-    CaseHistory record = cases.findById(processInstanceId).orElse(null);
-    if (record == null
-        || record.getApplicantCode() == null
-        || record.getStartedBy() == null
-        || !record.getStartedBy().startsWith("person:")) {
-      return;
-    }
-    String code = record.getApplicantCode();
-    Optional<String> owner = links.usernameOf(code);
+  @TransactionalEventListener
+  void onAssistedCaseRecorded(AssistedCaseRecorded recorded) {
+    String code = recorded.applicantCode();
+    unsettle(code);
+    afterCommitWorker.submit(
+        "moving case " + recorded.processInstanceId() + " to its account", () -> linkAgain(code));
+  }
+
+  private void linkAgain(String personalCode) {
+    Optional<String> owner = links.usernameOf(personalCode);
     if (owner.isEmpty()) {
       return;
     }
     try {
-      if (moveCase(processInstanceId, owner.get())) {
-        log.info("Moved a newly recorded assisted case to account {}", owner.get());
-      }
+      link(personalCode, owner.get(), Instant.now().truncatedTo(ChronoUnit.MILLIS));
     } catch (RuntimeException e) {
-      links.reopen(code);
-      settled.remove(code + '\n' + owner.get());
+      links.reopen(personalCode);
+      unsettle(personalCode);
       log.error(
           "Moving a newly recorded assisted case to account {} failed ({}); retried on its next"
               + " request",
           owner.get(),
           e.getClass().getSimpleName());
     }
+  }
+
+  /** Does nothing when another thread is at it. */
+  private void link(String personalCode, String username, Instant now) {
+    if (!links.claim(personalCode, username, now)) {
+      if (links.isLinked(personalCode, username)) {
+        settled.add(key(personalCode, username));
+      }
+      return;
+    }
+    int moved = moveCases(personalCode, username);
+    if (links.done(personalCode, now, Instant.now())) {
+      settled.add(key(personalCode, username));
+    }
+    if (moved > 0) {
+      log.info("Moved {} assisted case(s) to account {}", moved, username);
+    }
+  }
+
+  private void unsettle(String personalCode) {
+    settled.removeIf(key -> key.startsWith(key(personalCode, "")));
+  }
+
+  private static String key(String personalCode, String username) {
+    return personalCode + '\n' + username;
   }
 
   private int moveCases(String personalCode, String username) {
